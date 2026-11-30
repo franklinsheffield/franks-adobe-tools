@@ -265,17 +265,19 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   // The Chamber's Board Room shows a game page in an iframe (?embed=1) and relays each move between the players over the
   // call's table (same protocol as The Alchemist's Gambit: messages tagged ag:1). Engines are deterministic and online games
   // share a seed, so every client replays the same move list. cfg: { setup(setup, side), act(move) -> bool, offline(),
-  // turn() -> 'w'|'b', over() -> bool }. Returns NET: { on, online, side, names, mine(turn), sent(move) }.
+  // turn() -> 'w'|'b', over() -> bool, state(move, s) (refereed games) }. Returns NET: { on, online, ref, side, names, mine(turn), sent(move) }.
+  // Refereed games (Board Room games with hidden information): the table server holds the real game and sends this page
+  // only its own view ('rstate'); a move is sent up and NOT applied here, then comes back as the server's new state.
   function embed(cfg) {
     const on = typeof location !== 'undefined' && /[?&]embed=1/.test(location.search);
-    const N = { on, online: false, side: null, names: {}, n: 0, setup: null, quietEnd: null };
-    N.mine = turn => !N.online || (!!N.side && turn === N.side);
+    const N = { on, online: false, ref: false, side: null, names: {}, n: 0, setup: null, quietEnd: null };
+    N.mine = turn => !N.online || (!!N.side && turn === N.side && !N.pending); // pending: a refereed move is on its way
     N.sent = () => {};
     if (!on) return N;
     const doc = root.document, up = m => { try { root.parent.postMessage(Object.assign({ ag: 1 }, m), root.location.origin); } catch (e) { /* no host */ } };
     doc.body.classList.add('embed');
     const status = () => up({ t: 'turn', turn: cfg.turn(), over: !!cfg.over(), n: N.n });
-    N.sent = a => { if (!N.online) return; N.n++; up({ t: 'act', a, n: N.n, turn: cfg.turn(), over: !!cfg.over() }); };
+    N.sent = a => { if (!N.online) return; if (N.ref) { N.pending = true; return up({ t: 'act', a }); } N.n++; up({ t: 'act', a, n: N.n, turn: cfg.turn(), over: !!cfg.over() }); };
     const prev = root.onGameEnd;
     root.onGameEnd = p => { if (!(N.online && p && p.matchId === N.quietEnd)) up({ t: 'end', payload: Object.assign({}, p, { online: N.online, side: N.side, you: cfg.you ? cfg.you() : null }) }); if (typeof prev === 'function') prev(p); };
     root.addEventListener('message', e => {
@@ -288,7 +290,14 @@ body.online .local-only, body.online [data-local] { display: none !important; }
         if (cfg.over()) N.quietEnd = d.setup.matchId; // a finished game joined late is not reported again
         return status();
       }
-      if (d.t === 'offline') { N.online = false; N.side = null; N.setup = null; doc.body.classList.remove('online'); return cfg.offline(); }
+      if (d.t === 'rstate' && d.setup && d.s && cfg.state) {
+        const fresh = !N.online || !N.ref || !N.setup || N.setup.matchId !== d.setup.matchId;
+        N.pending = false; N.online = true; N.ref = true; N.side = d.side === 'w' || d.side === 'b' ? d.side : null; N.names = d.setup.names || {}; N.setup = d.setup;
+        if (fresh) { N.quietEnd = null; doc.body.classList.add('online'); cfg.setup(d.setup, N.side); if (d.seq > 0 && d.s.result) N.quietEnd = d.setup.matchId; cfg.state(null, d.s); }
+        else cfg.state(d.seq === N.n + 1 ? d.m : null, d.s);
+        N.n = d.seq; return status();
+      }
+      if (d.t === 'offline') { N.online = false; N.ref = false; N.side = null; N.setup = null; doc.body.classList.remove('online'); return cfg.offline(); }
       if (d.t === 'act' && N.online) {
         if (d.seq < N.n) return; // our own move coming back
         let ok = false; try { ok = cfg.act(d.a, false); } catch (err) { ok = false; }
@@ -997,8 +1006,8 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     $('fogList').innerHTML = Object.entries(HX.FOG).map(([id, f]) => `<li>${FOG_GLYPH[id]} <b>${f.name}</b> (${f.kind}): ${f.text}</li>`).join('');
   }
 
-  function step(m) {
-    const mover = G.turn; G = HX.apply(G, m); flash = null;
+  function step(m, next) {
+    const mover = G.turn; G = next || HX.apply(G, m); flash = null;
     const fx = G.fx || {};
     if (m.type === 'place') { Pieces.play('place'); lastEvent = `${sideName(mover)} placed a stone.`;
       if (fx.fog) { const F = HX.FOG[fx.fog]; flash = { i: fx.i, color: fx.fog === 'mirage' ? '#FF3DB8' : '#22E5FF' }; Pieces.play(fx.fog === 'mirage' ? 'capture' : 'power');
@@ -1010,8 +1019,8 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     if (flash) { const [x, y] = ctr(flash.i); Pieces.flare(svg, x, y, R, flash.color); }
     if (G.result) { Pieces.play(vsAI && G.result.winner === aiSide() ? 'lose' : 'win'); if (vsAI) talk('watcher', G.result.winner === aiSide() ? 'win' : 'lose'); else if (branded(G.result.winner)) talk(branded(G.result.winner), 'win'); }
   }
-  function play(m) { casting = null; pendingFrom = null; step(m); NET.sent(m); maybeAI(); }
-  const netStep = m => { casting = null; pendingFrom = null; step(m); };
+  function play(m) { casting = null; pendingFrom = null; if (NET.ref) { render(); return NET.sent(m); } step(m); NET.sent(m); maybeAI(); }
+  const netStep = (m, next) => { casting = null; pendingFrom = null; step(m, next); };
   function maybeAI() {
     if (!aiTurn() || thinking) return;
     thinking = true; if (Math.random() < .12) talk('watcher', 'think');
@@ -1055,6 +1064,7 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     act: a => netMove(a),
     offline() { SEED = null; start(); },
     turn: () => G.turn, over: () => !!G.result,
+    state(m, s) { if (m) netStep(m, s); else { G = s; render(); } },
     you: () => (vsAI ? you : null),
   });
   muteLabel(); syncLooks(); start();

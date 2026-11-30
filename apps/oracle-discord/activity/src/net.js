@@ -4,6 +4,7 @@
 //   t.me {id, name}, t.members [{id, name}], t.host (id), t.isHost()
 //   t.on("members", fn) ({members, host})   t.on("msg", fn) ({from, m})   t.on("host", fn) (snap: you became the host)
 //   t.on("close", fn)   t.to(ids | "*", m)  (host)   t.up(m)  (to the host)   t.snap(s)  (host: save the game)   t.leave()
+//   Refereed games (server holds the game, activity/referee.mjs): t.ref({start|move|sync|reset})   t.on("ref", fn) (your view)
 // Local testing without Discord: run the Worker with DEV_ROOMS=1 and open the page with ?table=Name (each tab its own name).
 import { inDiscord } from "./discord.js";
 
@@ -26,6 +27,7 @@ export function joinTable(game, state) {
       to(to, m) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "to", to, m })); },
       up(m) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "up", m })); },
       snap(s) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "snap", s })); },
+      ref(x) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: "ref", ...x })); },
       leave() { left = true; try { ws.close(1000, "bye"); } catch (e) { /* closed */ } },
       nameOf: (id) => (t.members.find((m) => m.id === id) || {}).name || "a stargazer",
     };
@@ -35,6 +37,7 @@ export function joinTable(game, state) {
       if (x.t === "welcome") { open = true; Object.assign(t, { me: x.you, members: x.members, host: x.host }); resolve(t); if (x.snap && t.isHost()) emit("host", x.snap); }
       else if (x.t === "members") { t.members = x.members; t.host = x.host; emit("members", x); }
       else if (x.t === "msg") emit("msg", x);
+      else if (x.t === "ref") emit("ref", x);
       else if (x.t === "host") { t.host = t.me.id; emit("host", x.snap); }
       else if (x.t === "error") { if (!open) reject(new Error(x.error)); else emit("error", x.error); }
     };
