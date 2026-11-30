@@ -50,7 +50,8 @@ The `shaders` folder holds the same effects as files. On a source: Filters > + >
 - **Dithers Lab**: error diffusion (Floyd-Steinberg, Atkinson and the rest) can't run per pixel on the GPU, so those looks use *Diffuse (live)*, a blue-noise dither that looks close and doesn't crawl. The DTF print looks stay in Photoshop.
 - **Chroma Lab**: the Shape and Subject looks need Photoshop's shape and subject tools, so they stay in Photoshop.
 - **Decompressor Lab** re-compresses each frame once and imitates the extra generations; datamosh and pixel sort are approximations of the Photoshop versions.
-- Dithers Lab is the heaviest effect; on a slow computer keep it on one source.
+- **Speed (1.2):** a filter runs at its source's own size, so a 4K camera costs four times the pixels of 1080p. With *Run effects at 1080p on bigger sources* on (the default), the dock puts the Lab filters between two OBS Scaling filters, "Lab · 1080p" and "Lab · full size": the effect runs at 1080p and the source keeps its size in every scene. Every effect also has **Quality**: Fast, Balanced (default) or High. Use Fast on slower computers; High matches Photoshop most closely.
+- Decompressor and Depth (Ridges) are the heaviest effects; on a slow computer use Fast and keep them on one source.
 - Scanline Lab's Phase looks (Waveform, Linear, Flux, Lidar) are not in OBS yet; they need several passes.
 - The dock talks only to OBS on your own computer (localhost). Nothing is sent anywhere else.
 

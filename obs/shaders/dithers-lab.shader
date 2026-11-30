@@ -1,4 +1,4 @@
-// Dithers Lab 1.1.1 for OBS (obs-shaderfilter by Exeldro). Lab suite, DB-01.
+// Dithers Lab 1.2.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DB-01.
 // Print screens live: halftone, ordered and pattern dithers, line art, ASCII, tonal / CMYK / RGB / palette inks.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 
@@ -9,6 +9,16 @@ uniform float mix_amount<
     float maximum = 100.0;
     float step = 1.0;
 > = 100.0;
+uniform int lab_quality<
+    string label = "Quality";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Fast";
+    int option_1_value = 1;
+    string option_1_label = "Balanced";
+    int option_2_value = 2;
+    string option_2_label = "High";
+> = 1;
 uniform int engine<
     string label = "Engine";
     string widget_type = "select";
@@ -992,35 +1002,43 @@ float lab_layer(float2 px, int L)
         float sp = spacing_amt * (pixel_size > 1.0 ? 1.0 : ref);
         int k = pattern;
         float2 c = floor(px / ps);
-        if (smooth_px == 1 && ps > 1.5 && k < 11) {
-            // Smooth: enlarge the dithered cells with bilinear filtering, soften, threshold
-            // soft 3x3 blend of the dithered cells, then threshold (Photoshop: enlarge, blur, threshold)
+        if (smooth_px == 1 && ps > 1.5 && k < 11 && lab_quality > 0) {
+            // Smooth: enlarge the dithered cells softly, then threshold (Photoshop: enlarge, blur,
+            // threshold). High blends a 3x3 Gaussian of cells, Balanced the 4 nearest (bilinear).
+            bool hq = lab_quality == 2;
             float2 f = px / ps;
-            float2 c0 = floor(f);
+            float2 c0 = hq ? floor(f) : floor(f - 0.5);
+            float2 w = f - 0.5 - c0;
             float v = 0.0;
             float ws = 0.0;
             for (int j = 0; j < 9; j++) {
-                float2 o = float2(float(j - (j / 3) * 3 - 1), float(j / 3 - 1));
+                if (!hq && j >= 4) break;
+                float2 o = hq ? float2(float(j - (j / 3) * 3 - 1), float(j / 3 - 1)) : float2(float(j - (j / 2) * 2), float(j / 2));
                 float2 cc = c0 + o;
                 float2 e = (cc + 0.5 - f) / 1.1;
-                float w = exp(-dot(e, e));
+                float2 bw = lerp(1.0 - w, w, o);
+                float wt = hq ? exp(-dot(e, e)) : bw.x * bw.y;
                 float iv = lab_demand(L, lab_src((cc + 0.5) * ps)) > lab_dither_thr(cc + ph, k, sp) ? 1.0 : 0.0;
-                v += iv * w;
-                ws += w;
+                v += iv * wt;
+                ws += wt;
             }
             v /= ws;
-            ink = smoothstep(0.48, 0.52, v);
+            ink = hq ? smoothstep(0.48, 0.52, v) : smoothstep(0.45, 0.55, v);
         } else {
             float3 rgb = lab_src((c + 0.5) * ps);
             float d = lab_demand(L, rgb);
             if (k >= 11 && k <= 18 && k != 17) {
                 // line art reads the demand blurred over half a line period
                 float r = max(1.0, sp * 0.5) * ps;
-                float D = 0.0;
-                for (int j = -1; j <= 1; j++) {
-                    for (int i = -1; i <= 1; i++) D += lab_demand(L, lab_src((c + 0.5) * ps + float2(float(i), float(j)) * r));
+                float D = d;
+                if (lab_quality > 0) {
+                    D = 0.0;
+                    for (int j = -1; j <= 1; j++) {
+                        for (int i = -1; i <= 1; i++) D += lab_demand(L, lab_src((c + 0.5) * ps + float2(float(i), float(j)) * r));
+                    }
+                    D = D / 9.0;
                 }
-                ink = lab_line_ink(c + ph, k, d, D / 9.0, sp, ps);
+                ink = lab_line_ink(c + ph, k, d, D, sp, ps);
             } else if (k == 10) ink = d >= 0.5 ? 1.0 : 0.0;
             else ink = d > lab_dither_thr(c + ph, k, sp) ? 1.0 : 0.0;
         }

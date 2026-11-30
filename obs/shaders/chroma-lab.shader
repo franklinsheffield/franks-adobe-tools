@@ -1,4 +1,4 @@
-// Chroma Lab 1.1.1 for OBS (obs-shaderfilter by Exeldro). Lab suite, CT-02.
+// Chroma Lab 1.2.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, CT-02.
 // Liquid chrome from the picture: tone bands through a metal gradient, relief light, shine and bloom.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 
@@ -9,6 +9,16 @@ uniform float mix_amount<
     float maximum = 100.0;
     float step = 1.0;
 > = 100.0;
+uniform int lab_quality<
+    string label = "Quality";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Fast";
+    int option_1_value = 1;
+    string option_1_label = "Balanced";
+    int option_2_value = 2;
+    string option_2_label = "High";
+> = 1;
 uniform int surface<
     string label = "Surface";
     string widget_type = "select";
@@ -342,10 +352,12 @@ float lab_blur(float2 px, float r)
     if (r < 0.75) return lab_lum(px);
     float s = lab_lum(px) * 0.2;
     float w = 0.2;
+    bool fast = lab_quality == 0;          // Fast: 5 taps instead of 13
     for (int i = 0; i < 12; i++) {
-        float a = float(i) * 0.5235988 + (i >= 4 ? 0.2617994 : 0.0);
-        float d = i < 4 ? r * 0.45 : r;
-        float k = i < 4 ? 0.12 : 0.04;
+        if (fast && i >= 4) break;
+        float a = float(i) * (fast ? 1.5707963 : 0.5235988) + (i >= 4 ? 0.2617994 : (fast ? 0.7853982 : 0.0));
+        float d = fast ? r * 0.7 : (i < 4 ? r * 0.45 : r);
+        float k = fast ? 0.2 : (i < 4 ? 0.12 : 0.04);
         s += lab_lum(px + float2(cos(a), sin(a)) * d) * k;
         w += k;
     }

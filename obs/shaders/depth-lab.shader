@@ -1,4 +1,4 @@
-// Depth Lab 1.1.1 for OBS (obs-shaderfilter by Exeldro). Lab suite, DT-03.
+// Depth Lab 1.2.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DT-03.
 // Depth from brightness (+ floor plane), drawn as contours, terraces, relief, depth waves, heat, anaglyph or haze.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 
@@ -9,6 +9,16 @@ uniform float mix_amount<
     float maximum = 100.0;
     float step = 1.0;
 > = 100.0;
+uniform int lab_quality<
+    string label = "Quality";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Fast";
+    int option_1_value = 1;
+    string option_1_label = "Balanced";
+    int option_2_value = 2;
+    string option_2_label = "High";
+> = 1;
 uniform int style<
     string label = "Style";
     string widget_type = "select";
@@ -430,9 +440,12 @@ float2 lab_range()
     float lo = 1e5;
     float hi = -1e5;
     float r = uv_size.y / 48.0;
+    int g = lab_quality == 0 ? 3 : (lab_quality == 1 ? 4 : 6);     // grid: Fast 3x3, Balanced 4x4, High 6x6
     for (int j = 0; j < 6; j++) {
+        if (j >= g) break;
         for (int i = 0; i < 6; i++) {
-            float2 p = (float2(float(i), float(j)) + 0.5) / 6.0 * uv_size;
+            if (i >= g) break;
+            float2 p = (float2(float(i), float(j)) + 0.5) / float(g) * uv_size;
             float d = lab_depth_raw(p, r, true);
             lo = min(lo, d);
             hi = max(hi, d);
@@ -447,7 +460,7 @@ float lab_depth_r(float2 px, float rx, bool fast, float2 rg)
 {
     float ref = uv_size.y / 1080.0;
     float r = sqrt(depth_smooth * depth_smooth * ref * ref * 3.0 + rx * rx);
-    float d = saturate((lab_depth_raw(px, r, fast) - rg.x) / max(0.0001, rg.y - rg.x));
+    float d = saturate((lab_depth_raw(px, r, fast || lab_quality == 0) - rg.x) / max(0.0001, rg.y - rg.x));
     if (depth_invert == 1) d = 1.0 - d;
     return d;
 }

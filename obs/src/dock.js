@@ -15,7 +15,7 @@
 
   const S = {
     obs: new ObsSocket(), connected: false, version: "", hasShader: true,
-    scene: "", items: [], target: store.get("target", ""), follow: store.get("follow", true),
+    scene: "", items: [], target: store.get("target", ""), follow: store.get("follow", true), cap: store.get("cap", true),
     tool: store.get("tool", "scanline"), cat: {}, filters: {}, values: {}, look: {}
   };
   for (const t of ORDER) S.values[t] = defaults(t);
@@ -138,6 +138,40 @@
     renderTools(); renderLooks(); renderControls();
   }
   function uniqueName(t) { return TOOLS[t].name; }
+
+  // ---------- 1080p work size ----------
+  // A filter runs at its source's size, so a 4K camera costs 4x the pixels. When the source is
+  // taller than 1080, the Lab filters sit between two OBS Scaling filters: down to 1080p first,
+  // back to full size last, so the source keeps its size in every scene.
+  const SCALE_KIND = "scale_filter", DOWN = "Lab · 1080p", UP = "Lab · full size";
+  async function sourceSize() {
+    if (S.target === S.scene) { const v = await S.obs.call("GetVideoSettings"); return { w: v.baseWidth, h: v.baseHeight }; }
+    const it = S.items.find((i) => i.sourceName === S.target);
+    if (!it) return null;
+    const r = await S.obs.call("GetSceneItemTransform", { sceneName: S.scene, sceneItemId: it.sceneItemId });
+    return { w: r.sceneItemTransform.sourceWidth, h: r.sceneItemTransform.sourceHeight };
+  }
+  async function ensureScale() {
+    if (!S.target) return;
+    const r = await S.obs.call("GetSourceFilterList", { sourceName: S.target }).catch(() => ({ filters: [] }));
+    const fl = r.filters || [], has = (n) => fl.some((f) => f.filterName === n);
+    const anyLab = fl.some((f) => labTool(f));
+    const rm = async (n) => { if (has(n)) await S.obs.call("RemoveSourceFilter", { sourceName: S.target, filterName: n }); };
+    if (!anyLab || !S.cap) { await rm(DOWN); await rm(UP); return; }
+    const sz = has(DOWN) ? null : await sourceSize().catch(() => null);
+    if (!has(DOWN)) {
+      if (!sz || sz.h <= 1080) return;
+      const w = Math.round(sz.w * 1080 / sz.h / 2) * 2;
+      await S.obs.call("CreateSourceFilter", { sourceName: S.target, filterName: DOWN, filterKind: SCALE_KIND, filterSettings: { resolution: w + "x1080", sampling: "bicubic" } });
+      await S.obs.call("CreateSourceFilter", { sourceName: S.target, filterName: UP, filterKind: SCALE_KIND, filterSettings: { resolution: sz.w + "x" + sz.h, sampling: "bicubic" } });
+    }
+    // back up to full size: sharp pixels for the pixel-style effects, smooth for the rest
+    const crisp = fl.some((f) => ["dithers", "decompressor", "scanline"].includes(labTool(f)));
+    await S.obs.call("SetSourceFilterSettings", { sourceName: S.target, filterName: UP, filterSettings: { sampling: crisp ? "point" : "bicubic" }, overlay: true });
+    await S.obs.call("SetSourceFilterIndex", { sourceName: S.target, filterName: DOWN, filterIndex: 0 });
+    const n = (await S.obs.call("GetSourceFilterList", { sourceName: S.target })).filters.length;
+    await S.obs.call("SetSourceFilterIndex", { sourceName: S.target, filterName: UP, filterIndex: n - 1 });
+  }
   async function createFilter(t, vals, look) {
     const settings = Object.assign({ from_file: false, override_entire_effect: false, shader_text: LAB.SHADERS[t], lab_tool: t, lab_ver: LAB.VERSION, lab_look: look || "" }, toObs(t, vals));
     await S.obs.call("CreateSourceFilter", { sourceName: S.target, filterName: uniqueName(t), filterKind: FILTER_KIND, filterSettings: settings });
@@ -146,6 +180,7 @@
     if (!S.target) throw new Error("Pick a source first.");
     if (!S.hasShader) throw new Error("Install obs-shaderfilter first (see the install guide).");
     await createFilter(t, vals || S.values[t], look);
+    await ensureScale();
     await loadFilters();
   }
   // an older dock version wrote a different shader: swap it in place, keep its order
@@ -156,6 +191,7 @@
     await createFilter(t, S.values[t], S.look[t]);
     await S.obs.call("SetSourceFilterIndex", { sourceName: S.target, filterName: uniqueName(t), filterIndex: f.index }).catch(() => {});
     if (!f.enabled) await S.obs.call("SetSourceFilterEnabled", { sourceName: S.target, filterName: uniqueName(t), filterEnabled: false });
+    await ensureScale();
     await loadFilters();
   }
 
@@ -294,6 +330,8 @@
     $("refreshBtn").onclick = () => busy(async () => { await checkPlugin(); await loadScene(); status("Refreshed"); });
     $("follow").checked = S.follow;
     $("follow").onchange = () => { S.follow = $("follow").checked; store.set("follow", S.follow); };
+    $("cap").checked = S.cap;
+    $("cap").onchange = () => busy(async () => { S.cap = $("cap").checked; store.set("cap", S.cap); await ensureScale(); });
     $("target").onchange = () => busy(() => setTarget($("target").value));
     $("addBtn").onclick = () => busy(async () => { await addTool(S.tool, S.values[S.tool], S.look[S.tool]); status(TOOLS[S.tool].name + " added to " + S.target); });
     $("toggleBtn").onclick = () => busy(async () => {
@@ -304,6 +342,7 @@
     $("removeBtn").onclick = () => busy(async () => {
       const f = S.filters[S.tool]; if (!f) return;
       await S.obs.call("RemoveSourceFilter", { sourceName: S.target, filterName: f.name });
+      await ensureScale();
       await loadFilters(); status(TOOLS[S.tool].name + " removed from " + S.target);
     });
     $("resetBtn").onclick = () => applyLook(S.tool, { name: "", v: defaults(S.tool) });
