@@ -27,7 +27,7 @@ import { chime, trance, deepen } from "./voice-sfx.js";
 import { answer, quip, deeperPages, bottomLine } from "./answer.js";
 import { themeOf } from "./codexthemes.js";
 import { CARD_BACK, cardBackSvg } from "./cardbacks.js";
-import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, departments, deptOf, kindLabel, goodsOf, ensureFree, item, buy, voiceLocked, voiceRoleOf, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
+import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, houseStore, houseOf, kindLabel, goodsOf, ensureFree, item, buy, voiceLocked, voiceRoleOf, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
 import { setVoiceStyle, sampleVoice, checkout, rimshot, cardDeal, sting } from "./voice-sfx.js";
 import { playClip, stopClip, playSample, clipsFor, setLiveVoice } from "./voicebank.js";
 import { rolesFor } from "./voices.js";
@@ -121,7 +121,7 @@ import { dmy } from "../../src/birthplace.js";
 import { chartData, chartsHtml, storedRows } from "./mycharts.js"; // "My charts": the member's personal data, storage and delete
 import { findSecret as findHouseSecret, secretsPanelHtml, secretCount, secretsOf, tapCount, payLabel } from "./hosts/secrets.js";
 import { clueEvent, clueCount, dossierHtml, leftBehindHtml, CLUES, PAYOFF } from "./hosts/disguise.js";
-import { HOSTS, host as HOST, hostFor, setHost, hasRoom, rename, hostLine, hostBanter, hostShelves, dressHouse, paintHost, houseChip, hostScene, hostReact, hostEmote, tokenIcon, hostStreak, personaHouseLine } from "./hosts/index.js";
+import { HOSTS, host as HOST, hostFor, setHost, hasRoom, rename, hostLine, hostBanter, dressHouse, paintHost, houseChip, hostScene, hostReact, hostEmote, tokenIcon, hostStreak, personaHouseLine } from "./hosts/index.js";
 import { houseLevelTokens, dailyVisit, strayFind, strayLine, relicPanelHtml, buyHouseRelic, tokensLeft, walletOf } from "./hosts/tokens.js"; // each House's luxury token + strays sent home // the Houses engine: one host per channel
 
 const $ = (id) => document.getElementById(id);
@@ -561,9 +561,9 @@ function openStudy(roomId, back) {
 // ---- rooms: games inside the Chamber (src/<room>/). Each exports { id, label, emoji, blurb, open(ctx), codexHtml? }
 // and keeps its progress in state.prog.rooms[id] (with a plays counter, so merge() counts it). ----
 const ROOMS = [{ ...seance, codexHtml: seanceCodex }, { ...decoder, codexHtml: decoderCodex }, { ...timeline, codexHtml: timelineCodex }, { ...alchemy, codexHtml: alchemyCodex }, { ...calendar, codexHtml: calendarCodex }, { ...grimoire, codexHtml: grimoireCodex }, { ...starLore, codexHtml: starsCodex }, { ...duel, codexHtml: duelCodex }, { ...memory, codexHtml: memoryCodex }, { ...rummy, codexHtml: rummyCodex }, { ...flametest, codexHtml: flametestCodex }, { ...minerals, codexHtml: mineralsCodex }, { ...watch, codexHtml: watchCodex }, { ...inscriptions, codexHtml: inscriptionsCodex }, { ...bench, codexHtml: benchCodex }, { ...casefiles, codexHtml: casefilesCodex }, { ...comet, codexHtml: cometCodex }, { ...commissions, codexHtml: commissionsCodex }, { ...fireworks, codexHtml: fireworksCodex }, { ...leadgold, codexHtml: leadgoldCodex }, { ...cipherdesk, codexHtml: cipherdeskCodex }, { ...workshop, codexHtml: workshopCodex }, { ...bookings, codexHtml: bookingsCodex }, { ...darkseance, codexHtml: darkseanceCodex }, { ...mentalist, codexHtml: mentalistCodex }, { ...phantasmagoria, codexHtml: phantasmagoriaCodex }, { ...possession, codexHtml: possessionCodex }, { ...roguesgallery, codexHtml: galleryCodex }, { ...eclipse, codexHtml: eclipseCodex }, { ...celestialNavigator, codexHtml: navigatorCodex }, { ...messier, codexHtml: messierCodex }, { ...starParty, codexHtml: starPartyCodex }, { ...blackchamber, codexHtml: blackchamberCodex }, { ...illuminator, codexHtml: illuminatorCodex }, { ...bombe, codexHtml: bombeCodex }, { ...forgery, codexHtml: forgeryCodex }, { ...boardroom, codexHtml: boardroomCodex }, { ...codexclash, codexHtml: codexclashCodex }, { ...gambit, codexHtml: gambitCodex }, ...FRAMED.map((r) => ({ ...r, codexHtml: framedCodex(r) })), ...SCRIPTORIUM_TOYS, ...ALCHEMIST_TOYS];
-for (const r of ROOMS) [r.shop, ...(r.shops || [])].forEach(registerShelf);
+for (const r of ROOMS) [r.shop, ...(r.shops || [])].forEach((sh) => registerShelf(sh, { room: r.id })); // tagged with the room so the store files it under its House
 bookShop.preview = (id, ctx) => { const b = BOOKS.find((x) => x.id === id); if (!b) return; ctx.tableEl.className = "table bkp-show"; ctx.tableEl.innerHTML = bookPreviewHtml(b); ctx.cap("📖 " + b.name); bookSfx("cover"); setTimeout(() => bookSfx("page"), 1300); };
-hostShelves().forEach(registerShelf); registerShelf(recordShop); registerShelf(bookShop); registerShelf(familiarShop); registerShelf(gemShop); // the 🎵 Records shelf (music.js) // each room may export shop = { kind, label, items, talk, preview } (see store.js)
+HOSTS.forEach((h) => (h.shelves || []).forEach((sh) => registerShelf(sh, { host: h.id }))); registerShelf(recordShop); registerShelf(bookShop); registerShelf(familiarShop); registerShelf(gemShop); // the 🎵 Records shelf (music.js) // each room may export shop = { kind, label, items, talk, preview } (see store.js)
 /** Add ✦ and 💎 from a room, keeping ranks in step. Returns { rankUp } (the new rank's name or null). */
 function award(xp = 0, essence = 0) {
   const p = state.prog, before = rankOf(p.xp).name;
@@ -866,18 +866,22 @@ function thumb(it) {
   return `<span class="th">${emojiOf(k)}</span>`;
 }
 const ACTIVE_KINDS = ["voice", "vibe", "persona"]; // "Active" reads better than "Wearing" for these
-/** The store: five departments, each with its shelves; `tab` is the open shelf (a kind, or "haunted"). */
-function showStore(tab = "outfit", opener = null) {
+/** The store, by House: ✦ Shared plus one tab per House, each with sections of shelves; `tab` is the open shelf (a kind,
+ *  or "haunted"). With no tab it opens on the House last browsed, else the House this channel belongs to. */
+function showStore(tab = null, opener = null) {
   if (!$("ui").querySelector(".depts") && !cine.mid) return cine(CINE.store, () => showStore(tab, opener));
   markStore(state.prog); $("store-btn").querySelector(".orb")?.remove();
   clearReading(); cap(trying ? "👁 Trying on: " + (trying.set ? `the ${LOOK_SETS.find((x) => x.id === trying.set).name} set` : lookItem(trying.id)?.name || "") : "💎 The Essence store"); table.idle();
-  const p = state.prog, depts = departments(), dept = deptOf(tab);
+  const p = state.prog, hs = houseStore(HOSTS).filter((h) => h.kinds.length);
+  if (!tab) { const h0 = hs.find((h) => h.id === (showStore.house || HOST().id)) || hs.find((h) => h.id === "oracle") || hs[0]; tab = h0.kinds[0]; showStore.house = h0.id; }
+  const dept = houseOf(tab, hs, showStore.house || HOST().id); showStore.house = dept.id;
   say(opener || (p.essence ? `Ah, a customer. You have ${p.essence} Essence, ${state.name}. Everything here is cosmetic. Destiny is not for sale. Lip gloss for the crystal ball, however…` : "Essence comes from readings, traveller. Every ✦ you earn is a drop of 💎 Essence. Come back with a full pocket."));
   const earnedOf = (k) => (k === "cloth" || k === "orb" ? UNLOCKS.filter((u) => u.kind === k).map((u) => ({ ...u, earned: true })) : []);
   const goodsFor = (k) => (k === "creator" ? [] : k === "seasonal" ? SEASONAL : k === "featured" ? [...featured(), rareOf()].filter(Boolean) : k === "sets" ? STORE.filter((x) => x.set) : k === "boxes" || k === "moon" ? [] : [...earnedOf(k), ...goodsOf(k)]);
-  const deptBtns = depts.filter((d) => d.kinds.length).map((d) => { const all = d.kinds.filter((k) => k !== "haunted").flatMap(goodsFor), have = all.filter((it) => owns(it.id)).length;
-    return `<button class="dept${d.id === dept.id ? " on" : ""}" type="button" data-tab="${d.kinds[0]}" title="${esc(d.blurb)}"><b>${d.label}</b><small>${have} / ${all.length} owned</small></button>`; }).join("");
-  const tabs = dept.kinds.length > 1 ? `<div class="choices tabs">${dept.kinds.map((k) => `<button class="c small${k === tab ? " on" : ""}" type="button" data-tab="${k}">${kindLabel(k)}</button>`).join("")}</div>` : "";
+  const keep = (t) => esc(t).replace(/Oracle/g, "Ora\u2060cle").replace(/Chamber/g, "Cham\u2060ber"); // House names stay put when a House host renames the Oracle in its lines
+  const deptBtns = hs.map((d) => { const all = d.kinds.filter((k) => k !== "haunted").flatMap(goodsFor), have = all.filter((it) => owns(it.id)).length;
+    return `<button class="dept${d.id === dept.id ? " on" : ""}" type="button" data-house="${d.id}" style="--acc:${d.accent}" title="${keep(d.house)}: ${keep(d.blurb)}" aria-pressed="${d.id === dept.id}"><b>${keep(d.label)}</b><small>${have} / ${all.length} owned</small></button>`; }).join("");
+  const tabs = `<div class="sh-groups" style="--acc:${dept.accent}">${dept.groups.map((g) => `<div class="sh-group"><span class="sh-lab">${keep(g.label)}</span><div class="choices tabs">${g.kinds.map((k) => `<button class="c small${k === tab ? " on" : ""}" type="button" data-tab="${k}" title="${esc(kindLabel(k))}">${kindLabel(k)}</button>`).join("")}</div></div>`).join("")}</div>`;
   const cardOf = (it, i) => { const k = it.kind, own = owns(it.id), on = p[k] === it.id, tri = trying && trying.id === it.id;
     const act = on ? `<button class="c small" type="button" disabled>✓ ${ACTIVE_KINDS.includes(k) ? "Active" : "Wearing"}</button>`
       : own ? `<button class="c small" type="button" data-w="${it.id}">${k === "record" ? "▶ Play" : "Use"}</button>`
@@ -917,7 +921,7 @@ function showStore(tab = "outfit", opener = null) {
       ${left === Infinity ? "" : `<button class="c small" type="button" id="pass" ${p.essence >= DAY_PASS ? "" : "disabled"}>🎟️ Day pass: +1 reading today (💎 ${DAY_PASS})</button>`}
       ${Object.entries(PASSES).map(([id, it]) => { const until = (p.passes || {})[id]; return `<button class="c small" type="button" data-passbuy="${id}" ${p.essence >= it.cost && state.token ? "" : "disabled"} title="Gives the ${esc(it.name)} role in Discord">🧪 ${esc(it.name)} (💎 ${it.cost})${until > Date.now() ? ` · yours until ${new Date(until).toLocaleDateString()}` : ""}</button>`; }).join("")}</div>
     <div class="note">Daily readings by rank: ${DAILY.filter((d, i) => i < 4).map((d) => `${d.rank} ${d.n === Infinity ? "unlimited" : d.n}`).join(" · ")}. The /oracle commands in chat are always unlimited.</div>
-    <div class="depts">${deptBtns}</div><div class="dept-blurb">${dept.label}: ${esc(dept.blurb)}.${tab === "cardback" ? " The back you pick is dealt in tarot, Lenormand, the Science is Magic deck, Grimoire Memory, Constellation Rummy and Element Duel." : ""}</div>
+    <div class="depts by-house">${deptBtns}</div><div class="dept-blurb" style="--acc:${dept.accent}"><b>${keep(dept.house)}</b>: ${keep(dept.blurb)}.${tab === "cardback" ? " The back you pick is dealt in tarot, Lenormand, the Science is Magic deck, Grimoire Memory, Constellation Rummy and Element Duel." : ""}</div>
     ${tabs}<div class="shop grid">${cards}</div>`);
   const talk = (kind, act, it) => pickLine(((SHOP_TALK[kind] || SHOP_TALK.outfit)[act]) || SHOP_TALK.outfit[act], { item: it ? it.name : "" });
   $("back").onclick = () => { trying = null; $("teller").parentElement.classList.remove("showroom"); applyLook(); greet(); };
@@ -934,6 +938,7 @@ function showStore(tab = "outfit", opener = null) {
   $("ui").querySelectorAll("[data-passbuy]").forEach((b) => (b.onclick = async () => { b.disabled = true; const r = await buyPassNow(b.dataset.passbuy);
     if (r.ok) { checkout(); showStore(tab, `Done. ${PASSES[b.dataset.passbuy].name} is yours until ${new Date(r.until).toLocaleDateString()}. Look for the new channel in Discord.`); } else showStore(tab, r.error || "That didn't work. Nothing was spent."); }));
   $("ui").querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { trying = null; showStore.deck = null; showStore(b.dataset.tab, talk(b.dataset.tab, "open")); }));
+  $("ui").querySelectorAll("[data-house]").forEach((b) => (b.onclick = () => { const h = hs.find((x) => x.id === b.dataset.house); trying = null; showStore.deck = null; showStore.house = h.id; showStore(h.kinds[0], talk(h.kinds[0], "open")); }));
   $("ui").querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { trying = null; wear(b.dataset.w); const it = lookItem(b.dataset.w); showStore(tab, talk(it.kind, "tryon", it)); }));
   $("ui").querySelectorAll("[data-listen]").forEach((b) => (b.onclick = () => { const it = item(b.dataset.listen); player.preview(b.dataset.listen); say(talk("record", "tryon", it)); }));
   const hearSample = (id) => { const it = item(id); say(`A sample of ${it.name}. The full recording is on its way.`, null, { sample: voiceRoleOf(it) }); };

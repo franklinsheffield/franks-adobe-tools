@@ -80,6 +80,31 @@ const CSS = `
 .hm-motion .seg button{padding:0 12px;font-size:.82rem}
 .hm-motion small{flex-basis:100%;color:var(--muted);font-size:.75rem}
 
+/* ---- the Essence store by House: six equal House tabs, each in its House colour; shelves grouped by section ---- */
+.depts.by-house{grid-template-columns:repeat(6,minmax(0,1fr))}
+.depts.by-house .dept{--acc:#E2B04A;min-height:58px;justify-content:center;border-color:color-mix(in srgb,var(--acc) 40%,transparent);border-top:3px solid var(--acc)}
+.depts.by-house .dept b{white-space:normal;text-align:center;line-height:1.15}
+.depts.by-house .dept.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 22%,rgba(20,12,48,.6));box-shadow:0 0 0 1px color-mix(in srgb,var(--acc) 55%,transparent) inset,0 0 14px color-mix(in srgb,var(--acc) 35%,transparent)}
+.dept-blurb[style*="--acc"]{border-left:3px solid var(--acc);padding-left:8px}
+.dept-blurb b{color:var(--acc)}
+.sh-groups{display:flex;flex-direction:column;gap:8px;margin:8px 0 4px;padding:8px;border-radius:12px;border:1px solid color-mix(in srgb,var(--acc) 30%,transparent);background:color-mix(in srgb,var(--acc) 7%,transparent)}
+.sh-group{display:flex;flex-direction:column;gap:4px}
+.sh-lab{font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--acc);opacity:.9}
+.sh-group .choices.tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));margin:0}
+.sh-group .choices.tabs>.c{max-width:none;width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-group .choices.tabs>.c.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+@media (max-width:700px){
+  .depts.by-house{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .depts.by-house .dept{min-height:52px;padding:6px 4px}.depts.by-house .dept b{font-size:.8em}
+  .sh-group .choices.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sh-group .choices.tabs{grid-auto-rows:1fr}
+  .sh-group .choices.tabs>.c{font-size:.78rem;padding:2px 6px;white-space:normal;text-overflow:clip;line-height:1.1;height:100%}
+}
+html.fulldive .depts.by-house .dept.on b{text-shadow:0 0 10px var(--acc)}
+html.fulldive .depts.by-house .dept:hover{box-shadow:0 0 14px color-mix(in srgb,var(--acc) 45%,transparent)}
+html.lite .depts.by-house .dept,html.lite .sh-groups{transition:none;box-shadow:none}
+html.lite .depts.by-house .dept:hover{transform:none}
+
 /* ================= Lite: frame rate first ================= */
 html.lite *,html.lite *::before,html.lite *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html.lite .pane{contain:layout paint}
