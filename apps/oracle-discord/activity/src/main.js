@@ -20,11 +20,13 @@ import { MODULES } from "../../src/registry.js";
 import { startDiscord, inDiscord, api, onDiscordPhone } from "./discord.js";
 import { CODEX, UNLOCKS, RANKS, rankOf, nextRank, fresh, record, codexNotes, liveStreak, merge, loadLocal, saveLocal } from "./game.js";
 import { chime, trance, deepen } from "./voice-sfx.js";
-import { answer, quip, deeperPages } from "./answer.js";
+import { answer, quip, deeperPages, bottomLine } from "./answer.js";
 import { themeOf } from "./codexthemes.js";
 import { CARD_BACK, cardBackSvg } from "./cardbacks.js";
 import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, departments, deptOf, kindLabel, goodsOf, ensureFree, item, buy, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
 import { setVoiceStyle, sampleVoice, checkout, rimshot, cardDeal, sting } from "./voice-sfx.js";
+import { playClip, stopClip } from "./voicebank.js";
+import { rolesFor } from "./voices.js";
 import { seance, codexHtml as seanceCodex } from "./seance/room.js";
 import { room as decoder, decoderCodex } from "./decoder/room.js";
 import { room as memory, memoryCodex } from "./memory/room.js";
@@ -65,7 +67,8 @@ import { starParty, starPartyCodex } from "./starparty/room.js";
 import { celestialNavigator, navigatorCodex } from "./navigator/room.js";
 import { robeFx, AVATAR_LOOK, STAR_PUPIL, CLOTH_DESIGN } from "./looks.js";
 import { vibeFx, CLOTH_FX, clothTrim, orbFx } from "./fx.js";
-import { persona, line, personaQuip, deliver } from "./personas.js";
+import { persona, line, personaQuip, deliver, personaSays } from "./personas.js";
+import { SPECIALS, special } from "./persona-specials.js";
 import { IDLE_AFTER, idleLine } from "./idle.js";
 import { headline } from "../../src/oracle/voice.js";
 import { TROPHIES, TIERS, SETS, LINES, CASE_LEVELS, recordWin, recordReading, recordClues, tierOf, points, caseLevel, earned, togglePin, trophyArt } from "./trophies.js";
@@ -295,7 +298,9 @@ $("feed-save").onclick = () => {
 /** Keep the line that was just spoken on screen, above the next one, so a reading can be read back. */
 function keepLine() { const t = (say.full || $("say").textContent).trim(); say.full = ""; if (!t || t === "…") return; const p = document.createElement("p"); p.textContent = t; $("said").append(p); }
 /** Speak a line. With keep, earlier lines of the same reading stay above it; without, the box starts clean. */
-function say(text, done, { keep = false } = {}) {
+/** Who is speaking, for the human voice recordings (voices.js): a bought personality, else the House host, else the Oracle's voice. */
+const voiceRole = () => rolesFor({ host: HOST().id, persona: (state.prog && state.prog.persona) || "mystic", voice: (state.prog && state.prog.voice) || "oracle-warm" });
+function say(text, done, { keep = false, role = null } = {}) {
   text = rename(text);
   clearTimeout(typing); const el = $("say"), box = $("feed"), teller = $("teller");
   keepLine(); const said = $("said"); while (said.children.length > 40) said.firstElementChild.remove(); // the conversation stays readable: earlier lines scroll up
@@ -309,15 +314,17 @@ function say(text, done, { keep = false } = {}) {
   const pros = prosody(plain);
   say.finish = null;
   const sm = speechMode(), pace = (sm === "slow" ? 1.7 : sm === "fast" ? 0.45 : 1) * (plan && plan.slow ? 1.3 : 1); // dreamy lines are said a little slower
+  // A recorded human voice for this line, when there is one: it plays and the text-box tick stays quiet.
+  const voiced = !isMuted() && playClip(role || voiceRole(), plain, state.name);
   if (reduced || sm === "off") { el.textContent = plain; stop(); follow(); done && done(); return; }
   /** Skip: show the whole line now (no more typing or blips), then carry on as if it finished. */
-  say.finish = () => { say.finish = null; clearTimeout(typing); el.textContent = plain; stop(); follow(); done && done(); };
+  say.finish = () => { say.finish = null; clearTimeout(typing); stopClip(); el.textContent = plain; stop(); follow(); done && done(); };
   let i = 0, n = 0; el.textContent = ""; box.classList.add("typing"); document.body.classList.add("talking"); refreshEnergy();
   const step = () => {
     const ch = plain[i++]; el.textContent = plain.slice(0, i); follow();
     mood.flick(flickFor(ch));
-    if (/[\p{L}\p{N}]/u.test(ch)) { if (n++ % 2 === 0) { blip(ch, { ...pros[i - 1], wordEnd: !/[\p{L}\p{N}]/u.test(plain[i + 1] || " ") }); teller.classList.toggle("syl"); document.body.classList.toggle("syl"); } }
-    if (i >= plain.length) { say.finish = null; blip("o", { final: true }); stop(); done && done(); return; }
+    if (/[\p{L}\p{N}]/u.test(ch)) { if (n++ % 2 === 0) { if (!voiced) blip(ch, { ...pros[i - 1], wordEnd: !/[\p{L}\p{N}]/u.test(plain[i + 1] || " ") }); teller.classList.toggle("syl"); document.body.classList.toggle("syl"); } }
+    if (i >= plain.length) { say.finish = null; if (!voiced) blip("o", { final: true }); stop(); done && done(); return; }
     typing = setTimeout(step, (PAUSE[ch] || (ch === " " ? 34 : 26)) * pace);
   };
   step();
@@ -635,13 +642,18 @@ async function reveal(sys, options, question = "") {
   const words = line(P(), "reveal", { name: state.name, system: sys.label, result: headline(r.embeds[0], r.headline) }) || speech(sys.command, state.name, r.embeds[0], Math.random, r.headline);
   const text = r.embeds.map((e) => [e.description, ...(e.fields || []).map((f) => f.name + ": " + f.value)].join(" ")).join(" ");
   const lore = codexNotes(state.prog, sys.key, r, themeOf);
-  state.last = { sys, r, words, files, text, deeper: deeperPages(r, question, lore), di: 0, quips: 0 };
+  // Before record(): is this system new to them, and which entries are new or have come before? (personality commentary)
+  const items = [...new Set(((CODEX[sys.key] && CODEX[sys.key].items(r)) || []).filter(Boolean))], seenB = ((state.prog.seen || {})[sys.key]) || {};
+  const firstSys = !(state.prog.systems || {})[sys.key], freshI = items.find((i) => !seenB[i]), againI = items.find((i) => seenB[i]);
+  const remark = firstSys ? personaSays(pid(), "first", { system: sys.label, name: state.name }) : freshI && Math.random() < 0.6 ? personaSays(pid(), "fresh", { item: freshI, name: state.name })
+    : againI && Math.random() < 0.6 ? personaSays(pid(), "again", { item: againI, name: state.name }) : null;
+  state.last = { sys, r, words, files, text, items, result: headline(r.embeds[0], r.headline), deeper: deeperPages(r, question, lore), di: 0, quips: 0 };
   logEvent("reading", sys.emoji, `${sys.label}${question ? ` · “${question.slice(0, 80)}”` : ""}: ${headline(r.embeds[0], r.headline)}`, null,
     [["System", sys.label], ["Your question", question || ""], ["Headline", headline(r.embeds[0], r.headline)], ["The Oracle said", words], ...r.embeds.flatMap((e) => [[e.title || "Reading", e.description || ""], ...(e.fields || []).map((f) => [f.name, f.value])])]);
   useRead(state.prog); const gain = record(state.prog, sys.key, r); musicNews(); setTimeout(collectNews, reduced ? 0 : 4200); saveProgress(); showStats(); trophyNews(recordReading(state.prog, available(MODULES).length));
   const a = answer(question, text, state.name, r.analysis);
-  const pages = [{ text: words, mood: "wow" }, { text: deliver(pid(), a.line, { name: state.name }), mood: question ? moodForTone(a.tone) : "think" },
-    ...(lore.length > 1 ? [{ text: `Your Codex adds this, ${state.name}. ${lore.slice(1, 3).join(" ")}`, mood: "think" }] : []), { text: joke(sys.key), after: "laugh" }];
+  const pages = [{ text: words, mood: "wow" }, ...(remark ? [{ text: remark, mood: "joy" }] : []), { text: deliver(pid(), a.line, { name: state.name }), mood: question ? moodForTone(a.tone) : "think" },
+    ...(lore.length > 1 ? [{ text: `${personaSays(pid(), "codex", { name: state.name }) || `Your Codex adds this, ${state.name}.`} ${lore.slice(1, 3).join(" ")}`, mood: "think" }] : []), { text: joke(sys.key), after: "laugh" }];
   if (pid() === "standup") setTimeout(rimshot, 400);
   talkThrough(pages, () => { afterReading(); reward(gain, sys); });
 }
@@ -661,9 +673,10 @@ function outOfReadings(sys) {
 function afterReading() {
   const L = state.last, more = L.di < L.deeper.length;
   ui(`<details class="written"><summary>📜 The full written reading</summary><div id="written"></div></details>`);
-  ctl(`<div class="choices"><button class="c main" type="button" id="deeper" ${more ? "" : "disabled"}>🔮 ${more ? "Go deeper" : "That's the bottom of the well"}</button><button class="c" type="button" id="askq">❓ Ask another question</button><button class="c" type="button" id="save">📖 Save to journal</button><button class="c" type="button" id="back">✦ Another reading</button>${L.files.length ? `<button class="c" type="button" id="big">🔍 Enlarge the art</button>` : ""}</div>`);
+  ctl(`<div class="choices"><button class="c main" type="button" id="deeper" ${more ? "" : "disabled"}>🔮 ${more ? "Go deeper" : "That's the bottom of the well"}</button>${SPECIALS[pid()] ? `<button class="c" type="button" id="special" title="${esc(SPECIALS[pid()].pitch)}">${SPECIALS[pid()].button}</button>` : ""}<button class="c" type="button" id="askq">❓ Ask another question</button><button class="c" type="button" id="save">📖 Save to journal</button><button class="c" type="button" id="back">✦ Another reading</button>${L.files.length ? `<button class="c" type="button" id="big">🔍 Enlarge the art</button>` : ""}</div>`);
   $("deeper").onclick = goDeeper;
   $("askq").onclick = askAgain;
+  if ($("special")) $("special").onclick = () => talkThrough(special(pid(), { name: state.name, sys: L.sys, result: L.result, items: L.items || [], prog: state.prog, themeOf }), afterReading, { keep: true });
   $("save").onclick = (e) => { saveJournal(L); e.target.textContent = "✓ Saved"; e.target.disabled = true; };
   $("back").onclick = greet;
   if ($("big")) $("big").onclick = () => zoom(L.files[0]);
@@ -675,7 +688,8 @@ function goDeeper() {
   const L = state.last; deepen();
   const pages = L.deeper.slice(L.di, L.di + (L.di < (L.deeper.exams || 0) ? 1 : 2)); // personal examinations come one at a time L.di += pages.length;
   if (state.q && L.di <= 2) pages.push(`Hold your question close: “${state.q}”. This is the part that touches it.`);
-  if (L.di >= L.deeper.length) pages.push(`That's everything the glass will show me, ${state.name}. Any more and I'd be making it up, and I have standards.`);
+  const lead = personaSays(pid(), "deep", { name: state.name, system: L.sys.label }); if (lead && Math.random() < 0.7) pages.unshift(lead);
+  if (L.di >= L.deeper.length) pages.push(personaSays(pid(), "bottom", { name: state.name }) || bottomLine(state.name));
   else pages.push(joke(L.sys.key));
   talkThrough(pages, afterReading, { keep: true });
 }
@@ -793,7 +807,7 @@ function applyLook(over = {}) {
     else if (!ws && au) au.remove(); }
   root.dataset.vibe = vibe.id; starColors = vibe.stars || starColors;
   if (applyLook.vibe !== vibe.id) { applyLook.vibe = vibe.id; $("vfx-o").innerHTML = vibeFx(vibe.id, "o"); $("vfx-t").innerHTML = vibeFx(vibe.id, "t"); }
-  const v = item(p.voice); setVoiceStyle(HOST().voice || (v ? v.v : null));
+  setVoiceStyle(HOST().voice || {}); // the soft text-box tick for lines without a recording; the voices themselves are human recordings (voices.js)
   paintHost(svg, p, "t");
   // every candle in the Chamber (Memory's candle row, the séance wax) burns in the equipped candles
   root.style.setProperty("--cw1", fl.wax[0]); root.style.setProperty("--cw2", fl.wax[1]);
@@ -900,8 +914,8 @@ function showStore(tab = "outfit", opener = null) {
   $("ui").querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { trying = null; wear(b.dataset.w); const it = lookItem(b.dataset.w); showStore(tab, talk(it.kind, "tryon", it)); }));
   $("ui").querySelectorAll("[data-listen]").forEach((b) => (b.onclick = () => { const it = item(b.dataset.listen); player.preview(b.dataset.listen); say(talk("record", "tryon", it)); }));
   $("ui").querySelectorAll("[data-hearp]").forEach((b) => (b.onclick = () => { const it = item(b.dataset.hearp), Q = persona(it.id);
-    say(`${talk("persona", "tryon", it)} ${line(Q, "greet", { name: state.name }) || greeting(state.name)} ${personaQuip(it.id, state.name, []) || quip("iching", state.name, [])}`); }));
-  $("ui").querySelectorAll("[data-hear]").forEach((b) => (b.onclick = () => { const cur = item(p.voice); setVoiceStyle(item(b.dataset.hear).v); say(talk("voice", "tryon", item(b.dataset.hear)), () => setVoiceStyle(cur ? cur.v : null)); }));
+    say(`${talk("persona", "tryon", it)} ${line(Q, "greet", { name: state.name }) || greeting(state.name)} ${personaQuip(it.id, state.name, []) || quip("iching", state.name, [])}`, null, { role: "persona:" + it.id }); }));
+  $("ui").querySelectorAll("[data-hear]").forEach((b) => (b.onclick = () => say(talk("voice", "tryon", item(b.dataset.hear)), null, { role: "oracle:" + b.dataset.hear })));
   $("ui").querySelectorAll("[data-cr]").forEach((b) => (b.onclick = () => { const L = (p.look ||= {}); L[b.dataset.cr] = b.dataset.v; saveProgress(); applyLook(); flourish("avatar"); mood.emote(b.dataset.cr === "iris" || b.dataset.cr === "pupil" ? "wink" : "joy", { quiet: true }); showStore("creator", "Ooh. Let me see in the glass."); }));
   $("ui").querySelectorAll("[data-slot]").forEach((b) => (b.onclick = () => slotTap(b.dataset.slot)));
   $("ui").querySelectorAll("[data-cr-reset]").forEach((b) => (b.onclick = () => { p.look = {}; saveProgress(); applyLook(); showStore("creator", "Back to my natural look. Classic."); }));

@@ -11,15 +11,15 @@ test("tone reads go and wait", () => {
 });
 const A = { data: ["Dealt: The Sun"], patterns: ["One Major card."], conclusions: ["The matter may be larger than it looks."], questions: ["What would change the picture?"], method: ["Drawn from 78."] };
 test("answers describe the lean and possible meanings, never a verdict or advice", () => {
-  assert.match(answer("Should I launch?", good, "Frank", A).line, /evidence, not verdicts.*\*\*leans (gently )?toward (openness|movement)/);
+  assert.match(answer("Should I launch?", good, "Frank", A).line, /\*\*leans (gently )?toward (openness|movement)/);
   assert.match(answer("Should I launch?", bad, "Frank", A).line, /\*\*leans (gently )?toward caution/);
   for (const q of ["Should I launch?", "When will it happen?", "Should I stay or go?", "What do I need?", ""]) for (const txt of [good, bad]) {
     const l = answer(q, txt, "Frank", A).line;
     assert.doesNotMatch(l, /My answer|\*\*(Yes|No|Not yet)\b/);
     assert.match(l, /may be larger/); assert.match(l, /leaves this open: What would change/);
   }
-  assert.match(answer("When will it happen?", good).line, /^When\? No reading keeps a calendar/);
-  assert.match(answer("Should I stay or go?", good).line, /stays with you.*\*\*Stay\*\*/);
+  assert.match(answer("When will it happen?", good).line, /leans (gently )?toward/); assert.doesNotMatch(answer("When will it happen?", good).line, /\b(soon|days?|weeks?|months?) (from now|away)\b/i);
+  assert.match(answer("Should I stay or go?", good).line, /\*\*Stay\*\*/);
   assert.match(answer("Should I stay or go?", bad).line, /\*\*Go\*\*/);
   assert.match(answer("", good, "Frank").line, /Frank/);
 });
@@ -54,9 +54,9 @@ test("Go deeper examines the member's own data against the reading, one at a tim
   record(p, "chinesezodiac", { embeds: [{}], headline: "Metal Horse · Yang" });
   record(p, "celtic", { embeds: [{}], reading: { tree: "Hawthorn" } });
   const n = codexNotes(p, "tarot", r(["The Sun", "The Star"]), themeOf);
-  assert.ok(n.length >= 4 && n.length <= 6);
+  assert.ok(n.length >= 4 && n.length <= 8);
   for (const x of n) { assert.match(x, /^Because /); assert.match(x, /you may consider/); assert.doesNotMatch(x, /codex/i); assert.doesNotMatch(x, /\d+ of 78|%|chance/); }
-  assert.match(n[0], /^Because The Sun has come to you 3 times before \(joy, success, vitality\), you may consider that joy is still an open question/);
+  assert.match(n[0], /^Because The Sun has come to you 3 times before \(joy, success, vitality\), you may consider/);
   assert.ok(n.some((x) => /^Because your Chinese zodiac is Horse \([^)]+\), and this reading turns on The (Sun|Star) \(/.test(x)));
   assert.ok(n.some((x) => /^Because your Celtic tree is Hawthorn/.test(x)));
   assert.ok(n.some((x) => /^Because The Moon is what your readings have turned to most/.test(x)));
@@ -71,4 +71,31 @@ test("every Codex system with meanings has keywords for its entries", async () =
   for (const [k, name] of [["tarot", "Ten of Cups"], ["lenormand", "Key"], ["magicdeck", "The Eclipse"], ["runes", "Ehwaz"], ["iching", "Hexagram 63"], ["ifa", "Ìrosùn Òtúrá"], ["numerology", "Life Path 7"],
     ["astrology", "Sun in Aries"], ["humandesign", "Projector"], ["mayan", "Lamat"], ["egyptian", "Thoth"], ["celtic", "Alder"], ["chinesezodiac", "Horse"]]) assert.ok(themeOf(k, name).length >= 1, k);
   assert.deepEqual(themeOf("oraclebones", "Yǐ Sì"), []);
+});
+
+test("the answer pools are large and varied, and each opener keeps the house rule", () => {
+  const qs = ["Should I launch?", "Will it work?", "Is this right?", "Can I do it?", "Do they care?", "Must I wait?", "Shall we go?", "Will I win?", "Should I move?", "Is it time?", "Could it change?", "Was it real?"];
+  const yes = new Set(qs.map((q) => answer(q, good, "Frank", A).line.split("**")[0]));
+  assert.ok(yes.size >= 4, "yes/no questions get different openers: " + yes.size);
+  for (const q of qs) assert.match(answer(q, good, "Frank", A).line, /Frank/);
+  const when = new Set(["When will it happen?", "When does it end?", "When will they call?", "When is the move?", "When will I know?", "When can I start?"].map((q) => answer(q, bad, "Frank", A).line.split(".")[0]));
+  assert.ok(when.size >= 3);
+});
+test("the bottom of the well has its own lines", async () => {
+  const { bottomLine } = await import("../activity/src/answer.js");
+  const seen = new Set(Array.from({ length: 5 }, (_, i) => bottomLine("Frank", () => i / 5))); assert.equal(seen.size, 5); for (const l of seen) assert.match(l, /Frank/);
+});
+
+test("cross-Codex Go deeper: varied wording, and other traditions the member draws often are compared too", async () => {
+  const { fresh, record, codexNotes } = await import("../activity/src/game.js");
+  const { themeOf } = await import("../activity/src/codexthemes.js");
+  const tarot = (names) => ({ embeds: [{}], reading: { cards: names.map((name) => ({ name })) } });
+  const p = fresh(); for (let i = 0; i < 3; i++) { record(p, "tarot", tarot(["The Sun"])); record(p, "runes", { embeds: [{}], reading: { runes: [{ name: "Sowilo" }] } }); }
+  record(p, "celtic", { embeds: [{}], reading: { tree: "Hawthorn" } });
+  const n = codexNotes(p, "tarot", tarot(["The Sun", "The Star"]), themeOf);
+  assert.ok(n.some((x) => /^Because (Sowilo keeps appearing in your rune readings|your rune readings often bring Sowilo|Sowilo is a regular in your rune readings)/.test(x)), n.join("\n"));
+  for (const x of n) { assert.match(x, /^Because /); assert.match(x, /you may consider/); assert.doesNotMatch(x, /codex|%|chance|you should|you must/i); }
+  const openers = new Set();
+  for (let k = 0; k < 12; k++) { p.readings++; openers.add(codexNotes(p, "tarot", tarot(["The Sun", "The Star"]), themeOf)[0]); }
+  assert.ok(openers.size >= 3, "the same history is put differently from reading to reading");
 });

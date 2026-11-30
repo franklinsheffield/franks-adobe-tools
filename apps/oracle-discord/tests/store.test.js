@@ -78,7 +78,11 @@ test("room shelves add a store tab, items, talk, and free items", () => {
   assert.ok(free({}).owned.includes("zz-a"));
 });
 
-test("store ids are unique; old cat/ghost voice saves migrate", () => {
+test("store ids are unique; retired synthesised voices move to a human voice without losing anything", () => {
   const ids = ALL.map((s) => s.id); assert.equal(new Set(ids).size, ids.length, ids.filter((x, i) => ids.indexOf(x) !== i).join());
-  const p = free({ owned: ["cat"], voice: "cat" }); assert.equal(p.voice, "meow-voice"); assert.ok(p.owned.includes("meow-voice"));
+  const p = free({ owned: ["cat"], voice: "cat" }); assert.equal(p.voice, "oracle-bright"); assert.ok(p.owned.includes("oracle-bright")); assert.ok(p.owned.includes("cat"), "the Cat avatar stays owned");
+  const q = free({ owned: ["duck", "kazoo", "classic-voice"], voice: "duck" });
+  assert.equal(q.voice, "oracle-elder"); for (const v of ["oracle-elder", "oracle-velvet", "oracle-warm"]) assert.ok(q.owned.includes(v), v);
+  for (const v of ["duck", "kazoo", "classic-voice"]) assert.ok(!q.owned.includes(v), v + " is retired");
+  assert.equal(free({}).voice, "oracle-warm");
 });

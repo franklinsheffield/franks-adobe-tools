@@ -57,6 +57,14 @@ The Chamber hosts rooms, small games listed under "Investigate & learn" (registr
 
 **Shared multiplayer tables** (`activity/tables.mjs`, `activity/src/net.js`): one Durable Object per Discord call and game at `/api/tables?game=&instance=` (WebSocket). Sign-in through Discord, up to 8 people, first to arrive hosts; the host's client runs the game, sends to members with `to()`, others send moves with `up()`; `snap()` saves the game so a new host can resume. Local test: `wrangler dev --var DEV_ROOMS:1`, page `?table=Name`. Tests: `tests/tables.test.js`.
 
+## Human voices (ElevenLabs, pre-rendered)
+
+Every speaking role is a human voice (Frank 2026-11-30; the synthesised store voices are retired and saves move to the closest human voice for free). `activity/src/voices.js` is the cast: 6 Oracle voice variations (the store's Voices shelf), one voice per bought personality, and one per House host (Vell, Altair, Rook, Wren), each with a Voice Design prompt in ElevenLabs' recommended format, a guidance scale, voice settings, a preview script and the word said aloud for `{name}`. `activity/src/voicebank.js` plays a line's recording when one exists (the personality's line, then the House host's, then the Oracle's) and keeps the soft text-box tick for lines without one (a reading's own text, the member's data).
+
+`scripts/render-voices.mjs`: `--dry` counts lines and characters per role (no cost); `--samples` makes Voice Design auditions into `activity/voice/samples/` (not deployed); `--save <audition>` saves an approved audition as a voice and casts it in `activity/voice/cast.json`; `--role <role>` / `--all` render that role's missing lines to `activity/voice/<role>/<key>.mp3` and rewrite `voice-manifest.js`. The key comes from `ELEVENLABS_API_KEY` or the environment's network secret for api.elevenlabs.io.
+
+Bigger pools: answer openers per question type and the end of Go deeper (`answer.js`), the cross-Codex Go deeper lines including other traditions the member draws often (`game.js` `codexNotes`), per-personality deep / bottom / codex / first / fresh / again lines and more jokes (`persona-extras.js`), and each personality's own after-reading routine (`persona-specials.js`: rating, acceptance speech, roast, history lesson, stat sheet, red string, couplet, treasure map, recap reel).
+
 ## Houses (one host per channel)
 `activity/src/hosts/`: the Chamber is an engine with a host per Discord channel. `hostFor()` picks the House from the Activity's channel (or `?house=<id>` for previews), and `/play` opens it from any channel. Everything stays shared: one Essence wallet, Codex, trophies, store, and one music pool and playlist. Each House draws its own music player.
 - **House 1, The Oracle** (`hosts/oracle.js`): every reading and room, her personalities, and the turntable.
