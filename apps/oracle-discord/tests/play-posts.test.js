@@ -56,6 +56,7 @@ test("the Proving Hall gets an Enter card in #board-room, #battle-grounds and it
     assert.ok(!/soon/i.test(LIVE.map((g) => g.name).join()));
   }
   assert.match(hallPost("battle", LIVE).embeds[0].description, /two different Houses/);
+  assert.ok(posts.every((p) => !p.body.embeds[0].description.includes("${")) && hallPost("voice", LIVE).embeds[0].description.includes(`<#${PROVING_HALL.battle}>`));
   assert.match(hallPost("board", LIVE).components[0].components[0].label, /Board Room/);
 });
 test("launching from a Proving Hall channel opens the Board Room with a hall line", () => {
