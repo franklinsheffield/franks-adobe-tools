@@ -1,4 +1,4 @@
-// Decompressor Lab 1.1.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DC-05.
+// Decompressor Lab 1.1.1 for OBS (obs-shaderfilter by Exeldro). Lab suite, DC-05.
 // Digital decay: real JPEG blocks, chroma bleed, bit crush, fax, datamosh, glitch slices, pixel sort.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 
