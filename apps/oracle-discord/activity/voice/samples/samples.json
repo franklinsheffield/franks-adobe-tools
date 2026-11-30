@@ -1,0 +1,716 @@
+{
+  "host-parlour-a": {
+    "role": "host:parlour",
+    "brief": "Native English, with a crisp British accent. Female, 50-55. Studio quality. Persona: reformed stage medium. Emotion: theatrical, wry, conspiratorial. Rich, velvety voice that drops to a confiding aside. Dramatic, slow pacing on the spooky line, then quick and dry on the reveal.",
+    "previews": [
+      {
+        "file": "host-parlour-a-1.mp3",
+        "id": "z4CN9YCwB05yGP8YQcmB",
+        "secs": 23.642625
+      },
+      {
+        "file": "host-parlour-a-2.mp3",
+        "id": "6fNDnQgzhjSmTsAYOERv",
+        "secs": 23.224666666666668
+      },
+      {
+        "file": "host-parlour-a-3.mp3",
+        "id": "uPgzD2csj7TxV7JQRCgs",
+        "secs": 23.721
+      }
+    ]
+  },
+  "oracle-oracle-warm": {
+    "role": "oracle:oracle-warm",
+    "brief": "Native English, General American. Female, 40-45. Studio quality. Persona: wise fortune teller. Emotion: warm, knowing, amused. Warm, mellow timbre with a smile behind the words. Relaxed storyteller pacing, gentle emphasis on the key word of each sentence.",
+    "previews": [
+      {
+        "file": "oracle-oracle-warm-1.mp3",
+        "id": "eYmULUCcbdDRgqWNDYRD",
+        "secs": 17.582208333333334
+      },
+      {
+        "file": "oracle-oracle-warm-2.mp3",
+        "id": "f3BHNU2pzUfrCp6ZIqdb",
+        "secs": 16.432833333333335
+      },
+      {
+        "file": "oracle-oracle-warm-3.mp3",
+        "id": "nnaYLNTzLuYpBZY9ETTs",
+        "secs": 19.306291666666667
+      }
+    ]
+  },
+  "oracle-oracle-temple": {
+    "role": "oracle:oracle-temple",
+    "brief": "Native English, General American. Female, 50-60. Studio quality. Persona: ancient temple priestess. Emotion: solemn, serene, assured. Deep, resonant, low-pitched contralto. Slow and deliberate pacing, drawn out as if savouring each word, never menacing.",
+    "previews": [
+      {
+        "file": "oracle-oracle-temple-1.mp3",
+        "id": "xLwHwfTVldjILdrHYn9o",
+        "secs": 18.940583333333333
+      },
+      {
+        "file": "oracle-oracle-temple-2.mp3",
+        "id": "zx5SN1zPo2Qn3WhqWga4",
+        "secs": 21.082625
+      },
+      {
+        "file": "oracle-oracle-temple-3.mp3",
+        "id": "2JpXUFABXRYHkDLvhiXq",
+        "secs": 18.392
+      }
+    ]
+  },
+  "oracle-oracle-hush": {
+    "role": "oracle:oracle-hush",
+    "brief": "Native English, General American. Female, 30-35. Studio quality. Persona: secret-keeping seer. Emotion: intimate, curious, gentle. Soft, airy near-whisper with crisp diction and forward proximity. Calm, even pacing with small pauses before reveals.",
+    "previews": [
+      {
+        "file": "oracle-oracle-hush-1.mp3",
+        "id": "vNNO5drTwW635bZUqc1k",
+        "secs": 17.97404166666667
+      },
+      {
+        "file": "oracle-oracle-hush-2.mp3",
+        "id": "c0CFa2B5desrq4xpEBvV",
+        "secs": 17.634458333333335
+      },
+      {
+        "file": "oracle-oracle-hush-3.mp3",
+        "id": "GMwmHYlbHBjoqyNqkAUL",
+        "secs": 20.377333333333333
+      }
+    ]
+  },
+  "oracle-oracle-elder": {
+    "role": "oracle:oracle-elder",
+    "brief": "Native English, General American. Elderly woman in her 70s. Studio quality. Persona: grandmotherly storyteller. Emotion: fond, dry, twinkling. Slightly raspy, warm timbre with a gentle crackle. Unhurried, conversational pacing, a dry chuckle at her own jokes.",
+    "previews": [
+      {
+        "file": "oracle-oracle-elder-1.mp3",
+        "id": "n10FD9OqiEzMXHG5tymv",
+        "secs": 18.470375
+      },
+      {
+        "file": "oracle-oracle-elder-2.mp3",
+        "id": "OIGDXgMDYahaWUc6GY9L",
+        "secs": 18.104666666666667
+      },
+      {
+        "file": "oracle-oracle-elder-3.mp3",
+        "id": "oNXukVdGZFIgu2AAwBu5",
+        "secs": 17.26875
+      }
+    ]
+  },
+  "oracle-oracle-velvet": {
+    "role": "oracle:oracle-velvet",
+    "brief": "Native English, General American. Female, 40-45. Studio quality. Persona: midnight confidante. Emotion: smooth, relaxed, teasing. Buttery, smooth, lower-pitched voice. Relaxed, unhurried pacing with a teasing lilt, rich but never breathy.",
+    "previews": [
+      {
+        "file": "oracle-oracle-velvet-1.mp3",
+        "id": "rN247ug28dV1cOjY6IYy",
+        "secs": 18.809958333333334
+      },
+      {
+        "file": "oracle-oracle-velvet-2.mp3",
+        "id": "OwkkrXVLolcABlGCdErE",
+        "secs": 18.392
+      },
+      {
+        "file": "oracle-oracle-velvet-3.mp3",
+        "id": "KIS3cW6AF0zakrzIgivq",
+        "secs": 17.791208333333334
+      }
+    ]
+  },
+  "oracle-oracle-bright": {
+    "role": "oracle:oracle-bright",
+    "brief": "Native English, General American. Female, early 20s. Studio quality. Persona: starry-eyed young oracle. Emotion: delighted, playful, curious. Light, bright, clear timbre. Quick, bouncy pacing that speeds up with excitement, warm laughter.",
+    "previews": [
+      {
+        "file": "oracle-oracle-bright-1.mp3",
+        "id": "Bm54qtFkNlMjzJjHseI1",
+        "secs": 16.302208333333333
+      },
+      {
+        "file": "oracle-oracle-bright-2.mp3",
+        "id": "eD2BzpztbOaGOKByyTLq",
+        "secs": 15.701416666666667
+      },
+      {
+        "file": "oracle-oracle-bright-3.mp3",
+        "id": "OwJfwc6WhKq6B8E770oD",
+        "secs": 16.119375
+      }
+    ]
+  },
+  "persona-deadpan": {
+    "role": "persona:deadpan",
+    "brief": "Native English, General American. Female, 30-35. Studio quality. Persona: unimpressed oracle. Emotion: dry, sarcastic, bored. Flat, low, even-pitched delivery with almost no rise. Slow, deliberate pacing and perfectly timed pauses before each punchline.",
+    "previews": [
+      {
+        "file": "persona-deadpan-1.mp3",
+        "id": "4EDAd1J1nQXJn5QCpCCo",
+        "secs": 17.634458333333335
+      },
+      {
+        "file": "persona-deadpan-2.mp3",
+        "id": "1sUpDnW0TMercNfy3a9V",
+        "secs": 19.410791666666668
+      },
+      {
+        "file": "persona-deadpan-3.mp3",
+        "id": "e0HB0lPClk5Z922o8nHP",
+        "secs": 17.033666666666665
+      }
+    ]
+  },
+  "persona-drama": {
+    "role": "persona:drama",
+    "brief": "Native English, mid-Atlantic stage diction. Female, 40-45. Studio quality. Persona: theatrical diva oracle. Emotion: overwhelmed, ecstatic, tearful. Rich, booming, wide-ranging voice that swoops from a gasp to a shout. Erratic pacing with sudden bursts and dramatic pauses.",
+    "previews": [
+      {
+        "file": "persona-drama-1.mp3",
+        "id": "xfK4ylLMEakZhlAOuPe6",
+        "secs": 22.806708333333333
+      },
+      {
+        "file": "persona-drama-2.mp3",
+        "id": "5gQhVIbfJIQAqhVgZM58",
+        "secs": 23.015708333333333
+      },
+      {
+        "file": "persona-drama-3.mp3",
+        "id": "fOeoSCru5ufvZqP30HRB",
+        "secs": 22.101416666666665
+      }
+    ]
+  },
+  "persona-standup": {
+    "role": "persona:standup",
+    "brief": "Native English, with a thick New York accent. Female, 30-35. Studio quality. Persona: stand-up comic. Emotion: cheeky, confident, playful. Punchy, slightly raspy voice. Fast, rhythmic setup-and-punchline pacing, leaning hard on the last word of each joke.",
+    "previews": [
+      {
+        "file": "persona-standup-1.mp3",
+        "id": "388BOIT8Y9tjRkl7ON1j",
+        "secs": 18.809958333333334
+      },
+      {
+        "file": "persona-standup-2.mp3",
+        "id": "5FpcQEhHJA3TVZKwn0kx",
+        "secs": 17.738958333333333
+      },
+      {
+        "file": "persona-standup-3.mp3",
+        "id": "wqhWTeyKQilkKBSOAhRG",
+        "secs": 15.414041666666666
+      }
+    ]
+  },
+  "persona-grumpy": {
+    "role": "persona:grumpy",
+    "brief": "Native English, General American. Elderly woman in her 80s. Studio quality. Persona: cranky ancient seer. Emotion: grumbling, impatient, secretly fond. Gravelly, raspy, throaty voice. Slow, grumbling pacing with exasperated sighs, softening slightly at the end of a sentence.",
+    "previews": [
+      {
+        "file": "persona-grumpy-1.mp3",
+        "id": "jriE9sspP5RNnWZt4l3c",
+        "secs": 19.358541666666667
+      },
+      {
+        "file": "persona-grumpy-2.mp3",
+        "id": "ehJu4rgMvE7DkRjJtiS4",
+        "secs": 17.37325
+      },
+      {
+        "file": "persona-grumpy-3.mp3",
+        "id": "o9fcYmOB9jnwHA329bPI",
+        "secs": 19.358541666666667
+      }
+    ]
+  },
+  "persona-sports": {
+    "role": "persona:sports",
+    "brief": "Native English, General American. Female, 30-35. Studio quality. Persona: play-by-play sports announcer. Emotion: energetic, excited, passionate. Bright, powerful, projecting voice. Very quick pacing that builds to big shouted calls, fully immersed in the action.",
+    "previews": [
+      {
+        "file": "persona-sports-1.mp3",
+        "id": "cEQTvwOg9l8USMLzbvRo",
+        "secs": 17.634458333333335
+      },
+      {
+        "file": "persona-sports-2.mp3",
+        "id": "5DicpnCIIr9dXmp6m3rB",
+        "secs": 14.525916666666667
+      },
+      {
+        "file": "persona-sports-3.mp3",
+        "id": "9vu9KlO7SXfsepTRFYtl",
+        "secs": 14.029583333333333
+      }
+    ]
+  },
+  "persona-conspiracy": {
+    "role": "persona:conspiracy",
+    "brief": "Native English, General American. Female, 40-45. Studio quality. Persona: paranoid late-night theorist. Emotion: urgent, suspicious, excited. Hushed, slightly nasal voice. Fast, darting pacing with abrupt pauses, dropping to a whisper on the secret parts.",
+    "previews": [
+      {
+        "file": "persona-conspiracy-1.mp3",
+        "id": "hrg8cYiWWyDhc7qvmn8y",
+        "secs": 17.503875
+      },
+      {
+        "file": "persona-conspiracy-2.mp3",
+        "id": "tSJSr2icipn2mHP5KQPh",
+        "secs": 18.65325
+      },
+      {
+        "file": "persona-conspiracy-3.mp3",
+        "id": "oBqMYNlVFpPyezbXMvHR",
+        "secs": 20.481833333333334
+      }
+    ]
+  },
+  "persona-bard": {
+    "role": "persona:bard",
+    "brief": "Native English, with a crisp British accent. Female, 40-45. Studio quality. Persona: Shakespearean stage actress. Emotion: grand, joyful, declamatory. Rich, warm, resonant voice. Measured, musical pacing with a sweeping rise and fall, every line performed to the back row.",
+    "previews": [
+      {
+        "file": "persona-bard-1.mp3",
+        "id": "D9uu07J6bmazP3GuGjzJ",
+        "secs": 16.955291666666668
+      },
+      {
+        "file": "persona-bard-2.mp3",
+        "id": "wWule274K2Dw5ovRemaO",
+        "secs": 16.249958333333332
+      },
+      {
+        "file": "persona-bard-3.mp3",
+        "id": "88pndH7fM3FDQv1RDPGl",
+        "secs": 21.2655
+      }
+    ]
+  },
+  "persona-pirate": {
+    "role": "persona:pirate",
+    "brief": "Native English, with a thick West Country English accent. Female, 40-45. Studio quality. Persona: jolly pirate captain. Emotion: boisterous, hearty, mischievous. Husky, gravelly, lower-pitched voice with rolling Rs. Lively, swaggering pacing and big hearty laughs.",
+    "previews": [
+      {
+        "file": "persona-pirate-1.mp3",
+        "id": "d6gHgic75y0EJkj6MZJr",
+        "secs": 18.104666666666667
+      },
+      {
+        "file": "persona-pirate-2.mp3",
+        "id": "IkfFqgMnFKYwecea7si7",
+        "secs": 18.287541666666666
+      },
+      {
+        "file": "persona-pirate-3.mp3",
+        "id": "PaUxmqw9CFmTffB7q2y6",
+        "secs": 16.537333333333333
+      }
+    ]
+  },
+  "persona-influencer": {
+    "role": "persona:influencer",
+    "brief": "Native English, General American. Female, early 20s. Studio quality. Persona: upbeat lifestyle vlogger. Emotion: bubbly, excited, gushing. Bright, light voice with a little vocal fry. Fast, breezy pacing with rising sentence ends and lots of emphasis.",
+    "previews": [
+      {
+        "file": "persona-influencer-1.mp3",
+        "id": "iqNz5mZT4JrExoVJc4xN",
+        "secs": 15.727541666666667
+      },
+      {
+        "file": "persona-influencer-2.mp3",
+        "id": "crkwADcURick2G0s6Pxd",
+        "secs": 15.727541666666667
+      },
+      {
+        "file": "persona-influencer-3.mp3",
+        "id": "gvbrSxfAWFMv74STUpYe",
+        "secs": 16.746291666666668
+      }
+    ]
+  },
+  "host-alchemist-a": {
+    "role": "host:alchemist",
+    "brief": "Native English, with a crisp British accent. Female, 50-55. Studio quality. Persona: brisk laboratory mentor. Emotion: enthusiastic, precise, warm. Clear, bright, slightly brassy voice. Brisk, energetic pacing, slowing down to stress every safety rule.",
+    "previews": [
+      {
+        "file": "host-alchemist-a-1.mp3",
+        "id": "ySoe7ax2sPlrALyzUmrj",
+        "secs": 20.664666666666665
+      },
+      {
+        "file": "host-alchemist-a-2.mp3",
+        "id": "qaKStn4HbROvhgTaiOVo",
+        "secs": 18.992833333333333
+      },
+      {
+        "file": "host-alchemist-a-3.mp3",
+        "id": "YT0saPtgt994djbBvOxR",
+        "secs": 19.123458333333332
+      }
+    ]
+  },
+  "host-alchemist-b": {
+    "role": "host:alchemist",
+    "brief": "Native English, with a soft Scottish accent. Female, 40-45. Studio quality. Persona: practical chemistry teacher. Emotion: energetic, encouraging, cheeky. Warm, lively timbre. Quick, practical pacing with a laugh when something fizzes.",
+    "previews": [
+      {
+        "file": "host-alchemist-b-1.mp3",
+        "id": "U4bG43Qbu6WvVw8iFc8r",
+        "secs": 20.194458333333333
+      },
+      {
+        "file": "host-alchemist-b-2.mp3",
+        "id": "Ic3A4AuIj6O6RpIj9k3N",
+        "secs": 18.104666666666667
+      },
+      {
+        "file": "host-alchemist-b-3.mp3",
+        "id": "KytLxGfnF5WQwsiSdQzp",
+        "secs": 19.593666666666667
+      }
+    ]
+  },
+  "host-alchemist-c": {
+    "role": "host:alchemist",
+    "brief": "Native English, with a crisp British accent. Female, 60-65. Studio quality. Persona: distinguished professor of chemistry. Emotion: dry, delighted, exacting. Smooth, precise, mid-pitched voice. Measured pacing, crisp consonants, quietly thrilled by every reaction.",
+    "previews": [
+      {
+        "file": "host-alchemist-c-1.mp3",
+        "id": "EDOCHu1htfKN6R05FFH0",
+        "secs": 20.716916666666666
+      },
+      {
+        "file": "host-alchemist-c-2.mp3",
+        "id": "1eVqs4sEHBRbXyYAoePe",
+        "secs": 19.358541666666667
+      },
+      {
+        "file": "host-alchemist-c-3.mp3",
+        "id": "Laa8IwddX9jUxVPIu5X8",
+        "secs": 21.396083333333333
+      }
+    ]
+  },
+  "host-observatory-a": {
+    "role": "host:observatory",
+    "brief": "Native English, General American. Male, 50-55. Studio quality. Persona: patient observatory keeper. Emotion: calm, gentle, quietly amazed. Warm, mellow, low-pitched voice. Slow, relaxed pacing with soft wonder, as if speaking under a night sky.",
+    "previews": [
+      {
+        "file": "host-observatory-a-1.mp3",
+        "id": "NU8qJ8CkdMjxdSpUxF84",
+        "secs": 20.612416666666668
+      },
+      {
+        "file": "host-observatory-a-2.mp3",
+        "id": "6LgpPTavB8b8lgu1SCdi",
+        "secs": 16.563458333333333
+      },
+      {
+        "file": "host-observatory-a-3.mp3",
+        "id": "1ZpW5bwlCNlg8aTAoleY",
+        "secs": 19.82875
+      }
+    ]
+  },
+  "host-observatory-b": {
+    "role": "host:observatory",
+    "brief": "Native English, General American. Male, 60-65. Studio quality. Persona: planetarium narrator. Emotion: serene, reverent, kind. Deep, smooth, resonant voice. Even, deliberate pacing, every pause leaving room for the stars.",
+    "previews": [
+      {
+        "file": "host-observatory-b-1.mp3",
+        "id": "ViSitCB2c9AXstu5UkuY",
+        "secs": 23.590375
+      },
+      {
+        "file": "host-observatory-b-2.mp3",
+        "id": "FZCf4SF2fVVZX8buogsq",
+        "secs": 19.907125
+      },
+      {
+        "file": "host-observatory-b-3.mp3",
+        "id": "MGWl558wMDNQnNn7FrFv",
+        "secs": 20.481833333333334
+      }
+    ]
+  },
+  "persona-standup-m": {
+    "role": "persona:standup",
+    "brief": "Native English, General American. Male, 35-40. Studio quality. Persona: club stand-up comedian. Emotion: loose, confident, mischievous. Warm, slightly gravelly voice. Relaxed, conversational setups that speed into the punchline, a little laugh at his own jokes.",
+    "previews": [
+      {
+        "file": "persona-standup-m-1.mp3",
+        "id": "n3vWgQwFuYoEWtoHmyca",
+        "secs": 18.940583333333333
+      },
+      {
+        "file": "persona-standup-m-2.mp3",
+        "id": "b8oOCfUBbuX0418UdLuN",
+        "secs": 17.817333333333334
+      },
+      {
+        "file": "persona-standup-m-3.mp3",
+        "id": "poRAgstaF8VOxvGYKBXX",
+        "secs": 16.746291666666668
+      }
+    ]
+  },
+  "persona-standup-n": {
+    "role": "persona:standup",
+    "brief": "Native English, General American. Gender-neutral, late 20s, mid-pitched. Studio quality. Persona: observational comic. Emotion: wry, quick, playful. Clear, lively timbre. Snappy pacing with a deadpan beat before each punchline.",
+    "previews": [
+      {
+        "file": "persona-standup-n-1.mp3",
+        "id": "SmsDCHPIfPdVqS1FHlzf",
+        "secs": 17.321
+      },
+      {
+        "file": "persona-standup-n-2.mp3",
+        "id": "AKxXMUq18XZxj8K0323g",
+        "secs": 19.463041666666665
+      },
+      {
+        "file": "persona-standup-n-3.mp3",
+        "id": "F38R1IFDvDXvCu5qzxok",
+        "secs": 15.074458333333334
+      }
+    ]
+  },
+  "persona-sports-m": {
+    "role": "persona:sports",
+    "brief": "Native English, General American. Male, 35-40. Studio quality. Persona: play-by-play sports announcer. Emotion: energetic, excited, passionate. Big, bright, projecting voice. Very quick pacing that builds to huge shouted calls.",
+    "previews": [
+      {
+        "file": "persona-sports-m-1.mp3",
+        "id": "ZYUpl5u2Wi0F3Wxl1V6S",
+        "secs": 15.701416666666667
+      },
+      {
+        "file": "persona-sports-m-2.mp3",
+        "id": "dz19I5prWyaWoccbSadv",
+        "secs": 17.16425
+      },
+      {
+        "file": "persona-sports-m-3.mp3",
+        "id": "WRa4jn5AIoSjcewku4uV",
+        "secs": 14.160166666666667
+      }
+    ]
+  },
+  "persona-sports-n": {
+    "role": "persona:sports",
+    "brief": "Native English, General American. Gender-neutral, 30-35, bright and strong. Studio quality. Persona: sports commentator. Emotion: energetic, excited, passionate. Clear, projecting timbre. Rapid pacing building to big calls.",
+    "previews": [
+      {
+        "file": "persona-sports-n-1.mp3",
+        "id": "qWK1J2DhNa2Mps3PchX8",
+        "secs": 15.074458333333334
+      },
+      {
+        "file": "persona-sports-n-2.mp3",
+        "id": "SyE9ex9UVwWH7Zl08uT5",
+        "secs": 16.850791666666666
+      },
+      {
+        "file": "persona-sports-n-3.mp3",
+        "id": "PEHMtUQ4OTUer8HlGzsy",
+        "secs": 16.563458333333333
+      }
+    ]
+  },
+  "persona-conspiracy-m": {
+    "role": "persona:conspiracy",
+    "brief": "Native English, General American. Male, 40-45. Studio quality. Persona: paranoid late-night theorist. Emotion: urgent, suspicious, excited. Hushed, slightly nasal voice. Fast, darting pacing with abrupt pauses, dropping to a whisper on the secret parts.",
+    "previews": [
+      {
+        "file": "persona-conspiracy-m-1.mp3",
+        "id": "m9038rQyGB1D5UzXudeV",
+        "secs": 16.667916666666667
+      },
+      {
+        "file": "persona-conspiracy-m-2.mp3",
+        "id": "95yThEiDJcUdCBpNLzJf",
+        "secs": 22.519375
+      },
+      {
+        "file": "persona-conspiracy-m-3.mp3",
+        "id": "75VQq8gwRdIORZOEiQyd",
+        "secs": 19.175708333333333
+      }
+    ]
+  },
+  "persona-conspiracy-n": {
+    "role": "persona:conspiracy",
+    "brief": "Native English, General American. Gender-neutral, 30-35, thin and quick. Studio quality. Persona: paranoid late-night theorist. Emotion: urgent, suspicious, excited. Quick, slightly reedy timbre. Darting pacing, whispering the secret parts.",
+    "previews": [
+      {
+        "file": "persona-conspiracy-n-1.mp3",
+        "id": "A66J4Bb9yfJa7WOuvEM4",
+        "secs": 16.563458333333333
+      },
+      {
+        "file": "persona-conspiracy-n-2.mp3",
+        "id": "7SCY1UKNPexMYsgecIFn",
+        "secs": 16.302208333333333
+      },
+      {
+        "file": "persona-conspiracy-n-3.mp3",
+        "id": "KOIXH93TsTyqckrTW9zK",
+        "secs": 18.235291666666665
+      }
+    ]
+  },
+  "persona-bard-m": {
+    "role": "persona:bard",
+    "brief": "Native English, with a crisp British accent. Male, 40-45. Studio quality. Persona: Shakespearean stage actor. Emotion: grand, joyful, declamatory. Rich, warm, resonant baritone. Measured, musical pacing with a sweeping rise and fall.",
+    "previews": [
+      {
+        "file": "persona-bard-m-1.mp3",
+        "id": "9znAkFvCxlcbQSavJ2OC",
+        "secs": 21.31775
+      },
+      {
+        "file": "persona-bard-m-2.mp3",
+        "id": "Pm1wkzc9PeFnKkCQZ5WJ",
+        "secs": 20.612416666666668
+      },
+      {
+        "file": "persona-bard-m-3.mp3",
+        "id": "AX9oje4z7SMSKpBiraRY",
+        "secs": 21.918541666666666
+      }
+    ]
+  },
+  "persona-bard-n": {
+    "role": "persona:bard",
+    "brief": "Native English, with a crisp British accent. Gender-neutral, 30-35, clear and musical. Studio quality. Persona: travelling minstrel. Emotion: grand, joyful, declamatory. Clear, ringing timbre. Musical, lilting pacing, every line performed.",
+    "previews": [
+      {
+        "file": "persona-bard-n-1.mp3",
+        "id": "GNKIgRuXpfsonvG27NpE",
+        "secs": 16.615708333333334
+      },
+      {
+        "file": "persona-bard-n-2.mp3",
+        "id": "1Ib3ZgqPZch6S3IHf37v",
+        "secs": 18.836083333333335
+      },
+      {
+        "file": "persona-bard-n-3.mp3",
+        "id": "kc0uuvZxXLKahOlo3LWx",
+        "secs": 16.302208333333333
+      }
+    ]
+  },
+  "persona-pirate-m": {
+    "role": "persona:pirate",
+    "brief": "Native English, with a thick West Country English accent. Male, 45-50. Studio quality. Persona: jolly pirate captain. Emotion: boisterous, hearty, mischievous. Husky, gravelly, low voice with rolling Rs. Lively, swaggering pacing and big hearty laughs.",
+    "previews": [
+      {
+        "file": "persona-pirate-m-1.mp3",
+        "id": "w55EZ2zwYMAxvXARcTke",
+        "secs": 17.686708333333332
+      },
+      {
+        "file": "persona-pirate-m-2.mp3",
+        "id": "rPMFsZXerWkje2zAiWHZ",
+        "secs": 17.503875
+      },
+      {
+        "file": "persona-pirate-m-3.mp3",
+        "id": "C23K3TUsOKK3xziOf6mF",
+        "secs": 16.746291666666668
+      }
+    ]
+  },
+  "persona-pirate-n": {
+    "role": "persona:pirate",
+    "brief": "Native English, with a thick West Country English accent. Gender-neutral, 35-40, husky. Studio quality. Persona: jolly pirate deckhand. Emotion: boisterous, hearty, mischievous. Husky, mid-pitched timbre with rolling Rs. Swaggering pacing and hearty laughs.",
+    "previews": [
+      {
+        "file": "persona-pirate-n-1.mp3",
+        "id": "GHG9c0QW4yY5W9kOcG6P",
+        "secs": 18.992833333333333
+      },
+      {
+        "file": "persona-pirate-n-2.mp3",
+        "id": "ija33MljaX7OogxAD2Ex",
+        "secs": 17.556083333333333
+      },
+      {
+        "file": "persona-pirate-n-3.mp3",
+        "id": "MwRj7Pz5zOeahUhvzoxg",
+        "secs": 16.746291666666668
+      }
+    ]
+  },
+  "host-scriptorium-a": {
+    "role": "host:scriptorium",
+    "brief": "Native English, with a soft British accent. Gender-neutral, 30-35, soft and mid-pitched. Studio quality. Persona: meticulous manuscript archivist. Emotion: gentle, precise, delighted. Light, clear, mid-pitched voice with crisp consonants. Quiet, measured pacing, brightening at small details.",
+    "previews": [
+      {
+        "file": "host-scriptorium-a-1.mp3",
+        "id": "SJxhqFG9psFxGvoRsuUm",
+        "secs": 18.418125
+      },
+      {
+        "file": "host-scriptorium-a-2.mp3",
+        "id": "5ciifpPJF1hCkqJGpn7i",
+        "secs": 16.537333333333333
+      },
+      {
+        "file": "host-scriptorium-a-3.mp3",
+        "id": "3f7PD0IygtQNoEz8W3eH",
+        "secs": 20.716916666666666
+      }
+    ]
+  },
+  "host-scriptorium-b": {
+    "role": "host:scriptorium",
+    "brief": "Native English, with a soft British accent. Gender-neutral, 40-45, low and mid-pitched. Studio quality. Persona: dry-witted librarian. Emotion: dry, calm, amused. Smooth, even timbre. Library-quiet, steady pacing with a dry aside.",
+    "previews": [
+      {
+        "file": "host-scriptorium-b-1.mp3",
+        "id": "m4HWaSuVDrQrRCgZzXeP",
+        "secs": 18.940583333333333
+      },
+      {
+        "file": "host-scriptorium-b-2.mp3",
+        "id": "yBKnLrRWxkn2UsEoew1I",
+        "secs": 15.544666666666666
+      },
+      {
+        "file": "host-scriptorium-b-3.mp3",
+        "id": "hplGxblpZpvg8LjsUMXQ",
+        "secs": 19.82875
+      }
+    ]
+  },
+  "host-scriptorium-c": {
+    "role": "host:scriptorium",
+    "brief": "Native English, with a soft British accent. Gender-neutral, early 20s, light and airy. Studio quality. Persona: earnest young scribe. Emotion: eager, warm, curious. Light, warm timbre. Gentle pacing that quickens with excitement over a good find.",
+    "previews": [
+      {
+        "file": "host-scriptorium-c-1.mp3",
+        "id": "zCFY5rLSVvsjlnZqhJik",
+        "secs": 18.104666666666667
+      },
+      {
+        "file": "host-scriptorium-c-2.mp3",
+        "id": "BGYoEzaJAath2KI9Ddcl",
+        "secs": 17.869583333333335
+      },
+      {
+        "file": "host-scriptorium-c-3.mp3",
+        "id": "GAFe7TV94bZu7b2AqeMK",
+        "secs": 15.832
+      }
+    ]
+  }
+}

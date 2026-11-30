@@ -41,4 +41,9 @@ for (const f of readdirSync(new URL("src/fonts/", here))) if (f.endsWith(".woff2
 // Music (Frank's soundtracks, music.js): served as static files beside the page.
 mkdirSync(new URL("music/", dist), { recursive: true });
 for (const f of readdirSync(new URL("music/", here))) if (f.endsWith(".mp3")) copyFileSync(new URL("music/" + f, here), new URL("music/" + f, dist));
+// Human voice recordings (voices.js, scripts/render-voices.mjs): activity/voice/<role>/<key>.mp3 beside the page. Auditions stay out.
+for (const d of existsSync(new URL("voice/", here)) ? readdirSync(new URL("voice/", here), { withFileTypes: true }) : []) if (d.isDirectory() && d.name !== "samples") {
+  mkdirSync(new URL(`voice/${d.name}/`, dist), { recursive: true });
+  for (const f of readdirSync(new URL(`voice/${d.name}/`, here))) if (f.endsWith(".mp3")) copyFileSync(new URL(`voice/${d.name}/${f}`, here), new URL(`voice/${d.name}/${f}`, dist));
+}
 console.log("Oracle Chamber built:", MODULES.join(", "));
