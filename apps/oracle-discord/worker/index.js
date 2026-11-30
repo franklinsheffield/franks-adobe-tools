@@ -75,6 +75,8 @@ export default {
       const id = it.data.custom_id;
       if (id === "oracle:menu") return json(menuMessage(env, who));
       if (id === PLAY_ID) return env.ACTIVITY_READY === "true" ? json({ type: 12 }) : say("The Houses open soon. Try /oracle for now."); // the pinned Play cards
+      // A ♟-board-room-games post's Enter button (src/board-forum.js): launch here; the Activity reads the post to pick the game.
+      if (id.startsWith(PLAY_ID + ":")) return env.ACTIVITY_READY === "true" ? json({ type: 12 }) : say("The Board Room opens soon. Try /oracle for now.");
       if (id === "oracle:chamber") {
         if (env.ACTIVITY_READY === "true") return json({ type: 12 }); // launch the Oracle Chamber Activity
         return say("✨ The Oracle Chamber is still being built. For now, the Oracle reads for you right here: press **Another reading**.");

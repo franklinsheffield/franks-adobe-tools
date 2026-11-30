@@ -11,6 +11,7 @@
 //   GET  /api/wallet  Bearer <access_token> -> { credits }  (Essence earned outside the game: Scholar's Path, Trial prizes; src/wallet.js)
 //   POST /api/wallet/grant  x-wallet-key: WALLET_KEY { userId, key, amount } -> { ok, fresh }  (Trial runner and staff)
 //   POST /api/pass  Bearer <access_token> { item, guildId } -> { ok, until, progress }  (buy a pass, e.g. Pixel Scape, with Essence)
+//   GET  /api/forum-game?channel=<thread id>  Bearer <access_token> -> { game }  (the ♟-board-room-games post the Activity was launched from)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
@@ -22,6 +23,7 @@ import { grantFor, rolesWanted, rolesDiff } from "./src/levels.js";
 import { liveJob, overCap, monthOf, dayOf, LIVE_MODEL } from "./src/livevoice.js";
 import { castOf } from "./src/voices.js";
 import CAST from "./voice/cast.json" with { type: "json" };
+import { gameOfMessage } from "../src/board-forum.js";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -251,6 +253,19 @@ async function keptVoice(path, env) {
   return b ? new Response(b, { headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=31536000, immutable" } }) : json({ error: "not found" }, 404);
 }
 
+/** Which Board Room game a ♟-board-room-games post is for. A forum post's thread id is also its first message's id, and that
+ * message (posted by our bot, scripts/board-forum.js) carries a button "house:play:<game>". Cached in KV for a day. */
+export async function forumGame(env, channelId, fetchImpl = fetch) {
+  if (!env.DISCORD_BOT_TOKEN || !/^\d{5,25}$/.test(String(channelId || ""))) return null;
+  const key = "forumgame:" + channelId;
+  if (env.PROFILES) { const hit = await env.PROFILES.get(key, "json"); if (hit) return hit.game; }
+  const r = await fetchImpl(`https://discord.com/api/v10/channels/${channelId}/messages/${channelId}`, { headers: { authorization: "Bot " + env.DISCORD_BOT_TOKEN } }).catch(() => null);
+  const m = r && r.ok ? await r.json().catch(() => null) : null;
+  const game = m && m.author && String(m.author.id) === String(env.DISCORD_APP_ID) ? gameOfMessage(m) : null;
+  if (env.PROFILES) await env.PROFILES.put(key, JSON.stringify({ game }), { expirationTtl: game ? 86400 : 3600 });
+  return game;
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname.replace(/^\/\.proxy/, "");
@@ -318,6 +333,13 @@ export default {
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       const { guildId } = await req.json().catch(() => ({}));
       return json(await boostCheck(env, me.id, guildId));
+    }
+    if (path === "/api/forum-game") {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      return json({ game: await forumGame(env, url.searchParams.get("channel")) });
     }
     if (path === "/api/level") {
       if (req.method !== "POST") return json({ error: "POST only" }, 405);

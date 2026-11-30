@@ -39,7 +39,7 @@ import { cipherdesk, cipherdeskCodex } from "./cipherdesk/room.js";
 import { blackchamber, blackchamberCodex } from "./blackchamber/room.js";
 import { codexclash, codexclashCodex } from "./codex/room.js";
 import { gambit, gambitCodex } from "./gambit/room.js";
-import { boardroom, boardroomCodex, hallOf } from "./boardroom/room.js";
+import { boardroom, boardroomCodex, hallOf, BOARD_GAMES } from "./boardroom/room.js";
 import { FRAMED, framedCodex } from "./boardroom/games.js";
 import { illuminator, illuminatorCodex } from "./illuminator/room.js";
 import { SCRIPTORIUM_TOYS, plateSvg } from "./toys/scriptorium.js"; // the House toys (no scores): Just for fun tab
@@ -1481,7 +1481,17 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
 /** Launched from a Proving Hall channel (Enter button or /play in #♟️-board-room, #⚔️-battle-grounds or its voice room): go straight to the Board Room. */
 function hallStart() {
   const hall = hallOf(state.channelId);
-  if (hall && !needsDoors(state.prog, state.gate) && houseOpen()) openRoom("boardroom", { hall });
+  if (hall && !needsDoors(state.prog, state.gate) && houseOpen()) return openRoom("boardroom", { hall });
+  if (!hall) forumStart();
+}
+/** Launched from a ♟-board-room-games post (src/board-forum.js): open that post's game, or the Board Room if it isn't live yet. */
+async function forumStart() {
+  if (!state.token || !state.channelId || needsDoors(state.prog, state.gate) || !houseOpen()) return;
+  const j = await fetch(api("/api/forum-game?channel=" + encodeURIComponent(state.channelId)), { headers: { authorization: "Bearer " + state.token } }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!j || !j.game || state.inRoom) return; // not a forum post, or the member already walked into a room
+  const g = BOARD_GAMES.find((x) => x.id === j.game);
+  if (g && g.status === "live" && g.room && ROOMS.some((r) => r.id === g.room)) return openRoom(g.room);
+  openRoom("boardroom", { hall: "board" });
 }
 
 // ---- one Essence (wallet.js): Essence earned outside the game (Scholar's Path, Trial prizes) is paid in here ----
