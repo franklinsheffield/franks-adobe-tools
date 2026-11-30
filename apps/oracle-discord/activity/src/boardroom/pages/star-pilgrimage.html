@@ -887,12 +887,13 @@ body.online #seatList .chip { display: none; }
     render(); talk('watcher', 'start'); maybeAI();
   }
 
-  function marble(x, y, col, r, watcher) {
+  function marble(x, y, col, r, watcher, at) {
+    const box = el('g', at != null ? { 'data-m': at } : {}, svg); // one group per marble, so it can slide
     const id = 'm' + col.replace('#', '');
     if (!svg.querySelector('#' + id)) { const g = svg.querySelector('defs') || el('defs', {}, svg); const rg = el('radialGradient', { id, cx: '35%', cy: '30%', r: '75%' }, g); el('stop', { offset: '0', 'stop-color': '#FFFFFF', 'stop-opacity': .95 }, rg); el('stop', { offset: '.28', 'stop-color': col }, rg); el('stop', { offset: '1', 'stop-color': col, 'stop-opacity': .55 }, rg); }
-    if (watcher) { el('circle', { cx: x, cy: y, r, fill: '#17122B', stroke: '#E0B25A', 'stroke-width': 1.6 }, svg); Boards.watermark(svg, x, y + 1, r * .62, 'eye', '#E0B25A', .9); return; }
-    el('circle', { cx: x, cy: y + 2, r, fill: '#000', opacity: .35 }, svg);
-    el('circle', { cx: x, cy: y, r, fill: `url(#${id})`, stroke: col, 'stroke-width': 1.2 }, svg);
+    if (watcher) { el('circle', { cx: x, cy: y, r, fill: '#17122B', stroke: '#E0B25A', 'stroke-width': 1.6 }, box); Boards.watermark(box, x, y + 1, r * .62, 'eye', '#E0B25A', .9); return; }
+    el('circle', { cx: x, cy: y + 2, r, fill: '#000', opacity: .35 }, box);
+    el('circle', { cx: x, cy: y, r, fill: `url(#${id})`, stroke: col, 'stroke-width': 1.2 }, box);
   }
 
   function render() {
@@ -929,7 +930,7 @@ body.online #seatList .chip { display: none; }
     for (let i = 0; i < SP.N; i++) {
       const [x, y] = P(i), v = G.board[i];
       el('circle', { cx: x, cy: y, r: S * .5, fill: '#0A0716', stroke: '#4A3C82', 'stroke-width': 1 }, svg);
-      if (v != null) marble(x, y, v === 'W' ? '#17122B' : colorOf(v), S * .58, v === 'W');
+      if (v != null) marble(x, y, v === 'W' ? '#17122B' : colorOf(v), S * .58, v === 'W', i);
       if (froms.has(i)) el('circle', { cx: x, cy: y, r: S * .72, fill: 'none', stroke: sel === i ? '#F4F1FF' : '#22E5FF', 'stroke-width': sel === i ? 2.6 : 1.4, opacity: sel === i ? 1 : .75 }, svg);
       if (tos.has(i)) el('circle', { cx: x, cy: y, r: S * .3, fill: '#FF3DB8', class: 'hint' }, svg);
       if (L && L.to === i && v != null) el('circle', { cx: x, cy: y, r: 3.5, fill: '#F4F1FF' }, svg);
@@ -987,6 +988,8 @@ body.online #seatList .chip { display: none; }
     if (m.type === 'resign') lastEvent = `${nameOf(mover)} left the pilgrimage.`;
     if (fx.watcherShift) { lastEvent += `<br><b style="color:var(--cyan)">👁️ The Watcher turns ring ${fx.watcherShift.ring}${fx.scatter ? ' and its dark marbles drift to new holes' : ''}.</b>`; Pieces.play('crown'); talk('watcher', 'think'); }
     sel = null; render();
+    if (m.type === 'move') { const end = fx.worm && !fx.worm.blocked ? fx.worm.to : m.path[m.path.length - 1], g = svg.querySelector(`[data-m="${end}"]`);
+      Pieces.slide(g, m.path.map(P).concat(end !== m.path[m.path.length - 1] ? [P(end)] : [])); }
     if (fx.worm && !fx.worm.blocked) { const [x, y] = P(fx.worm.to); Pieces.flare(svg, x, y, S, '#B48CFF'); }
     if (G.result) { Pieces.play(isAI(G.result.winner) ? 'lose' : 'win'); if (isAI(G.result.winner)) talk('watcher', 'win'); else if (house(G.result.winner)) talk(house(G.result.winner), 'win'); }
   }

@@ -869,7 +869,7 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
   const RIM = { w: 'w', b: 'b' }, PAD = 54, SQ3 = Math.sqrt(3);
   let size = 11, mode = 'classic', vsAI = false, you = 'w', houseW = 'observatory', houseB = 'seance', chosen = { w: 'observatory', b: 'seance' }, canChoose = false;
-  let G, matchId, reported, svg, thinking = false, lastEvent = '', casting = null, pendingFrom = null, flash = null;
+  let G, matchId, reported, svg, thinking = false, lastEvent = '', casting = null, pendingFrom = null, flash = null, popped = null;
 
   // ---- online play in the Oracle Chamber (Arcade.embed): the room seats two players and relays moves ----
   let NET = { online: false, side: null, mine: () => true, sent: () => {} }, SEED = null;
@@ -957,7 +957,8 @@ body.online .local-only, body.online [data-local] { display: none !important; }
       el('path', { d: hexPath(i, .97), fill: fog ? 'url(#hx-fog)' : 'url(#hx-cell)', stroke: '#6C58B8', 'stroke-width': 1.1 }, svg);
       if (fog && !G.board[i]) { const t = el('text', { x, y: y + (fog === 'hidden' ? 7 : 6), 'text-anchor': 'middle', 'font-size': fog === 'hidden' ? R * .7 : R * .62, fill: '#F4F1FF', 'font-family': 'Uncial Antiqua, serif', opacity: .85, 'pointer-events': 'none' }, svg); t.textContent = FOG_GLYPH[fog]; }
       if (sealed) { el('path', { d: hexPath(i, .9), fill: '#05040C', opacity: .8 }, svg); Boards.watermark(svg, x, y, R * .45, 'moon', '#22E5FF', .8); }
-      if (G.board[i]) Pieces.draw(svg, x, y, R * .74, lookOf(G.board[i]), RIM[G.board[i]]);
+      if (G.board[i]) { const g = Pieces.draw(svg, x, y, R * .74, lookOf(G.board[i]), RIM[G.board[i]]); // the newest stone drops in
+        const L = G.log[G.log.length - 1]; if (L && L.i === i && (L.type === 'place' || L.type === 'swap') && popped !== G.log) { popped = G.log; Pieces.pop(g, x, y); } }
       if (winSet.has(i)) el('circle', { cx: x, cy: y, r: R * .82, fill: 'none', stroke: '#F4F1FF', 'stroke-width': 3 }, svg);
       if (last && last.i === i && G.board[i]) el('circle', { cx: x, cy: y, r: 4.5, fill: '#F4F1FF' }, svg);
       if (flash && flash.i === i) el('path', { d: hexPath(i, .97), fill: flash.color, opacity: .3, 'pointer-events': 'none' }, svg);
