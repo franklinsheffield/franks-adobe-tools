@@ -5,7 +5,7 @@
 // A game's post turns live when its BOARD_GAMES status (activity/src/boardroom/room.js) is "live": run send again after that.
 // Never deletes a channel, a thread or a message.
 import { readFileSync } from "node:fs";
-import { FORUM_NAME, FORUM_TOPIC, TAG_LIVE, TAG_SOON, FORUM_GAMES, forumPost, gameOfMessage } from "../src/board-forum.js";
+import { FORUM_NAME, FORUM_TOPIC, TAG_LIVE, TAG_SOON, FORUM_GAMES, forumPost, gameOfMessage, guidePost, isGuide } from "../src/board-forum.js";
 import { PROVING_HALL } from "../src/play-posts.js";
 import { BOARD_GAMES } from "../activity/src/boardroom/room.js";
 
@@ -62,20 +62,21 @@ if (forum && send && wantTags.some((w) => !tags.some((t) => t.name === w.name)))
 }
 const tagId = (name) => (tags.find((t) => t.name === name) || {}).id;
 
-// 2. Posts we already made: the forum's threads owned by the bot, keyed by the game on their first message's button.
-const have = new Map();
+// 2. Posts we already made: the forum's threads owned by the bot, keyed by the game on their first message (button or title).
+const have = new Map(); let guide = null;
 if (forum && forum.id) {
   const active = (await api(`/guilds/${GUILD}/threads/active`)).threads.filter((t) => t.parent_id === forum.id);
   const archived = (await api(`/channels/${forum.id}/threads/archived/public?limit=100`).catch(() => ({ threads: [] }))).threads;
   for (const t of [...active, ...archived].filter((x) => x.owner_id === me.id)) {
     const m = await api(`/channels/${t.id}/messages/${t.id}`).catch(() => null), g = gameOfMessage(m);
     if (g && !have.has(g)) have.set(g, { thread: t, msg: m });
+    else if (!g && !guide && isGuide(m)) guide = { thread: t, msg: m };
   }
 }
 
 // 3. One post per game. New posts go up in reverse so the forum (sorted newest first) reads in FORUM_GAMES order.
 for (const g of [...FORUM_GAMES].reverse()) {
-  const live = isLive(g.id), post = forumPost(g, live, { hallVoice: PROVING_HALL.voice }), tag = tagId(live ? TAG_LIVE : TAG_SOON);
+  const live = isLive(g.id), post = forumPost(g, live), tag = tagId(live ? TAG_LIVE : TAG_SOON);
   const old = have.get(g.id);
   console.log(`${post.name}: ${live ? "OPEN" : "coming soon"}, ${post.message.embeds[0].description.length} chars; ${old ? `edit ${old.thread.id}` : "new post"}`);
   if (!send) continue;
@@ -92,7 +93,28 @@ for (const g of [...FORUM_GAMES].reverse()) {
     fd.append("files[0]", new Blob([readFileSync(new URL(`../assets/board-forum/${post.art}`, import.meta.url))], { type: "image/jpeg" }), post.art);
     const t = await api(`/channels/${forum.id}/threads`, { method: "POST", body: fd });
     threadId = t.id; msgId = (t.message && t.message.id) || t.id;
+    have.set(g.id, { thread: t, msg: { id: msgId } });
   }
   await api(`/channels/${threadId}/pins/${msgId}`, { method: "PUT" }).catch((e) => console.warn(`::warning::could not pin in ${post.name}: ${e.message}`));
   console.log("  done:", link(threadId));
+}
+
+// 4. The one pinned guide post at the top of the forum, with the working link to #♟️-board-room's Enter card and a link to every game post.
+const threads = Object.fromEntries([...have].map(([g, x]) => [g, x.thread.id]));
+const gp = guidePost(threads, { hallVoice: PROVING_HALL.voice });
+console.log(`${gp.name}: ${gp.message.embeds[0].description.length} chars; ${guide ? `edit ${guide.thread.id}` : "new post"}, pinned to the top of the forum`);
+if (send && forum && forum.id) {
+  let tid, mid;
+  if (guide) {
+    tid = guide.thread.id; mid = guide.msg.id;
+    if (guide.thread.thread_metadata && guide.thread.thread_metadata.archived) await api(`/channels/${tid}`, { method: "PATCH", body: JSON.stringify({ archived: false }) });
+    await api(`/channels/${tid}/messages/${mid}`, { method: "PATCH", body: JSON.stringify(gp.message) });
+  } else {
+    const t = await api(`/channels/${forum.id}/threads`, { method: "POST", body: JSON.stringify({ name: gp.name, auto_archive_duration: 10080, message: gp.message }) });
+    tid = t.id; mid = (t.message && t.message.id) || t.id;
+  }
+  await api(`/channels/${tid}`, { method: "PATCH", body: JSON.stringify({ name: gp.name, flags: 2 }) }) // 2 = PINNED: stays at the top of the forum
+    .catch((e) => console.warn(`::warning::could not pin the guide post: ${e.message}`));
+  await api(`/channels/${tid}/pins/${mid}`, { method: "PUT" }).catch(() => {});
+  console.log("  done:", link(tid));
 }

@@ -13,19 +13,25 @@ test("14 games, unique ids, art for each, and every BOARD_GAMES game has a post"
   for (const g of FORUM_GAMES) assert.ok(existsSync(new URL(`../assets/board-forum/${g.id}.jpg`, import.meta.url)), g.id);
   for (const b of BOARD_GAMES) assert.ok(FORUM_GAMES.some((g) => g.id === b.id), b.id);
 });
-test("a live post has an Enter button that launches; a coming-soon post has a disabled one", () => {
-  const g = FORUM_GAMES[0], on = forumPost(g, true, { hallVoice: "1" }), off = forumPost(g, false);
-  const b = on.message.components[0].components[0], s = off.message.components[0].components[0];
-  assert.equal(b.custom_id, forumPlayId(g.id)); assert.ok(b.custom_id.startsWith(PLAY_ID + ":")); assert.ok(!b.disabled);
-  assert.ok(s.disabled); assert.equal(s.label, "Coming soon");
-  assert.equal(gameOfButton(b.custom_id), g.id); assert.equal(gameOfButton(s.custom_id), g.id); assert.equal(gameOfButton(PLAY_ID), null);
-  assert.equal(gameOfMessage(on.message), g.id); assert.equal(gameOfMessage(off.message), g.id);
+test("game posts carry no button (Discord can't launch games in forum posts); the pinned guide links to #board-room", async () => {
+  const { guidePost, isGuide, BOARD_CARD } = await import("../src/board-forum.js");
+  const g = FORUM_GAMES[0], on = forumPost(g, true), off = forumPost(g, false);
+  assert.deepEqual(on.message.components, []); assert.deepEqual(off.message.components, []);
+  assert.match(on.message.embeds[0].description, new RegExp(`<#${BOARD_CARD.channel}>`));
+  assert.equal(gameOfMessage(on.message), g.id); assert.equal(gameOfMessage(off.message), g.id); // re-runs still find the post by title
+  assert.equal(gameOfButton(forumPlayId(g.id)), g.id); assert.equal(gameOfButton(PLAY_ID), null);
+  const gp = guidePost({ [g.id]: "123" }, { hallVoice: "9" });
+  const b = gp.message.components[0].components[0];
+  assert.equal(b.style, 5); assert.ok(b.url.endsWith(`/${BOARD_CARD.channel}/${BOARD_CARD.message}`));
+  const d = gp.message.embeds[0].description;
+  assert.ok(d.includes("<#123>")); for (const x of FORUM_GAMES) assert.ok(d.includes(x.emoji), x.id);
+  assert.ok(d.length <= 4096 && gp.name.length <= 100);
+  assert.ok(isGuide(gp.message)); assert.ok(!isGuide(on.message)); assert.equal(gameOfMessage(gp.message), null);
 });
 test("every post fits Discord's limits", () => {
   for (const g of FORUM_GAMES) for (const live of [true, false]) {
     const p = forumPost(g, live), e = p.message.embeds[0];
     assert.ok(p.name.length <= 100 && e.title.length <= 256 && e.description.length <= 4096, g.id);
-    assert.ok(p.message.components[0].components[0].label.length <= 80 && p.message.components[0].components[0].custom_id.length <= 100);
     assert.ok(!/undefined|\$\{/.test(e.description), g.id);
     assert.equal(e.image.url, `attachment://${g.id}.jpg`);
     assert.deepEqual(p.message.allowed_mentions, { parse: [] });
