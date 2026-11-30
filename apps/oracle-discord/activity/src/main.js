@@ -25,7 +25,7 @@ import { themeOf } from "./codexthemes.js";
 import { CARD_BACK, cardBackSvg } from "./cardbacks.js";
 import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, departments, deptOf, kindLabel, goodsOf, ensureFree, item, buy, voiceLocked, voiceRoleOf, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
 import { setVoiceStyle, sampleVoice, checkout, rimshot, cardDeal, sting } from "./voice-sfx.js";
-import { playClip, stopClip, playSample, clipsFor } from "./voicebank.js";
+import { playClip, stopClip, playSample, clipsFor, setLiveVoice } from "./voicebank.js";
 import { rolesFor } from "./voices.js";
 import { seance, codexHtml as seanceCodex } from "./seance/room.js";
 import { room as decoder, decoderCodex } from "./decoder/room.js";
@@ -1421,6 +1421,18 @@ function showSpeech() { const m = speechMode(); $("speech-ctl").innerHTML = SPEE
 showSpeech();
 
 // ---- start ----
+/** Live voice (livevoice.js): lines with no recording are voiced by the Worker and kept for everyone. Signed-in only.
+ *  When a cap is reached the rest of the session falls back to the text sound. */
+function wireLiveVoice() {
+  let off = false; const got = new Map();
+  setLiveVoice(async (role, tpl) => {
+    if (off) return null; const k = role + "|" + tpl; if (got.has(k)) return got.get(k);
+    const r = await fetch(api("/api/voice"), { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + state.token }, body: JSON.stringify({ role, tpl }) }).catch(() => null);
+    if (!r || !r.ok) { if (r && (r.status === 429 || r.status === 503)) off = true; return null; }
+    const j = await r.json().catch(() => null); if (!j || !j.url) return null;
+    const url = api("/" + j.url); if (got.size > 500) got.clear(); got.set(k, url); return url;
+  });
+}
 /** The loading door: a label and a progress bar on the disabled Enter button until the Chamber is ready. */
 const loadStep = (label, pct) => { const b = $("enter"), bar = document.querySelector("#gate .gate-bar i");
   if (b && b.disabled) { const l = b.querySelector(".gate-load"); if (l) l.textContent = label; } if (bar) bar.style.width = pct + "%"; };
@@ -1440,6 +1452,7 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
       }
     } catch (e) { console.warn("Discord SDK failed to start", e); }
   }
+  if (state.token) wireLiveVoice();
   loadStep("Finding your seat…", 35);
   setHost(hostFor({ channelId: state.channelId, search: location.search })); dressHouse();
   await loadProgress(); loadStep("Counting your Essence…", 55);
