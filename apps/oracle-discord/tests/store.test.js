@@ -5,7 +5,7 @@ import { fresh, record } from "../activity/src/game.js";
 
 const r = { embeds: [{ title: "I Ching · 9 · Small Taming", fields: [] }], reading: {} };
 test("daily Chamber readings grow with rank: 1, 3, 5, unlimited", () => {
-  assert.deepEqual(["Seeker", "Initiate", "Adept", "Magus", "Oracle-touched"].map(dailyLimit), [1, 3, 5, Infinity, Infinity]);
+  assert.deepEqual(["Seeker", "Spark", "Flame", "Star", "Oracle-touched"].map(dailyLimit), [1, 3, 5, Infinity, Infinity]);
 });
 test("a reading uses today's allowance; a day pass adds one for Essence", () => {
   const p = fresh(), now = new Date(2026, 10, 26, 12);

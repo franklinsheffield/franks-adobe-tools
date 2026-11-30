@@ -22,7 +22,7 @@ export const CODEX = {
 };
 
 export const RANKS = [
-  { name: "Seeker", at: 0 }, { name: "Initiate", at: 60 }, { name: "Adept", at: 200 }, { name: "Magus", at: 500 }, { name: "Oracle-touched", at: 1200 },
+  { name: "Seeker", at: 0 }, { name: "Spark", at: 60 }, { name: "Flame", at: 200 }, { name: "Star", at: 500 }, { name: "Oracle-touched", at: 1200 },
 ];
 export const rankOf = (xp) => RANKS.reduce((a, r) => (xp >= r.at ? r : a), RANKS[0]);
 export const nextRank = (xp) => RANKS.find((r) => r.at > xp) || null;
@@ -40,7 +40,7 @@ export const UNLOCKS = [
   { id: "amethyst", kind: "orb", name: "Amethyst", how: "Yours from the start", ok: () => true, f: "none" },
   { id: "teal", kind: "orb", name: "Teal tide", how: "Do 5 readings", ok: (p) => p.readings >= 5, f: "hue-rotate(-115deg) saturate(1.2)" },
   { id: "rose", kind: "orb", name: "Rose quartz", how: "Fill 25 Codex entries", ok: (p) => codexCount(p) >= 25, f: "hue-rotate(40deg) saturate(1.3) brightness(1.1)" },
-  { id: "sunfire", kind: "orb", name: "Sunfire", how: "Reach the rank of Adept", ok: (p) => p.xp >= 200, f: "hue-rotate(120deg) saturate(1.6) brightness(1.15)" },
+  { id: "sunfire", kind: "orb", name: "Sunfire", how: "Reach the rank of Flame", ok: (p) => p.xp >= 200, f: "hue-rotate(120deg) saturate(1.6) brightness(1.15)" },
 ];
 
 export const fresh = () => ({ v: 1, xp: 0, readings: 0, tokens: 0, streak: 0, best: 0, last: "", systems: {}, codex: {}, unlocked: ["velvet", "amethyst"], cloth: "velvet", orb: "amethyst",
