@@ -1480,10 +1480,16 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
 })();
 
 /** Launched from a Proving Hall channel (Enter button or /play in #♟️-board-room, #⚔️-battle-grounds or its voice room): go straight to the Board Room. */
-function hallStart() {
+async function hallStart() {
   const hall = hallOf(state.channelId);
-  if (hall && !needsDoors(state.prog, state.gate) && houseOpen()) return openRoom("boardroom", { hall });
-  if (!hall) forumStart();
+  if (!hall) return forumStart();
+  if (needsDoors(state.prog, state.gate) || !houseOpen()) return;
+  // Sent here by a ♟-board-room-games post's Enter button (Discord can't launch in forum posts): open the game picked there.
+  const j = state.token ? await fetch(api("/api/board-want"), { headers: { authorization: "Bearer " + state.token } }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;
+  const g = j && j.game && BOARD_GAMES.find((x) => x.id === j.game);
+  if (state.inRoom) return;
+  if (g && g.status === "live" && g.room && ROOMS.some((r) => r.id === g.room)) return openRoom(g.room);
+  openRoom("boardroom", { hall });
 }
 /** Launched from a ♟-board-room-games post (src/board-forum.js): open that post's game, or the Board Room if it isn't live yet. */
 async function forumStart() {

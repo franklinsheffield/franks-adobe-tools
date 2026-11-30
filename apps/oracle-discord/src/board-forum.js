@@ -44,6 +44,17 @@ export const FORUM_GAMES = [
 ];
 
 export const forumPlayId = (id) => `${PLAY_ID}:${id}`;
+/** KV key prefix: the game a member picked in the forum, kept 15 minutes for the Activity to open (activity/worker.mjs /api/board-want). */
+export const BOARD_WANT = "boardwant:";
+/** The #♟️-board-room Enter card (scripts/play-posts.js), where Activities can launch. */
+export const BOARD_CARD = { guild: "1530029383404884069", channel: "1576822548124008529", message: "1576860339595911280" };
+/** The ephemeral answer to a forum Enter button: Discord can't launch Activities in forum threads, so send the member to #board-room. */
+export function boardDetour(gameId) {
+  const g = FORUM_GAMES.find((x) => x.id === gameId), name = g ? `**${g.name}**` : "your game";
+  return { type: 4, data: { flags: 64, allowed_mentions: { parse: [] },
+    content: `♟️ Discord can't open games inside forum posts, so ${name} is waiting for you in <#${BOARD_CARD.channel}>.\n**Tap the button below, then press Enter there.** ${name} opens straight away (for the next 15 minutes).`,
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: "Go to the Board Room", emoji: { name: "♟️" }, url: `https://discord.com/channels/${BOARD_CARD.guild}/${BOARD_CARD.channel}/${BOARD_CARD.message}` }] }] } };
+}
 const SOON_PREFIX = "house:soon:";
 /** The game id a forum post's button carries (live or coming soon), or null. */
 export function gameOfButton(customId) {
@@ -67,8 +78,8 @@ export function forumPost(g, live, { hallVoice } = {}) {
     `**Classic:** ${g.classic} · **Players:** ${g.players}`, "",
     "**How to play**", ...g.how.map((l) => `• ${l}`), "",
     ...(live ? [
-      "**Press Enter below** and the game opens right here.",
-      ...(hallVoice ? [`Want a real opponent? Start it in <#${hallVoice}> so everyone in the call shares the table.`] : []),
+      `**Press Enter below**, then tap **Go to the Board Room** and press Enter in <#${BOARD_CARD.channel}>. This game opens straight away (Discord can't open games inside forum posts).`,
+      ...(hallVoice ? [`Want a real opponent? Press Enter here, then join <#${hallVoice}> and start it there, so everyone in the call shares the table.`] : []),
       "", ...HOW_TO_ENTER,
     ] : [
       "🔒 **Coming soon.** This board is still being carved. The Enter button below lights up here the day it opens, so follow this post to hear first.",

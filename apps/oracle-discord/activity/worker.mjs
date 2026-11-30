@@ -11,6 +11,7 @@
 //   GET  /api/wallet  Bearer <access_token> -> { credits }  (Essence earned outside the game: Scholar's Path, Trial prizes; src/wallet.js)
 //   POST /api/wallet/grant  x-wallet-key: WALLET_KEY { userId, key, amount } -> { ok, fresh }  (Trial runner and staff)
 //   POST /api/pass  Bearer <access_token> { item, guildId } -> { ok, until, progress }  (buy a pass, e.g. Pixel Scape, with Essence)
+//   GET  /api/board-want  Bearer <access_token> -> { game }  (the game picked in the forum, opened once in #board-room; then forgotten)
 //   GET  /api/forum-game?channel=<thread id>  Bearer <access_token> -> { game }  (the ♟-board-room-games post the Activity was launched from)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
@@ -23,7 +24,7 @@ import { grantFor, rolesWanted, rolesDiff } from "./src/levels.js";
 import { liveJob, overCap, monthOf, dayOf, LIVE_MODEL } from "./src/livevoice.js";
 import { castOf } from "./src/voices.js";
 import CAST from "./voice/cast.json" with { type: "json" };
-import { gameOfMessage } from "../src/board-forum.js";
+import { gameOfMessage, BOARD_WANT } from "../src/board-forum.js";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -267,6 +268,14 @@ export async function forumGame(env, channelId, fetchImpl = fetch) {
   return game;
 }
 
+/** The game a member picked with a forum post's Enter button (worker/index.js stores it for 15 minutes). Read once, then cleared. */
+export async function boardWant(env, userId) {
+  if (!env.PROFILES || !userId) return null;
+  const w = await env.PROFILES.get(BOARD_WANT + userId, "json");
+  if (w) await env.PROFILES.delete(BOARD_WANT + userId);
+  return (w && w.game) || null;
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname.replace(/^\/\.proxy/, "");
@@ -334,6 +343,13 @@ export default {
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       const { guildId } = await req.json().catch(() => ({}));
       return json(await boostCheck(env, me.id, guildId));
+    }
+    if (path === "/api/board-want") {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      return json({ game: await boardWant(env, me.id) });
     }
     if (path === "/api/forum-game") {
       const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
