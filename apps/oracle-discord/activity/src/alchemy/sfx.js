@@ -1,13 +1,13 @@
 // Alchemist's Lab sound effects, synthesised with Web Audio (no audio files): glass clinks, pouring, bubbling,
 // the furnace whoosh and crackle, a failed fizzle, a snuffed flame, page turns and the transmutation chord.
-// Follows the Chamber's mute button (voice-sfx.js isMuted). Started from clicks, so browsers allow the sound.
-import { isMuted } from "../voice-sfx.js";
+// Follows the Chamber's Sound FX switch and volume (chamber-sfx.js). Started from clicks, so browsers allow the sound.
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ac = null, bus = null, crackleTimer = null;
 function ready() {
   if (isMuted()) return null;
   try {
-    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(ac.destination); }
+    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(fxOut(ac)); }
     if (ac.state === "suspended") ac.resume();
     return ac;
   } catch { return null; }
@@ -93,7 +93,7 @@ export function react(fx) {
 }
 
 // ---- background music: a slow, generated "laboratory" loop (drone + soft modal arpeggio with echo). Own toggle, also
-// silenced by the Chamber's mute. It stops by itself when you leave the Lab. ----
+// silenced by the Sound FX switch. It stops by itself when you leave the Lab. ----
 const MKEY = "al-music";
 export const musicOn = () => { try { return localStorage.getItem(MKEY) !== "0"; } catch { return true; } };
 export function setMusic(on) { try { localStorage.setItem(MKEY, on ? "1" : "0"); } catch {} if (!on) stopMusic(); }

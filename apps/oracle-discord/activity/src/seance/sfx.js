@@ -1,6 +1,6 @@
-// Séance sound effects, made with Web Audio (no audio files). They follow the Oracle's voice mute switch.
+// Séance sound effects, made with Web Audio (no audio files). They follow the Chamber's Sound FX switch and volume (chamber-sfx.js).
 // The context is created on the first sound, which always follows a click (browsers allow sound only after a gesture).
-import { isMuted } from "../voice-sfx.js";
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ctx = null, out = null;
 function ac() {
@@ -10,7 +10,7 @@ function ac() {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
       ctx = new AC(); out = ctx.createGain(); out.gain.value = 0.22;
       const verb = ctx.createDelay(); verb.delayTime.value = 0.17; const fb = ctx.createGain(); fb.gain.value = 0.35; const wet = ctx.createGain(); wet.gain.value = 0.25;
-      out.connect(ctx.destination); out.connect(verb); verb.connect(fb); fb.connect(verb); verb.connect(wet); wet.connect(ctx.destination);
+      out.connect(fxOut(ctx)); out.connect(verb); verb.connect(fb); fb.connect(verb); verb.connect(wet); wet.connect(fxOut(ctx));
     }
     if (ctx.state === "suspended") ctx.resume();
     return ctx;

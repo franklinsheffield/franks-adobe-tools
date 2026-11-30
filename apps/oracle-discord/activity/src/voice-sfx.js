@@ -1,5 +1,7 @@
 // The Oracle's voice: retro game text-box blips (not words), made with Web Audio, no audio files.
-// Mutable; the choice is remembered.
+// Mutable; the choice is remembered. The reward, till and trophy sounds play the branded cues (chamber-sfx.js) when
+// they can, under the Sound FX control, and fall back to the synth below.
+import { playCue } from "./chamber-sfx.js";
 const KEY = "oracle-voice-muted";
 let ctx = null, out = null;
 let muted = (() => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } })();
@@ -118,6 +120,7 @@ export function sting(st) {
 }
 /** A short retro reward jingle: 1 = small find, 2 = unlock or rank up. */
 export function chime(level = 1) {
+  if (playCue(level <= 0 ? "ui-deny" : level === 1 ? "reward-small" : "reward-big", { gap: 120 })) return;
   if (muted || !ctx || ctx.state !== "running") return;
   const notes = level > 1 ? [523, 659, 784, 1047] : [659, 988];
   notes.forEach((f, i) => {
@@ -161,6 +164,7 @@ export function deepen() {
 
 /** The checkout sound: coins clink into the till, the drawer rattles, and the register bell rings. */
 export function checkout() {
+  if (playCue("shop-buy")) return;
   if (muted || !ctx || ctx.state !== "running") return;
   const t0 = ctx.currentTime;
   [0, 0.07, 0.13].forEach((dt, i) => { const t = t0 + dt, o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle";
@@ -205,6 +209,7 @@ export function cardDeal(count = 3, step = 0.2) {
 
 /** A trophy rises: a swelling chord, an arpeggio that climbs higher for each tier, and a bell. On an upgrade, a molten whoosh first. */
 export function trophyWin(tier = 1, upgrade = false) {
+  if (playCue("trophy", { vol: Math.min(1, 0.75 + tier * 0.08) })) return;
   if (muted || !ctx || ctx.state !== "running") return;
   const t0 = ctx.currentTime + (upgrade ? 0.35 : 0);
   if (upgrade) { const n = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate), d = n.getChannelData(0);

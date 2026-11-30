@@ -1,6 +1,6 @@
-// Calendar Keeper sounds, made with Web Audio (no audio files). Follows the Chamber's mute button (voice-sfx isMuted).
+// Calendar Keeper sounds, made with Web Audio (no audio files). Follows the Chamber's Sound FX switch and volume (chamber-sfx.js).
 // The context is created on the first room click, as browsers only allow sound after a gesture.
-import { isMuted } from "../voice-sfx.js";
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ctx = null, out = null, noiseBuf = null;
 function ac() {
@@ -8,7 +8,7 @@ function ac() {
   try {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-      ctx = new AC(); out = ctx.createGain(); out.gain.value = 0.22; out.connect(ctx.destination);
+      ctx = new AC(); out = ctx.createGain(); out.gain.value = 0.22; out.connect(fxOut(ctx));
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }

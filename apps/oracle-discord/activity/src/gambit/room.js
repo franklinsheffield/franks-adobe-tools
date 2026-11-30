@@ -12,6 +12,7 @@
 import { joinTable } from "../net.js";
 import { host } from "../hosts/index.js";
 import { pathOf } from "../levels.js";
+import { playCue } from "../chamber-sfx.js";
 import { reportResult } from "../rivals.js";
 
 const GAME = "alchemists-gambit", PAGE = "games/alchemists-gambit?embed=1";
@@ -57,7 +58,8 @@ export const gambit = {
       const d = e.data; if (!d || d.ag !== 1) return;
       if (d.t === "end") return ended(d.payload || {});
       if (!table || !net || !net.setup) return;
-      if (d.t === "turn") { net.turn = d.turn; net.over = d.over; return; }
+      if (d.t === "turn") { if (!d.over && d.turn !== net.turn && net.seats && net.seats[d.turn] === table.me.id) playCue("turn"); // your move
+        net.turn = d.turn; net.over = d.over; return; }
       if (d.t === "act") { if (table.isHost()) hostAct(table.me.id, d.a, true); else table.up({ k: "act", a: d.a }); net.turn = d.turn; net.over = !!d.over; return; }
       if (d.t === "desync") { if (table.isHost()) syncFrame(); else table.up({ k: "sync?" }); }
     }
