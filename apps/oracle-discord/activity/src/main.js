@@ -106,6 +106,7 @@ import { BOOKS, bookOf, coverSvg, emblemSvg, bookShop, bookPreviewHtml, emblemIn
 import { EXPLAIN } from "../../src/modules/magicdeck/explain.js";
 import { DECK as MAGIC_DECK, SUITS as MAGIC_SUITS } from "../../src/modules/magicdeck/data.js";
 import { BOOST_THANKS, BOOSTER_HELLO } from "./boost.js";
+import { helloLine } from "./welcome.js";
 import { settle, sourceName, PASSES } from "./wallet.js";
 import { CREDITS_SONG, creditSections, creditsTitle, SPECIAL_THANKS, END_LINE, checkMastery, hasCrown, masteryCount, GAMES } from "./credits.js";
 import { initMood, moodForOutcome, moodForTone, flickFor, MOOD_EMOJI } from "./mood.js";
@@ -434,6 +435,7 @@ function idleTick() {
 ["pointerdown", "keydown", "wheel", "input"].forEach((ev) => addEventListener(ev, idleReset, { capture: true, passive: true }));
 
 function greet() {
+  const hush = state.hushHello; state.hushHello = false;
   if (needsDoors(state.prog, state.gate)) return showDoors();
   if (!houseOpen()) return visitor();
   if (!cine.mid && (state.inRoom || $("ui").querySelector(".depts"))) return cine(CINE.home, greet);
@@ -442,7 +444,9 @@ function greet() {
   const roomBtn = (r) => `<button class="c room" type="button" data-room="${r.id}" title="${esc(r.blurb || "")}">${r.emoji} ${esc(r.label)}</button>`; // a room with row: "cards" sits in the By the cards row
   const sys = HOST().readings ? available(MODULES) : [], btn = (s) => `<button class="c" type="button" data-k="${s.key}">${s.emoji} ${esc(s.label)}</button>`;
   const st = liveStreak(state.prog), rk = rankOf(state.prog.xp).name;
-  say((personaHouseLine(pid(), "greet", state.name) || hostLine("greet", state.name) || line(P(), "greet", { name: state.name }) || greeting(state.name)) + (state.prog.readings ? ` Welcome back, ${rk}.` + (st > 1 ? ` ${hostStreak(st) || `${st} days in a row now… the stars notice.`}` : "") : ""));
+  // Launched from a Proving Hall channel, the Board Room's own welcome follows at once: the hall stays quiet so she welcomes once.
+  if (!hush) say(helloLine(personaHouseLine(pid(), "greet", state.name) || hostLine("greet", state.name) || line(P(), "greet", { name: state.name }) || greeting(state.name),
+    { back: !!state.prog.readings, rank: rk, streak: st > 1 ? hostStreak(st) || `${st} days in a row now… the stars notice.` : "" }));
   showStats();
   // The hall of doors holds the menu too (Frank 2026-11-28): Store, Trophies, Grimoire, sound and the House's collections sit behind "Your things"; the ☰ bar only shows off this screen.
   const H = HOST(), C = crateOf(H.id), things = [
@@ -1481,7 +1485,8 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   // Ready = fonts loaded, the greeting recordings cached and the scene painted behind the door. Then the button wakes up.
   await Promise.all([document.fonts ? document.fonts.ready.catch(() => {}) : null, warmGreeting(), new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))]);
   { const b = $("enter"); b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = b.dataset.cta; b.classList.add("ready"); gate.classList.remove("loading"); }
-  const enter = () => { unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
+  let entered = false; // a double tap on the door must not open it (and greet) twice
+  const enter = () => { if (entered) return; entered = true; state.hushHello = !!hallOf(state.channelId); unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
   $("enter").onclick = enter; $("enter").focus();
   if (!reduced && !LITE) gate.onpointermove = (e) => { gate.style.setProperty("--px", ((e.clientX / innerWidth) - 0.5).toFixed(3)); gate.style.setProperty("--py", ((e.clientY / innerHeight) - 0.5).toFixed(3)); };
 })();
