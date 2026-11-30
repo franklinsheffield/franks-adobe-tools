@@ -129,6 +129,7 @@ export async function levelSync(env, userId, guildId, fetchImpl = fetch) {
   const member = r && r.ok ? await r.json().catch(() => null) : null;
   if (!member) return out;
   const scholar = env.PROFILES ? await env.PROFILES.get("scholar:" + userId, "json").catch(() => null) : null;
+  out.scholar = Number(scholar) || 0; // Scholar's Path points: Magus (MAGUS_POINTS) opens every House in the Board Room
   Object.assign(out, grantFor({ userId, joinedAt: member.joined_at, switchAt: env.SWITCH_AT, scholarPoints: Number(scholar) || 0, grants: parse(env.LEVEL_GRANTS, {}) }));
   const ids = parse(env.ROLE_IDS, null);
   if (!gate || !ids || !env.PROFILES) return out;

@@ -84,6 +84,10 @@ export function levelInfo(p = {}) {
 /** "4", "6.5", "12": the ½ is a hidden role, so the number only shows it to the member themselves. */
 export const levelLabel = (p = {}) => `${levelOf(p)}${p.half ? ".5" : ""}`;
 
+/** Scholar's Path points for Magus (rank 4; thresholds doubled by Frank 2026-11-26). Magus opens all five Houses in the
+ *  Board Room games (arcade-wide House rule, Frank 2026-11-29). */
+export const MAGUS_POINTS = 600;
+
 export const pathOf = (p = {}) => (Array.isArray(p.path) ? p.path.filter((h, i, a) => HOUSE_IDS.includes(h) && a.indexOf(h) === i).slice(0, 5) : []);
 export const homeOf = (p = {}) => pathOf(p)[0] || null;
 export const picksOwed = (p = {}) => Math.max(0, picksFor(levelOf(p)) - pathOf(p).length);

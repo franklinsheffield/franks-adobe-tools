@@ -13,6 +13,12 @@ test("Gambit: members play the Houses they joined; all five once they've joined 
   assert.equal(gambitHouses({ path: ["oracle", "alchemist", "observatory", "parlour", "scriptorium"] }, "oracle").length, 5);
 });
 
+test("Gambit: Magus on the Scholar's Path opens all five Houses; below Magus keeps your own", () => {
+  assert.equal(gambitHouses({ path: ["parlour"] }, "oracle", 600).length, 5);
+  assert.deepEqual(gambitHouses({ path: ["parlour"] }, "oracle", 599), ["seance"]);
+  assert.equal(gambitHouses({}, "oracle", 1200).length, 5);
+});
+
 test("Gambit: listed live in the Board Room, on the board row, and its page ships with the build", () => {
   const g = BOARD_GAMES.find((x) => x.id === "alchemists-gambit");
   assert.equal(g.status, "live"); assert.equal(g.room, gambit.id); assert.equal(gambit.row, "board");

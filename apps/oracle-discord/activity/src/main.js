@@ -1542,7 +1542,7 @@ function gamesOf(h) {
 async function checkLevel() {
   if (!state.token || !state.guildId) { state.level = levelOf(state.prog); return; }
   const j = await fetch(api("/api/level"), { method: "POST", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify({ guildId: state.guildId }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  if (j) { state.gate = state.gate || !!j.gate; const p = state.prog;
+  if (j) { state.gate = state.gate || !!j.gate; state.scholar = Number(j.scholar) || 0; const p = state.prog;
     if ((j.grant || 0) !== (p.grant || 0) || !!j.founding !== !!p.founding) { p.grant = j.grant || 0; p.founding = !!j.founding; saveProgress(); } }
   state.level = levelOf(state.prog); showStats();
 }
