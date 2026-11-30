@@ -12,7 +12,7 @@
 // Already-rendered lines are skipped, so re-running costs nothing for lines that exist.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { ROLES, castOf } from "../activity/src/voices.js";
-import { lineKey, script, renderable, speakable } from "../activity/src/voicebank.js";
+import { lineKey, script, renderable, speakable, cleanCues } from "../activity/src/voicebank.js";
 import { PERSONAS } from "../activity/src/personas.js";
 import { HOUSE_PERSONAS } from "../activity/src/hosts/house-personas.js";
 import { HOSTS } from "../activity/src/hosts/index.js";
@@ -43,8 +43,10 @@ export function linesFor(role) {
 function sampleScripts() {
   const out = [];
   for (const role of ROLES) { const c = castOf(role), file = role.replace(":", "-");
-    if (c.alts) [c.brief, ...c.alts].forEach((brief, i) => out.push({ file: `${file}-${"abc"[i]}`, role, brief, text: c.preview, guidance: c.guidance }));
-    else out.push({ file, role, brief: c.brief, text: c.preview, guidance: c.guidance }); }
+    // Hosts audition prompts a/b/c; Oracle voices and personalities keep their first take's name and add -m (man) and -n (gender-neutral).
+    const tag = (i) => (role.startsWith("host:") ? "-" + "abc"[i] : ["", "-m", "-n"][i]);
+    if (c.alts) [c.brief, ...c.alts].forEach((brief, i) => out.push({ file: `${file}${tag(i)}`, role, brief, text: cleanCues(c.preview), guidance: c.guidance }));
+    else out.push({ file, role, brief: c.brief, text: cleanCues(c.preview), guidance: c.guidance }); }
   return out;
 }
 
@@ -75,8 +77,11 @@ if (flag("--dry")) {
   const dir = new URL("samples/", voiceDir), only = opt("--only"); mkdirSync(dir, { recursive: true });
   const log = existsSync(new URL("samples.json", dir)) ? JSON.parse(readFileSync(new URL("samples.json", dir), "utf8")) : {};
   for (const sm of sampleScripts()) { if (only && !sm.file.startsWith(only)) continue; if (log[sm.file] && !flag("--redo")) { console.log("have", sm.file); continue; }
-    const r = await fetch("https://api.elevenlabs.io/v1/text-to-voice/design", { method: "POST", headers: headers("application/json"),
-      body: JSON.stringify({ voice_description: sm.brief, text: sm.text, model_id: opt("--design-model") || "eleven_multilingual_ttv_v2", guidance_scale: sm.guidance / 10, loudness: 0.5 }) });
+    let r; for (let tries = 0; tries < 6; tries++) { // the design endpoint rate-limits bursts: back off and retry
+      r = await fetch("https://api.elevenlabs.io/v1/text-to-voice/design", { method: "POST", headers: headers("application/json"),
+        body: JSON.stringify({ voice_description: sm.brief, text: sm.text, model_id: opt("--design-model") || "eleven_multilingual_ttv_v2", guidance_scale: sm.guidance / 10, loudness: 0.5 }) });
+      if (r.status !== 429) break; await new Promise((ok) => setTimeout(ok, 20000 * (tries + 1)));
+    }
     if (!r.ok) throw new Error(`Voice Design ${r.status} for ${sm.file}: ${(await r.text()).slice(0, 400)}`);
     const j = await r.json(); log[sm.file] = { role: sm.role, brief: sm.brief, previews: [] };
     (j.previews || []).forEach((pv, i) => { const f = `${sm.file}-${i + 1}.mp3`; writeFileSync(new URL(f, dir), Buffer.from(pv.audio_base_64, "base64")); log[sm.file].previews.push({ file: f, id: pv.generated_voice_id, secs: pv.duration_secs }); });

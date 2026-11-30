@@ -16,7 +16,9 @@ export const template = (text, name) => {
 /** What the actor actually reads: {name} becomes the role's spoken address ("darling", "matey"…), and other
  *  placeholders are left out of recordings (a line with {result} or {system} is not pre-rendered), and
  *  *stage directions* are acted, not read. */
-export const script = (tpl, address = "seeker") => speakable(String(tpl).replace(/\*[^*\n]+\*\s*/g, "")).replace(/\{name\}/g, address).replace(/\s+([,.!?])/g, "$1");
+/** v2/Flash models read [bracket cues] aloud, so pauses become an ellipsis and every other cue is dropped. */
+export const cleanCues = (t) => String(t).replace(/\s*\[(?:pause|long pause|beat)\]\s*/gi, "… ").replace(/\s*\[[a-z][a-z ]*\]\s*/gi, " ").replace(/\s{2,}/g, " ").trim();
+export const script = (tpl, address = "seeker") => cleanCues(speakable(String(tpl).replace(/\*[^*\n]+\*\s*/g, ""))).replace(/\{name\}/g, address).replace(/\s+([,.!?])/g, "$1");
 export const renderable = (tpl) => !/\{(?!name\})\w+\}/.test(tpl) && speakable(tpl).length > 1;
 
 /** FNV-1a of the template: the clip's file name. */
