@@ -1,12 +1,12 @@
 // Party round sound effects (Fact or Fib and later party rounds), synthesised with Web Audio, no audio files.
-// Follows the Chamber's mute button (voice-sfx.js isMuted); started from clicks.
-import { isMuted } from "../voice-sfx.js";
+// Follows the Chamber's Sound FX switch and volume (chamber-sfx.js); started from clicks.
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ac = null, bus = null;
 function ready() {
   if (isMuted()) return null;
   try {
-    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(ac.destination); }
+    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(fxOut(ac)); }
     if (ac.state === "suspended") ac.resume();
     return ac;
   } catch { return null; }

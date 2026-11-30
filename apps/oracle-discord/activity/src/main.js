@@ -13,6 +13,7 @@ import { ghostBody } from "./seance/ghostlooks.js";
 import { figureSvg, sigilRingSvg } from "../../src/oracle/figure.js";
 import { makeTable, fitSvg, setTableDecor } from "./table.js";
 import { unlockVoice, blip, isMuted, setMuted } from "./voice-sfx.js";
+import { startSfx } from "./chamber-sfx.js";
 import { available, systemByKey, optionsFor } from "../../src/oracle/systems.js";
 import { greeting, askLine, speech, GREETINGS } from "../../src/oracle/voice.js";
 import { fieldsFor, missingOptional, accuracyWarning } from "../../src/profiles.js";
@@ -1413,6 +1414,7 @@ function openSaved(at) {
 // ---- voice: unlock on the first click; mute toggle ----
 addEventListener("pointerdown", unlockVoice, { capture: true });
 addEventListener("keydown", unlockVoice, { capture: true });
+startSfx(); // branded sound effects for every button, the door, the store and the games; the Sound FX control in the menu
 // ---- speech: three speeds, or off (the words appear at once, no voice) ----
 const SPEECH = [["slow", "🐢", "Slow speech"], ["normal", "🗣️", "Normal speech"], ["fast", "🐇", "Fast speech"], ["off", "🔇", "Speech off: words appear at once, no voice"]];
 function speechMode() { try { const v = localStorage.getItem("oracle-speech"); if (SPEECH.some(([k]) => k === v)) return v; } catch { /* blocked */ } return isMuted() ? "off" : "normal"; }

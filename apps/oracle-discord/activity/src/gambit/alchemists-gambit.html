@@ -725,6 +725,41 @@ body.online .seg.mode, body.online .seg.opp, body.online #lvl-wrap, body.online 
 
 </script>
 <script>
+// Branded sound (the Oracle Chamber's cues, chamber-sfx.js): a piece set down, a capture, check, a spell, and the
+// end of the game. Files from ../sfx/ (or ../sfx/lite/ on phones), under the Chamber's Sound FX switch and volume,
+// which this page shares through localStorage. Opened on its own (no files beside it) it simply stays quiet.
+(function (root) {
+  'use strict';
+  const LS = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lite = LS('oracle-lite') === '1' || (LS('oracle-lite') !== '0' && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')));
+  const level = () => { let s = null; try { s = JSON.parse(LS('oracle-sfx')); } catch (e) {} return s && s.on === false ? 0 : (s && typeof s.vol === 'number' ? s.vol : 0.7); };
+  const FILES = { move: ['move-1', 'move-2', 'move-3'], capture: ['capture'], check: ['check'], spell: ['spell'], win: ['win'], lose: ['lose'], draw: ['draw'] };
+  let ac = null, out = null, woke = false; const bufs = {}, bad = {};
+  const ctx = () => { try { if (!ac) { const A = root.AudioContext || root.webkitAudioContext; if (!A) return null; ac = new A(); out = ac.createGain(); out.connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); return ac; } catch (e) { return null; } };
+  const load = f => bufs[f] ? Promise.resolve(bufs[f]) : bad[f] ? Promise.resolve(null) : (bufs[f] = fetch((lite ? '../sfx/lite/' : '../sfx/') + f + '.mp3')
+    .then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
+    .then(b => (bufs[f] = b)).catch(() => { bad[f] = 1; delete bufs[f]; return null; }));
+  function play(id, vol) {
+    const v = level(); if (v <= 0.001 || !woke || !ctx()) return;
+    const list = FILES[id], f = list[Math.floor(Math.random() * list.length)]; out.gain.value = v;
+    Promise.resolve(bufs[f]).then(b => b instanceof AudioBuffer ? b : load(f)).then(b => { if (!b) return; const s = ac.createBufferSource(), g = ac.createGain();
+      s.buffer = b; g.gain.value = vol || 1; s.connect(g); g.connect(out); s.start(); });
+  }
+  const wake = () => { woke = true; if (ctx()) Object.values(FILES).flat().forEach(f => { if (!lite) load(f); }); root.removeEventListener('pointerdown', wake, true); };
+  root.addEventListener('pointerdown', wake, true);
+  // Every move and spell on the board goes through these two (the engine's own search never calls them), from either
+  // player or The Watcher. Moves replayed in one go (joining a game late) make one sound, not forty.
+  let next = null;
+  const soon = (id) => { if (!next) setTimeout(() => { const n = next; next = null; play(n); }, 0); next = id; };
+  const mv = AG.makeMove, cs = AG.castSpell;
+  AG.makeMove = function (s) { const took = mv.apply(this, arguments); if (!s.result) soon(AG.inCheck(s.board, s.turn) ? 'check' : took ? 'capture' : 'move'); return took; };
+  AG.castSpell = function () { const r = cs.apply(this, arguments); soon('spell'); return r; };
+  // The end: a win or a loss for the player at this screen (vs The Watcher you are White; pass-and-play cheers either way).
+  root.addEventListener('arcade:gameend', e => { const p = e.detail || {}, me = p.online ? p.side : p.vsAI ? 'w' : null;
+    next = null; play(p.draw ? 'draw' : !me || p.winner === me ? 'win' : 'lose'); });
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
 (function () {
   'use strict';
   const { HOUSES, SPELLS, PIECE_NAMES } = AG;

@@ -1,10 +1,10 @@
 // Fireworks Workshop sound (Web Audio, no files): the mortar thump, the rising whistle, the boom of the burst, the
-// crackle of a chrysanthemum, a fizzle for a dud, and the show's beat. Follows the Chamber mute (voice-sfx.js).
-import { isMuted } from "../voice-sfx.js";
+// crackle of a chrysanthemum, a fizzle for a dud, and the show's beat. Follows the Chamber's Sound FX switch and volume (chamber-sfx.js).
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 let ac = null, bus = null;
 function ready() {
   if (isMuted()) return null;
-  try { if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(ac.destination); }
+  try { if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(fxOut(ac)); }
     if (ac.state === "suspended") ac.resume(); return ac; } catch { return null; }
 }
 function tone(f, t, dur, { type = "sine", vol = 0.3, to = null } = {}) {

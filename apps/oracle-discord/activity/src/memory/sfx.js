@@ -1,11 +1,11 @@
-// Grimoire Memory sounds, made with Web Audio (no files). They follow the Chamber's mute button (voice-sfx.js).
-import { isMuted } from "../voice-sfx.js";
+// Grimoire Memory sounds, made with Web Audio (no files). They follow the Chamber's Sound FX switch and volume (chamber-sfx.js).
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ac = null, out = null;
 function ctx() {
   if (isMuted()) return null;
   try {
-    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); out = ac.createGain(); out.gain.value = 0.22; out.connect(ac.destination); }
+    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); out = ac.createGain(); out.gain.value = 0.22; out.connect(fxOut(ac)); }
     if (ac.state === "suspended") ac.resume();
     return ac;
   } catch { return null; }

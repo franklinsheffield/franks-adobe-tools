@@ -65,6 +65,14 @@ Every speaking role is a human voice (Frank 2026-11-30; the synthesised store vo
 
 Bigger pools: answer openers per question type and the end of Go deeper (`answer.js`), the cross-Codex Go deeper lines including other traditions the member draws often (`game.js` `codexNotes`), per-personality deep / bottom / codex / first / fresh / again lines and more jokes (`persona-extras.js`), and each personality's own after-reading routine (`persona-specials.js`: rating, acceptance speech, roast, history lesson, stat sheet, red string, couplet, treasure map, recap reel).
 
+## Branded sound effects (ElevenLabs, pre-generated)
+
+`activity/src/chamber-sfx.js` plays the Chamber's own sound set across the whole Activity: every button (a soft brass-and-glass click, page-flick tabs, menu whooshes, a locked-drawer knock for disabled buttons), the loading door (candles as it loads, a bell when Enter wakes, the door and choir on Enter, then that House's own sting), the Essence store (shop bell, try-on swish, coins into the till), rewards and trophies, and the Board Room games (piece moves, captures, check, spells, your turn, win, lose, draw). The 30 cues are listed in `activity/src/sfx-cues.js` and were generated once with ElevenLabs sound effects (`node scripts/render-sfx.mjs`, about 15 credits a file), mastered with ffmpeg and kept as files in `activity/sfx/`, so playing them costs nothing.
+- **Sound FX control:** ✨ on/off and a volume slider beside the music (☰ menu, or "Your things" on the Hall of Doors). It also covers every room's own Web Audio sounds (each room's `sfx.js` connects through `fxOut()`), separately from the Oracle's speech and the music. Kept per device in `localStorage["oracle-sfx"]`.
+- **Full dive vs lite:** full dive (desktop) preloads every cue in stereo, varies repeats slightly and plays the House stings. Lite (`<html class="lite">`, phones) plays only the cues that carry meaning (17 of 30: clicks, buys, rewards, game moves, wins and losses), from mono files in `activity/sfx/lite/` at about a third of the size, fetched only when first needed.
+- Buttons pick their cue from what they are; set `data-sfx="<cue>"` on a button to choose one, or `data-sfx="none"` for silence. Buttons on the game table are left to the game's own sounds.
+- If a file can't load (the single-file preview on file://), the reward, till and trophy sounds fall back to the old synth.
+
 ## Houses (one host per channel)
 `activity/src/hosts/`: the Chamber is an engine with a host per Discord channel. `hostFor()` picks the House from the Activity's channel (or `?house=<id>` for previews), and `/play` opens it from any channel. Everything stays shared: one Essence wallet, Codex, trophies, store, and one music pool and playlist. Each House draws its own music player.
 - **House 1, The Oracle** (`hosts/oracle.js`): every reading and room, her personalities, and the turntable.

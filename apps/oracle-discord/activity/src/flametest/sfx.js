@@ -1,13 +1,13 @@
 // Flame Test Lab sound effects, synthesised with Web Audio (no audio files): the gas tap, ignition, a sizzle as the
 // sample meets the flame, a steady burner roar, a glass clink for the cobalt glass, a tick for the speed round and
-// right and wrong chimes. Follows the Chamber's mute button (voice-sfx.js isMuted); started from clicks.
-import { isMuted } from "../voice-sfx.js";
+// right and wrong chimes. Follows the Chamber's Sound FX switch and volume (chamber-sfx.js); started from clicks.
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ac = null, bus = null, crackleTimer = null;
 function ready() {
   if (isMuted()) return null;
   try {
-    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(ac.destination); }
+    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(fxOut(ac)); }
     if (ac.state === "suspended") ac.resume();
     return ac;
   } catch { return null; }

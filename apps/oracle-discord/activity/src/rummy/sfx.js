@@ -1,7 +1,7 @@
 // Constellation Rummy sounds: shuffles and card flicks made from filtered noise, a star chord when a set is laid down
 // (its notes rise with the stars' brightness), a soft buzz for a set that isn't one, and a fanfare or a falling sigh at
-// the end. Web Audio only (no files). Follows the Chamber's mute switch (voice-sfx.js isMuted).
-import { isMuted } from "../voice-sfx.js";
+// the end. Web Audio only (no files). Follows the Chamber's Sound FX switch and volume (chamber-sfx.js).
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ac = null, out = null, noiseBuf = null;
 function ready() {
@@ -10,7 +10,7 @@ function ready() {
     if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
       ac = new AC(); out = ac.createGain(); out.gain.value = 0.18;
       const dl = ac.createDelay(); dl.delayTime.value = 0.19; const fb = ac.createGain(); fb.gain.value = 0.3; const wet = ac.createGain(); wet.gain.value = 0.25;
-      out.connect(ac.destination); out.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(ac.destination);
+      out.connect(fxOut(ac)); out.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(fxOut(ac));
       noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     if (ac.state === "suspended") ac.resume();
     return true;
