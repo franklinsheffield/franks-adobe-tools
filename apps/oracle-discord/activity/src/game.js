@@ -128,7 +128,10 @@ export const liveStreak = (p, now = new Date()) => (p.last === today(now) || p.l
 /** Keep the better of two saved copies (most readings, counting room plays, wins; cosmetics chosen are kept from the newer). */
 export function merge(a, b) {
   if (!a) return b; if (!b) return a;
-  return activity(b) > activity(a) ? b : a;
+  const w = activity(b) > activity(a) ? b : a, o = w === a ? b : a, mx = (x, y) => { const r = { ...(x || {}) }; for (const [k, v] of Object.entries(y || {})) r[k] = Math.max(r[k] || 0, v || 0); return r; };
+  // Essence paid in from outside (wallet.js) and passes bought are kept from both copies, so nothing is paid or lost twice.
+  if (o.credited || o.passes) return { ...w, credited: mx(w.credited, o.credited), passes: mx(w.passes, o.passes) };
+  return w;
 }
 /** Readings plus plays in the Chamber's rooms (Séance and friends), so room progress isn't lost to a merge. */
 export const activity = (p) => (p.readings || 0) + Object.values(p.rooms || {}).reduce((n, r) => n + ((r && r.plays) || 0), 0);
