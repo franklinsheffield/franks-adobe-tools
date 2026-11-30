@@ -71,7 +71,7 @@ The Board Room games have their own music, like the battle rooms (Element Duel, 
 - **Board Room music** plays in the Board Room hub, in practice, in pass-and-play and against The Watcher.
 - **Battle Grounds music** plays once a House vs House game starts in a call (Alchemist's Gambit or Codex Clash), plus any hero tracks you own.
 
-These songs play whether or not you own them, the way a House's opening song does, and they are never added to your playlist. A room switches the music with `dispatchEvent(new CustomEvent("chamber:music", { detail: { mode: "battle" | "board" } }))`.
+Each game plays its own theme first (`GAME_TRACKS`: The Board Room, The Battle Grounds, The Alchemist's Gambit and Codex Clash, 90-second instrumentals made with ElevenLabs Music on 2026-11-30, levelled to the library's -16 LUFS), then the shared songs. These songs play whether or not you own them, the way a House's opening song does, and they are never added to your playlist. A room switches the music with `dispatchEvent(new CustomEvent("chamber:music", { detail: { mode: "battle" | "board" } }))`.
 
 ## Branded sound effects (ElevenLabs, pre-generated)
 
