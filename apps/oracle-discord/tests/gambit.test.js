@@ -35,3 +35,10 @@ test("Panes: splits stay between 20% and 80%, and anything unreadable falls back
   assert.equal(clampFrac("x"), null); assert.equal(clampFrac(NaN), null);
   assert.equal(tracks(0.25), "minmax(0,25.0fr) minmax(0,75.0fr)");
 });
+
+test("Glyphs: the quill swaps for an older stand-in only on devices that can't draw it", async () => {
+  const { swapText, STAND_IN } = await import("../activity/src/glyphs.js");
+  assert.equal(swapText("🪶 Scriptorium", new Set(["🪶"])), STAND_IN["🪶"] + " Scriptorium");
+  assert.equal(swapText("🪶 Scriptorium", new Set()), "🪶 Scriptorium");
+  assert.equal(swapText("🪶🪶", new Set(["🪶"])), STAND_IN["🪶"].repeat(2));
+});

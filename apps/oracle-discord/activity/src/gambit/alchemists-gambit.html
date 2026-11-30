@@ -164,6 +164,16 @@ body.embed .board-col { display: grid; justify-items: center; }
 body.embed .board-col > * { width: 100%; }
 @media (max-width: 900px) { body.embed #spell-panel { order: 0; } }
 @media (min-width: 640px) { body.embed .stage { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; } }
+/* Spell effects: a flare on each square the spell touched and the spell's name over the board, in the House colour. */
+.spellfx { position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: 4px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--hc) 70%, transparent) 0, transparent 70%);
+  box-shadow: inset 0 0 0 2px var(--hc), 0 0 18px var(--hc); animation: spellfx .9s ease-out both; }
+@keyframes spellfx { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; transform: scale(1.08); } 100% { opacity: 0; transform: scale(1); } }
+.spelltag { position: absolute; left: 50%; top: 50%; z-index: 6; pointer-events: none; white-space: nowrap;
+  font: 400 clamp(18px, 4vw, 30px) var(--f-display); color: var(--hc); text-shadow: 0 0 14px var(--hc), 0 2px 0 #000;
+  padding: 6px 16px; border-radius: 999px; background: rgba(14,11,26,.72); border: 1px solid var(--hc);
+  animation: spelltag 1.5s ease-out both; }
+@keyframes spelltag { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.8); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70%); } }
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1000,6 +1010,49 @@ body.embed .board-col > * { width: 100%; }
     }
     boardEl.innerHTML = html;
     if (window.brandGambitBoard) brandGambitBoard.ranks(boardEl, S.flipped);
+    motion();
+  }
+
+  // ---------- motion (playtest 2026-11-30): pieces slide to their squares; spells flare in their House colour ----------
+  // Runs once per new ply or spell. The click sounds stay as they were. Skipped for reduced motion and in Lite mode.
+  let seenPlies = -1, seenLog = -1, seenGame = null;
+  const calm = () => { try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return true; } catch (e) {}
+    try { return parent !== window && parent.document.documentElement.classList.contains('lite'); } catch (e) { return false; } };
+  const same = (a, b) => a && b && a.t === b.t && a.c === b.c;
+  function motion() {
+    const fresh = seenGame !== G; seenGame = G;
+    const n = G.plies.length, L = G.log.length, newPly = !fresh && n === seenPlies + 1, newLog = !fresh && L > seenLog;
+    seenPlies = n; seenLog = L;
+    if (fresh || calm() || !(newPly || newLog)) return;
+    const sqEl = i => boardEl.querySelector('[data-sq="' + i + '"]');
+    const entry = G.log[L - 1];
+    if (newPly) { // slide every piece that changed square: pair each arrival with a departure of the same piece
+      const prev = G.plies[n - 1].snap.board, B = G.board, used = new Set();
+      const changed = [...Array(64).keys()].filter(i => !same(prev[i], B[i]) && (prev[i] || B[i]));
+      for (const to of changed) {
+        const q = B[to]; if (!q) continue;
+        let from = changed.find(j => j !== to && !used.has(j) && same(prev[j], q));
+        if (from == null) { const gone = changed.filter(j => j !== to && !used.has(j) && prev[j] && prev[j].c === q.c && (!B[j] || B[j].c !== q.c)); if (gone.length === 1) from = gone[0]; }
+        if (from == null) continue;
+        used.add(from);
+        const a = sqEl(from), b = sqEl(to), tok = b && b.querySelector('.tok, .glyph'); if (!a || !tok || !tok.animate) continue;
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        const dist = Math.hypot(ra.left - rb.left, ra.top - rb.top), ms = Math.min(320, 140 + dist * 0.35);
+        b.style.overflow = 'visible'; b.style.zIndex = '5'; // the square clips its piece; let it travel in from its old square
+        const an = tok.animate([{ transform: 'translate(' + (ra.left - rb.left) + 'px,' + (ra.top - rb.top) + 'px)' }, { transform: 'translate(0,0)' }], { duration: ms, easing: 'cubic-bezier(.2,.8,.25,1)' });
+        an.onfinish = an.oncancel = () => { b.style.overflow = ''; b.style.zIndex = ''; };
+      }
+    }
+    if (entry && entry.spell) { // the spell flares on every square it touched, in the caster's House colour
+      const h = G.house[entry.c], col = entry.text.indexOf(SPELLS.transmute.name) >= 0 || !h ? '#F2B63C' : HOUSES[h].color;
+      const hit = new Set();
+      if (newPly) { const prev = G.plies[n - 1].snap.board; for (let i = 0; i < 64; i++) if (!same(prev[i], G.board[i]) && (prev[i] || G.board[i])) hit.add(i); }
+      for (const e of G.effects) if (e.binds !== entry.c) hit.add(e.sq);
+      for (const i of hit) { const el = sqEl(i); if (!el) continue; const f = document.createElement('span'); f.className = 'spellfx'; f.style.setProperty('--hc', col); el.append(f); setTimeout(() => f.remove(), 950); }
+      const name = entry.text.replace(/^✦\s*/, '').split(/\s+(?=[a-h][1-8]|\(|O-O)/)[0];
+      const tag = document.createElement('div'); tag.className = 'spelltag'; tag.style.setProperty('--hc', col); tag.textContent = '✦ ' + name;
+      const frame = boardEl.closest('.frame') || boardEl.parentNode; frame.append(tag); setTimeout(() => tag.remove(), 1500);
+    }
   }
   function swapOut(i) { const b = G.board.slice(); b[i] = null; return b; }
 
