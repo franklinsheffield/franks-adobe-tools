@@ -44,14 +44,36 @@ export function clipsFor(roles, text, name, manifest = MANIFEST) {
   return out;
 }
 
-let audio = null, muted = false, queue = [];
+/** The plan for saying a line: recorded clips where they exist, and the sentences between them as live parts
+ *  ({ live: template }, at most ~350 characters each) for the Worker to voice (livevoice.js). */
+export function planFor(roles, text, name, manifest = MANIFEST) {
+  const whole = clipFor(roles, text, name, manifest); if (whole) return [{ url: whole }];
+  const S = sentences(text), out = []; let gap = [];
+  const flush = () => { if (gap.length) out.push({ live: template(gap.join(" "), name) }); gap = []; };
+  for (let i = 0; i < S.length; ) { let j = S.length, hit = null;
+    for (; j > i; j--) { hit = clipFor(roles, S.slice(i, j).join(" "), name, manifest); if (hit) break; }
+    if (hit) { flush(); out.push({ url: hit }); i = j; }
+    else { if (gap.length && (gap.join(" ") + " " + S[i]).length > 350) flush(); gap.push(S[i]); i++; } }
+  flush();
+  return out.filter((x) => x.url || /[\p{L}\p{N}]/u.test(x.live));
+}
+
+let audio = null, muted = false, queue = [], live = null, run = 0;
 export const setClipsMuted = (m) => { muted = !!m; if (m) stopClip(); };
-export function stopClip() { queue = []; if (audio) { audio.onended = null; audio.pause(); audio = null; } }
-/** Play a line's recordings in order. Returns true when a recording is playing (so the tick stays quiet). */
+/** fn(role, template) => Promise<url | null>: voices a line with no recording (main.js wires it when signed in). */
+export const setLiveVoice = (fn) => { live = fn; };
+export function stopClip() { run++; queue = []; if (audio) { audio.onended = null; audio.pause(); audio = null; } }
+/** Say a line: its recordings and, when live voice is on, the parts in between. Returns true when anything will
+ *  play (so the text tick stays quiet). */
 export function playClip(roles, text, name, { volume = 1, onend } = {}) {
   stopClip(); if (muted || typeof Audio === "undefined") return false;
-  queue = clipsFor(roles, text, name); if (!queue.length) return false;
-  const next = () => { const url = queue.shift(); if (!url) { audio = null; if (onend) onend(); return; }
+  const role = [].concat(roles)[0];
+  const parts = planFor(roles, text, name).filter((x) => x.url || live);
+  if (!parts.length) return false;
+  queue = parts.map((x) => (x.url ? Promise.resolve(x.url) : live(role, x.live).catch(() => null))); // live parts start fetching now
+  const mine = run;
+  const next = async () => { const p = queue.shift(); if (!p) { audio = null; if (onend) onend(); return; }
+    const url = await p; if (mine !== run) return; if (!url) return next();
     audio = new Audio(url); audio.volume = volume; audio.onended = next; audio.play().catch(() => { audio = null; queue = []; }); };
   next(); return true;
 }

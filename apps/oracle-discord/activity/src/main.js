@@ -26,7 +26,7 @@ import { themeOf } from "./codexthemes.js";
 import { CARD_BACK, cardBackSvg } from "./cardbacks.js";
 import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, departments, deptOf, kindLabel, goodsOf, ensureFree, item, buy, voiceLocked, voiceRoleOf, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
 import { setVoiceStyle, sampleVoice, checkout, rimshot, cardDeal, sting } from "./voice-sfx.js";
-import { playClip, stopClip, playSample, clipsFor } from "./voicebank.js";
+import { playClip, stopClip, playSample, clipsFor, setLiveVoice } from "./voicebank.js";
 import { rolesFor } from "./voices.js";
 import { seance, codexHtml as seanceCodex } from "./seance/room.js";
 import { room as decoder, decoderCodex } from "./decoder/room.js";
@@ -60,6 +60,7 @@ import { leadgold, leadgoldCodex } from "./leadgold/room.js";
 import { timeline, codexHtml as timelineCodex } from "./timeline/room.js";
 import { room as calendar, codexHtml as calendarCodex } from "./calendar/room.js";
 import { room as grimoire, grimoireCodex } from "./grimoire/room.js";
+import { rivalPages } from "./rivals.js"; // ⚔️ Rivals in Your Grimoire: wins, losses and head-to-heads from every game
 import { stars as starLore, starsCodex } from "./stars/room.js";
 import { room as duel, duelCodex } from "./duel/room.js";
 import { rummy, rummyCodex } from "./rummy/room.js";
@@ -976,6 +977,7 @@ const loadLog = () => { try { const L = JSON.parse(localStorage.getItem(logKey()
 function logEvent(k, e, t, ref = null, d = null) { try { localStorage.setItem(logKey(), JSON.stringify(addLog(loadLog(), k, e, t, ref, Date.now(), d))); } catch { /* storage full or blocked */ } }
 const BK = { sec: "codex", sys: null, entry: null, day: null, busy: false, nb: "table" };
 const BOOK_TABS = [["codex", "📜 Codex"], ["journal", "🗓️ Journal"], ["patterns", "📊 Patterns"], ["charts", "🔭 My charts"], ["notebook", "🧪 Lab Notebook"], ["secrets", "🗝️ Secrets"]];
+BOOK_TABS.splice(1, 0, ["rivals", "⚔️ Rivals"]); // rivals.js: the record from every game, and your Rival
 function closeBook() { const el = $("book"); if (!el) return; el.classList.add("closing"); bookSfx("close"); setTimeout(() => el.remove(), reduced ? 0 : 450); }
 function openBook(sec = "codex") {
   const old = $("book"); if (old) old.remove();
@@ -1010,7 +1012,7 @@ function turnTo(change, back = false, n = 3) {
 function drawBook() {
   const p = state.prog, L = $("bk-left"), R = $("bk-right"); if (!L) return;
   document.querySelectorAll("#book [data-bsec]").forEach((t) => { t.classList.toggle("on", t.dataset.bsec === BK.sec); t.setAttribute("aria-selected", String(t.dataset.bsec === BK.sec)); });
-  const sys = available(MODULES), [lh, rh] = BK.sec === "journal" ? journalPages(p) : BK.sec === "patterns" ? patternPages(p, sys) : BK.sec === "secrets" ? secretPages(p) : BK.sec === "charts" ? chartsPages(p) : BK.sec === "notebook" ? notebookPages(p, esc, BK.nb) : BK.sec === "diary" ? diaryPages(p) : BK.sec === "cabinet" ? cabinetPages(p) : codexPages(p, sys);
+  const sys = available(MODULES), [lh, rh] = BK.sec === "journal" ? journalPages(p) : BK.sec === "patterns" ? patternPages(p, sys) : BK.sec === "secrets" ? secretPages(p) : BK.sec === "charts" ? chartsPages(p) : BK.sec === "notebook" ? notebookPages(p, esc, BK.nb) : BK.sec === "diary" ? diaryPages(p) : BK.sec === "cabinet" ? cabinetPages(p) : BK.sec === "rivals" ? rivalPages(p, esc, state.name, pageHead) : codexPages(p, sys);
   const mg = CIPHER.find((c) => c.sec === BK.sec);
   L.innerHTML = lh + (INK[BK.sec] ? inkHtml(BK.sec) : ""); R.innerHTML = rh + (mg ? `<div class="bk-margin" aria-label="Runes in the margin">${mg.n} · ${toRunes(mg.w)}</div>` : ""); R.scrollTop = 0;
   bookCodes(p, L, R);
@@ -1423,6 +1425,18 @@ function showSpeech() { const m = speechMode(); $("speech-ctl").innerHTML = SPEE
 showSpeech();
 
 // ---- start ----
+/** Live voice (livevoice.js): lines with no recording are voiced by the Worker and kept for everyone. Signed-in only.
+ *  When a cap is reached the rest of the session falls back to the text sound. */
+function wireLiveVoice() {
+  let off = false; const got = new Map();
+  setLiveVoice(async (role, tpl) => {
+    if (off) return null; const k = role + "|" + tpl; if (got.has(k)) return got.get(k);
+    const r = await fetch(api("/api/voice"), { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + state.token }, body: JSON.stringify({ role, tpl }) }).catch(() => null);
+    if (!r || !r.ok) { if (r && (r.status === 429 || r.status === 503)) off = true; return null; }
+    const j = await r.json().catch(() => null); if (!j || !j.url) return null;
+    const url = api("/" + j.url); if (got.size > 500) got.clear(); got.set(k, url); return url;
+  });
+}
 /** The loading door: a label and a progress bar on the disabled Enter button until the Chamber is ready. */
 const loadStep = (label, pct) => { const b = $("enter"), bar = document.querySelector("#gate .gate-bar i");
   if (b && b.disabled) { const l = b.querySelector(".gate-load"); if (l) l.textContent = label; } if (bar) bar.style.width = pct + "%"; };
@@ -1442,6 +1456,7 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
       }
     } catch (e) { console.warn("Discord SDK failed to start", e); }
   }
+  if (state.token) wireLiveVoice();
   loadStep("Finding your seat…", 35);
   setHost(hostFor({ channelId: state.channelId, search: location.search })); dressHouse();
   await loadProgress(); loadStep("Counting your Essence…", 55);

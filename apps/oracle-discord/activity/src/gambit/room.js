@@ -13,6 +13,7 @@ import { joinTable } from "../net.js";
 import { host } from "../hosts/index.js";
 import { pathOf } from "../levels.js";
 import { playCue } from "../chamber-sfx.js";
+import { reportResult } from "../rivals.js";
 
 const GAME = "alchemists-gambit", PAGE = "games/alchemists-gambit?embed=1";
 // Chamber House ids -> the game's House ids (the game calls the Parlour "seance").
@@ -68,12 +69,26 @@ export const gambit = {
     function ended(p) {
       console.info("arcade:gameend", p); // the arcade end-of-game contract; house bets will settle from here
       if (!p.matchId || paid.has(p.matchId)) return; paid.add(p.matchId);
+      const rv = record(p);
       if ((p.moves || 0) < 10) return say("A short game. Ten moves or more and the Board Room pays ✦.");
       let xp = 0;
       if (p.online) { if (!p.side) return; xp = p.winner === p.side ? PAY.win : PAY.played; }
       else xp = p.vsAI ? (p.winner === "w" ? PAY.watcherWin : PAY.practice) : PAY.practice;
       award(xp, 0); saveProgress(); showStats();
-      say(p.online ? (p.winner === p.side ? `Checkmate is a kind of transmutation. +${xp} ✦.` : p.draw ? `A draw. +${xp} ✦ for the game.` : `Lead today, gold tomorrow. +${xp} ✦ for the game.`) : `+${xp} ✦ for the game.`);
+      say((p.online ? (p.winner === p.side ? `Checkmate is a kind of transmutation. +${xp} ✦.` : p.draw ? `A draw. +${xp} ✦ for the game.` : `Lead today, gold tomorrow. +${xp} ✦ for the game.`) : `+${xp} ✦ for the game.`) + (rv && rv.line ? " " + rv.line : ""));
+    }
+    /** Wins and losses for Your Grimoire (rivals.js): people in a call, practice against The Watcher, or one screen. */
+    function record(p) {
+      const res = p.draw ? "draw" : p.winner ? null : "draw";
+      if (p.online) {
+        if (!p.side || !net || !net.setup) return null; // watchers keep no record
+        const other = p.side === "w" ? "b" : "w", id = net.seats[other];
+        if (!id) return null;
+        return reportResult(ctx, { game: GAME, matchId: p.matchId, vs: "people", result: res || (p.winner === p.side ? "win" : "loss"),
+          opponents: [{ id, name: net.setup.names[other] || table?.nameOf(id), house: net.setup.mode === "mystical" ? net.setup.houses[other] : null }] });
+      }
+      if (p.vsAI) return reportResult(ctx, { game: GAME, matchId: p.matchId, vs: "ai", result: res || (p.winner === "w" ? "win" : "loss") }); // you play Sol against The Watcher
+      return reportResult(ctx, { game: GAME, matchId: p.matchId, vs: "local", result: "draw" });
     }
 
     // ---- practice ----
