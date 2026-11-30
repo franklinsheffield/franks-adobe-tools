@@ -2,21 +2,21 @@
 // sees only their own view. Random full games through the referee, the masks, and the table wire.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { REFEREES, startGame, playMove, viewFor, cleanSetup } from "../activity/referee.mjs";
+import { REFEREES, startGame, playMove, viewFor, cleanSetup, actorOf, seatError } from "../activity/referee.mjs";
 import { Table } from "../activity/tables.mjs";
 
 const SEATS = { w: "ann", b: "bo" };
 const setup = (opts) => ({ mode: "mystical", houses: { w: "observatory", b: "seance" }, opts, names: { w: "Ann", b: "Bo" }, matchId: "m1" });
-const OPTS = { "essence-wells": { seeds: 4 }, hexcraft: { size: 9 }, "grimoire-grid": { grand: false } };
+const OPTS = { "essence-wells": { seeds: 4 }, hexcraft: { size: 9 }, "grimoire-grid": { grand: false }, "pilgrims-road": {}, "passage-of-the-dead": {} };
 let r = 7; const rand = () => ((r = (r * 1103515245 + 12345) % 2147483648) / 2147483648);
 
-for (const game of Object.keys(REFEREES)) {
+for (const game of Object.keys(REFEREES).filter((g) => !REFEREES[g].multi)) {
   test(`${game}: random games finish through the referee`, () => {
     for (let g = 0; g < 12; g++) {
       let ref = startGame(game, setup(OPTS[game]), SEATS, 1000 + g), n = 0;
       while (!ref.s.result && n++ < 2000) {
         const legal = REFEREES[game].E.legalMoves(ref.s), m = legal[Math.floor(rand() * legal.length)];
-        const who = ref.s.turn === "w" ? "ann" : "bo";
+        const who = actorOf(REFEREES[game], ref.s) === "w" ? "ann" : "bo";
         assert.throws(() => playMove(ref, who === "ann" ? "bo" : "ann", m), /not your turn/);
         ref = playMove(ref, who, m);
       }
@@ -54,6 +54,53 @@ test("Hexcraft: fog kinds stay on the server; Grimoire Grid: words, letters and 
     assert.ok(v.words.length && v.words.every((w) => /^\?+$/.test(w.word)));
     assert.ok(v.letters.every((L) => !L || L.ch == null));
   }
+});
+
+test("Pilgrim's Road: the dice and the Omens stay on the server; the doubled player answers the cube", () => {
+  let ref = startGame("pilgrims-road", setup({}), SEATS, 11);
+  for (const who of ["ann", "bo", "cy"]) { const v = viewFor(ref, who); assert.equal(v.s.rng, 0); assert.deepEqual(v.s.omens, {}); assert.equal(v.s.omensHidden, Object.keys(ref.s.omens).length); }
+  assert.ok(Object.keys(ref.s.omens).length > 0);
+  const R = REFEREES["pilgrims-road"], seat = (c) => (c === "w" ? "ann" : "bo");
+  let n = 0;
+  while (!R.E.legalMoves(ref.s).some((m) => m.type === "double") && n++ < 50) ref = playMove(ref, seat(actorOf(R, ref.s)), R.E.legalMoves(ref.s)[0]);
+  const doubler = actorOf(R, ref.s), other = doubler === "w" ? "b" : "w";
+  ref = playMove(ref, seat(doubler), { type: "double" });
+  assert.equal(viewFor(ref, "ann").turn, other);
+  assert.throws(() => playMove(ref, seat(doubler), { type: "take" }), /not your turn/);
+  ref = playMove(ref, seat(other), { type: "take" }); assert.equal(ref.s.cube, 2);
+  ref = playMove(ref, seat(doubler), { type: "roll" }); assert.ok(viewFor(ref, "bo").s.dice.length > 0); assert.equal(viewFor(ref, "bo").s.rng, 0);
+});
+
+test("Passage of the Dead: the sticks are thrown on the server", () => {
+  let ref = startGame("passage-of-the-dead", setup({}), SEATS, 4);
+  assert.equal(viewFor(ref, "bo").s.rng, 0);
+  const lm = REFEREES["passage-of-the-dead"].E.legalMoves(ref.s); assert.ok(lm.some((m) => m.type === "throw"));
+  ref = playMove(ref, "ann", { type: "throw" }); assert.ok(ref.s.value >= 1); assert.equal(viewFor(ref, "ann").s.rng, 0);
+});
+
+test("Star Pilgrimage: 2 to 6 seats, The Watcher plays empty seats, wormhole exits stay on the server", () => {
+  const R = REFEREES["star-pilgrimage"], st = (opts) => ({ mode: "classical", opts, matchId: "sp1" });
+  assert.equal(seatError("star-pilgrimage", st({ players: 3 }), { 0: "ann", 2: "bo", 4: "watcher" }, ["ann", "bo"]), null);
+  assert.match(seatError("star-pilgrimage", st({ players: 3 }), { 0: "ann", 2: "watcher", 4: "watcher" }, ["ann"]), /two/);
+  assert.match(seatError("star-pilgrimage", st({ players: 3 }), { 0: "ann", 2: "ann", 4: "bo" }, ["ann", "bo"]), /different/);
+  assert.match(seatError("star-pilgrimage", st({ players: 2 }), { 0: "ann", 3: "zed" }, ["ann"]), /call/);
+  for (let g = 0; g < 3; g++) {
+    let ref = startGame("star-pilgrimage", st({ players: 3, rings: true }), { 0: "ann", 2: "bo" }, 50 + g), n = 0;
+    assert.deepEqual(ref.setup.watchers, ["4"]);
+    while (!ref.s.result && n++ < 3000) {
+      const k = String(actorOf(R, ref.s)); assert.notEqual(ref.seats[k], "watcher", "the Watcher's seat never waits for a player");
+      const who = ref.seats[k], lm = R.E.legalMoves(ref.s).filter((m) => m.type === "move");
+      ref = playMove(ref, who, rand() < 0.7 ? R.E.aiMove(ref.s) : lm[Math.floor(rand() * lm.length)]);
+    }
+    assert.ok(ref.s.result, "finished");
+  }
+  let ref = startGame("star-pilgrimage", st({ chaos: true }), { 0: "ann", 1: "bo", 2: "cy", 4: "di", 5: "ed" }, 9);
+  for (const who of ["ann", "zz"]) { const v = viewFor(ref, who).s; assert.equal(v.rng, 0); assert.ok(v.wormholes.length === 3 && v.wormholes.every((w) => w.b === null)); }
+  assert.ok(ref.s.wormholes.every((w) => w.b && w.b.ring >= 1));
+  const k = String(actorOf(R, ref.s)), other = ["ann", "bo", "cy", "di", "ed"].find((x) => ref.seats[k] !== x);
+  ref = playMove(ref, other, { type: "resign", c: 0 }); assert.equal(ref.s.seats.length, 4);
+  assert.throws(() => playMove(ref, other, { type: "resign" }), /left/);
+  assert.equal(String(actorOf(R, ref.s)), k, "a resignation out of turn leaves the turn where it was");
 });
 
 test("setups are cleaned: unknown Houses, options and names", () => {

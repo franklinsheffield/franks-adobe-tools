@@ -11,14 +11,14 @@ export const BOARD_GAMES = [
   { id: "essence-wells", room: "essencewells", name: "Essence Wells", emoji: "🫧", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Mancala, with hidden Snares under your own wells in Mystical mode." },
   { id: "hexcraft", room: "hexcraft", name: "Hexcraft", emoji: "⬢", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Hex: link your two edges. Fog tiles and a House power in Mystical mode." },
   { id: "grimoire-grid", room: "grimoiregrid", name: "Grimoire Grid", emoji: "🔠", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Dots and boxes, with spell words hidden in the boxes in Mystical mode." },
-  { id: "sigil-crossing", name: "Sigil Crossing", emoji: "⛀", status: "soon", players: "2 players", blurb: "Checkers, plus a Three Planes variant." },
-  { id: "watchers-web", name: "The Watcher's Web", emoji: "⚫", status: "soon", players: "2 players", blurb: "Go on a cosmic board: Black Holes against Stars." },
-  { id: "pilgrims-road", name: "Pilgrim's Road", emoji: "🎲", status: "soon", players: "2 players", blurb: "Backgammon, with five hidden Omens on the road." },
-  { id: "nine-seals", name: "The Nine Seals", emoji: "🔯", status: "soon", players: "2 players", blurb: "Nine men's morris, with House powers from turn 6." },
-  { id: "star-pilgrimage", name: "Star Pilgrimage", emoji: "✡️", status: "soon", players: "2–6 players", blurb: "Chinese checkers, with Shifting Rings and Five-House Chaos." },
-  { id: "wolf-and-coven", name: "The Wolf and the Coven", emoji: "🐺", status: "soon", players: "2 players", blurb: "Fox and geese: thirteen witches against one wolf." },
-  { id: "passage-of-the-dead", name: "Passage of the Dead", emoji: "☥", status: "soon", players: "2 players", blurb: "Senet, with Anubis Judgment squares." },
-  { id: "hierophants-escape", name: "The Hierophant's Escape", emoji: "🏛️", status: "soon", players: "2 players", blurb: "Hnefatafl: guard the Hierophant to a corner, or trap the Hierophant." },
+  { id: "sigil-crossing", room: "sigilcrossing", name: "Sigil Crossing", emoji: "⛀", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Checkers, plus a Three Planes variant." },
+  { id: "watchers-web", room: "watchersweb", name: "The Watcher's Web", emoji: "⚫", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Go on a cosmic board: Black Holes against Stars." },
+  { id: "pilgrims-road", room: "pilgrimsroad", name: "Pilgrim's Road", emoji: "🎲", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Backgammon, with five hidden Omens on the road." },
+  { id: "nine-seals", room: "nineseals", name: "The Nine Seals", emoji: "🔯", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Nine men's morris, with House powers from turn 6." },
+  { id: "star-pilgrimage", room: "starpilgrimage", name: "Star Pilgrimage", emoji: "✡️", status: "live", players: "2 to 6 players in a call (The Watcher fills empty seats), or practice", blurb: "Chinese checkers, with Shifting Rings and Five-House Chaos." },
+  { id: "wolf-and-coven", room: "wolfandcoven", name: "The Wolf and the Coven", emoji: "🐺", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Fox and geese: thirteen witches against one wolf." },
+  { id: "passage-of-the-dead", room: "passageofthedead", name: "Passage of the Dead", emoji: "☥", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Senet, with Anubis Judgment squares." },
+  { id: "hierophants-escape", room: "hierophantsescape", name: "The Hierophant's Escape", emoji: "🏛️", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Hnefatafl: guard the Hierophant to a corner, or trap the Hierophant." },
 ];
 /** The Proving Hall: the Discord category for the games (#♟️-board-room, #⚔️-battle-grounds, 🔊 Proving Hall voice). Launching the
  * Activity from one of them opens straight into the Board Room (main.js enter); scripts/play-posts.js pins an Enter card in each. */

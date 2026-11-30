@@ -15,7 +15,7 @@
 //   table -> client: ref {game, setup, seats, seq, side, s, m, mover} (each member's own view) | ref {reset} | ref {error}
 export const MAX_SEATS = 8;
 const SNAP_MAX = 120 * 1024, MSG_MAX = 64 * 1024, API = "https://discord.com/api/v10";
-import { hasReferee, startGame, playMove, viewFor } from "./referee.mjs";
+import { hasReferee, startGame, playMove, viewFor, seatError } from "./referee.mjs";
 
 /** Who is this? A Discord sign-in token -> { id, name }. Local dev (DEV_ROOMS=1): { dev: true, name }. */
 export async function identify(env, hello, f = fetch) {
@@ -92,8 +92,7 @@ export class Table {
       if (!isHost) return err("only the host starts the game");
       const { game, setup, seats } = x.start || {};
       if (!hasReferee(game)) return err("this game has no referee");
-      const ids = new Set(this.members().map((p) => p.id));
-      if (!seats || !ids.has(String(seats.w)) || !ids.has(String(seats.b)) || String(seats.w) === String(seats.b)) return err("two different players must sit");
+      const bad = seatError(game, setup, seats, this.members().map((p) => p.id)); if (bad) return err(bad);
       const ref = startGame(game, setup, seats); await this.ctx.storage.put("ref", ref); return this.refAll(ref);
     }
     const ref = await this.ctx.storage.get("ref");
