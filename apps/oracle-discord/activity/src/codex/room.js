@@ -8,6 +8,7 @@ import * as sfx from "../cipherdesk/sfx.js";
 import { tick } from "../inscriptions/sfx.js";
 import { joinTable } from "../net.js";
 import { host } from "../hosts/index.js";
+import { reportResult } from "../rivals.js";
 
 const GAME = "codexclash", DAY = 86400000, SRS_KEY = "oracle-codex-srs";
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -158,9 +159,10 @@ export const codexclash = {
       const res = C.result(s), mineIds = G.mode === "call" ? [net.seats[table.me.id]] : G.mode === "ai" ? ["p1"] : [], won = res.winner && mineIds.includes(res.winner);
       const played = G.mode === "pp" || mineIds[0] != null, r = settleGame(R(), { won, draw: res.draw, online: G.mode === "call" });
       if (played) { award(r.xp, 0); saveProgress(); showStats(); }
+      const rv = record(s, res, mineIds[0]);
       const w = res.winner && s.players.find((x) => x.id === res.winner);
       if (won || (G.mode === "pp" && w)) { spark(); chime(3); sfx.finale(true); ctx.banter?.("win"); } else if (mineIds[0] != null && !res.draw) { sfx.finale(false); ctx.banter?.("lose"); }
-      say(res.draw ? "A dead heat. The Codex is shared." : w ? `${nameOf(s, w.id)} wins Codex Clash${res.kind === "claims" ? " on claims" : " on points"}!` : "The game is over.");
+      say((res.draw ? "A dead heat. The Codex is shared." : w ? `${nameOf(s, w.id)} wins Codex Clash${res.kind === "claims" ? " on claims" : " on points"}!` : "The game is over.") + (rv && rv.line ? " " + rv.line : ""));
       ui(`<div class="cx-top"><b>🏆 Final standings</b> · ${res.kind === "claims" ? "won on claims" : "decided on points"}</div>${revealHtml(s)}
         <ol class="in-rank">${res.standings.map((x) => `<li>${esc(nameOf(s, x.id))} · ${x.claims} claimed · ${x.score} pts${x.id === res.winner ? " 🏆" : ""}</li>`).join("")}</ol>
         ${played ? `<div class="reward"><div><b>+${r.xp} ✦</b> · Board Room games pay no 💎</div></div>` : ""}
@@ -169,6 +171,21 @@ export const codexclash = {
       if ($("cc-again")) $("cc-again").onclick = () => (G.mode === "call" ? callLobby() : startLocal(G.mode, G.s.players.map((x) => x.house)));
       if ($("cc-lobby")) $("cc-lobby").onclick = () => lobby(false);
       if ($("cc-leave2")) $("cc-leave2").onclick = leaveCall;
+    }
+
+    /** Wins and losses for Your Grimoire (rivals.js). In a call each person seated with another House is an opponent;
+     *  head to head goes by final standing. Games against the Oracle's seat are practice; one screen counts as played. */
+    function record(s, res, mine) {
+      const outcome = (a, b) => { const ia = res.standings.findIndex((x) => x.id === a), ib = res.standings.findIndex((x) => x.id === b), A = res.standings[ia], B = res.standings[ib];
+        if (!A || !B || (A.claims === B.claims && A.score === B.score)) return "draw"; return ia < ib ? "win" : "loss"; };
+      const overall = res.draw ? "draw" : res.winner === mine ? "win" : "loss", matchId = `cc-${s.seed}-${s.players.map((x) => x.id).join("")}`;
+      if (G.mode === "pp") return reportResult(ctx, { game: GAME, matchId, vs: "local", result: "draw" });
+      if (mine == null) return null; // watching
+      if (G.mode === "call") {
+        const opp = Object.entries(net.seats || {}).filter(([id, h]) => h !== mine && id !== table?.me?.id).map(([id, h]) => ({ id, name: table?.nameOf(id), house: h, result: outcome(mine, h) }));
+        if (opp.length) return reportResult(ctx, { game: GAME, matchId, vs: "people", result: overall, opponents: opp });
+      }
+      return reportResult(ctx, { game: GAME, matchId, vs: "ai", result: overall }); // against the Oracle's seat only
     }
 
     // ---- lobby ----
