@@ -1733,6 +1733,7 @@ function wireCaseTabs() { $("tcase").querySelectorAll("[data-cv]").forEach((b) =
 // ---- music (music.js data, player.js audio + record player): always-there 🎵 button, the record player in the Trophy Case ----
 const player = createPlayer({ getProg: () => state.prog, save: saveProgress, onChange: () => musicUi() });
 // A Proving Hall game switches between Board Room music and Battle Grounds music (a House vs House game in a call).
+addEventListener("chamber:arcade-say", (e) => { const d = e.detail || {}; if (state.inRoom && !isMuted()) playClip(d.role, d.text, state.name); }); // a board game's chatter (boardroom/arcade-voice.js)
 addEventListener("chamber:music", (e) => { if (state.inRoom) player.room(state.inRoom, e.detail && e.detail.mode); });
 const musicDeps = () => ({ getProg: () => state.prog, save: saveProgress, onOpenStore: () => { $("tcase").hidden = true; $("tcase").innerHTML = ""; showStore("record"); }, redraw: musicUi });
 /** The record player view of the Trophy Case. */

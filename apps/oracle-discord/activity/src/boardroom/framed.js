@@ -15,6 +15,7 @@ import { host } from "../hosts/index.js";
 import { playCue } from "../chamber-sfx.js";
 import { reportResult } from "../rivals.js";
 import { gambitHouses } from "../gambit/room.js";
+import { hearFrame } from "./arcade-voice.js";
 import { isRanked, wagerView, wagerJoin, wagerResult, stakeHtml, settledLine } from "./wager-client.js";
 
 export const HN = { oracle: "🔮 Oracle Chamber", alchemist: "⚗️ Alchemist's House", observatory: "🔭 Observatory", seance: "🕯️ Séance Parlour", scriptorium: "🪶 Scriptorium" };
@@ -61,6 +62,7 @@ export function framedRoom(cfg) {
       tableEl.className = `table framed ${cls}`;
       tableEl.innerHTML = `<iframe title="${esc(cfg.label)}" src="${PAGE}"></iframe>`;
       const frame = tableEl.querySelector("iframe");
+      hearFrame(frame); // the game's own chatter is spoken (arcade-voice.js)
       const alive = () => tableEl.classList.contains(cls) && tableEl.contains(frame);
       const toFrame = (m) => { try { frame.contentWindow.postMessage({ ag: 1, ...m }, location.origin); } catch (e) { /* frame gone */ } };
       const houses = () => gambitHouses(state.prog, host().id, state.scholar);

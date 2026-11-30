@@ -23,6 +23,17 @@ import { SHOP_TALK } from "../activity/src/store.js";
 import { SPECIALS } from "../activity/src/persona-specials.js";
 import { GREETINGS, ASK, OPEN, CLOSE } from "../src/oracle/voice.js";
 import { available } from "../src/oracle/systems.js";
+import { ARCADE_ROLE } from "../activity/src/boardroom/arcade-voice.js";
+import vm from "node:vm";
+/** The dialogue block inside a game page (Voices in pages/*.html), run on its own to read its LINES. */
+function arcadeLines(page) {
+  const start = page.indexOf("// Common Grounds Arcade: shared dialogue"); if (start < 0) return null;
+  const root = {}; vm.runInNewContext(page.slice(start, page.indexOf("</script>", start)), { window: root, globalThis: root, module: undefined });
+  return root.Voices ? root.Voices.LINES : null;
+}
+// The board games' dialogue (one copy per page; every page carries the same block).
+const ARCADE = arcadeLines(readFileSync(new URL("../activity/src/boardroom/pages/five-pointed.html", import.meta.url), "utf8"));
+const arcadeFor = (role) => strings(Object.entries(ARCADE || {}).filter(([sp]) => ARCADE_ROLE[sp] === role).map(([, v]) => Object.entries(v).filter(([k]) => k !== "name" && k !== "emoji").map(([, l]) => l)));
 
 const here = new URL("../activity/", import.meta.url), voiceDir = new URL("voice/", here);
 const args = process.argv.slice(2), flag = (f) => args.includes(f), opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
@@ -36,9 +47,10 @@ const strings = (v, out = []) => { if (typeof v === "string") out.push(v); else 
 export function linesFor(role) {
   const [k, id] = role.split(":"); let pool = [];
   if (k === "persona") pool = strings([PERSONAS[id], HOUSE_PERSONAS[id], Object.values(BANTER).map((g) => g[id]), PERSONA_BANTER[id], IDLE[id], SPECIALS[id] && SPECIALS[id].lines]);
-  else if (k === "host") { const h = [...HOSTS, ...HALL_HOSTS].find((x) => x.id === id); pool = strings([h.lines, h.banter, h.poke, h.perfect, (h.shelves || []).map((s) => s.talk)]); }
+  else if (k === "host") { const h = [...HOSTS, ...HALL_HOSTS].find((x) => x.id === id); pool = h ? strings([h.lines, h.banter, h.poke, h.perfect, (h.shelves || []).map((s) => s.talk)]) : []; }
   else if (k === "oracle") { // the Chamber's own lines (src/oracle/voice.js)
     pool = strings([GREETINGS, ASK, OPEN, CLOSE, GENERAL, BY_SYSTEM, Object.values(BANTER).map((g) => g.mystic), PERSONA_BANTER.mystic, IDLE.mystic, SHOP_TALK]); }
+  pool = [...pool, ...arcadeFor(role)]; // the board games' chatter in this voice (arcade-voice.js)
   // A line whose only blank besides {name} is {system} is recorded once per system name, as the game fills it in.
   const labels = [...new Set(available().map((x) => x.label).filter(Boolean))];
   pool = pool.flatMap((l) => (/\{system\}/.test(l) && !/\{(?!name\}|system\})\w+\}/.test(l) ? labels.map((lb) => l.replace(/\{system\}/g, lb)) : [l]));

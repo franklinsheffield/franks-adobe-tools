@@ -838,5 +838,68 @@
         "secs": 16.1455
       }
     ]
+  },
+  "host-watcher-a": {
+    "role": "host:watcher",
+    "brief": "Native English, General American. Gender-neutral, 50-60, low and mid-pitched. Studio quality. Persona: ancient all-seeing game master. Emotion: calm, amused, patient. Low, smooth, resonant voice with precise diction. Slow, unhurried pacing, every sentence measured, quietly amused, never menacing.",
+    "previews": [
+      {
+        "file": "host-watcher-a-1.mp3",
+        "id": "hcqeWD2jYtROM41zHrLn",
+        "secs": 23.172416666666667
+      },
+      {
+        "file": "host-watcher-a-2.mp3",
+        "id": "ysmdbL2oFKCGMtglEfJm",
+        "secs": 17.085916666666666
+      },
+      {
+        "file": "host-watcher-a-3.mp3",
+        "id": "IfR9raOC4CUL8DyuKdJA",
+        "secs": 18.940583333333333
+      }
+    ]
+  },
+  "host-watcher-b": {
+    "role": "host:watcher",
+    "brief": "Native English, with a soft British accent. Male, 60-65. Studio quality. Persona: timeless watcher of games. Emotion: serene, dry, knowing. Deep, velvety, quiet voice. Deliberate pacing with long, calm pauses and a dry smile.",
+    "previews": [
+      {
+        "file": "host-watcher-b-1.mp3",
+        "id": "liNH8LVyZUA5EzaSWgfE",
+        "secs": 18.888333333333332
+      },
+      {
+        "file": "host-watcher-b-2.mp3",
+        "id": "LaUri5bWfnZFmaXYaduX",
+        "secs": 20.325083333333332
+      },
+      {
+        "file": "host-watcher-b-3.mp3",
+        "id": "lFcBDEJelA4jDj1yxdKz",
+        "secs": 20.716916666666666
+      }
+    ]
+  },
+  "host-watcher-c": {
+    "role": "host:watcher",
+    "brief": "Native English, General American. Female, 50-55. Studio quality. Persona: ancient oracle of strategy. Emotion: composed, curious, faintly amused. Cool, clear, low voice. Even, slow pacing, close and quiet, like speaking from behind a veil.",
+    "previews": [
+      {
+        "file": "host-watcher-c-1.mp3",
+        "id": "P0xN0pHHWrZXGcSenPeZ",
+        "secs": 17.921833333333332
+      },
+      {
+        "file": "host-watcher-c-2.mp3",
+        "id": "m44pMsABeNZIyeLbCZjQ",
+        "secs": 17.634458333333335
+      },
+      {
+        "file": "host-watcher-c-3.mp3",
+        "id": "bBdJgtrDOhMZlcsaeNFm",
+        "secs": 19.358541666666667
+      }
+    ]
   }
 }
