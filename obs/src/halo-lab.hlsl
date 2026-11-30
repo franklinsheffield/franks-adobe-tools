@@ -64,6 +64,7 @@ float3 lab_bright(float2 uv)
     }
     float t = clamp(glow_threshold, 0.0, 3.0) / 2.0;
     float knee = 0.5 * t + 0.0001;
+    if (y <= t - knee) return float3(0.0, 0.0, 0.0);
     float x = clamp(y - t + knee, 0.0, 2.0 * knee);
     float wgt = max(x * x / (4.0 * knee), y - t) / max(y, 0.0001);
     float3 c = pow(max(l * wgt, float3(0.0, 0.0, 0.0)), float3(glow_gamma, glow_gamma, glow_gamma));
@@ -106,19 +107,28 @@ float4 mainImage(VertData v_in) : TARGET
     float2 pp = floor(uv * sz);
     float rot = lab_hash(pp) * 6.2832;
     float jit = lab_hash(pp + float2(17.0, 59.0));
-    float3 g = lab_bright(uv) * 0.5;
-    float wsum = 0.5;
+    // Taps are spread evenly over the radius and weighted to the Falloff curve, and each
+    // tap reads two points across its own patch: much less grain at the outer edge (1.0.1).
+    float3 g = float3(0.0, 0.0, 0.0);
+    float wsum = 0.0;
     // Quality: 48, 96 or 192 taps (more taps = finer grain, more GPU)
     int taps = quality == 0 ? 48 : (quality == 2 ? 192 : 96);
     float ftaps = float(taps);
+    float ex = min(spread, 1.0);
     for (int i = 0; i < 192; i++) {
         if (i >= taps) break;
         float fi = float(i);
-        float d = R * pow((fi + jit) / ftaps, spread);
+        float t = (fi + jit) / ftaps;
+        float d = R * pow(t, ex);
+        float w = pow(max(t, 0.5 / ftaps), ex / spread - 1.0);
         float a = fi * 2.39996 + rot;
-        g += lab_bright(uv + float2(cos(a), sin(a)) * d / sz);
-        wsum += 1.0;
+        float2 dir = float2(cos(a), sin(a));
+        float2 tng = float2(-dir.y, dir.x) * (0.8 * d / sqrt(ftaps));
+        g += 0.5 * (lab_bright(uv + (dir * d + tng) / sz) + lab_bright(uv + (dir * d - tng) / sz)) * w;
+        wsum += w;
     }
+    g += lab_bright(uv) * 0.5 * wsum / ftaps;
+    wsum *= 1.0 + 0.5 / ftaps;
     float pulse_k = 1.0 + pulse / 100.0 * 0.6 * sin(elapsed_time * (0.5 + pulse_speed / 100.0 * 5.0));
     float k = clamp(glow_strength, 0.0, 500.0) / 100.0 * 3.0 * pulse_k;
     g = g / wsum * k;
