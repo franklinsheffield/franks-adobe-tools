@@ -911,7 +911,8 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   'use strict';
   const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
   let mode = 'classic', grand = false, vsAI = false, you = 'w', houseW = 'oracle', houseB = 'scriptorium';
-  let G, matchId, reported, svg, C, M, SIZE, hover = null, busy = false;
+  let G, matchId, reported, svg, C, M, SIZE, hover = null, busy = false, drawn = null;
+  const drawIn = (els, len) => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; for (const e of els) if (e && e.animate) e.animate([{ strokeDasharray: `0 ${len}` }, { strokeDasharray: `${len} ${len}` }], { duration: 280, easing: 'cubic-bezier(.3,.7,.3,1)' }); };
 
   // ---- online play in the Oracle Chamber (Arcade.embed): the room seats two players and relays moves ----
   let NET = { online: false, side: null, mine: () => true, sent: () => {} }, SEED = null;
@@ -987,8 +988,9 @@ body.online .local-only, body.online [data-local] { display: none !important; }
       const [[x1, y1], [x2, y2]] = lineEnds(l), owner = G.lines[l];
       if (owner) { const col = owner === 'x' ? '#A79CC9' : colorOf(owner);
         el('line', { x1, y1, x2, y2, stroke: '#07050F', 'stroke-width': 9, 'stroke-linecap': 'round', opacity: .6 }, svg);
-        el('line', { x1, y1, x2, y2, stroke: col, 'stroke-width': 5, 'stroke-linecap': 'round', filter: G.last === l ? 'url(#gg-glow)' : null }, svg);
-        if (G.last === l) el('line', { x1, y1, x2, y2, stroke: '#FFFFFF', 'stroke-width': 1.5, 'stroke-linecap': 'round', opacity: .8 }, svg);
+        const ln = el('line', { x1, y1, x2, y2, stroke: col, 'stroke-width': 5, 'stroke-linecap': 'round', filter: G.last === l ? 'url(#gg-glow)' : null }, svg);
+        const hi = G.last === l ? el('line', { x1, y1, x2, y2, stroke: '#FFFFFF', 'stroke-width': 1.5, 'stroke-linecap': 'round', opacity: .8 }, svg) : null;
+        if (G.last === l && drawn !== G.log) { drawn = G.log; drawIn([ln, hi], Math.hypot(x2 - x1, y2 - y1)); } // the newest line is drawn in
       } else {
         const sealed = G.fx.sealed[l], ghost = G.fx.haunted[l];
         el('line', { x1, y1, x2, y2, stroke: sealed ? '#FF3DB8' : ghost ? '#7CF0C8' : '#5A4A96', 'stroke-width': sealed || ghost ? 2.2 : 1.2, 'stroke-dasharray': sealed ? '3 4' : ghost ? '1 5' : '2 6', 'stroke-linecap': 'round', opacity: sealed || ghost ? .95 : .7 }, svg);

@@ -902,7 +902,7 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   }
   const RIM = { w: 'w', b: 'b' };
   let mode = 'classic', vsAI = false, you = 'w', houseW = 'oracle', houseB = 'alchemist', chosen = { w: 'oracle', b: 'alchemist' }, canChoose = false;
-  let G, matchId, reported, svg, sel = null, thinking = false, lastEvent = '', judged = null;
+  let G, matchId, reported, svg, sel = null, thinking = false, lastEvent = '', judged = null, pk = {};
 
   // ---- online play in the Oracle Chamber (Arcade.embed): the room seats two players; moves are relayed, or refereed by the table ----
   let NET = { online: false, side: null, mine: () => true, sent: () => {} }, SEED = null;
@@ -998,10 +998,11 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     const arrow = (x, y, dir) => el('path', { d: dir === 'down' ? `M${x - 6} ${y - 4}L${x} ${y + 4}L${x + 6} ${y - 4}` : `M${x - 4} ${y - 6}L${x + 4} ${y}L${x - 4} ${y + 6}`, fill: 'none', stroke: '#E0B25A', 'stroke-width': 2, opacity: .7 }, svg);
     if (V) { arrow(M + S, Y0 + S * 10 + 12, 'right'); arrow(M + S * 2, Y0 - 12, 'right'); }
     else { arrow(M + S * 10 + 12, Y0 + S, 'down'); arrow(M - 12, Y0 + S * 2, 'down'); }
-    // pieces
+    // pieces (pk: each soul by square, so a move can slide it)
+    pk = {};
     for (let n = 1; n <= 30; n++) {
       const s = G.sq[n]; if (!s) continue; const [x, y] = centre(n);
-      Pieces.draw(svg, x, y, CR, lookOf(s), RIM[s]);
+      pk[n] = Pieces.draw(svg, x, y, CR, lookOf(s), RIM[s]);
       if (froms.has(n)) el('circle', { cx: x, cy: y, r: CR + 4, fill: 'none', stroke: sel === n ? '#F4F1FF' : '#22E5FF', 'stroke-width': sel === n ? 3 : 1.8, 'stroke-opacity': sel === n ? 1 : .8 }, svg);
       const L = G.log[G.log.length - 1]; if (L && L.to === n) el('circle', { cx: x, cy: y, r: 5, fill: '#F4F1FF' }, svg);
     }
@@ -1095,6 +1096,13 @@ body.online .local-only, body.online [data-local] { display: none !important; }
         if (branded(mover)) talk(branded(mover), J.verdict === 'heavy' ? 'lost_piece' : 'power'); }
     }
     render();
+    if (m.type === 'move') { // slide the soul square by square; the House of Water sweeps it back; a swapped enemy slides the other way
+      const run = []; for (let q = m.from; q !== m.to && run.length < 31; q += m.to > m.from ? 1 : -1) run.push(q);
+      const pts = run.concat(m.to <= 30 ? [m.to] : []).map(centre), end = fx.water || (fx.judgment ? fx.judgment.to : m.to);
+      if (end !== m.to && end <= 30) pts.push(centre(end));
+      if (pk[end] && pts.length > 1) Pieces.slide(pk[end], pts.slice(-7), 110 * Math.min(pts.length, 7));
+      if (fx.swap && pk[fx.swap.sq]) Pieces.slide(pk[fx.swap.sq], [centre(m.to), centre(fx.swap.sq)]);
+    }
     if (judged) { const [x, y] = centre(judged.to); Pieces.flare(svg, x, y, 34, judged.verdict === 'heavy' ? '#FF3DB8' : '#22E5FF'); }
     if (G.result) { Pieces.play(vsAI && G.result.winner === aiSide() ? 'lose' : 'win'); if (vsAI && G.result.winner) talk('watcher', G.result.winner === aiSide() ? 'win' : 'lose'); else if (G.result.winner && branded(G.result.winner)) talk(branded(G.result.winner), 'win'); }
   }
