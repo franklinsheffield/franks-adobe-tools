@@ -5,6 +5,9 @@
 //     list and relays each move (net.js / tables.mjs). Engines are deterministic and every online game shares a seed, so
 //     every frame replays the same list. The page side of this protocol is Arcade.embed (games/kit/arcade-core.js).
 // Houses (arcade-wide rule, Frank 2026-11-29): play as a House you have joined; with all five joined, any House.
+// Refereed games (cfg.referee: Essence Wells, Hexcraft, Grimoire Grid, the games with hidden information): the table
+// server holds the real game (activity/referee.mjs) and sends each member only their own view, so no screen, the host's
+// included, can read the other side's Snares, fog or spell words. Seating still goes through the host as above.
 // Rewards: ✦ only, never 💎 (Board Room games pay no Essence). Every finished game is reported (window.onGameEnd
 // contract) and recorded in Your Grimoire (rivals.js).
 import { joinTable } from "../net.js";
@@ -38,7 +41,7 @@ export function cleanOpts(options, picked) {
 
 /**
  * Make a Chamber room for one framed game.
- * cfg: { id (room id), game (Board Room id), page ("games/<file>" without .html), label, emoji, blurb, prefix (matchId),
+ * cfg: { id (room id), game (Board Room id), page ("games/<file>" without .html), label, emoji, blurb, prefix (matchId), referee,
  *        minMoves, options: [{ key, label, choices: [[value, label]], def }], practice (line), call (button note) }
  */
 export function framedRoom(cfg) {
@@ -72,6 +75,7 @@ export function framedRoom(cfg) {
         if (!table || !net || !net.setup) return;
         if (d.t === "turn") { if (!d.over && d.turn !== net.turn && net.seats && net.seats[d.turn] === table.me.id) playCue("turn");
           net.turn = d.turn; net.over = !!d.over; return; }
+        if (cfg.referee) { if (d.t === "act") table.ref({ move: d.a }); else if (d.t === "desync") table.ref({ sync: true }); return; }
         if (d.t === "act") { if (table.isHost()) hostAct(table.me.id, d.a, true); else table.up({ k: "act", a: d.a }); net.turn = d.turn; net.over = !!d.over; return; }
         if (d.t === "desync") { if (table.isHost()) syncFrame(); else table.up({ k: "sync?" }); }
       }
@@ -166,6 +170,7 @@ export function framedRoom(cfg) {
         net.setup = { mode: net.mode, houses: { ...net.houses }, opts: cleanOpts(cfg.options, net.opts), seed: Math.floor(Math.random() * 2 ** 31),
           names: { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }, matchId: `${cfg.prefix}-` + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) };
         net.acts = []; net.turn = "w"; net.over = false;
+        if (cfg.referee) { const { seed, ...setup } = net.setup; net.setup = null; return table.ref({ start: { game: cfg.game, setup, seats: net.seats } }); } // the server deals
         table.to("*", { k: "start", setup: net.setup, seats: net.seats }); snap(); syncFrame(); playing();
       }
       /** Host: take a move from a player, relay it to everyone, and save the game. */
@@ -185,7 +190,7 @@ export function framedRoom(cfg) {
         ui(`${top()}<div class="note">${SIDE.w} ${esc(st.names.w)}${myst ? " · " + HN[st.houses.w] : ""} vs ${SIDE.b} ${esc(st.names.b)}${myst ? " · " + HN[st.houses.b] : ""}</div>
           ${(cfg.options || []).length ? `<div class="note">${esc(optLine())}</div>` : ""}
           <div class="choices">${table.isHost() ? `<button class="c" type="button" id="fr-new">New game, same table</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div>`);
-        if ($("fr-new")) $("fr-new").onclick = () => { net.setup = null; net.acts = []; net.over = false; pushLobby(); table.to("*", { k: "reset" }); toFrame({ t: "offline" }); seatScreen(); };
+        if ($("fr-new")) $("fr-new").onclick = () => { if (cfg.referee) table.ref({ reset: true }); net.setup = null; net.acts = []; net.over = false; pushLobby(); table.to("*", { k: "reset" }); toFrame({ t: "offline" }); seatScreen(); };
         $("fr-leave").onclick = () => practice();
       }
       function wire() {
@@ -195,12 +200,13 @@ export function framedRoom(cfg) {
           if (!net.setup || net.over) for (const s of ["w", "b"]) if (net.seats[s] && !ids.has(net.seats[s])) { net.seats[s] = null; net.houses[s] = null; }
           const fresh = members.filter((m) => !net.known.has(m.id)).map((m) => m.id); net.known = ids;
           pushLobby();
-          if (net.setup && fresh.length) table.to(fresh, { k: "sync", setup: net.setup, seats: net.seats, acts: net.acts });
+          if (net.setup && fresh.length && !cfg.referee) table.to(fresh, { k: "sync", setup: net.setup, seats: net.seats, acts: net.acts });
           if (alive() && !net.setup) seatScreen();
         });
         table.on("host", (sn) => { // the old host left: this client keeps the game now
           if (sn) Object.assign(net, { seats: sn.seats || net.seats, houses: sn.houses || net.houses, mode: sn.mode || net.mode, opts: sn.opts || net.opts, setup: sn.setup || null, acts: sn.acts || [] });
           net.known = new Set(table.members.map((m) => m.id));
+          if (cfg.referee) { if (net.setup) say("You're the host now. The game carries on."); else { pushLobby(); seatScreen(); } return; }
           if (net.setup) { syncFrame(); say("You're the host now. The game carries on."); playing(); } else { pushLobby(); seatScreen(); }
         });
         table.on("msg", ({ from, m }) => {
@@ -216,6 +222,18 @@ export function framedRoom(cfg) {
           else if (m.k === "start" || m.k === "sync") { net.setup = m.setup; net.seats = m.seats || net.seats; net.acts = m.acts || []; net.over = false; syncFrame(); playing(); }
           else if (m.k === "act") { if (net.setup) { if (m.seq === net.acts.length) net.acts.push(m.a); toFrame({ t: "act", a: m.a, seq: m.seq }); } }
           else if (m.k === "reset") { net.setup = null; net.acts = []; toFrame({ t: "offline" }); seatScreen(); }
+        });
+        if (cfg.referee) table.on("ref", (x) => {
+          if (!alive() || !x) return;
+          if (x.error) return say(x.error === "not your turn" ? "Wait for your turn." : `The table says: ${x.error}.`);
+          if (x.reset) { net.setup = null; net.over = false; toFrame({ t: "offline" }); return seatScreen(); }
+          if (!x.setup || !x.s) return;
+          const fresh = !net.setup || net.setup.matchId !== x.setup.matchId;
+          net.setup = x.setup; net.seats = x.seats || net.seats;
+          if (!x.s.result && x.s.turn !== net.turn && x.side && x.s.turn === x.side && !fresh) playCue("turn");
+          net.turn = x.s.turn; net.over = !!x.s.result;
+          toFrame({ t: "rstate", setup: x.setup, side: x.side, s: x.s, m: x.m, seq: x.seq });
+          if (fresh) { music("battle"); playing(); }
         });
         table.on("close", () => { table = null; net = null; if (alive()) { toFrame({ t: "offline" }); practice("The table closed. You're back in practice."); } });
       }
