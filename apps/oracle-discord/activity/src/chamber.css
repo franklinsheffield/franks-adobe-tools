@@ -1467,6 +1467,9 @@ body[data-mood="love"] .familiar::after{content:"💗";position:absolute;top:-18
 .emote-wheel button:hover{background:rgba(80,50,150,.95)}
 @keyframes em-in{from{transform:rotate(var(--a)) translateX(0) rotate(calc(var(--a) * -1)) scale(.3);opacity:0}}
 .emote-wheel{clip-path:none}
+/* the wheel opens as two quarter-rings inside the pane (main.js sets --x/--y per emote; playtest 2026-11-30) */
+.emote-wheel button{transform:translate(var(--x,0px),var(--y,0px))}
+@keyframes em-in{from{transform:translate(0,0) scale(.3);opacity:0}}
 .teller.em-wave .o-handR{animation:em-wave .4s ease-in-out 5;transform-origin:50% 100%}
 .teller.em-dance svg{animation:em-dance .6s ease-in-out 4}
 .teller.em-spook svg{animation:em-spook .1s linear 12}

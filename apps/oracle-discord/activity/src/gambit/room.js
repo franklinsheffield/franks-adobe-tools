@@ -21,6 +21,8 @@ const GAME = "alchemists-gambit", PAGE = "games/alchemists-gambit?embed=1";
 const TO_AG = { oracle: "oracle", alchemist: "alchemist", observatory: "observatory", parlour: "seance", scriptorium: "scriptorium" };
 const HN = { oracle: "🔮 Oracle Chamber", alchemist: "⚗️ Alchemist's House", observatory: "🔭 Observatory", seance: "🕯️ Séance Parlour", scriptorium: "🪶 Scriptorium" };
 const SIDE = { w: "☀️ Sol", b: "🌙 Luna" };
+/** Clock choices for a table (minutes + seconds added per move). */
+export const CLOCKS = [["off", "⏱ No clock"], ["3+2", "3 + 2"], ["5+3", "5 + 3"], ["10+5", "10 + 5"], ["15+10", "15 + 10"]];
 const PAY = { win: 20, played: 8, practice: 5, watcherWin: 10 }; // ✦; a game must last 10 moves to pay
 
 /** The Houses this member may play as: every House they have joined; all five at Magus or once they have joined all five.
@@ -128,10 +130,12 @@ export const gambit = {
         <label>Your House for Mystical games<select id="ag-house">${hs.map((h) => `<option value="${h}"${h === myHouse ? " selected" : ""}>${HN[h]}</option>`).join("")}</select></label>
         ${hs.length < 5 ? `<div class="note">${pathOf(state.prog || {}).length ? "You play as a House you have joined." : `You haven't joined a House yet, so you play for the ${HN[hs[0]]} for now.`} Reach Magus on the Scholar's Path, or join all five, and every House opens.</div>` : ""}
         ${isHost ? `<div class="choices"><button class="c${net.mode === "classical" ? " main" : ""}" type="button" data-mode="classical">Classical</button><button class="c${net.mode === "mystical" ? " main" : ""}" type="button" data-mode="mystical">Mystical</button></div>` : `<div class="note">Mode: ${net.mode === "mystical" ? "Mystical (spells)" : "Classical (standard rules)"}</div>`}
+        ${isHost ? `<div class="choices">${CLOCKS.map(([k, l]) => `<button class="c small${(net.clock || "off") === k ? " main" : ""}" type="button" data-clock="${k}">${l}</button>`).join("")}</div>` : `<div class="note">Clock: ${(CLOCKS.find(([k]) => k === (net.clock || "off")) || CLOCKS[0])[1]}</div>`}
         <div class="choices">${isHost ? `<button class="c main" type="button" id="ag-start" ${net.seats.w && net.seats.b ? "" : "disabled"}>♟️ Start</button>` : ""}${mine ? `<button class="c" type="button" id="ag-stand">Stand up</button>` : ""}<button class="c" type="button" id="ag-leave">Leave the table</button></div>`);
       $("ag-house").onchange = (e) => { myHouse = e.target.value; if (mine) sit(mine); };
       $("ui").querySelectorAll("[data-seat]").forEach((b) => (b.onclick = () => sit(b.dataset.seat)));
       $("ui").querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { net.mode = mode = b.dataset.mode; pushLobby(); seatScreen(); }));
+      $("ui").querySelectorAll("[data-clock]").forEach((b) => (b.onclick = () => { net.clock = b.dataset.clock; pushLobby(); seatScreen(); }));
       if ($("ag-start")) $("ag-start").onclick = hostStart;
       if ($("ag-stand")) $("ag-stand").onclick = () => sit(null);
       $("ag-leave").onclick = () => practice();
@@ -146,24 +150,34 @@ export const gambit = {
       for (const s of ["w", "b"]) if (net.seats[s] === id) { net.seats[s] = null; net.houses[s] = null; }
       if (side === "w" || side === "b") { net.seats[side] = id; net.houses[side] = HN[house] ? house : "oracle"; }
     }
-    const pushLobby = () => { if (table && table.isHost()) table.to("*", { k: "lobby", seats: net.seats, houses: net.houses, mode: net.mode }); };
-    const snap = () => table.snap({ seats: net.seats, houses: net.houses, mode: net.mode, setup: net.setup, acts: net.acts });
+    const pushLobby = () => { if (table && table.isHost()) table.to("*", { k: "lobby", seats: net.seats, houses: net.houses, mode: net.mode, clock: net.clock }); };
+    const snap = () => table.snap({ seats: net.seats, houses: net.houses, mode: net.mode, clock: net.clock, setup: net.setup, acts: net.acts });
     function hostStart() {
       if (!net.seats.w || !net.seats.b) return say("Two players first.");
-      net.setup = { mode: net.mode, houses: { ...net.houses }, names: { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }, matchId: "ag-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) };
+      net.setup = { mode: net.mode, clock: net.clock || "off", t0: Date.now(), houses: { ...net.houses }, names: { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }, matchId: "ag-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) };
       net.acts = []; net.turn = "w"; net.over = false;
       table.to("*", { k: "start", setup: net.setup, seats: net.seats }); snap(); syncFrame(); playing();
     }
     /** Host: take an action from a player, relay it to everyone, and save the game. */
+    /** Who may send what: the player to move moves and casts; anyone resigns, asks a takeback or gives time for their own
+     *  side; only the other player answers a takeback; only the host's clock calls a flag. */
+    function rightful(a, side) {
+      if (a.k === "mv" || a.k === "sp") return side === net.turn;
+      if (a.k === "rs" || a.k === "tb?" || a.k === "+t") return a.c === side;
+      if (a.k === "tb" || a.k === "tbx") return (a.c === "w" || a.c === "b") && a.c !== side;
+      return false;
+    }
     function hostAct(from, a, mine) {
       if (!net.setup || net.over || !a || typeof a !== "object") return;
+      if (a.k === "flag") { if (from !== table.me.id || !table.isHost() || !(a.c === "w" || a.c === "b")) return; a = { ...a, at: Date.now() }; const seq = net.acts.length; net.acts.push(a); table.to("*", { k: "act", a, seq }); snap(); return; }
       const side = ["w", "b"].find((s) => net.seats[s] === from); if (!side) return;
-      if (a.k === "rs" ? a.c !== side : side !== net.turn) return; // only the player to move acts; anyone may resign their own side
+      if (!rightful(a, side)) return;
+      a = { ...a, at: Date.now() }; // the host's clock is the referee (chess clock, playtest 2026-11-30)
       const seq = net.acts.length; net.acts.push(a);
       table.to("*", { k: "act", a, seq }); snap();
       if (!mine) toFrame({ t: "act", a, seq });
     }
-    function syncFrame() { music("battle"); const s = ["w", "b"].find((x) => net.seats[x] === table.me.id) || null; toFrame({ t: "setup", setup: net.setup, side: s, acts: net.acts }); }
+    function syncFrame() { music("battle"); const s = ["w", "b"].find((x) => net.seats[x] === table.me.id) || null; toFrame({ t: "setup", setup: net.setup, side: s, host: table.isHost(), acts: net.acts }); }
     function playing() {
       if (!alive()) return;
       const me = table.me.id, side = ["w", "b"].find((s) => net.seats[s] === me);
@@ -184,7 +198,7 @@ export const gambit = {
         if (alive() && !net.setup) seatScreen();
       });
       table.on("host", (sn) => { // the old host left: this client keeps the game now
-        if (sn) Object.assign(net, { seats: sn.seats || net.seats, houses: sn.houses || net.houses, mode: sn.mode || net.mode, setup: sn.setup || null, acts: sn.acts || [] });
+        if (sn) Object.assign(net, { seats: sn.seats || net.seats, houses: sn.houses || net.houses, mode: sn.mode || net.mode, clock: sn.clock || net.clock, setup: sn.setup || null, acts: sn.acts || [] });
         net.known = new Set(table.members.map((m) => m.id));
         if (net.setup) { syncFrame(); say("You're the host now. The game carries on."); playing(); } else { pushLobby(); seatScreen(); }
       });
@@ -197,7 +211,7 @@ export const gambit = {
           return;
         }
         if (from !== table.host) return;
-        if (m.k === "lobby") { net.seats = m.seats || net.seats; net.houses = m.houses || net.houses; net.mode = m.mode || net.mode; if (!net.setup) seatScreen(); }
+        if (m.k === "lobby") { net.seats = m.seats || net.seats; net.houses = m.houses || net.houses; net.mode = m.mode || net.mode; net.clock = m.clock || net.clock; if (!net.setup) seatScreen(); }
         else if (m.k === "start" || m.k === "sync") { net.setup = m.setup; net.seats = m.seats || net.seats; net.acts = m.acts || []; net.over = false; syncFrame(); playing(); }
         else if (m.k === "act") { if (net.setup) { if (m.seq === net.acts.length) net.acts.push(m.a); toFrame({ t: "act", a: m.a, seq: m.seq }); } }
         else if (m.k === "reset") { net.setup = null; net.acts = []; toFrame({ t: "offline" }); seatScreen(); }

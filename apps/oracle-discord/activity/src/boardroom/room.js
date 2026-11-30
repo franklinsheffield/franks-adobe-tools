@@ -60,17 +60,24 @@ export const boardroom = {
     const { $, esc, say, ui, cap, clearReading, state, greet, tableEl } = ctx;
     styleOnce(); clearReading(); cap("♟️ The Board Room");
     const draw = () => { tableEl.className = "table boardroom"; tableEl.innerHTML = boardHtml(esc); };
+    // How the next game opens (playtest 2026-11-30: one place to pick a game and who you play it with). "call" opens the
+    // game's table for everyone in this Activity; launched from the Battle Grounds or the Proving Hall voice room it starts there.
+    let how = ctx.arg && (ctx.arg.hall === "battle" || ctx.arg.hall === "voice") ? "call" : "solo";
     function hub(line) {
       draw();
       say(line || `Welcome to the Board Room, ${state.name}. Pull up a chair. ${BOARD_GAMES.filter((g) => g.status === "live").length} games are open tonight, and more boards are being carved.`);
       ui(`<div class="cx-top"><b>♟️ The Board Room</b> · ${BOARD_GAMES.filter((g) => g.status === "live").length} open · ${BOARD_GAMES.filter((g) => g.status !== "live").length} coming soon</div>
+        <div class="group">How do you want to play?</div>
+        <div class="choices"><button class="c${how === "solo" ? " main" : ""}" type="button" data-how="solo">🕯️ On my own</button><button class="c${how === "call" ? " main" : ""}" type="button" data-how="call">⚔️ With someone in this call</button></div>
+        ${how === "call" ? `<div class="note">Pick a game: it opens a table everyone in this Activity can sit at or watch.${ctx.arg && ctx.arg.hall === "battle" ? " In the Battle Grounds only House against House counts." : ""}</div>` : ""}
         <div class="choices col">${BOARD_GAMES.map((g) => `<button class="c${g.status === "live" ? " main" : ""}" type="button" data-g="${g.id}"><b>${g.emoji} ${esc(g.name)}</b>${g.status === "live" ? "" : " <span class=\"note\">coming soon</span>"}<br><small>${esc(g.blurb)} ${esc(g.players)}.</small></button>`).join("")}
         <button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">coming soon</span><br><small>${esc(ARCADE.blurb)}</small></button></div>
         <div class="note">Board Room games pay ✦ for playing. They never pay 💎 Essence.</div>
         <div class="choices"><button class="c" type="button" id="back">✦ Back</button></div>`);
       $("ui").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { const g = BOARD_GAMES.find((x) => x.id === b.dataset.g);
-        if (g.status === "live") return ctx.go(g.room);
+        if (g.status === "live") return ctx.go(g.room, how === "call" ? { mode: "call" } : undefined);
         hub(`${g.name} isn't on the table yet. It's being carved now; it will open here first.`); }));
+      $("ui").querySelectorAll("[data-how]").forEach((b) => (b.onclick = () => { how = b.dataset.how; hub(how === "call" ? "Choose the board, and I'll set the table for your call." : null); }));
       $("br-arcade").onclick = () => hub("The Arcade is next door, still behind a curtain. When the lights come on, you'll hear it.");
       $("back").onclick = greet;
     }
