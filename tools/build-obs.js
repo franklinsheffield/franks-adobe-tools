@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const { execFileSync } = require("child_process");
 const ROOT = path.resolve(__dirname, ".."), OBS = path.join(ROOT, "obs"), SRC = path.join(OBS, "src");
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const P = require(path.join(SRC, "params.js"));
 
 function shaderText(t) {

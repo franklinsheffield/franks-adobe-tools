@@ -1,4 +1,4 @@
-// Scanline Lab 1.0.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, CRT-06.
+// Scanline Lab 1.1.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, CRT-06.
 // Old CRT tube: scanlines, phosphor mask, curved glass, bloom, rolling band.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 

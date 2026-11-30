@@ -2,10 +2,14 @@
 
 A dock inside OBS that adds the Lab looks to any source (camera, game capture, a whole scene) and lets you switch looks and turn knobs live while you stream or record.
 
-Version 1.0 has two effects:
+Version 1.1 has six effects, in Lab order:
 
-- **Scanline Lab**: old CRT tube. Scanlines, phosphor mask, curved glass, bloom, rolling band, flicker. 8 looks.
+- **Dithers Lab**: halftone screens, ordered and blue-noise dither, ASCII, line art, modulation and pattern tiles, in mono, tonal, CMYK, RGB or a palette. 50 looks.
+- **Chroma Lab**: liquid chrome and photo chrome, with relief, horizon, bloom and grain. 11 looks.
+- **Depth Lab**: contours, terraces, relief, ridges (depth waves), heat, anaglyph 3D and depth haze. 22 looks.
 - **Halo Lab**: dreamy bloom. Light spreads from the bright parts, with tint, key colour and lens streaks. 13 looks.
+- **Decompressor Lab**: JPEG generations, deep fry, datamosh, pixel sort, fax and bit crush. 12 looks.
+- **Scanline Lab**: old CRT tube. Scanlines, phosphor mask, curved glass, bloom, rolling band, flicker. 8 looks.
 
 ## What you need
 
@@ -27,21 +31,26 @@ Version 1.0 has two effects:
 ## Use
 
 - **Source**: pick the source to work on, or *Whole scene*. With *Follow the source I click in OBS* on, clicking a source in OBS's Sources list picks it here.
-- **Effect**: choose Scanline Lab or Halo Lab. The tile shows ON, OFF or — (not on this source). ADD, TURN ON/OFF and REMOVE work on the selected source.
+- **Effect**: choose one of the six effects. The tile shows ON, OFF or — (not on this source). ADD, TURN ON/OFF and REMOVE work on the selected source.
 - **Looks**: one click adds the effect (if needed) and applies the look.
-- **Controls**: every knob of the effect, live. Double-click a slider to reset it. Controls marked LIVE move over time (band speed, flicker, pulse).
+- **Controls**: every knob of the effect, live. Double-click a slider to reset it. Controls marked LIVE move over time (band speed, flicker, pulse, dither boil, chrome shimmer, ridge scroll, glitch speed). Long lists (screen, dither, glyph set, palette) are dropdowns.
 - **My looks**: save the current knobs under a name; apply or delete later. Saved looks stay on this computer.
 
-The filters are ordinary OBS filters ("Scanline Lab", "Halo Lab" under *Filters* on the source), so they are saved with your scene collection and keep working with the dock closed.
+The filters are ordinary OBS filters ("Dithers Lab", "Halo Lab" and so on under *Filters* on the source), so they are saved with your scene collection and keep working with the dock closed.
 
 ## Without the dock
 
-The `shaders` folder holds the same effects as files. On a source: Filters > + > *User-defined shader* > *Load shader text from file* > pick `scanline-lab.shader` or `halo-lab.shader`. All knobs appear in the filter's own settings.
+The `shaders` folder holds the same effects as files. On a source: Filters > + > *User-defined shader* > *Load shader text from file* > pick one of the `.shader` files (for example `dithers-lab.shader`). All knobs appear in the filter's own settings.
 
 ## Good to know
 
 - Halo Lab works on the GPU in one pass, so it is lighter than the Photoshop version but not free: on a slow computer use a smaller Radius or put it on one source, not the whole scene.
 - Photoshop's Halo Lab measures each picture's brightest lights first. A live filter can't, so the OBS version treats white as the brightest light; on dark footage lower the Threshold.
+- **Depth Lab** has no Select Subject or depth map live, so depth comes from brightness (bright = near), or *Floor + bright*, which also stands the picture on a floor plane. *Auto range* stretches depth like Photoshop does.
+- **Dithers Lab**: error diffusion (Floyd-Steinberg, Atkinson and the rest) can't run per pixel on the GPU, so those looks use *Diffuse (live)*, a blue-noise dither that looks close and doesn't crawl. The DTF print looks stay in Photoshop.
+- **Chroma Lab**: the Shape and Subject looks need Photoshop's shape and subject tools, so they stay in Photoshop.
+- **Decompressor Lab** re-compresses each frame once and imitates the extra generations; datamosh and pixel sort are approximations of the Photoshop versions.
+- Dithers Lab is the heaviest effect; on a slow computer keep it on one source.
 - Scanline Lab's Phase looks (Waveform, Linear, Flux, Lidar) are not in OBS yet; they need several passes.
 - The dock talks only to OBS on your own computer (localhost). Nothing is sent anywhere else.
 

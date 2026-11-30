@@ -1,4 +1,4 @@
-// Depth Lab 1.0.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DT-03.
+// Depth Lab 1.1.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DT-03.
 // Depth from brightness (+ floor plane), drawn as contours, terraces, relief, depth waves, heat, anaglyph or haze.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 

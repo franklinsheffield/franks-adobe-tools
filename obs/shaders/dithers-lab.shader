@@ -1,4 +1,4 @@
-// Dithers Lab 1.0.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DB-01.
+// Dithers Lab 1.1.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DB-01.
 // Print screens live: halftone, ordered and pattern dithers, line art, ASCII, tonal / CMYK / RGB / palette inks.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 

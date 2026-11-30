@@ -1,4 +1,4 @@
-// Chroma Lab 1.0.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, CT-02.
+// Chroma Lab 1.1.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, CT-02.
 // Liquid chrome from the picture: tone bands through a metal gradient, relief light, shine and bloom.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 
