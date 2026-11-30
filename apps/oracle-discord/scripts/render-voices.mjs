@@ -21,6 +21,8 @@ import { IDLE } from "../activity/src/idle.js";
 import { GENERAL, BY_SYSTEM } from "../activity/src/jokes.js";
 import { SHOP_TALK } from "../activity/src/store.js";
 import { SPECIALS } from "../activity/src/persona-specials.js";
+import { GREETINGS, ASK, OPEN, CLOSE } from "../src/oracle/voice.js";
+import { available } from "../src/oracle/systems.js";
 
 const here = new URL("../activity/", import.meta.url), voiceDir = new URL("voice/", here);
 const args = process.argv.slice(2), flag = (f) => args.includes(f), opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
@@ -35,7 +37,11 @@ export function linesFor(role) {
   const [k, id] = role.split(":"); let pool = [];
   if (k === "persona") pool = strings([PERSONAS[id], HOUSE_PERSONAS[id], Object.values(BANTER).map((g) => g[id]), PERSONA_BANTER[id], IDLE[id], SPECIALS[id] && SPECIALS[id].lines]);
   else if (k === "host") { const h = HOSTS.find((x) => x.id === id); pool = strings([h.lines, h.banter, h.poke, h.perfect, (h.shelves || []).map((s) => s.talk)]); }
-  else if (k === "oracle") pool = strings([GENERAL, BY_SYSTEM, Object.values(BANTER).map((g) => g.mystic), PERSONA_BANTER.mystic, IDLE.mystic, SHOP_TALK]);
+  else if (k === "oracle") { // the Chamber's own lines (src/oracle/voice.js)
+    pool = strings([GREETINGS, ASK, OPEN, CLOSE, GENERAL, BY_SYSTEM, Object.values(BANTER).map((g) => g.mystic), PERSONA_BANTER.mystic, IDLE.mystic, SHOP_TALK]); }
+  // A line whose only blank besides {name} is {system} is recorded once per system name, as the game fills it in.
+  const labels = [...new Set(available().map((x) => x.label).filter(Boolean))];
+  pool = pool.flatMap((l) => (/\{system\}/.test(l) && !/\{(?!name\}|system\})\w+\}/.test(l) ? labels.map((lb) => l.replace(/\{system\}/g, lb)) : [l]));
   return [...new Set(pool.filter(renderable).map(speakable))];
 }
 
