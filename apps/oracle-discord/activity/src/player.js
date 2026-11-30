@@ -1,12 +1,12 @@
 // The Chamber's music player: one <audio> element that loops your playlist endlessly (or the hero tracks in a battle),
 // the always-there 🎵 button with on/off and volume, and the record player drawn in the Trophy Case.
 import { HOUSE_NAMES, TOKEN_EMOJI, crateOf } from "./hosts/house-music.js";
-import { TRACKS, ALL_TRACKS, trackOf, fileOf, musicOf, hasTrack, playlist, battleList, nextIndex, shopId, togglePlaylist, moveInPlaylist } from "./music.js";
+import { TRACKS, ALL_TRACKS, trackOf, fileOf, musicOf, hasTrack, playlist, roomList, BOARD_ROOMS, nextIndex, shopId, togglePlaylist, moveInPlaylist } from "./music.js";
 
 /** Create the player. getProg() returns the member's progress; save() stores it; onChange() redraws any open UI. */
 export function createPlayer({ getProg, save, onChange = () => {} }) {
   const audio = new Audio(); audio.preload = "auto";
-  let held = false, queue = [], idx = 0, cur = null, started = false, battle = null, fadeT = null, previewT = null, opening = null; // opening: the House's opening song, playing first
+  let held = false, queue = [], idx = 0, cur = null, started = false, battle = null, kind = null, fadeT = null, previewT = null, opening = null; // opening: the House's opening song, playing first
   const m = () => musicOf(getProg());
   const setVol = (v) => { audio.volume = Math.max(0, Math.min(1, v)); };
   function fade(to, ms, done) {
@@ -35,7 +35,7 @@ export function createPlayer({ getProg, save, onChange = () => {} }) {
       if (id && m().on) load(id); else onChange(); },
     /** The opening song now playing (or null). */
     get opening() { return opening; },
-    get playing() { return !audio.paused && !!cur; }, get current() { return cur ? trackOf(cur) : null; }, get inBattle() { return !!battle; },
+    get playing() { return !audio.paused && !!cur; }, get current() { return cur ? trackOf(cur) : null; }, get inBattle() { return !!battle; }, get roomKind() { return battle ? kind : null; },
     get position() { return { t: audio.currentTime || 0, d: audio.duration || 0 }; },
     /** The music switch: off stops it, on picks up your playlist. */
     setOn(on) { const s = m(); s.on = !!on; save();
@@ -53,8 +53,10 @@ export function createPlayer({ getProg, save, onChange = () => {} }) {
     refresh() { if (battle) return onChange(); const p = getProg(), list = playlist(p); queue = list.slice();
       if (cur && cur !== opening && !queue.includes(cur) && !audio.paused) { if (queue.length) { idx = 0; load(queue[0]); } else { audio.pause(); cur = null; } }
       else idx = Math.max(0, queue.indexOf(cur)); onChange(); },
-    /** Entering or leaving a room: battle rooms switch to the hero tracks you own. */
-    room(roomId) { const b = roomId ? battleList(getProg(), roomId) : null, nb = b && b.length ? b : null;
+    /** Entering or leaving a room: battle rooms switch to the hero tracks you own, the Proving Hall's games to their
+     *  own music (mode "battle" once a House vs House game starts in a call). */
+    room(roomId, mode = null) { const b = roomId ? roomList(getProg(), roomId, mode) : null, nb = b && b.length ? b : null;
+      kind = BOARD_ROOMS.includes(roomId) && mode !== "battle" ? "board" : "battle";
       if (JSON.stringify(nb) === JSON.stringify(battle)) return; battle = nb; if (!started || !m().on) { rebuild(false); return onChange(); }
       const id = rebuild(false); fade(0, 400, () => (id ? load(id) : audio.pause())); },
     /** Hold the music while something else plays (the end credits), then pick it back up. */
@@ -115,7 +117,7 @@ export function recordPlayerHtml(p, pl, esc, { deck = turntableSvg, house = "ora
   <div class="rp-deck">
     <div class="rp-tt">${deck(cur, pl.playing && s.on, p)}</div>
     <div class="rp-ctl">
-      <div class="rp-now"><small>${pl.inBattle ? "⚔ Battle music" : s.on ? (pl.playing ? "Now playing" : "Paused") : "Music is off"}</small><b>${cur ? esc(cur.title) : "No record on"}</b><span class="rp-time">${fmt(pos.t)} / ${fmt(pos.d)}</span></div>
+      <div class="rp-now"><small>${pl.inBattle ? (pl.roomKind === "board" ? "♟️ Board Room music" : "⚔ Battle music") : s.on ? (pl.playing ? "Now playing" : "Paused") : "Music is off"}</small><b>${cur ? esc(cur.title) : "No record on"}</b><span class="rp-time">${fmt(pos.t)} / ${fmt(pos.d)}</span></div>
       <div class="rp-btns"><button class="c" type="button" data-mu="prev" aria-label="Previous record">⏮</button><button class="c main" type="button" data-mu="toggle" aria-label="${pl.playing ? "Pause" : "Play"}">${pl.playing ? "⏸" : "▶"}</button><button class="c" type="button" data-mu="next" aria-label="Next record">⏭</button></div>
       ${musicSwitchHtml(s)}
       <div class="rp-list"><small>Your playlist · loops forever${list.length ? "" : " · add a record below"}</small>${list.map((id, i) => { const t = trackOf(id); return `<span class="rp-chip${cur && cur.id === id ? " now" : ""}" style="--lab:${t.label}">${t.icon} ${esc(t.title)}<button type="button" data-rp-up="${id}" aria-label="Move ${esc(t.title)} up" ${i ? "" : "disabled"}>▲</button><button type="button" data-rp-list="${id}" aria-label="Take ${esc(t.title)} off the playlist">✕</button></span>`; }).join("")}</div>

@@ -77,6 +77,23 @@ export function moveInPlaylist(p, id, d) {
 }
 /** Battle music for a room: the hero tracks you own, or null (keep your playlist). */
 export const battleList = (p, roomId) => (BATTLE_ROOMS.includes(roomId) ? TRACKS.filter((t) => t.hero && hasTrack(p, t)).map((t) => t.id) : null);
+
+/** The Proving Hall's games (Frank 2026-11-30): dedicated music, like the battle rooms. The Board Room (the hub,
+ *  practice, pass-and-play and games against The Watcher) plays thinking music; the Battle Grounds (a House against
+ *  House game in a call) plays battle music, plus any hero tracks you own. These play whether or not you own the
+ *  records, the way a House's opening song does; they are not added to your playlist. */
+export const BOARD_ROOMS = ["boardroom", "gambit", "codexclash"];
+export const GAME_MUSIC = {
+  board: ["quasi-medieval-suite", "the-cipher-dance", "midnight", "night", "rainy", "calm-piano-1-vaporware"],
+  battle: ["march-of-the-preobrazhensky-regiment-nes-remix", "forward-march"],
+};
+/** The music a room plays instead of your playlist, or null. mode "battle" = a House vs House game in a call. */
+export function roomList(p, roomId, mode = null) {
+  if (BATTLE_ROOMS.includes(roomId)) return battleList(p, roomId);
+  if (!BOARD_ROOMS.includes(roomId)) return null;
+  const own = mode === "battle" ? TRACKS.filter((t) => t.hero && hasTrack(p, t)).map((t) => t.id) : [];
+  return [...GAME_MUSIC[mode === "battle" ? "battle" : "board"], ...own].filter((id) => trackOf(id));
+}
 /** The next index in an endless loop. */
 export const nextIndex = (i, n, d = 1) => (n ? (((i + d) % n) + n) % n : 0);
 

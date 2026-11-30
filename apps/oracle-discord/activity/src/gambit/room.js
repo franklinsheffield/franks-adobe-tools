@@ -50,6 +50,7 @@ export const gambit = {
     const houses = () => gambitHouses(state.prog, host().id);
     let table = null, net = null, myHouse = houses()[0], mode = "mystical";
     const paid = new Set();
+    const music = (mode) => dispatchEvent(new CustomEvent("chamber:music", { detail: { mode } })); // Battle Grounds vs Board Room music
 
     // ---- frame -> room ----
     function onMsg(e) {
@@ -92,7 +93,7 @@ export const gambit = {
     }
 
     // ---- practice ----
-    function practice(line) {
+    function practice(line) { music("board");
       if (table) { table.leave(); table = null; net = null; toFrame({ t: "offline" }); }
       say(line || `Practice here as long as you like, ${state.name}: pass-and-play on one screen, or take on The Watcher. Spells wake on your sixth move.`);
       ui(`<div class="cx-top"><b>♟️ The Alchemist's Gambit</b> · practice</div>
@@ -160,7 +161,7 @@ export const gambit = {
       table.to("*", { k: "act", a, seq }); snap();
       if (!mine) toFrame({ t: "act", a, seq });
     }
-    function syncFrame() { const s = ["w", "b"].find((x) => net.seats[x] === table.me.id) || null; toFrame({ t: "setup", setup: net.setup, side: s, acts: net.acts }); }
+    function syncFrame() { music("battle"); const s = ["w", "b"].find((x) => net.seats[x] === table.me.id) || null; toFrame({ t: "setup", setup: net.setup, side: s, acts: net.acts }); }
     function playing() {
       if (!alive()) return;
       const me = table.me.id, side = ["w", "b"].find((s) => net.seats[s] === me);

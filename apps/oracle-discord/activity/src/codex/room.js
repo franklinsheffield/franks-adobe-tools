@@ -11,6 +11,8 @@ import { host } from "../hosts/index.js";
 import { reportResult } from "../rivals.js";
 
 const GAME = "codexclash", DAY = 86400000, SRS_KEY = "oracle-codex-srs";
+/** Board Room music for practice and games on one screen, Battle Grounds music for a House vs House game in a call (main.js). */
+const music = (mode) => { try { dispatchEvent(new CustomEvent("chamber:music", { detail: { mode } })); } catch { /* not in a page */ } };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const ELEM = { fire: "M50 12 L90 84 L10 84 Z", water: "M10 16 L90 16 L50 88 Z", air: "M50 12 L90 84 L10 84 Z M22 60 L78 60", earth: "M10 16 L90 16 L50 88 Z M22 40 L78 40" };
 const DIFF = { 1: "Easy", 2: "Medium", 3: "Hard" };
@@ -150,7 +152,7 @@ export const codexclash = {
     function startLocal(mode, houses) {
       stopAll(); clearReading();
       const players = mode === "ai" ? [{ id: "p1", house: myHouse() }, { id: "p2", house: HOUSE_IDS.find((h) => h !== myHouse()), ai: true }] : houses.map((h, i) => ({ id: "p" + (i + 1), house: h }));
-      G = { mode, s: C.newGame({ seed: (Math.random() * 2 ** 31) >>> 0, mystical: opt.mystical, perCat: opt.per, cats: opt.cats, players }) };
+      music(mode === "call" ? "battle" : "board"); G = { mode, s: C.newGame({ seed: (Math.random() * 2 ** 31) >>> 0, mystical: opt.mystical, perCat: opt.per, cats: opt.cats, players }) };
       cap("🗂️ Codex Clash"); sfx.unfold();
       screen();
     }
@@ -311,7 +313,7 @@ export const codexclash = {
       const houses = HOUSE_IDS.filter((h) => Object.values(net.seats).includes(h) || net.ai === h);
       if (houses.length < 2) return say("Two Houses at least.");
       const s = C.newGame({ seed: (Math.random() * 2 ** 31) >>> 0, mystical: opt.mystical, perCat: opt.per, cats: opt.cats, players: houses.map((h) => ({ id: h, house: h, ai: h === net.ai && !Object.values(net.seats).includes(h) })) });
-      G = { mode: "call", s }; broadcast(); cap("🗂️ Codex Clash"); sfx.unfold(); screen();
+      G = { mode: "call", s }; music("battle"); broadcast(); cap("🗂️ Codex Clash"); sfx.unfold(); screen();
       net.clock = setInterval(hostClock, 1000);
     }
     function hostClock() {
@@ -331,7 +333,7 @@ export const codexclash = {
         if (alive() && !G) seatScreen();
       });
       table.on("host", (snap) => { // the old host left: this client runs the game now
-        if (snap && snap.s && snap.s.phase !== "done") { net.seats = snap.seats || {}; net.ai = snap.ai || null; G = { mode: "call", s: snap.s }; net.key = null; if (net.clock) clearInterval(net.clock); net.clock = setInterval(hostClock, 1000); say("You're the host now. The game carries on."); broadcast(); screen(); }
+        if (snap && snap.s && snap.s.phase !== "done") { net.seats = snap.seats || {}; net.ai = snap.ai || null; G = { mode: "call", s: snap.s }; music("battle"); net.key = null; if (net.clock) clearInterval(net.clock); net.clock = setInterval(hostClock, 1000); say("You're the host now. The game carries on."); broadcast(); screen(); }
         else if (alive() && !G) { net.seats[table.me.id] ||= myHouse(); pushLobby(); seatScreen(); }
       });
       table.on("msg", ({ from, m }) => {
@@ -344,7 +346,7 @@ export const codexclash = {
         if (from !== table.host) return;
         if (m.k === "lobby") { net.seats = m.seats || {}; net.ai = m.ai || null; if (alive() && (!G || G.finished)) { G = null; seatScreen(); } }
         else if (m.k === "state" && m.v) { net.view = m.v; net.seats = m.seats || net.seats; net.ai = m.ai || null; net.left = m.left;
-          if (!G || G.finished) { G = { mode: "call" }; cap("🗂️ Codex Clash"); }
+          if (!G || G.finished) { G = { mode: "call" }; music("battle"); cap("🗂️ Codex Clash"); }
           if (alive()) screen(); }
       });
       table.on("close", () => { table = null; if (G && G.mode === "call" && !G.finished) { say("The table closed."); lobby(false); } });
