@@ -72,7 +72,36 @@ body[data-house="board"] .o-ball>:not(.h-prop):not(defs),body[data-house="battle
 
 /** Every board game room, and the hub itself. */
 const ROOMS = [...BOARD_GAMES.map((g) => g.room).filter(Boolean), "boardroom"];
-const each = (pools) => Object.fromEntries(ROOMS.map((r) => [r, pools]));
+/** Ilsa's tips for each game (casual, teaching), and Kael's call for each (ranked, neutral). Real rules and real history only. */
+const ILSA_TIPS = {
+  codexclash: ["Claim the categories you know cold first, then gamble on the rest.", "Flashcards work best when you say the answer before you flip."],
+  gambit: ["Develop your knights and bishops before you move the queen out.", "Castle early. A king in the middle gets chased."],
+  fivepointed: ["Five in a row is gomoku. Block an open four at once, it can't be stopped twice.", "Watch for two open threes at the same time. That's a fork."],
+  essencewells: ["Count the seeds before you sow. Landing in your own store earns another turn.", "Mancala rewards patience: keep a big well back for the end."],
+  hexcraft: ["In Hex someone always wins. A draw is impossible, John Nash proved it.", "The short diagonal is your friend. Two linked hexes can't be cut."],
+  grimoiregrid: ["Dots and boxes: avoid drawing the third side of a box.", "Sometimes giving away two boxes wins you the chain after."],
+  sigilcrossing: ["In checkers, keep your back row home as long as you can. It stops kings.", "A forced capture can be a trap. Look one jump further."],
+  watchersweb: ["In Go, corners are easiest to claim, then edges, then the centre.", "A group with two eyes can never be captured."],
+  pilgrimsroad: ["Backgammon: don't leave single checkers alone where they can be hit.", "Doubles move twice. Plan four moves, not two."],
+  nineseals: ["Nine men's morris boards are carved into a temple roof in Kurna, Egypt.", "A mill you can open and close again each turn is the strongest thing on the board."],
+  starpilgrimage: ["Chinese checkers was invented in Germany, as Stern-Halma, in 1892.", "Build a ladder of pieces and hop the whole way across."],
+  wolfandcoven: ["Fox and geese is lopsided on purpose. Thirteen against one, and the one can still win.", "As the coven, move together. A gap is a door for the wolf."],
+  passageofthedead: ["Senet is one of the oldest known board games, from about 3100 BC.", "Land on safe squares when you can, and don't race ahead alone."],
+  hierophantsescape: ["Hnefatafl was played across the Viking world. The king's side is outnumbered two to one.", "Attackers: close the corners first. Defenders: open a lane early."],
+  boardroom: ["Pick any board. I'll explain the rules as you go."],
+};
+const KAEL_CALLS = {
+  codexclash: "Codex Clash on the field. Categories decide it.", gambit: "The Alchemist's Gambit. Sol against Luna, House against House.",
+  fivepointed: "Five Pointed. First to five, or the Pentacle.", essencewells: "Essence Wells. Sow carefully, Snares are live.",
+  hexcraft: "Hexcraft. Edge to edge, no draws in this one.", grimoiregrid: "Grimoire Grid. Every box is on the record.",
+  sigilcrossing: "Sigil Crossing. Captures are compulsory.", watchersweb: "The Watcher's Web. Territory decides it.",
+  pilgrimsroad: "Pilgrim's Road. The dice are fair. So am I.", nineseals: "The Nine Seals. Mills count, so does patience.",
+  starpilgrimage: "Star Pilgrimage. First House home takes it.", wolfandcoven: "The Wolf and the Coven. One against thirteen. Begin.",
+  passageofthedead: "Passage of the Dead. Mind the Judgment squares.", hierophantsescape: "The Hierophant's Escape. Guard the corners, or reach them.",
+  boardroom: "Choose the board. I'll call the match.",
+};
+const merge = (pools, extra) => Object.fromEntries(ROOMS.map((r) => [r, { ...pools, mid: [...(extra[r] ? [].concat(extra[r]) : []), ...pools.mid] }]));
+
 const MOON = { id: "moon", emoji: "🌙", name: "moon token", plural: "moon tokens", purse: "Moon purse" }; // no House purse: pays like the Oracle's rooms
 
 export const ilsa = {
@@ -92,15 +121,20 @@ export const ilsa = {
       "Senet boards turn up in Egyptian tombs from about 3100 BC. People have loved a board for a very long time.",
       "The Royal Game of Ur was decoded from a cuneiform tablet by Irving Finkel. Rules can survive on clay.",
       "Go has more legal positions than there are atoms in the observable universe. Take your time.",
-      "Mancala games are counted among the oldest still played. Sow, count, capture. Simple and deep."],
+      "Mancala games are counted among the oldest still played. Sow, count, capture. Simple and deep.",
+      "Hnefatafl pieces turned up in a Viking ship burial at Gokstad. People took their games with them.",
+      "Go has been played in China for at least two thousand five hundred years.",
+      "Backgammon's ancestors used dice made from knucklebones.",
+      "In the Board Room nothing is ranked. Try the strange opening. That's how you learn it.",
+      "My brother keeps the score next door. I keep the kettle on."],
     joke: ["Why did the pawn study so hard? It wanted to be promoted.", "A draw isn't a loss. It's two people agreeing to be equally clever.",
       "Checkers was solved in 2007: perfect play ends in a draw. So relax.", "The longest chess game possible is about 5,900 moves. Bring snacks."],
   },
-  banter: each({
+  banter: merge({
     mid: ["Slow down, {name}. Look at what your opponent just threatened.", "Good players ask one question every turn: what changed?", "Centre first, edges later. It works on most boards."],
     win: ["Well played, {name}. Want to try that against a person in the call?", "That's the game. Now you know the board a little better."],
     lose: ["A loss is a lesson with the answers attached. Again?", "Close one. Watch the last three moves back and you'll see it."],
-  }),
+  }, ILSA_TIPS),
   poke: ["Careful, {name}, that's my thinking spot.", "Mind the spectacles. They're older than the boards."],
   perfect: ["Not a single wasted move, {name}. Lovely."],
 };
@@ -119,13 +153,17 @@ export const kael = {
       "On the field, {name}. Find a challenger from another House and I'll call the match."],
     idle: ["Five Houses. One field. I favour none of them.", "Every result here is written down. Play like it.",
       "The rule of the Battle Grounds: only House against House counts.", "A clean win counts the same as a lucky one. A thrown game counts for nothing."],
-    joke: ["I'd tell you who I'm rooting for, but then I'd have to referee myself.", "My scale has two pans and no opinions. Neither do I."],
+    joke: ["I'd tell you who I'm rooting for, but then I'd have to referee myself.", "My scale has two pans and no opinions. Neither do I.",
+      "People ask if I ever play. I do. Against myself. It's always a draw."],
+    // Kael's fixed calls for the House wagers (boardroom/wager-client.js speaks these word for word)
+    wager: ["Kael: a draw. Stakes returned.", "Kael: the match goes the other way. Your stake goes to their House.", "Kael: result noted. It settles when your opponent's result is in.",
+      "Kael: the two results don't match. Stakes returned, and staff will take a look."],
   },
-  banter: each({
+  banter: merge({
     mid: ["The field is level. Make your move.", "Both Houses still standing. Play on.", "Steady, {name}. Every move is on the record."],
     win: ["Match to {name}. The point goes to your House.", "Called: a clean win. Recorded for your House."],
     lose: ["The match goes the other way. Your House will want a rematch.", "Recorded. Shake hands and come back stronger."],
-  }),
+  }, KAEL_CALLS),
   poke: ["Hands off the scale, {name}.", "The pennants stay up. All five of them."],
   perfect: ["A flawless match, {name}. Rare on this field."],
 };
