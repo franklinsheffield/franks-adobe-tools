@@ -90,14 +90,14 @@ export function gateBgHtml(rnd = Math.random) {
 }
 
 /** The door: shown once at start. Its tap unlocks the Oracle's voice, then she greets you out loud. */
-export function gateHtml({ name = "", rank = "", streak = 0, back = false, esc, art = "", gate = null }) {
+export function gateHtml({ name = "", rank = "", streak = 0, back = false, esc, art = "", gate = null, loading = "" }) {
   const G = gate || {};
   return `${G.bg ? G.bg(Math.random) : gateBgHtml()}<div class="gate-in">
   <div class="gate-sigil" aria-hidden="true"><i></i><i></i><i></i>${art}</div>
   <p class="gate-eye">${G.eye || "Science is Magic"}</p>
   <h1 class="gate-title">${G.title || "The Oracle Chamber"}</h1>
   <p class="gate-sub">${back ? `Welcome back${name ? ", " + esc(name) : ""}. ${esc(rank)}${streak > 1 ? ` · 🔥 ${streak} days in a row` : ""}` : `${G.sub || "Readings, card games and real science, with a fortune teller who talks back"}${name ? `. Come in, ${esc(name)}` : ""}.`}</p>
-  <button class="c main gate-go" type="button" id="enter">${G.cta || "✦ Enter the Chamber"}</button>
+  <button class="c main gate-go" type="button" id="enter" data-cta="${esc(G.cta || "✦ Enter the Chamber")}" ${loading ? `disabled aria-busy="true"><span class="gate-load">${esc(loading)}</span>` : `>${G.cta || "✦ Enter the Chamber"}`}</button>${loading ? `<div class="gate-bar" aria-hidden="true"><i style="width:85%"></i></div>` : ""}
   <p class="gate-note">${G.note || "🔊 Sound on: she speaks. You can mute her any time."}</p>
 </div>`;
 }
