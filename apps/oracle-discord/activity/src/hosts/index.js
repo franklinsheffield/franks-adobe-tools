@@ -13,17 +13,20 @@ import { alchemist } from "./alchemist.js";
 import { observatory } from "./observatory.js";
 import { parlour } from "./parlour.js";
 import { scriptorium } from "./scriptorium.js";
+import { HALL_HOSTS } from "./hall.js";
 import { tokensLeft, houseRelicsHtml, tokenIcon, TOKEN_CSS } from "./tokens.js";
 import { SECRETS_CSS } from "./secrets.js";
 import { addRing, DISGUISE_CSS } from "./disguise.js";
 
 export const HOSTS = [oracle, alchemist, observatory, parlour, scriptorium];
-export const hostById = (id) => HOSTS.find((h) => h.id === id) || null;
+/** The Proving Hall's hosts (hall.js): not Houses, so they sit outside HOSTS (no doors, purse, shelves or Grimoire page). */
+export { HALL_HOSTS };
+export const hostById = (id) => HOSTS.find((h) => h.id === id) || HALL_HOSTS.find((h) => h.id === id) || null;
 
 /** Which House this launch is in: ?house=<id> (preview and local dev) wins, then the Discord channel, then the Oracle. */
 export function hostFor({ channelId = null, search = "" } = {}) {
   const q = new URLSearchParams(search).get("house");
-  return (q && hostById(q)) || (channelId && HOSTS.find((h) => h.channelIds.includes(String(channelId)))) || oracle;
+  return (q && hostById(q)) || (channelId && [...HOSTS, ...HALL_HOSTS].find((h) => h.channelIds.includes(String(channelId)))) || oracle;
 }
 
 let current = oracle;

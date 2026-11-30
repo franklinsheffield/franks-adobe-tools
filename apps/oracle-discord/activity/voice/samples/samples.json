@@ -712,5 +712,131 @@
         "secs": 15.832
       }
     ]
+  },
+  "host-board-a": {
+    "role": "host:board",
+    "brief": "Native English, with a soft British accent. Female, 35-40. Studio quality. Persona: patient games tutor. Emotion: warm, encouraging, quietly witty. Warm, clear, mid-pitched voice. Measured, unhurried pacing, a smile on the tip, slowing down to explain a rule.",
+    "previews": [
+      {
+        "file": "host-board-a-1.mp3",
+        "id": "twfH5BEVTKp6YgapkCKy",
+        "secs": 13.742208333333334
+      },
+      {
+        "file": "host-board-a-2.mp3",
+        "id": "OlsbOvJtaI9XVW9INLdA",
+        "secs": 14.029583333333333
+      },
+      {
+        "file": "host-board-a-3.mp3",
+        "id": "yvnsI2Pgu8ZqFCOhXrhc",
+        "secs": 14.761
+      }
+    ]
+  },
+  "host-board-b": {
+    "role": "host:board",
+    "brief": "Native English, General American. Female, 35-40. Studio quality. Persona: friendly chess coach. Emotion: calm, kind, gently amused. Soft, mellow timbre. Relaxed conversational pacing with small pauses before a hint.",
+    "previews": [
+      {
+        "file": "host-board-b-1.mp3",
+        "id": "Z1FXDW4Ufyclq5zKUBkc",
+        "secs": 13.689958333333333
+      },
+      {
+        "file": "host-board-b-2.mp3",
+        "id": "rltk5hX751g0B90D7rcL",
+        "secs": 14.630375
+      },
+      {
+        "file": "host-board-b-3.mp3",
+        "id": "y52Mm0Ll6pSBKrRM18zR",
+        "secs": 15.466291666666667
+      }
+    ]
+  },
+  "host-board-c": {
+    "role": "host:board",
+    "brief": "Native English, with a soft Scottish accent. Female, 30-35. Studio quality. Persona: games-club host. Emotion: bright, welcoming, playful. Light, lively voice. Easy pacing that brightens when a move is clever.",
+    "previews": [
+      {
+        "file": "host-board-c-1.mp3",
+        "id": "BATNPgBfuwFoFvm1EVlP",
+        "secs": 14.8655
+      },
+      {
+        "file": "host-board-c-2.mp3",
+        "id": "CIx0jJt6X4Yav6AYT55e",
+        "secs": 13.32425
+      },
+      {
+        "file": "host-board-c-3.mp3",
+        "id": "DKFiXQwVB1DfKqT8KbmL",
+        "secs": 15.779791666666666
+      }
+    ]
+  },
+  "host-battle-a": {
+    "role": "host:battle",
+    "brief": "Native English, with a soft British accent. Male, 35-40. Studio quality. Persona: tournament arbiter and herald. Emotion: steady, commanding, fair. Clear, resonant, mid-low voice with crisp diction. Firm, even pacing, announcing each result with quiet authority.",
+    "previews": [
+      {
+        "file": "host-battle-a-1.mp3",
+        "id": "V38JtzmaPzR8N16ugrY8",
+        "secs": 17.582208333333334
+      },
+      {
+        "file": "host-battle-a-2.mp3",
+        "id": "L5XOCZ1XkbdE8womdCHF",
+        "secs": 12.540583333333334
+      },
+      {
+        "file": "host-battle-a-3.mp3",
+        "id": "y7qFvUecBxbdOdXYKiD6",
+        "secs": 18.522625
+      }
+    ]
+  },
+  "host-battle-b": {
+    "role": "host:battle",
+    "brief": "Native English, General American. Male, 35-40. Studio quality. Persona: arena announcer. Emotion: bold, measured, impartial. Strong, clear baritone. Deliberate pacing with a lift on the announcement, never shouting.",
+    "previews": [
+      {
+        "file": "host-battle-b-1.mp3",
+        "id": "uJaUnGRmboXdkntI459g",
+        "secs": 15.701416666666667
+      },
+      {
+        "file": "host-battle-b-2.mp3",
+        "id": "lp90x3nQQDNMVNDgIocv",
+        "secs": 16.720166666666668
+      },
+      {
+        "file": "host-battle-b-3.mp3",
+        "id": "Jd7VLEU1DZ3D3REibawh",
+        "secs": 19.123458333333332
+      }
+    ]
+  },
+  "host-battle-c": {
+    "role": "host:battle",
+    "brief": "Native English, with a soft Scottish accent. Male, 30-35. Studio quality. Persona: fencing-match referee. Emotion: calm, precise, dry. Smooth, even timbre. Short, exact sentences with a dry pause before the verdict.",
+    "previews": [
+      {
+        "file": "host-battle-c-1.mp3",
+        "id": "P8suEyzHOdphMRJxTmvV",
+        "secs": 18.809958333333334
+      },
+      {
+        "file": "host-battle-c-2.mp3",
+        "id": "Sb9RxIIyCoOIK40DHg3I",
+        "secs": 13.742208333333334
+      },
+      {
+        "file": "host-battle-c-3.mp3",
+        "id": "1GSxerr4Wg1X4EBsY3R1",
+        "secs": 16.1455
+      }
+    ]
   }
 }

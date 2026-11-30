@@ -93,6 +93,17 @@ export const HOST_VOICES = {
     alts: [brief("with a soft British accent", "Gender-neutral, 40-45, low and mid-pitched", "dry-witted librarian", "dry, calm, amused", "Smooth, even timbre. Library-quiet, steady pacing with a dry aside."),
       brief("with a soft British accent", "Gender-neutral, early 20s, light and airy", "earnest young scribe", "eager, warm, curious", "Light, warm timbre. Gentle pacing that quickens with excitement over a good find.")],
     preview: "Hello. Quietly, please, reader. This page is about eight hundred years old. [soft laugh] See the red heading at the top? That's a rubric. The word comes from the Latin for red, because scribes wrote their headings in red ink. Every mark means something." },
+  // The Proving Hall's Morrow Twins (hosts/hall.js; Frank 2026-11-30): siblings, so the two voices share an accent and age.
+  board: { who: "Ilsa Morrow (she)", archetype: "the patient tutor twin", address: "friend", guidance: 35, settings: S(0.55, 0.3, 0.97),
+    brief: brief("with a soft British accent", "Female, 35-40", "patient games tutor", "warm, encouraging, quietly witty", "Warm, clear, mid-pitched voice. Measured, unhurried pacing, a smile on the tip, slowing down to explain a rule."),
+    alts: [brief("General American", "Female, 35-40", "friendly chess coach", "calm, kind, gently amused", "Soft, mellow timbre. Relaxed conversational pacing with small pauses before a hint."),
+      brief("with a soft Scottish accent", "Female, 30-35", "games-club host", "bright, welcoming, playful", "Light, lively voice. Easy pacing that brightens when a move is clever.")],
+    preview: "Pull up a chair, friend. Nothing here is ranked, so play to learn. [soft laugh] See that knight? It jumps, it never slides. Try a few moves against The Watcher, and if a rule trips you up, ask me. I'll walk you through it." },
+  battle: { who: "Kael Morrow (he)", archetype: "the neutral arbiter twin", address: "challenger", guidance: 35, settings: S(0.6, 0.35),
+    brief: brief("with a soft British accent", "Male, 35-40", "tournament arbiter and herald", "steady, commanding, fair", "Clear, resonant, mid-low voice with crisp diction. Firm, even pacing, announcing each result with quiet authority."),
+    alts: [brief("General American", "Male, 35-40", "arena announcer", "bold, measured, impartial", "Strong, clear baritone. Deliberate pacing with a lift on the announcement, never shouting."),
+      brief("with a soft Scottish accent", "Male, 30-35", "fencing-match referee", "calm, precise, dry", "Smooth, even timbre. Short, exact sentences with a dry pause before the verdict.")],
+    preview: "On the field, challenger. House against House, and every result is written down. [pause] Stakes are set. Both Houses, equal. I favour no one. Make your move… Match to the Observatory. Shake hands, and come back stronger." },
 };
 for (const v of ORACLE_VOICES) v.preview = ORACLE_PREVIEW;
 
