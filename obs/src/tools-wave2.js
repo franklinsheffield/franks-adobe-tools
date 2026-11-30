@@ -357,7 +357,8 @@ const depth = {
     SEL("style", "Style", 1, [[0, "Contours"], [1, "Terraces"], [2, "Relief"], [3, "Ridges"], [4, "Heat"], [5, "Anaglyph"], [6, "Haze"]], "Style"),
     F("photo", "Photo mix", 0, 100, 1, 0, "Style"),
     SEL("depth_view", "Show depth", 0, ONOFF, "Style"),
-    SEL("depth_mode", "Depth from", 1, [[0, "Brightness"], [1, "Floor + bright"]], "Depth"),
+    SEL("depth_mode", "Depth from", 0, [[0, "Brightness"], [1, "Floor + bright"]], "Depth"),
+    SEL("depth_auto", "Auto range", 1, ONOFF, "Depth"),
     F("horizon", "Horizon", 0, 95, 1, 45, "Depth"),
     F("pop", "Pop", 0, 100, 1, 50, "Depth"),
     F("depth_smooth", "Smooth", 0, 20, 0.5, 2, "Depth"),
@@ -398,8 +399,8 @@ const depth = {
 function depthFromPS(P) {
   return Object.assign({
     style: ["contours", "terraces", "relief", "ridges", "heat", "anaglyph", "haze"].indexOf(P.style), photo: P.photo || 0,
-    depth_mode: 1, horizon: P.depth.horizon, pop: P.depth.pop, depth_smooth: P.depth.smooth, depth_invert: P.depth.invert ? 1 : 0,
-    depth_far: P.depth.auto === false ? P.depth.far : 0, depth_near: P.depth.auto === false ? P.depth.near : 100,
+    depth_mode: 0, depth_auto: P.depth.auto === false ? 0 : 1, horizon: P.depth.horizon, pop: P.depth.pop, depth_smooth: P.depth.smooth, depth_invert: P.depth.invert ? 1 : 0,
+    depth_far: P.depth.far == null ? 0 : P.depth.far, depth_near: P.depth.near == null ? 100 : P.depth.near,
     fog: P.look.fog || 0, fog_color: P.look.fogColor,
     levels: P.depth.levels, line_width: P.lines.width, line_every: P.lines.every, line_by: P.lines.colorBy === "depth" ? 1 : 0, line_color: P.lines.color,
     fill_on: P.lines.fill ? 1 : 0, index_on: P.lines.index ? 1 : 0,

@@ -49,6 +49,14 @@ uniform int depth_mode<
     string option_0_label = "Brightness";
     int option_1_value = 1;
     string option_1_label = "Floor + bright";
+> = 0;
+uniform int depth_auto<
+    string label = "Auto range";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Off";
+    int option_1_value = 1;
+    string option_1_label = "On";
 > = 1;
 uniform float horizon<
     string label = "Horizon";
@@ -397,11 +405,9 @@ float3 lab_blurRGB(float2 px, float r)
     return s / w;
 }
 
-// depth 0 = far, 1 = near, blurred over extra radius rx
-float lab_depth_r(float2 px, float rx, bool fast)
+// depth before the range stretch: brightness, or a floor plane with a brightness-lifted body
+float lab_depth_raw(float2 px, float r, bool fast)
 {
-    float ref = uv_size.y / 1080.0;
-    float r = sqrt(depth_smooth * depth_smooth * ref * ref * 3.0 + rx * rx);
     float l = lab_blurL(px, r, fast);
     float d = l;
     if (depth_mode == 1) {
@@ -412,14 +418,43 @@ float lab_depth_r(float2 px, float rx, bool fast)
         float body = saturate(fl * 0.75 + lift + 0.25 * l);
         d = lerp(fl * 0.75, body, smoothstep(0.2, 0.7, l)) + 0.08 * (lab_lum(px) - l);
     }
-    d = saturate((d - depth_far / 100.0) / max(0.0001, (depth_near - depth_far) / 100.0));
+    return d;
+}
+
+// Auto range (like Photoshop's 1st..99th percentile stretch): low and high depth over a
+// 6 x 6 grid of blurred samples, pulled in 3% so a few stray highlights don't set it.
+// Off: the manual Far..Near range.
+float2 lab_range()
+{
+    if (depth_auto == 0) return float2(depth_far / 100.0, depth_near / 100.0);
+    float lo = 1e5;
+    float hi = -1e5;
+    float r = uv_size.y / 48.0;
+    for (int j = 0; j < 6; j++) {
+        for (int i = 0; i < 6; i++) {
+            float2 p = (float2(float(i), float(j)) + 0.5) / 6.0 * uv_size;
+            float d = lab_depth_raw(p, r, true);
+            lo = min(lo, d);
+            hi = max(hi, d);
+        }
+    }
+    float sp = hi - lo;
+    return float2(lo + sp * 0.03, hi - sp * 0.03);
+}
+
+// depth 0 = far, 1 = near, blurred over extra radius rx, stretched over range rg
+float lab_depth_r(float2 px, float rx, bool fast, float2 rg)
+{
+    float ref = uv_size.y / 1080.0;
+    float r = sqrt(depth_smooth * depth_smooth * ref * ref * 3.0 + rx * rx);
+    float d = saturate((lab_depth_raw(px, r, fast) - rg.x) / max(0.0001, rg.y - rg.x));
     if (depth_invert == 1) d = 1.0 - d;
     return d;
 }
 
-float lab_depth(float2 px)
+float lab_depth(float2 px, float2 rg)
 {
-    return lab_depth_r(px, 0.0, false);
+    return lab_depth_r(px, 0.0, false, rg);
 }
 
 float3 lab_grad6(float t)
@@ -450,7 +485,7 @@ float lab_tone(float L)
 }
 
 // ridges (depth waves): rows of lines lifted by depth, nearer rows hide farther ones
-float3 lab_ridges(float2 px, float ref)
+float3 lab_ridges(float2 px, float ref, float2 rg)
 {
     bool cols = ridge_dir == 1;
     float2 q = cols ? px.yx : px;
@@ -482,8 +517,8 @@ float3 lab_ridges(float2 px, float ref)
         float row = clamp(floor(y0 + 0.5), 0.0, H0 - 1.0);
         float2 sp = cols ? float2(row, q.x) : float2(q.x, row);
         float2 sp0 = cols ? float2(row, q.x - 1.0) : float2(q.x - 1.0, row);
-        float d = lab_depth_r(sp, 2.0 * ref, true);
-        float dp = lab_depth_r(sp0, 2.0 * ref, true);
+        float d = lab_depth_r(sp, 2.0 * ref, true, rg);
+        float dp = lab_depth_r(sp0, 2.0 * ref, true, rg);
         if (ct > 0.0) {
             float s2 = d * d * (3.0 - 2.0 * d);
             d = saturate(0.5 + (d + (s2 - d) * ct - 0.5) * (1.0 + ct));
@@ -513,13 +548,14 @@ float4 mainImage(VertData v_in) : TARGET
     float4 src = image.Sample(textureSampler, uv);
     float2 px = floor(uv * uv_size);
     float ref = uv_size.y / 1080.0;
+    float2 rg = lab_range();
     float az = light_angle * 0.0174533;
     float2 ld = float2(cos(az), -sin(az));
     float ph = photo / 100.0;
     float3 C = float3(0.0, 0.0, 0.0);
 
     if (depth_view == 1) {
-        float d = lab_depth(px);
+        float d = lab_depth(px, rg);
         return float4(d, d, d, src.a);
     }
 
@@ -527,9 +563,9 @@ float4 mainImage(VertData v_in) : TARGET
         // contours: anti-aliased isolines, heavier index line every 5th, optional band fill
         float lv = max(2.0, floor(levels + 0.5));
         float every = max(1.0, floor(line_every + 0.5));
-        float D = lab_depth(px);
-        float gx = (lab_depth(px + float2(1.0, 0.0)) - lab_depth(px - float2(1.0, 0.0))) * 0.5;
-        float gy = (lab_depth(px + float2(0.0, 1.0)) - lab_depth(px - float2(0.0, 1.0))) * 0.5;
+        float D = lab_depth(px, rg);
+        float gx = (lab_depth(px + float2(1.0, 0.0), rg) - lab_depth(px - float2(1.0, 0.0), rg)) * 0.5;
+        float gy = (lab_depth(px + float2(0.0, 1.0), rg) - lab_depth(px - float2(0.0, 1.0), rg)) * 0.5;
         float L = lab_lum(px);
         if (fill_on == 1) {
             float qd = min(lv - 1.0, floor(D * lv)) / (lv - 1.0);
@@ -549,13 +585,13 @@ float4 mainImage(VertData v_in) : TARGET
     } else if (style == 1) {
         // terraces: quantised bands with soft paper-cut shadows
         float lv = max(2.0, floor(levels + 0.5));
-        float Q = min(lv - 1.0, floor(lab_depth(px) * lv));
+        float Q = min(lv - 1.0, floor(lab_depth(px, rg) * lv));
         float off = max(1.0, floor(shadow * ref + 0.5));
         float sh = 0.0;
         for (int i = 0; i < 3; i++) {
             float2 o = float2(float(i - 1), float(1 - i)) * off * 0.35;
             float2 s = px - ld * off + float2(o.y * ld.y, o.x * ld.x) + o * 0.3;
-            sh += min(lv - 1.0, floor(lab_depth(s) * lv)) > Q ? 1.0 : 0.0;
+            sh += min(lv - 1.0, floor(lab_depth(s, rg) * lv)) > Q ? 1.0 : 0.0;
         }
         sh /= 3.0;
         float t = Q / (lv - 1.0);
@@ -565,11 +601,11 @@ float4 mainImage(VertData v_in) : TARGET
         float dk = 60.0 * (uv_size.x / 480.0);
         float detail = 6.0 * light_detail / 100.0;
         float rb = max(2.0, 4.0 * ref);
-        float Hc = lab_depth(px) * dk + (lab_lum(px) - lab_blurL(px, rb, true) + 0.3 * lab_lum(px)) * detail;
-        float Hx1 = lab_depth(px + float2(1.0, 0.0)) * dk + (lab_lum(px + float2(1.0, 0.0)) * 1.3 - lab_blurL(px + float2(1.0, 0.0), rb, true)) * detail;
-        float Hx0 = lab_depth(px - float2(1.0, 0.0)) * dk + (lab_lum(px - float2(1.0, 0.0)) * 1.3 - lab_blurL(px - float2(1.0, 0.0), rb, true)) * detail;
-        float Hy1 = lab_depth(px + float2(0.0, 1.0)) * dk + (lab_lum(px + float2(0.0, 1.0)) * 1.3 - lab_blurL(px + float2(0.0, 1.0), rb, true)) * detail;
-        float Hy0 = lab_depth(px - float2(0.0, 1.0)) * dk + (lab_lum(px - float2(0.0, 1.0)) * 1.3 - lab_blurL(px - float2(0.0, 1.0), rb, true)) * detail;
+        float Hc = lab_depth(px, rg) * dk + (lab_lum(px) - lab_blurL(px, rb, true) + 0.3 * lab_lum(px)) * detail;
+        float Hx1 = lab_depth(px + float2(1.0, 0.0), rg) * dk + (lab_lum(px + float2(1.0, 0.0)) * 1.3 - lab_blurL(px + float2(1.0, 0.0), rb, true)) * detail;
+        float Hx0 = lab_depth(px - float2(1.0, 0.0), rg) * dk + (lab_lum(px - float2(1.0, 0.0)) * 1.3 - lab_blurL(px - float2(1.0, 0.0), rb, true)) * detail;
+        float Hy1 = lab_depth(px + float2(0.0, 1.0), rg) * dk + (lab_lum(px + float2(0.0, 1.0)) * 1.3 - lab_blurL(px + float2(0.0, 1.0), rb, true)) * detail;
+        float Hy0 = lab_depth(px - float2(0.0, 1.0), rg) * dk + (lab_lum(px - float2(0.0, 1.0)) * 1.3 - lab_blurL(px - float2(0.0, 1.0), rb, true)) * detail;
         float k = light_strength / 100.0;
         float3 n = normalize(float3(-(Hx1 - Hx0) * 0.5 * k, -(Hy1 - Hy0) * 0.5 * k, 1.0));
         float el = 40.0 * 0.0174533;
@@ -577,28 +613,28 @@ float4 mainImage(VertData v_in) : TARGET
         float3 h3 = normalize(l3 + float3(0.0, 0.0, 1.0));
         float spc = light_shine / 100.0;
         float sp = pow(max(0.0, dot(n, h3)), 8.0 + 40.0 * spc) * spc;
-        float AOh = lab_depth_r(px, uv_size.x / 48.0 * 1.6, false) * dk;
+        float AOh = lab_depth_r(px, uv_size.x / 48.0 * 1.6, false, rg) * dk;
         float ao = clamp(1.0 - (AOh - Hc) * 0.04, 0.45, 1.0);
         float m = (0.25 + 0.95 * max(0.0, dot(n, l3))) * ao;
-        float Ds = lab_depth(px);
+        float Ds = lab_depth(px, rg);
         C = lab_fog(lab_grad6(Ds), Ds) * m * lab_tone(lab_lum(px)) + sp;
     } else if (style == 3) {
-        C = lab_ridges(px, ref);
+        C = lab_ridges(px, ref, rg);
     } else if (style == 4) {
         // heat: false colour depth, modulated by photo detail
         float L = lab_lum(px);
         float HP = L - lab_blurL(px, max(2.0, 4.0 * ref), true);
-        C = lab_grad6(lab_depth(px)) * (0.55 + 0.9 * L * (0.4 + ph) + HP * 1.5 * (0.3 + ph));
+        C = lab_grad6(lab_depth(px, rg)) * (0.55 + 0.9 * L * (0.4 + ph) + HP * 1.5 * (0.3 + ph));
     } else if (style == 5) {
         // anaglyph: red / cyan from depth parallax
         float k = ana_strength / 100.0 * 0.025 * uv_size.x;
-        float dsp = (lab_depth(px) - 0.5) * k;
+        float dsp = (lab_depth(px, rg) - 0.5) * k;
         float3 a = lab_rgb(float2(clamp(floor(px.x + dsp + 0.5), 0.0, uv_size.x - 1.0), px.y));
         float3 b = lab_rgb(float2(clamp(floor(px.x - dsp + 0.5), 0.0, uv_size.x - 1.0), px.y));
         C = float3(ana_grey == 1 ? dot(a, float3(0.3, 0.59, 0.11)) : a.r, b.g, b.b);
     } else {
         // haze: depth fog, far blur and near warmth
-        float d = lab_depth(px);
+        float d = lab_depth(px, rg);
         float3 S = lab_rgb(px);
         float3 B = lab_blurRGB(px, max(1.0, haze_blur * ref) * 1.6);
         float f = pow(1.0 - d, 1.6) * fog / 100.0;
