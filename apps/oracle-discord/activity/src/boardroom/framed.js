@@ -42,10 +42,11 @@ export function cleanOpts(options, picked) {
 /**
  * Make a Chamber room for one framed game.
  * cfg: { id (room id), game (Board Room id), page ("games/<file>" without .html), label, emoji, blurb, prefix (matchId), referee,
+ *        seats ({ w, b }: names of the two seats when they are not Sol and Luna, e.g. the Coven and the Wolf; w moves first),
  *        minMoves, options: [{ key, label, choices: [[value, label]], def }], practice (line), call (button note) }
  */
 export function framedRoom(cfg) {
-  const PAGE = `${cfg.page}?embed=1`, cls = `framed-${cfg.id}`, min = cfg.minMoves || 10;
+  const PAGE = `${cfg.page}?embed=1`, cls = `framed-${cfg.id}`, min = cfg.minMoves || 10, SEAT = cfg.seats || SIDE;
   const CSS = () => `
 .table.framed{padding:0;overflow:hidden;background:#07050f}
 .table.framed iframe{border:0;width:100%;height:100%;min-height:560px;display:block;background:#07050f}
@@ -111,7 +112,7 @@ export function framedRoom(cfg) {
         if (table) { table.leave(); table = null; net = null; toFrame({ t: "offline" }); }
         say(line || cfg.practice || `Practice here as long as you like, ${state.name}: pass-and-play on one screen, or take on The Watcher.`);
         ui(`<div class="cx-top"><b>${cfg.emoji} ${esc(cfg.label)}</b> · practice</div>
-          <div class="choices col"><button class="c main" type="button" id="fr-call"><b>⚔️ Play someone in this call</b><br><small>Two players sit as Sol and Luna; everyone else in the call watches.</small></button></div>
+          <div class="choices col"><button class="c main" type="button" id="fr-call"><b>⚔️ Play someone in this call</b><br><small>Two players sit as ${SEAT.w.replace(/^\S+ /, "")} and ${SEAT.b.replace(/^\S+ /, "")}; everyone else in the call watches.</small></button></div>
           <div class="note">Choose Classic or Mystical, pass-and-play or The Watcher, beside the board. Finished games of ${min} moves or more pay ✦, never 💎 Essence.</div>
           <div class="choices"><button class="c" type="button" id="fr-br">♟️ The Board Room</button><button class="c" type="button" id="back">✦ Back</button></div>`);
         $("fr-call").onclick = callLobby; $("fr-br").onclick = () => ctx.go("boardroom"); $("back").onclick = () => { leave(); greet(); };
@@ -135,8 +136,8 @@ export function framedRoom(cfg) {
         if (!table || !alive()) return;
         const isHost = table.isHost(), me = table.me.id, mine = ["w", "b"].find((s) => net.seats[s] === me), hs = houses();
         if (!hs.includes(myHouse)) myHouse = hs[0];
-        say(isHost ? `You're hosting, ${state.name}. Two seats: Sol moves first. Start when both are taken.` : `Take a seat or watch. ${table.nameOf(table.host)} starts the game.`);
-        const seat = (s) => { const who = net.seats[s]; return `<button class="c${who === me ? " main" : ""}" type="button" data-seat="${s}"><b>${SIDE[s]}</b> <span class="note">${who ? esc(table.nameOf(who)) + (net.mode === "mystical" && net.houses[s] ? " · " + HN[net.houses[s]] : "") : "empty"}</span></button>`; };
+        say(isHost ? `You're hosting, ${state.name}. Two seats: ${SEAT.w} moves first. Start when both are taken.` : `Take a seat or watch. ${table.nameOf(table.host)} starts the game.`);
+        const seat = (s) => { const who = net.seats[s]; return `<button class="c${who === me ? " main" : ""}" type="button" data-seat="${s}"><b>${SEAT[s]}</b> <span class="note">${who ? esc(table.nameOf(who)) + (net.mode === "mystical" && net.houses[s] ? " · " + HN[net.houses[s]] : "") : "empty"}</span></button>`; };
         const optsUi = isHost ? (cfg.options || []).map((o) => `<div class="choices">${o.choices.map(([v, l]) => `<button class="c${net.opts[o.key] === v ? " main" : ""}" type="button" data-opt="${o.key}" data-v="${esc(JSON.stringify(v))}">${esc(l)}</button>`).join("")}</div>`).join("")
           : (cfg.options || []).length ? `<div class="note">${esc(optLine())}</div>` : "";
         ui(`${top()}<div class="choices col">${seat("w")}${seat("b")}</div>
@@ -186,8 +187,8 @@ export function framedRoom(cfg) {
       function playing() {
         if (!alive()) return;
         const me = table.me.id, side = ["w", "b"].find((s) => net.seats[s] === me), st = net.setup, myst = st.mode === "mystical";
-        say(side ? `You play ${SIDE[side]}${myst ? " for the " + HN[st.houses[side]] : ""}. Play on the board.` : `You're watching ${esc(st.names.w)} (Sol) against ${esc(st.names.b)} (Luna).`);
-        ui(`${top()}<div class="note">${SIDE.w} ${esc(st.names.w)}${myst ? " · " + HN[st.houses.w] : ""} vs ${SIDE.b} ${esc(st.names.b)}${myst ? " · " + HN[st.houses.b] : ""}</div>
+        say(side ? `You play ${SEAT[side]}${myst ? " for the " + HN[st.houses[side]] : ""}. Play on the board.` : `You're watching ${esc(st.names.w)} (${SEAT.w}) against ${esc(st.names.b)} (${SEAT.b}).`);
+        ui(`${top()}<div class="note">${SEAT.w} ${esc(st.names.w)}${myst ? " · " + HN[st.houses.w] : ""} vs ${SEAT.b} ${esc(st.names.b)}${myst ? " · " + HN[st.houses.b] : ""}</div>
           ${(cfg.options || []).length ? `<div class="note">${esc(optLine())}</div>` : ""}
           <div class="choices">${table.isHost() ? `<button class="c" type="button" id="fr-new">New game, same table</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div>`);
         if ($("fr-new")) $("fr-new").onclick = () => { if (cfg.referee) table.ref({ reset: true }); net.setup = null; net.acts = []; net.over = false; pushLobby(); table.to("*", { k: "reset" }); toFrame({ t: "offline" }); seatScreen(); };
@@ -230,8 +231,9 @@ export function framedRoom(cfg) {
           if (!x.setup || !x.s) return;
           const fresh = !net.setup || net.setup.matchId !== x.setup.matchId;
           net.setup = x.setup; net.seats = x.seats || net.seats;
-          if (!x.s.result && x.s.turn !== net.turn && x.side && x.s.turn === x.side && !fresh) playCue("turn");
-          net.turn = x.s.turn; net.over = !!x.s.result;
+          const turn = x.turn || x.s.turn;
+          if (!x.s.result && turn !== net.turn && x.side && turn === x.side && !fresh) playCue("turn");
+          net.turn = turn; net.over = !!x.s.result;
           toFrame({ t: "rstate", setup: x.setup, side: x.side, s: x.s, m: x.m, seq: x.seq });
           if (fresh) { music("battle"); playing(); }
         });
