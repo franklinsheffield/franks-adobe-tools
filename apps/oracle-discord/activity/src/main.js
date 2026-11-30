@@ -14,7 +14,7 @@ import { figureSvg, sigilRingSvg } from "../../src/oracle/figure.js";
 import { makeTable, fitSvg, setTableDecor } from "./table.js";
 import { unlockVoice, blip, isMuted, setMuted } from "./voice-sfx.js";
 import { available, systemByKey, optionsFor } from "../../src/oracle/systems.js";
-import { greeting, askLine, speech } from "../../src/oracle/voice.js";
+import { greeting, askLine, speech, GREETINGS } from "../../src/oracle/voice.js";
 import { fieldsFor, missingOptional, accuracyWarning } from "../../src/profiles.js";
 import { MODULES } from "../../src/registry.js";
 import { startDiscord, inDiscord, api, onDiscordPhone } from "./discord.js";
@@ -25,7 +25,7 @@ import { themeOf } from "./codexthemes.js";
 import { CARD_BACK, cardBackSvg } from "./cardbacks.js";
 import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, departments, deptOf, kindLabel, goodsOf, ensureFree, item, buy, voiceLocked, voiceRoleOf, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
 import { setVoiceStyle, sampleVoice, checkout, rimshot, cardDeal, sting } from "./voice-sfx.js";
-import { playClip, stopClip, playSample } from "./voicebank.js";
+import { playClip, stopClip, playSample, clipsFor } from "./voicebank.js";
 import { rolesFor } from "./voices.js";
 import { seance, codexHtml as seanceCodex } from "./seance/room.js";
 import { room as decoder, decoderCodex } from "./decoder/room.js";
@@ -1418,8 +1418,14 @@ function showSpeech() { const m = speechMode(); $("speech-ctl").innerHTML = SPEE
 showSpeech();
 
 // ---- start ----
+/** The loading door: a label and a progress bar on the disabled Enter button until the Chamber is ready. */
+const loadStep = (label, pct) => { const b = $("enter"), bar = document.querySelector("#gate .gate-bar i");
+  if (b && b.disabled) { const l = b.querySelector(".gate-load"); if (l) l.textContent = label; } if (bar) bar.style.width = pct + "%"; };
+/** Warm the browser cache with the greeting recordings, so her first words play the moment the door opens. */
+const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000)),
+  Promise.all(GREETINGS.map((t) => clipsFor(voiceRole(), t.replace(/\{name\}/g, state.name), state.name)).flat().map((u) => fetch(u).then((r) => r.blob()).catch(() => null)))]);
 (async () => {
-  say("…");
+  say("…"); loadStep("Opening the door…", 15);
   if (inDiscord()) {
     try {
       const d = await startDiscord();
@@ -1431,16 +1437,20 @@ showSpeech();
       }
     } catch (e) { console.warn("Discord SDK failed to start", e); }
   }
+  loadStep("Finding your seat…", 35);
   setHost(hostFor({ channelId: state.channelId, search: location.search })); dressHouse();
-  await loadProgress();
+  await loadProgress(); loadStep("Counting your Essence…", 55);
   await checkBoost();
   await checkWallet();
-  await checkLevel();
+  await checkLevel(); loadStep("Warming her voice…", 75);
   joinLobby();
   // the door: its tap is the gesture browsers need before sound, so the Oracle's first line is spoken aloud
   const gate = $("gate"), p = state.prog;
-  gate.dataset.house = HOST().id; gate.innerHTML = rename(gateHtml({ gate: gateOf(HOST().id), name: state.name === "traveller" ? "" : state.name, rank: rankOf(p.xp).name, streak: liveStreak(p), back: !!p.readings, esc, art: `<svg viewBox="0 0 400 400">${figureSvg({ id: "g" })}</svg>` })); paintHost(gate.querySelector(".gate-sigil svg"), p, "g");
+  gate.dataset.house = HOST().id; gate.innerHTML = rename(gateHtml({ gate: gateOf(HOST().id), name: state.name === "traveller" ? "" : state.name, rank: rankOf(p.xp).name, streak: liveStreak(p), back: !!p.readings, esc, art: `<svg viewBox="0 0 400 400">${figureSvg({ id: "g" })}</svg>`, loading: "Warming her voice…" })); paintHost(gate.querySelector(".gate-sigil svg"), p, "g");
   gate.hidden = false; say("");
+  // Ready = fonts loaded, the greeting recordings cached and the scene painted behind the door. Then the button wakes up.
+  await Promise.all([document.fonts ? document.fonts.ready.catch(() => {}) : null, warmGreeting(), new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))]);
+  { const b = $("enter"); b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = b.dataset.cta; b.classList.add("ready"); gate.classList.remove("loading"); }
   const enter = () => { unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
   $("enter").onclick = enter; $("enter").focus();
   if (!reduced && !LITE) gate.onpointermove = (e) => { gate.style.setProperty("--px", ((e.clientX / innerWidth) - 0.5).toFixed(3)); gate.style.setProperty("--py", ((e.clientY / innerHeight) - 0.5).toFixed(3)); };

@@ -986,6 +986,17 @@ body.slam .table{animation:g-tshake .4s ease-out}
 .gate-sub{margin:0;color:var(--fg);font-size:1rem;max-width:42ch}
 .gate-go{font-size:1.05rem;padding:12px 26px;margin-top:6px;box-shadow:0 0 0 0 rgba(250,222,140,.6);animation:gate-cta 2.2s ease-in-out 1s infinite}
 .gate-note{margin:0;font-size:.8rem;color:var(--muted)}
+/* Loading door (Frank 2026-11-30): opaque until the Chamber is ready, so nobody watches the page build behind it. */
+.gate.loading{background:radial-gradient(60% 50% at 50% 40%,#3a1f72,#07050f 75%)}
+.gate.loading .gate-go{font-family:inherit;letter-spacing:.02em}
+.gate-go:disabled{opacity:1;cursor:progress;animation:none;filter:saturate(.55) brightness(.85)}
+.gate-load::before{content:"";display:inline-block;width:.85em;height:.85em;margin-right:.55em;vertical-align:-.1em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:gate-spin .8s linear infinite}
+.gate-bar{width:min(240px,70vw);height:4px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
+.gate-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),var(--gold2));transition:width .4s ease}
+.gate:not(.loading) .gate-bar{opacity:0;transition:opacity .4s}
+.gate-go.ready{animation:gate-ready .5s cubic-bezier(.34,1.56,.64,1),gate-cta 2.2s ease-in-out .6s infinite}
+@keyframes gate-spin{to{transform:rotate(360deg)}}
+@keyframes gate-ready{from{transform:scale(.92)}}
 @keyframes gate-in{from{opacity:0;transform:translateY(18px) scale(.96)}}
 @keyframes gate-ring{to{transform:rotate(360deg)}}
 @keyframes gate-pulse{50%{transform:scale(1.08);opacity:.5}}
@@ -1019,7 +1030,7 @@ body.slam .table{animation:g-tshake .4s ease-out}
 .hm-tag{position:absolute;top:6px;right:8px;font-style:normal;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
 @keyframes hm-in{from{opacity:0;transform:translateY(10px) scale(.96)}}
 @media (max-width:560px){.stage{grid-template-rows:34% 66%}.hm-grid{grid-template-columns:1fr 1fr;gap:8px}.hm-card{flex-direction:column;align-items:flex-start;gap:6px;padding:10px}.hm-e{width:36px;height:36px;font-size:1.25rem}.hm-t small{display:none}.hm-quick .c{flex:1}}
-@media (prefers-reduced-motion: reduce){.hm-card{transform:none}.gate-in,.gate-sigil *,.gate-go{animation:none}}
+@media (prefers-reduced-motion: reduce){.hm-card{transform:none}.gate-in,.gate-sigil *,.gate-go,.gate-load::before{animation:none}}
 .gate-sigil{width:168px;height:168px}
 .gate-sigil svg{position:relative;width:132px;height:132px;filter:drop-shadow(0 0 16px rgba(255,79,179,.45))}
 .hm-t small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
