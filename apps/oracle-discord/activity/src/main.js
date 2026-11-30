@@ -94,6 +94,7 @@ import { BOOKS, bookOf, coverSvg, emblemSvg, bookShop, bookPreviewHtml, emblemIn
 import { EXPLAIN } from "../../src/modules/magicdeck/explain.js";
 import { DECK as MAGIC_DECK, SUITS as MAGIC_SUITS } from "../../src/modules/magicdeck/data.js";
 import { BOOST_THANKS, BOOSTER_HELLO } from "./boost.js";
+import { settle, sourceName, PASSES } from "./wallet.js";
 import { CREDITS_SONG, creditSections, creditsTitle, SPECIAL_THANKS, END_LINE, checkMastery, hasCrown, masteryCount, GAMES } from "./credits.js";
 import { initMood, moodForOutcome, moodForTone, flickFor, MOOD_EMOJI } from "./mood.js";
 import { STUDY, studyFor, studyHtml, STUDY_CSS } from "./study.js";
@@ -876,7 +877,8 @@ function showStore(tab = "outfit", opener = null) {
   const left = readsLeft(p, rankOf(p.xp).name);
   ui(`<div class="choices"><button class="c" type="button" id="back">✦ Back to the Oracle</button></div>
     <div class="cx-top"><b>💎 ${p.essence} Essence</b> · readings left today: ${left === Infinity ? "unlimited" : left}
-      ${left === Infinity ? "" : `<button class="c small" type="button" id="pass" ${p.essence >= DAY_PASS ? "" : "disabled"}>🎟️ Day pass: +1 reading today (💎 ${DAY_PASS})</button>`}</div>
+      ${left === Infinity ? "" : `<button class="c small" type="button" id="pass" ${p.essence >= DAY_PASS ? "" : "disabled"}>🎟️ Day pass: +1 reading today (💎 ${DAY_PASS})</button>`}
+      ${Object.entries(PASSES).map(([id, it]) => { const until = (p.passes || {})[id]; return `<button class="c small" type="button" data-passbuy="${id}" ${p.essence >= it.cost && state.token ? "" : "disabled"} title="Gives the ${esc(it.name)} role in Discord">🧪 ${esc(it.name)} (💎 ${it.cost})${until > Date.now() ? ` · yours until ${new Date(until).toLocaleDateString()}` : ""}</button>`; }).join("")}</div>
     <div class="note">Daily readings by rank: ${DAILY.filter((d, i) => i < 4).map((d) => `${d.rank} ${d.n === Infinity ? "unlimited" : d.n}`).join(" · ")}. The /oracle commands in chat are always unlimited.</div>
     <div class="depts">${deptBtns}</div><div class="dept-blurb">${dept.label}: ${esc(dept.blurb)}.${tab === "cardback" ? " The back you pick is dealt in tarot, Lenormand, the Science is Magic deck, Grimoire Memory, Constellation Rummy and Element Duel." : ""}</div>
     ${tabs}<div class="shop grid">${cards}</div>`);
@@ -892,6 +894,8 @@ function showStore(tab = "outfit", opener = null) {
   $("ui").querySelectorAll("[data-try]").forEach((b) => (b.onclick = () => { const it = lookItem(b.dataset.try);
     const off = trying && trying.id === it.id; trying = off ? null : { kind: it.kind, id: it.id }; if (!off) mood.emote("curious"); showStore(tab, off ? talk(tab, "open") : talk(it.kind, "tryon", it)); if (!off) flourish(it.kind); }));
   if ($("pass")) $("pass").onclick = () => { if (buyDayPass(p)) { saveProgress(); checkout(); showStats(); showStore(tab, "One more reading, coming right up. The glass thanks you for your patronage."); } };
+  $("ui").querySelectorAll("[data-passbuy]").forEach((b) => (b.onclick = async () => { b.disabled = true; const r = await buyPassNow(b.dataset.passbuy);
+    if (r.ok) { checkout(); showStore(tab, `Done. ${PASSES[b.dataset.passbuy].name} is yours until ${new Date(r.until).toLocaleDateString()}. Look for the new channel in Discord.`); } else showStore(tab, r.error || "That didn't work. Nothing was spent."); }));
   $("ui").querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { trying = null; showStore.deck = null; showStore(b.dataset.tab, talk(b.dataset.tab, "open")); }));
   $("ui").querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { trying = null; wear(b.dataset.w); const it = lookItem(b.dataset.w); showStore(tab, talk(it.kind, "tryon", it)); }));
   $("ui").querySelectorAll("[data-listen]").forEach((b) => (b.onclick = () => { const it = item(b.dataset.listen); player.preview(b.dataset.listen); say(talk("record", "tryon", it)); }));
@@ -1414,16 +1418,43 @@ showSpeech();
   setHost(hostFor({ channelId: state.channelId, search: location.search })); dressHouse();
   await loadProgress();
   await checkBoost();
+  await checkWallet();
   await checkLevel();
   joinLobby();
   // the door: its tap is the gesture browsers need before sound, so the Oracle's first line is spoken aloud
   const gate = $("gate"), p = state.prog;
   gate.dataset.house = HOST().id; gate.innerHTML = rename(gateHtml({ gate: gateOf(HOST().id), name: state.name === "traveller" ? "" : state.name, rank: rankOf(p.xp).name, streak: liveStreak(p), back: !!p.readings, esc, art: `<svg viewBox="0 0 400 400">${figureSvg({ id: "g" })}</svg>` })); paintHost(gate.querySelector(".gate-sigil svg"), p, "g");
   gate.hidden = false; say("");
-  const enter = () => { unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); boostThanks(); setTimeout(showGift, reduced ? 300 : 1400); };
+  const enter = () => { unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
   $("enter").onclick = enter; $("enter").focus();
   if (!reduced && !LITE) gate.onpointermove = (e) => { gate.style.setProperty("--px", ((e.clientX / innerWidth) - 0.5).toFixed(3)); gate.style.setProperty("--py", ((e.clientY / innerHeight) - 0.5).toFixed(3)); };
 })();
+
+// ---- one Essence (wallet.js): Essence earned outside the game (Scholar's Path, Trial prizes) is paid in here ----
+async function checkWallet() {
+  if (!state.token) return;
+  const j = await fetch(api("/api/wallet"), { headers: { authorization: "Bearer " + state.token } }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (!j || !j.credits) return;
+  const r = settle(j.credits, state.prog.credited);
+  state.prog.credited = r.credited;
+  if (r.add > 0) { award(0, r.add); state.walletNews = r.lines; showStats(); }
+  saveProgress();
+}
+/** After the door opens: tell the member about Essence that arrived from outside the game. */
+function walletNews() {
+  const L = state.walletNews; state.walletNews = null; if (!L || !L.length) return;
+  const txt = L.map((l) => `💎 ${l.amount} from ${sourceName(l.key)}`).join(", ");
+  setTimeout(() => { chime(2); mood.emote("joy", { say: `Essence arrived for you: ${txt}. It's all one purse now, spend it anywhere in the Store.` }); }, reduced ? 0 : 6200);
+}
+/** Buy a pass (Pixel Scape) for Essence: save first, then the Worker spends it from the saved copy and gives the role. */
+async function buyPassNow(id) {
+  if (!state.token) return { ok: false, error: "Sign in with Discord first." };
+  clearTimeout(pushT);
+  await fetch(api("/api/progress"), { method: "PUT", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify(state.prog) }).catch(() => {});
+  const r = await fetch(api("/api/pass"), { method: "POST", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify({ item: id, guildId: state.guildId }) }).then((x) => x.json()).catch(() => ({ ok: false, error: "The Chamber could not reach the server." }));
+  if (r.ok && r.progress) { state.prog = { ...state.prog, ...r.progress }; saveLocal(state.userId, state.prog); showStats(); }
+  return r;
+}
 
 // ---- server boosts (boost.js): the Worker checks the boost with the bot and pays each one once; the Oracle says thank you ----
 async function checkBoost() {

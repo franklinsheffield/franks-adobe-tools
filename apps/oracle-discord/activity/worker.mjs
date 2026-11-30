@@ -8,7 +8,11 @@
 //   POST /api/boost  Bearer <access_token> { guildId } -> { boosting, fresh, reward }  (server boosts pay Essence once each)
 //   GET/POST /api/party/<star|meteor>  Bearer <access_token> { add } -> the shared Star Party / meteor count (src/starparty/shared.js)
 //   POST /api/level  Bearer <access_token> { guildId } -> { gate, grant, founding, roles }  (House gate + bot role sync, src/levels.js)
+//   GET  /api/wallet  Bearer <access_token> -> { credits }  (Essence earned outside the game: Scholar's Path, Trial prizes; src/wallet.js)
+//   POST /api/wallet/grant  x-wallet-key: WALLET_KEY { userId, key, amount } -> { ok, fresh }  (Trial runner and staff)
+//   POST /api/pass  Bearer <access_token> { item, guildId } -> { ok, until, progress }  (buy a pass, e.g. Pixel Scape, with Essence)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
+import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
 import { Tables, tableRoute } from "./tables.mjs";
 export { Tables };
@@ -135,6 +139,79 @@ export async function levelSync(env, userId, guildId, fetchImpl = fetch) {
   return out;
 }
 
+
+/** ---- One Essence (src/wallet.js) ----
+ *  Scholar's Path points come from the bot's Airtable mirror (Members table: Discord id, lifetime points), cached for an
+ *  hour in KV "scholar:all"; each member's total is also kept in "scholar:<id>" for the House gate. Env: AIRTABLE_TOKEN
+ *  (read-only token for the Social data base). Other credits: KV "credits:<id>" = { items: { key: amount } }. */
+const AT = { base: "appvyWc7chBbKdt6P", table: "tblAMCtKSeGzB4L0s", id: "fldesYdggzAXYxxSv", points: "fldREwFg1NDvE2ZiV" };
+export async function scholarPoints(env, userId, fetchImpl = fetch, now = Date.now()) {
+  if (!env.PROFILES) return 0;
+  let all = await env.PROFILES.get("scholar:all", "json").catch(() => null);
+  if ((!all || now - (all.at || 0) > 3600000) && env.AIRTABLE_TOKEN) {
+    const map = {}; let offset = "", ok = true;
+    for (let i = 0; i < 20; i++) {
+      const u = `https://api.airtable.com/v0/${AT.base}/${AT.table}?pageSize=100&returnFieldsByFieldId=true&fields%5B%5D=${AT.id}&fields%5B%5D=${AT.points}${offset ? "&offset=" + encodeURIComponent(offset) : ""}`;
+      const r = await fetchImpl(u, { headers: { authorization: "Bearer " + env.AIRTABLE_TOKEN } }).catch(() => null);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      if (!j) { ok = false; break; }
+      for (const rec of j.records || []) { const f = rec.fields || {}, id = String(f[AT.id] || ""); if (/^\d{5,25}$/.test(id)) map[id] = Math.max(0, Math.floor(Number(f[AT.points]) || 0)); }
+      if (!j.offset) break; offset = j.offset;
+    }
+    if (ok) { all = { at: now, m: map }; await env.PROFILES.put("scholar:all", JSON.stringify(all)); }
+  }
+  const pts = (all && all.m && all.m[userId]) || 0;
+  if (pts) await env.PROFILES.put("scholar:" + userId, JSON.stringify(pts)).catch(() => {});
+  return pts;
+}
+export async function walletCredits(env, userId, fetchImpl = fetch) {
+  const kv = env.PROFILES ? (await env.PROFILES.get("credits:" + userId, "json").catch(() => null)) || {} : {};
+  const items = { ...(kv.items || {}) }, sp = await scholarPoints(env, userId, fetchImpl);
+  if (sp > 0) items["scholars-path"] = sp;
+  return items;
+}
+/** Staff and the Trial runner pay Essence in: each key is paid once (a repeat with the same key changes nothing). */
+export async function grantCredit(env, g) {
+  if (!validGrant(g)) return { ok: false, error: "bad grant" };
+  const k = "credits:" + g.userId, doc = (await env.PROFILES.get(k, "json")) || { items: {} };
+  doc.items = doc.items || {};
+  if (doc.items[g.key] != null) return { ok: true, fresh: false };
+  doc.items[g.key] = g.amount; await env.PROFILES.put(k, JSON.stringify(doc));
+  return { ok: true, fresh: true };
+}
+/** Buy a pass from the member's saved progress (the client saves first), then give the role. */
+export async function buyPassFor(env, userId, id, guildId, fetchImpl = fetch, now = Date.now()) {
+  const it = PASSES[id]; if (!it) return { ok: false, error: "no such pass" };
+  if (!env.DISCORD_BOT_TOKEN || !/^\d{5,25}$/.test(String(guildId || "")) || (env.GUILD_ID && String(guildId) !== String(env.GUILD_ID))) return { ok: false, error: "passes work inside the Science is Magic server" };
+  const key = "progress:" + userId, p = await env.PROFILES.get(key, "json");
+  if (!p || p.v !== 1) return { ok: false, error: "sign in first" };
+  const r = buyPass(p, id, now); if (!r.ok) return r;
+  const x = await fetchImpl(`https://discord.com/api/v10/guilds/${guildId}/members/${userId}/roles/${it.role}`, { method: "PUT", headers: { authorization: "Bot " + env.DISCORD_BOT_TOKEN, "x-audit-log-reason": "Essence pass: " + it.name } }).catch(() => null);
+  if (!x || !x.ok) return { ok: false, error: "the role could not be given, nothing was spent" };
+  await env.PROFILES.put(key, JSON.stringify(p));
+  const ik = "passes:" + id, idx = (await env.PROFILES.get(ik, "json")) || {};
+  idx[userId] = r.until; idx._guild = String(guildId); await env.PROFILES.put(ik, JSON.stringify(idx));
+  return { ok: true, until: r.until, progress: p };
+}
+/** Daily: take the role back from passes that ran out, unless the member is boosting (boosters keep Pixel Scape). */
+export async function expirePasses(env, fetchImpl = fetch, now = Date.now()) {
+  const out = { removed: 0, kept: 0 };
+  if (!env.PROFILES || !env.DISCORD_BOT_TOKEN) return out;
+  for (const [id, it] of Object.entries(PASSES)) {
+    const ik = "passes:" + id, idx = (await env.PROFILES.get(ik, "json")) || {}, guild = idx._guild;
+    if (!guild) continue;
+    const people = { ...idx }; delete people._guild;
+    for (const uid of expired(people, now)) {
+      const base = `https://discord.com/api/v10/guilds/${guild}/members/${uid}`, auth = { authorization: "Bot " + env.DISCORD_BOT_TOKEN };
+      const m = await fetchImpl(base, { headers: auth }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (m && m.premium_since) { out.kept++; } else { await fetchImpl(`${base}/roles/${it.role}`, { method: "DELETE", headers: { ...auth, "x-audit-log-reason": "Essence pass ended: " + it.name } }).catch(() => null); out.removed++; }
+      delete idx[uid];
+    }
+    await env.PROFILES.put(ik, JSON.stringify(idx));
+  }
+  return out;
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname.replace(/^\/\.proxy/, "");
@@ -173,6 +250,24 @@ export default {
     }
     if (path.startsWith("/api/daily/")) return daily(req, env, path.slice(11), url);
     if (path.startsWith("/api/party/")) return party(req, env, path.slice(11));
+    if (path === "/api/wallet/grant") {
+      if (req.method !== "POST") return json({ error: "POST only" }, 405);
+      if (!env.WALLET_KEY || req.headers.get("x-wallet-key") !== env.WALLET_KEY) return json({ error: "not allowed" }, 403);
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      const g = await req.json().catch(() => null);
+      const r = await grantCredit(env, g); return json(r, r.ok ? 200 : 400);
+    }
+    if (path === "/api/wallet" || path === "/api/pass") {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      if (path === "/api/wallet") return json({ credits: await walletCredits(env, me.id) });
+      if (req.method !== "POST") return json({ error: "POST only" }, 405);
+      const { item, guildId } = await req.json().catch(() => ({}));
+      const r = await buyPassFor(env, me.id, String(item || ""), guildId); return json(r, r.ok ? 200 : 400);
+    }
     if (path === "/api/boost") {
       if (req.method !== "POST") return json({ error: "POST only" }, 405);
       const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -204,4 +299,6 @@ export default {
     if (path === "/api/health") return json({ ok: true, signIn: !!env.DISCORD_CLIENT_SECRET, profiles: !!env.PROFILES, tables: !!env.TABLES });
     return env.ASSETS.fetch(req);
   },
+  // Daily (wrangler.toml [triggers]): end Essence passes that ran out.
+  async scheduled(_ev, env, ctx) { ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o)))); },
 };

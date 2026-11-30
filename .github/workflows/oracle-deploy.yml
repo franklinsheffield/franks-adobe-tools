@@ -80,10 +80,14 @@ jobs:
             ORACLE_KEY
             ${{ secrets.ORACLE_DISCORD_CLIENT_SECRET != '' && 'DISCORD_CLIENT_SECRET' || '' }}
             DISCORD_BOT_TOKEN
+            ${{ secrets.ORACLE_AIRTABLE_TOKEN != '' && 'AIRTABLE_TOKEN' || '' }}
+            ${{ secrets.ORACLE_WALLET_KEY != '' && 'WALLET_KEY' || '' }}
         env:
           ORACLE_KEY: ${{ env.ORACLE_KEY }}
           DISCORD_CLIENT_SECRET: ${{ secrets.ORACLE_DISCORD_CLIENT_SECRET }}
           DISCORD_BOT_TOKEN: ${{ secrets.ORACLE_DISCORD_BOT_TOKEN }}
+          AIRTABLE_TOKEN: ${{ secrets.ORACLE_AIRTABLE_TOKEN }}
+          WALLET_KEY: ${{ secrets.ORACLE_WALLET_KEY }}
       - name: Register slash commands
         if: env.HAVE_SECRETS == 'true' && env.IS_MAIN == 'true'
         env:
