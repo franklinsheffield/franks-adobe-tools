@@ -37,7 +37,7 @@ import { cipherdesk, cipherdeskCodex } from "./cipherdesk/room.js";
 import { blackchamber, blackchamberCodex } from "./blackchamber/room.js";
 import { codexclash, codexclashCodex } from "./codex/room.js";
 import { gambit, gambitCodex } from "./gambit/room.js";
-import { boardroom, boardroomCodex } from "./boardroom/room.js";
+import { boardroom, boardroomCodex, hallOf } from "./boardroom/room.js";
 import { illuminator, illuminatorCodex } from "./illuminator/room.js";
 import { SCRIPTORIUM_TOYS, plateSvg } from "./toys/scriptorium.js"; // the House toys (no scores): Just for fun tab
 import { ALCHEMIST_TOYS } from "./toys/alchemist.js";
@@ -1454,10 +1454,16 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   // Ready = fonts loaded, the greeting recordings cached and the scene painted behind the door. Then the button wakes up.
   await Promise.all([document.fonts ? document.fonts.ready.catch(() => {}) : null, warmGreeting(), new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))]);
   { const b = $("enter"); b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = b.dataset.cta; b.classList.add("ready"); gate.classList.remove("loading"); }
-  const enter = () => { unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
+  const enter = () => { unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
   $("enter").onclick = enter; $("enter").focus();
   if (!reduced && !LITE) gate.onpointermove = (e) => { gate.style.setProperty("--px", ((e.clientX / innerWidth) - 0.5).toFixed(3)); gate.style.setProperty("--py", ((e.clientY / innerHeight) - 0.5).toFixed(3)); };
 })();
+
+/** Launched from a Proving Hall channel (Enter button or /play in #♟️-board-room, #⚔️-battle-grounds or its voice room): go straight to the Board Room. */
+function hallStart() {
+  const hall = hallOf(state.channelId);
+  if (hall && !needsDoors(state.prog, state.gate) && houseOpen()) openRoom("boardroom", { hall });
+}
 
 // ---- one Essence (wallet.js): Essence earned outside the game (Scholar's Path, Trial prizes) is paid in here ----
 async function checkWallet() {

@@ -2,17 +2,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HOSTS } from "../activity/src/hosts/index.js";
-import { playPosts, housePost, doorsPost, isPlayCard, PLAY_ID, CHOOSE_CHANNEL } from "../src/play-posts.js";
+import { playPosts, housePost, doorsPost, hallPost, isPlayCard, PLAY_ID, CHOOSE_CHANNEL, PROVING_HALL } from "../src/play-posts.js";
+import { BOARD_GAMES, PROVING_HALL as HALL_IN_APP, hallOf, hallLine } from "../activity/src/boardroom/room.js";
+const LIVE = BOARD_GAMES.filter((g) => g.status === "live");
 import { readFileSync } from "node:fs";
 
 test("one card per House game channel plus the Five Doors card", () => {
-  const posts = playPosts(HOSTS);
-  assert.equal(posts.length, HOSTS.length + 1);
+  const posts = playPosts(HOSTS, LIVE);
+  assert.equal(posts.length, HOSTS.length + 1 + 3);
   assert.equal(posts[0].channelId, CHOOSE_CHANNEL);
   HOSTS.forEach((h, i) => assert.equal(posts[i + 1].channelId, h.channelIds[0]));
 });
 test("every card fits Discord's limits and carries the launch button", () => {
-  for (const { body } of playPosts(HOSTS)) {
+  for (const { body } of playPosts(HOSTS, LIVE)) {
     const e = body.embeds[0], b = body.components[0].components[0];
     assert.ok(e.title.length <= 256 && e.description.length <= 4096);
     assert.ok(!/undefined/.test(e.description), e.title);
@@ -43,4 +45,25 @@ test("a 🚪 Doors button in the header goes back to the Hall of Doors, hidden o
   assert.match(html, /id="doors-btn"[^>]*>🚪 Doors</);
   assert.match(css, /body\.at-hall #doors-btn/);
   assert.match(js, /\$\("doors-btn"\)\.onclick = \(\) => \{[^}]*greet\(\)/);
+});
+test("the Proving Hall gets an Enter card in #board-room, #battle-grounds and its voice room", () => {
+  const posts = playPosts(HOSTS, LIVE).slice(HOSTS.length + 1);
+  assert.deepEqual(posts.map((p) => p.channelId), [PROVING_HALL.board, PROVING_HALL.battle, PROVING_HALL.voice]);
+  assert.deepEqual(PROVING_HALL, HALL_IN_APP); // the bot and the Activity agree on the channels
+  for (const { body } of posts) {
+    const d = body.embeds[0].description;
+    for (const g of LIVE) assert.ok(d.includes(g.name), g.name); // every live game is listed
+    assert.ok(!/soon/i.test(LIVE.map((g) => g.name).join()));
+  }
+  assert.match(hallPost("battle", LIVE).embeds[0].description, /two different Houses/);
+  assert.ok(posts.every((p) => !p.body.embeds[0].description.includes("${")) && hallPost("voice", LIVE).embeds[0].description.includes(`<#${PROVING_HALL.battle}>`));
+  assert.match(hallPost("board", LIVE).components[0].components[0].label, /Board Room/);
+});
+test("launching from a Proving Hall channel opens the Board Room with a hall line", () => {
+  assert.equal(hallOf(PROVING_HALL.board), "board"); assert.equal(hallOf(PROVING_HALL.battle), "battle");
+  assert.equal(hallOf("1575683489712439467"), null); assert.equal(hallOf(null), null);
+  assert.match(hallLine("battle", "Ada"), /House against House/);
+  const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
+  assert.match(js, /greet\(\); hallStart\(\);/);
+  assert.match(js, /openRoom\("boardroom", \{ hall \}\)/);
 });

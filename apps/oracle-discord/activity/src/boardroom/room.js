@@ -12,6 +12,17 @@ export const BOARD_GAMES = [
   { id: "five-pointed", name: "Five Pointed", emoji: "✴️", status: "soon", players: "2 players", blurb: "Five in a row, with eclipsed points in Mystical mode." },
   { id: "hierophants-escape", name: "The Hierophant's Escape", emoji: "🏛️", status: "soon", players: "2 players", blurb: "Hnefatafl: guard the Hierophant to a corner, or trap the Hierophant." },
 ];
+/** The Proving Hall: the Discord category for the games (#♟️-board-room, #⚔️-battle-grounds, 🔊 Proving Hall voice). Launching the
+ * Activity from one of them opens straight into the Board Room (main.js enter); scripts/play-posts.js pins an Enter card in each. */
+export const PROVING_HALL = { board: "1576822548124008529", battle: "1576822556982509608", voice: "1576822565727375362" };
+/** "board" | "battle" | "voice" when this launch came from a Proving Hall channel, else null. */
+export const hallOf = (channelId) => Object.keys(PROVING_HALL).find((k) => PROVING_HALL[k] === String(channelId || "")) || null;
+const HALL_LINE = {
+  board: (n) => `Welcome to the Board Room, ${n}. Pull up a chair: practise against The Watcher, play pass-and-play, or study the cards.`,
+  battle: (n) => `The Battle Grounds, ${n}. Only House against House counts here: start a game in a call with someone from another House.`,
+  voice: (n) => `Game night in the Proving Hall, ${n}. Everyone in this call can join the same table.`,
+};
+export const hallLine = (hall, name) => (HALL_LINE[hall] ? HALL_LINE[hall](name) : null);
 export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "soon", blurb: "Arcade-style games: quick rounds, high scores, House leaderboards." };
 
 const CSS = () => `
@@ -55,7 +66,7 @@ export const boardroom = {
       $("br-arcade").onclick = () => hub("The Arcade is next door, still behind a curtain. When the lights come on, you'll hear it.");
       $("back").onclick = greet;
     }
-    hub();
+    hub(ctx.arg && ctx.arg.hall ? hallLine(ctx.arg.hall, state.name) : null);
   },
 };
 
