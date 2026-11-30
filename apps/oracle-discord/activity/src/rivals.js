@@ -26,7 +26,7 @@ export function gameInfo(id) {
   return g ? { name: g.name, emoji: g.emoji, ai: AI_NAME[g.id] || AI_NAME[g.room] || "The Watcher" } : { name: String(id || "a game").replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), emoji: "🎲", ai: "The Watcher" };
 }
 /** Board Room ids and room ids name the same game: store by the Board Room id. */
-const gameKey = (id) => { const g = BOARD_GAMES.find((x) => x.id === id || x.room === id); return g ? g.id : String(id || "game").slice(0, 40); };
+export const gameKey = (id) => { const g = BOARD_GAMES.find((x) => x.id === id || x.room === id); return g ? g.id : String(id || "game").slice(0, 40); };
 
 /** The record in a member's progress. g: { game: { p: [w,l,d] people, a: [w,l,d] AI, l: one-screen games } };
  *  o: { userId: { n name, h house, w, l, d, at, g: { game: [w,l,d] } } }; seen: recent match ids (no double counting). */

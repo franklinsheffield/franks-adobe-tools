@@ -12,9 +12,10 @@
 // reports every finished game (window.onGameEnd contract) and this room logs it.
 import { joinTable } from "../net.js";
 import { host } from "../hosts/index.js";
-import { pathOf, MAGUS_POINTS } from "../levels.js";
+import { pathOf, homeOf, MAGUS_POINTS } from "../levels.js";
 import { playCue } from "../chamber-sfx.js";
-import { reportResult } from "../rivals.js";
+import { reportResult, recordOf, gameKey } from "../rivals.js";
+import { gambitStats, unlocks, tableLook, PIECE_SETS, BOARDS } from "./looks.js";
 
 const GAME = "alchemists-gambit", PAGE = "games/alchemists-gambit?embed=1";
 // Chamber House ids -> the game's House ids (the game calls the Parlour "seance").
@@ -52,6 +53,11 @@ export const gambit = {
     const alive = () => tableEl.classList.contains("gambit") && tableEl.contains(frame);
     const toFrame = (m) => { try { frame.contentWindow.postMessage({ ag: 1, ...m }, location.origin); } catch (e) { /* frame gone */ } };
     const houses = () => gambitHouses(state.prog, host().id, state.scholar);
+    // Unlockable pieces and boards (looks.js): what this member has earned, sent to the frame; the host picks for a table.
+    const myHouse0 = () => TO_AG[homeOf(state.prog || {})] || null;
+    const myLooks = () => unlocks(gambitStats(recordOf(state.prog).g[gameKey(GAME)], myHouse0()));
+    const sendLooks = () => toFrame({ t: "looks", u: myLooks(), house: myHouse0() });
+    frame.addEventListener("load", sendLooks);
     let table = null, net = null, myHouse = houses()[0], mode = "mystical";
     const paid = new Set();
     const music = (mode) => dispatchEvent(new CustomEvent("chamber:music", { detail: { mode } })); // Battle Grounds vs Board Room music
@@ -74,7 +80,9 @@ export const gambit = {
     function ended(p) {
       console.info("arcade:gameend", p); // the arcade end-of-game contract; house bets will settle from here
       if (!p.matchId || paid.has(p.matchId)) return; paid.add(p.matchId);
-      const rv = record(p);
+      const was = myLooks(), rv = record(p), now = myLooks();
+      const fresh = [...now.pieces, ...now.boards].filter((x) => x.open && ![...was.pieces, ...was.boards].some((y) => y.id === x.id && y.open));
+      if (fresh.length) { sendLooks(); setTimeout(() => ctx.bubble && ctx.bubble(`Unlocked for the Gambit: ${fresh.map((x) => x.name).join(" and ")}. Pick it above the board.`, 5200, "♟️"), 1800); }
       if ((p.moves || 0) < 10) return say("A short game. Ten moves or more and the Board Room pays ✦.");
       let xp = 0;
       if (p.online) { if (!p.side) return; xp = p.winner === p.side ? PAY.win : PAY.played; }
@@ -130,12 +138,14 @@ export const gambit = {
         <label>Your House for Mystical games<select id="ag-house">${hs.map((h) => `<option value="${h}"${h === myHouse ? " selected" : ""}>${HN[h]}</option>`).join("")}</select></label>
         ${hs.length < 5 ? `<div class="note">${pathOf(state.prog || {}).length ? "You play as a House you have joined." : `You haven't joined a House yet, so you play for the ${HN[hs[0]]} for now.`} Reach Magus on the Scholar's Path, or join all five, and every House opens.</div>` : ""}
         ${isHost ? `<div class="choices"><button class="c${net.mode === "classical" ? " main" : ""}" type="button" data-mode="classical">Classical</button><button class="c${net.mode === "mystical" ? " main" : ""}" type="button" data-mode="mystical">Mystical</button></div>` : `<div class="note">Mode: ${net.mode === "mystical" ? "Mystical (spells)" : "Classical (standard rules)"}</div>`}
+        ${isHost ? lookPicker() : net.look ? `<div class="note">Table look: ${esc(nameOf(PIECE_SETS, net.look.pieces))} pieces on ${esc(nameOf(BOARDS, net.look.board))}</div>` : ""}
         ${isHost ? `<div class="choices">${CLOCKS.map(([k, l]) => `<button class="c small${(net.clock || "off") === k ? " main" : ""}" type="button" data-clock="${k}">${l}</button>`).join("")}</div>` : `<div class="note">Clock: ${(CLOCKS.find(([k]) => k === (net.clock || "off")) || CLOCKS[0])[1]}</div>`}
         <div class="choices">${isHost ? `<button class="c main" type="button" id="ag-start" ${net.seats.w && net.seats.b ? "" : "disabled"}>♟️ Start</button>` : ""}${mine ? `<button class="c" type="button" id="ag-stand">Stand up</button>` : ""}<button class="c" type="button" id="ag-leave">Leave the table</button></div>`);
       $("ag-house").onchange = (e) => { myHouse = e.target.value; if (mine) sit(mine); };
       $("ui").querySelectorAll("[data-seat]").forEach((b) => (b.onclick = () => sit(b.dataset.seat)));
       $("ui").querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { net.mode = mode = b.dataset.mode; pushLobby(); seatScreen(); }));
       $("ui").querySelectorAll("[data-clock]").forEach((b) => (b.onclick = () => { net.clock = b.dataset.clock; pushLobby(); seatScreen(); }));
+      $("ui").querySelectorAll("[data-look]").forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.look.split(":"); net.look = tableLook({ ...(net.look || {}), [k]: v }, myLooks()); pushLobby(); seatScreen(); }));
       if ($("ag-start")) $("ag-start").onclick = hostStart;
       if ($("ag-stand")) $("ag-stand").onclick = () => sit(null);
       $("ag-leave").onclick = () => practice();
@@ -150,11 +160,17 @@ export const gambit = {
       for (const s of ["w", "b"]) if (net.seats[s] === id) { net.seats[s] = null; net.houses[s] = null; }
       if (side === "w" || side === "b") { net.seats[side] = id; net.houses[side] = HN[house] ? house : "oracle"; }
     }
-    const pushLobby = () => { if (table && table.isHost()) table.to("*", { k: "lobby", seats: net.seats, houses: net.houses, mode: net.mode, clock: net.clock }); };
-    const snap = () => table.snap({ seats: net.seats, houses: net.houses, mode: net.mode, clock: net.clock, setup: net.setup, acts: net.acts });
+    const pushLobby = () => { if (table && table.isHost()) table.to("*", { k: "lobby", seats: net.seats, houses: net.houses, mode: net.mode, clock: net.clock, look: net.look }); };
+    const snap = () => table.snap({ seats: net.seats, houses: net.houses, mode: net.mode, clock: net.clock, look: net.look, setup: net.setup, acts: net.acts });
+    const nameOf = (list, id) => (list.find((x) => x.id === id) || list[0]).name;
+    /** Host only: the table's piece set and board, from the host's own unlocks (locked ones show what opens them). */
+    function lookPicker() {
+      const u = myLooks(), cur = tableLook(net.look, u), row = (k, list) => `<div class="choices">${list.map((x) => `<button class="c small${cur[k] === x.id ? " main" : ""}" type="button" data-look="${k}:${x.id}"${x.open ? "" : ` disabled title="${esc("Unlock: " + x.need)}"`}>${x.open ? "" : "🔒 "}${esc(x.name)}</button>`).join("")}</div>`;
+      return `<div class="note">Table look (you're the host): pieces, then board</div>${row("pieces", u.pieces)}${row("board", u.boards)}`;
+    }
     function hostStart() {
       if (!net.seats.w || !net.seats.b) return say("Two players first.");
-      net.setup = { mode: net.mode, clock: net.clock || "off", t0: Date.now(), houses: { ...net.houses }, names: { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }, matchId: "ag-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) };
+      net.setup = { mode: net.mode, clock: net.clock || "off", look: { ...tableLook(net.look, myLooks()), house: myHouse0() }, t0: Date.now(), houses: { ...net.houses }, names: { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }, matchId: "ag-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) };
       net.acts = []; net.turn = "w"; net.over = false;
       table.to("*", { k: "start", setup: net.setup, seats: net.seats }); snap(); syncFrame(); playing();
     }
@@ -198,7 +214,7 @@ export const gambit = {
         if (alive() && !net.setup) seatScreen();
       });
       table.on("host", (sn) => { // the old host left: this client keeps the game now
-        if (sn) Object.assign(net, { seats: sn.seats || net.seats, houses: sn.houses || net.houses, mode: sn.mode || net.mode, clock: sn.clock || net.clock, setup: sn.setup || null, acts: sn.acts || [] });
+        if (sn) Object.assign(net, { seats: sn.seats || net.seats, houses: sn.houses || net.houses, mode: sn.mode || net.mode, clock: sn.clock || net.clock, look: sn.look || net.look, setup: sn.setup || null, acts: sn.acts || [] });
         net.known = new Set(table.members.map((m) => m.id));
         if (net.setup) { syncFrame(); say("You're the host now. The game carries on."); playing(); } else { pushLobby(); seatScreen(); }
       });
@@ -211,7 +227,7 @@ export const gambit = {
           return;
         }
         if (from !== table.host) return;
-        if (m.k === "lobby") { net.seats = m.seats || net.seats; net.houses = m.houses || net.houses; net.mode = m.mode || net.mode; net.clock = m.clock || net.clock; if (!net.setup) seatScreen(); }
+        if (m.k === "lobby") { net.seats = m.seats || net.seats; net.houses = m.houses || net.houses; net.mode = m.mode || net.mode; net.clock = m.clock || net.clock; net.look = m.look || net.look; if (!net.setup) seatScreen(); }
         else if (m.k === "start" || m.k === "sync") { net.setup = m.setup; net.seats = m.seats || net.seats; net.acts = m.acts || []; net.over = false; syncFrame(); playing(); }
         else if (m.k === "act") { if (net.setup) { if (m.seq === net.acts.length) net.acts.push(m.a); toFrame({ t: "act", a: m.a, seq: m.seq }); } }
         else if (m.k === "reset") { net.setup = null; net.acts = []; toFrame({ t: "offline" }); seatScreen(); }
