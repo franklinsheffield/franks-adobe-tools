@@ -107,6 +107,8 @@ import { EXPLAIN } from "../../src/modules/magicdeck/explain.js";
 import { DECK as MAGIC_DECK, SUITS as MAGIC_SUITS } from "../../src/modules/magicdeck/data.js";
 import { BOOST_THANKS, BOOSTER_HELLO } from "./boost.js";
 import { helloLine } from "./welcome.js";
+import { lineLog, threadEntry, upsertJournal } from "./thread.js";
+import { startSoundMenu } from "./soundmenu.js";
 import { settle, sourceName, PASSES } from "./wallet.js";
 import { CREDITS_SONG, creditSections, creditsTitle, SPECIAL_THANKS, END_LINE, checkMastery, hasCrown, masteryCount, GAMES } from "./credits.js";
 import { initMood, moodForOutcome, moodForTone, flickFor, MOOD_EMOJI } from "./mood.js";
@@ -310,13 +312,15 @@ function keepLine() { const t = (say.full || $("say").textContent).trim(); say.f
 /** Speak a line. With keep, earlier lines of the same reading stay above it; without, the box starts clean. */
 /** Who is speaking, for the human voice recordings (voices.js): a bought personality, else the House host, else the Oracle's voice. */
 const voiceRole = () => rolesFor({ host: HOST().id, persona: (state.prog && state.prog.persona) || "mystic", voice: (state.prog && state.prog.voice) || "oracle-warm" });
+/** Everything she says, numbered: a reading thread is the lines since it began (thread.js). */
+const SAID = lineLog();
 function say(text, done, { keep = false, role = null, sample = null } = {}) {
   text = rename(text);
   clearTimeout(typing); const el = $("say"), box = $("feed"), teller = $("teller");
   keepLine(); const said = $("said"); while (said.children.length > 40) said.firstElementChild.remove(); // the conversation stays readable: earlier lines scroll up
   /** The feed keeps up with what is being said; scroll up to read back (that pauses the follow until the next line). */
   FEED.pinned = true; const follow = () => { if (FEED.pinned) feedToEnd(); };
-  const plain = text.replace(/\*\*/g, ""); $("sr").textContent = plain; say.full = plain;
+  const plain = text.replace(/\*\*/g, ""); $("sr").textContent = plain; say.full = plain; SAID.add(plain);
   if (mood.mood() === "sleepy") mood.clear();
   /** Now and then a few words move with the feeling: shake, wave, bounce or pop (textfx.js). */
   const plan = reduced ? null : textFxPlan(text, mood.mood() || "");
@@ -346,10 +350,11 @@ const heard = () => (state.prog.heard ||= []);
 const ui = (html) => { soundHome(); $("ctl").innerHTML = ""; $("dock").innerHTML = ""; $("ui").classList.remove("has-mbg"); $("ui").innerHTML = rename(html); };
 /** The hall of doors (the home tabs) holds the menu; anywhere else the ☰ bar does. The sound controls move into the "Your things" door and back. */
 /** Put the sound controls back in the ☰ bar (before the hall's panel is replaced, so they are never thrown away). */
-function soundHome() { const bar = $("head-btns"); for (const id of ["speech-ctl", "mic-btn", "music-bar"]) { const el = $(id); if (el && bar && el.parentElement !== bar) bar.appendChild(el); } }
+function soundHome() { if (document.body.classList.contains("snd-open")) return; const bar = $("head-btns"); for (const id of ["speech-ctl", "mic-btn", "music-bar"]) { const el = $(id); if (el && bar && el.parentElement !== bar) bar.appendChild(el); } }
 function hallMode() {
   const on = !!$("ui").querySelector(".home"), slot = on && $("hm-sound"), bar = $("head-btns");
   document.body.classList.toggle("at-hall", on); if (on) document.querySelector(".box-head")?.classList.remove("menu-open");
+  if (document.body.classList.contains("snd-open")) return; // the Sound & Speech menu holds them until it closes
   for (const id of ["speech-ctl", "mic-btn", "music-bar"]) { const el = $(id), to = slot || bar; if (el && to && el.parentElement !== to) to.appendChild(el); }
 }
 new MutationObserver(() => hallMode()).observe($("ui"), { childList: true });
@@ -625,6 +630,7 @@ function loadMods() { return (loadMods.p ||= import("./modules.gen.js").catch((e
 setTimeout(() => { const go = () => loadMods().catch(() => {}); "requestIdleCallback" in window ? requestIdleCallback(go, { timeout: 4000 }) : go(); }, 6000);
 async function reveal(sys, options, question = "") {
   if (readsLeft(state.prog, rankOf(state.prog.xp).name) <= 0) return outOfReadings(sys);
+  const prevT = state.followUp && state.last && state.last.T; state.followUp = false;
   ui(""); clearReading(); state.q = question; markCard(state.prog);
   { const mw = CU.event("ask", question); if (mw) setTimeout(() => mood.bubble(mw, 4600, "🪄"), 300); }
   // The trance: the Oracle closes her eye and raises her hands for 3 seconds, humming, while the table casts.
@@ -660,7 +666,9 @@ async function reveal(sys, options, question = "") {
   const firstSys = !(state.prog.systems || {})[sys.key], freshI = items.find((i) => !seenB[i]), againI = items.find((i) => seenB[i]);
   const remark = firstSys ? personaSays(pid(), "first", { system: sys.label, name: state.name }) : freshI && Math.random() < 0.6 ? personaSays(pid(), "fresh", { item: freshI, name: state.name })
     : againI && Math.random() < 0.6 ? personaSays(pid(), "again", { item: againI, name: state.name }) : null;
-  state.last = { sys, r, words, files, text, items, result: headline(r.embeds[0], r.headline), deeper: deeperPages(r, question, lore), di: 0, quips: 0 };
+  state.last = { sys, r, words, files, text, items, result: headline(r.embeds[0], r.headline), deeper: deeperPages(r, question, lore), di: 0, quips: 0,
+    // the thread this reading belongs to: a follow-up question carries on the one before it
+    T: prevT || { at: 0, seq: SAID.n, sys: { key: sys.key, label: sys.label, emoji: sys.emoji }, title: r.embeds[0].title || sys.label, embeds: r.embeds, files: (r.files || []).map(svgOf).filter(Boolean) } };
   logEvent("reading", sys.emoji, `${sys.label}${question ? ` · “${question.slice(0, 80)}”` : ""}: ${headline(r.embeds[0], r.headline)}`, null,
     [["System", sys.label], ["Your question", question || ""], ["Headline", headline(r.embeds[0], r.headline)], ["The Oracle said", words], ...r.embeds.flatMap((e) => [[e.title || "Reading", e.description || ""], ...(e.fields || []).map((f) => [f.name, f.value])])]);
   useRead(state.prog); const gain = record(state.prog, sys.key, r); musicNews(); setTimeout(collectNews, reduced ? 0 : 4200); saveProgress(); showStats(); trophyNews(recordReading(state.prog, available(MODULES).length));
@@ -686,11 +694,11 @@ function outOfReadings(sys) {
 function afterReading() {
   const L = state.last, more = L.di < L.deeper.length;
   ui(`<details class="written"><summary>📜 The full written reading</summary><div id="written"></div></details>`);
-  ctl(`<div class="choices"><button class="c main" type="button" id="deeper" ${more ? "" : "disabled"}>🔮 ${more ? "Go deeper" : "That's the bottom of the well"}</button>${SPECIALS[pid()] ? `<button class="c" type="button" id="special" title="${esc(SPECIALS[pid()].pitch)}">${SPECIALS[pid()].button}</button>` : ""}<button class="c" type="button" id="askq">❓ Ask another question</button><button class="c" type="button" id="save">📖 Save to journal</button><button class="c" type="button" id="back">✦ Another reading</button>${L.files.length ? `<button class="c" type="button" id="big">🔍 Enlarge the art</button>` : ""}</div>`);
+  ctl(`<div class="choices"><button class="c main" type="button" id="deeper" ${more ? "" : "disabled"}>🔮 ${more ? "Go deeper" : "That's the bottom of the well"}</button>${SPECIALS[pid()] ? `<button class="c" type="button" id="special" title="${esc(SPECIALS[pid()].pitch)}">${SPECIALS[pid()].button}</button>` : ""}<button class="c" type="button" id="askq">❓ Ask another question</button><button class="c" type="button" id="save" title="Save the whole reading thread to your Journal: the reading, every Go deeper and each question you asked">${L.T && L.T.at ? (SAID.n > L.T.savedN ? "📖 Update saved thread" : "✓ Thread saved") : "📖 Save this reading thread"}</button><button class="c" type="button" id="back">✦ Another reading</button>${L.files.length ? `<button class="c" type="button" id="big">🔍 Enlarge the art</button>` : ""}</div>`);
   $("deeper").onclick = goDeeper;
   $("askq").onclick = askAgain;
   if ($("special")) $("special").onclick = () => talkThrough(special(pid(), { name: state.name, sys: L.sys, result: L.result, items: L.items || [], prog: state.prog, themeOf }), afterReading, { keep: true });
-  $("save").onclick = (e) => { saveJournal(L); e.target.textContent = "✓ Saved"; e.target.disabled = true; };
+  $("save").onclick = (e) => { if (saveThread(L)) e.target.textContent = "✓ Thread saved"; };
   $("back").onclick = greet;
   if ($("big")) $("big").onclick = () => zoom(L.files[0]);
   showReading(L, $("written"));
@@ -715,7 +723,8 @@ function askAgain() {
   setTimeout(() => $("q2").focus(), 50);
   $("cancel").onclick = afterReading;
   $("qf").onsubmit = (e) => { e.preventDefault(); const q = $("q2").value.trim(); if (!q) return;
-    if (L.sys.kind === "cast") { reveal(L.sys, optionsFor(L.sys, { [L.sys.ask || "question"]: q }), q); return; }
+    SAID.add(q, "you");
+    if (L.sys.kind === "cast") { state.followUp = true; reveal(L.sys, optionsFor(L.sys, { [L.sys.ask || "question"]: q }), q); return; }
     clearTimeout(typing); state.q = q; document.body.classList.add("trance"); trance(2); keepLine(); $("say").textContent = "…"; ui("");
     setTimeout(() => { document.body.classList.remove("trance");
       talkThrough([deliver(pid(), answer(q, L.text, state.name, L.r.analysis).line, { name: state.name }), joke(L.sys.key)], afterReading, { keep: true }); }, reduced ? 0 : 2000);
@@ -981,7 +990,7 @@ function explainCard(name) {
 const logKey = () => "oracle-log:" + state.userId;
 const loadLog = () => { try { const L = JSON.parse(localStorage.getItem(logKey()) || "null"); if (Array.isArray(L)) return L; } catch { /* none */ }
   // first open: bring in the readings saved before the Journal kept a log
-  return loadJournal().map((e) => ({ at: e.at, k: "save", e: "📖", t: `Saved a ${e.label} reading: ${String(e.title).replace(/^\P{L}+/u, "")}`, ref: e.at })); };
+  return loadJournal().map((e) => ({ at: e.at, k: "save", e: e.thread ? "🧵" : "📖", t: `Saved a ${e.label} reading${e.thread ? " thread" : ""}: ${String(e.title).replace(/^\P{L}+/u, "")}`, ref: e.at })); };
 function logEvent(k, e, t, ref = null, d = null) { try { localStorage.setItem(logKey(), JSON.stringify(addLog(loadLog(), k, e, t, ref, Date.now(), d))); } catch { /* storage full or blocked */ } }
 const BK = { sec: "codex", sys: null, entry: null, day: null, busy: false, nb: "table" };
 const BOOK_TABS = [["codex", "📜 Codex"], ["journal", "🗓️ Journal"], ["patterns", "📊 Patterns"], ["charts", "🔭 My charts"], ["notebook", "🧪 Lab Notebook"], ["secrets", "🗝️ Secrets"]];
@@ -1421,10 +1430,22 @@ function saveJournal({ sys, r, words }) {
   try { localStorage.setItem(jKey(), JSON.stringify([entry, ...loadJournal()].slice(0, 60))); } catch {}
   logEvent("save", "📖", `Saved a ${sys.label} reading: ${String(entry.title).replace(/^\P{L}+/u, "")}`, entry.at, [["System", sys.label], ["Title", String(entry.title).replace(/^\P{L}+/u, "")], ["The Oracle said", words]]);
 }
+/** One tap: the whole reading thread goes into the Journal; tapping again after more was said updates that entry. */
+function saveThread(L) {
+  const T = L.T; if (!T) { saveJournal(L); return true; }
+  const lines = SAID.since(T.seq); if (!lines.length) return false;
+  const first = !T.at; if (first) T.at = Date.now();
+  const entry = threadEntry(T, lines);
+  try { localStorage.setItem(jKey(), JSON.stringify(upsertJournal(loadJournal(), entry))); } catch { mood.bubble("This device would not let me save that.", 2600); T.at = first ? 0 : T.at; return false; }
+  T.savedN = SAID.n;
+  if (first) logEvent("save", "🧵", `Saved a ${T.sys.label} reading thread: ${String(T.title).replace(/^\P{L}+/u, "")}`, T.at, [["System", T.sys.label], ["Lines", String(entry.lines)], ["Questions", String(entry.asks)]]);
+  chime(1); mood.bubble(first ? `Saved to your Journal: the whole thread, ${entry.lines} line${entry.lines === 1 ? "" : "s"}.` : `Updated in your Journal: ${entry.lines} lines now.`, 2600, "🧵");
+  return true;
+}
 /** Open a saved reading (from the Grimoire's Journal) in the reading pane. */
 function openSaved(at) {
   const e = loadJournal().find((x) => x.at === at); if (!e) return; closeBook();
-  cap(e.emoji + " " + e.label); layArt(e.files || []); say(e.words); ui(`<div class="choices"><button class="c" type="button" id="back">✦ Another reading</button><button class="c" type="button" id="bk-again">📖 Back to Your Grimoire</button></div>`);
+  cap(e.emoji + " " + e.label); layArt(e.files || []); say(e.thread ? `${e.words.split("\n\n")[0]} (The whole thread, ${e.lines} lines, is written out below.)` : e.words); ui(`<div class="choices"><button class="c" type="button" id="back">✦ Another reading</button><button class="c" type="button" id="bk-again">📖 Back to Your Grimoire</button></div>`);
   $("back").onclick = greet; $("bk-again").onclick = () => openBook("journal"); showReading({ r: { embeds: e.embeds } });
 }
 // ---- voice: unlock on the first click; mute toggle ----
@@ -1437,6 +1458,7 @@ function speechMode() { try { const v = localStorage.getItem("oracle-speech"); i
 function showSpeech() { const m = speechMode(); $("speech-ctl").innerHTML = SPEECH.map(([k, e, l]) => `<button type="button" class="${k === m ? "on" : ""}" data-sp="${k}" aria-pressed="${k === m}" title="${l}" aria-label="${l}">${e}</button>`).join("");
   $("speech-ctl").querySelectorAll("[data-sp]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("oracle-speech", b.dataset.sp); } catch { /* blocked */ } setMuted(b.dataset.sp === "off"); if (b.dataset.sp === "off") CU.event("mute"); showSpeech(); if (say.finish && b.dataset.sp === "off") say.finish(); })); }
 showSpeech();
+startSoundMenu({ home: () => hallMode() }); // 🔊 one Sound & Speech menu on every screen (playtest P3)
 
 // ---- start ----
 /** Live voice (livevoice.js): lines with no recording are voiced by the Worker and kept for everyone. Signed-in only.

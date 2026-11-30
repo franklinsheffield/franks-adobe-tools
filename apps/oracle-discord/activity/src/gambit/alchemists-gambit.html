@@ -146,6 +146,19 @@ dialog h3 { font-family: var(--f-display); font-weight: 400; margin: 0 0 12px; c
 /* Sol's home ranks (1-2) warm, Luna's home ranks (7-8) cool: set by gb-sol / gb-luna classes from brandGambitBoard */
 .gb-wrap .sq.gb-sol { box-shadow: inset 0 -10px 18px -12px rgba(242,182,60,.35); }
 .gb-wrap .sq.gb-luna { box-shadow: inset 0 10px 18px -12px rgba(159,223,255,.35); }
+/* Unlockable boards (playtest P3): body[data-board]. Night Arcade is the default above. */
+body[data-board="marble"] { --sq-light: #E9E0CC; --sq-dark: #8C7A5B; }
+body[data-board="marble"] .gb-wrap { background: linear-gradient(145deg, #2A2116, #15100A); }
+body[data-board="marble"] .gb-wrap .sq.l { background: radial-gradient(140% 80% at 20% 10%, rgba(255,255,255,.5), transparent 55%), linear-gradient(120deg, transparent 46%, rgba(178,140,60,.28) 48%, transparent 51%), var(--sq-light); }
+body[data-board="marble"] .gb-wrap .sq.d { background: linear-gradient(60deg, transparent 40%, rgba(242,182,60,.25) 43%, transparent 47%), var(--sq-dark); }
+body[data-board="marble"] .sq .coord { color: rgba(40,28,10,.55); }
+body[data-board="star"] { --sq-light: #1E3566; --sq-dark: #0B1430; }
+body[data-board="star"] .gb-wrap { background: radial-gradient(circle at 30% 20%, #1B2B55, #05081A 70%); }
+body[data-board="star"] .gb-wrap .sq.l { background: radial-gradient(1.5px 1.5px at 30% 35%, rgba(255,255,255,.8), transparent 60%), radial-gradient(1px 1px at 70% 65%, rgba(191,214,242,.7), transparent 60%), var(--sq-light); }
+body[data-board="star"] .gb-wrap .sq.d { background: radial-gradient(1px 1px at 60% 25%, rgba(255,255,255,.7), transparent 60%), radial-gradient(circle at 50% 50%, transparent 38%, rgba(34,229,255,.08) 39%, transparent 42%), var(--sq-dark); }
+body[data-board="house"] { --sq-light: color-mix(in srgb, var(--house, #F2B63C) 38%, #20163C); --sq-dark: color-mix(in srgb, var(--house, #F2B63C) 14%, #0E0A1C); }
+body[data-board="house"] .gb-wrap > .board { box-shadow: 0 0 0 1px var(--house, #F2B63C), 0 0 26px color-mix(in srgb, var(--house, #F2B63C) 40%, transparent); }
+select option:disabled { color: #8a84a6; }
 
 .frame { padding: 0; background: none; box-shadow: none; }
 body.embed header.top { display: none; }
@@ -219,6 +232,8 @@ body.online #clock-wrap { display: none; }
       <select id="lvl"><option value="1">Neophyte</option><option value="2" selected>Adept</option><option value="3">Magus</option></select></label>
     <label><span class="ctl-label">Pieces</span>
       <select id="style"><option value="statue">Sol &amp; Luna</option><option value="alch">Seals</option><option value="classic">Classic</option></select></label>
+    <label><span class="ctl-label">Board</span>
+      <select id="board-skin"><option value="night">Night Arcade</option><option value="marble">Alchemist's Marble</option><option value="star">Star Chart</option><option value="house">House board</option></select></label>
     <label id="clock-wrap"><span class="ctl-label">Clock</span>
       <select id="clock"><option value="off">Off</option><option value="3+2">3 + 2</option><option value="5+3">5 + 3</option><option value="10+5">10 + 5</option><option value="15+10">15 + 10</option></select></label>
     <button class="btn primary" id="newgame">New game</button>
@@ -233,6 +248,7 @@ body.online #clock-wrap { display: none; }
         <button class="btn" id="takeback" title="Online, your opponent is asked first">Take back</button>
         <button class="btn" id="addtime" title="Give your opponent one more minute">+1 min to opponent</button>
         <button class="btn" id="resign">Resign</button>
+        <button class="btn" id="sound" hidden title="Sound and speech settings for the whole Chamber">🔊 Sound</button>
       </div>
     </div>
 
@@ -526,7 +542,7 @@ body.online #clock-wrap { display: none; }
     cold: { name: 'Cold Spot', free: true, text: 'Free action. Chill one empty square. On their next turn, no enemy piece may move onto it. Then make your move.' },
     rewrite: { name: 'Rewrite the Page', free: false, text: 'Undo your last move and your opponent’s reply, then move again. Only works if neither move involved a spell.' },
     codex: { name: 'Codex Castling', free: false, text: 'Castle even if that rook has already moved. The rook must be back on its corner, your Magus must never have moved, and the usual check rules apply.' },
-    silence: { name: 'Seal of Silence', free: false, text: 'Pick an enemy piece (not the Magus). It cannot capture on their next turn, though it can still move.' },
+    silence: { name: 'Seal of Silence', free: false, text: 'Pick an enemy piece (not the Magus). It cannot capture on their next turn, though it can still move. With a clock on, the turn you cast it costs you no time.' },
   };
 
   function spellsFor(s, c) {
@@ -652,7 +668,7 @@ body.online #clock-wrap { display: none; }
     updateRights(s);
     s._freeThisTurn = false;
     note(txt);
-    endTurn(s, c, { snap, spell: true, by: c });
+    endTurn(s, c, { snap, spell: true, sid: spellId, by: c });
     if (!s.result && inCheck(s.board, s.turn)) s.log[s.log.length - 1].text += '+';
   }
 
@@ -820,7 +836,7 @@ body.online #clock-wrap { display: none; }
   const ROLE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 
   let S = {
-    mode: 'mystical', opp: 'local', lvl: 2, style: 'statue', flipped: false,
+    mode: 'mystical', opp: 'local', lvl: 2, style: 'statue', board: 'night', flipped: false,
     profile: { w: { rank: 'Adept', home: 'alchemist', house: 'alchemist' }, b: { rank: 'Magus', home: 'seance', house: 'scriptorium' } },
   };
   let G, sel = null, cast = null, thinking = false;
@@ -881,6 +897,23 @@ body.online #clock-wrap { display: none; }
   const CLOCKS = { off: null, '3+2': { base: 180000, inc: 2000 }, '5+3': { base: 300000, inc: 3000 }, '10+5': { base: 600000, inc: 5000 }, '15+10': { base: 900000, inc: 10000 } };
   const ADD_MS = 60000;
   let CLK = null, TB = null, clockKey = 'off', pendingAt = null;
+  // ---------- looks (playtest P3): unlockable piece sets and boards ----------
+  // The Chamber sends what this member has unlocked ({ t: 'looks' }); opened on its own, everything is open (preview).
+  let LOOKS = null;
+  function applyLooks() {
+    if (!LOOKS) return;
+    const lock = (id, list) => { const sel = document.getElementById(id); for (const o of sel.options) { const x = list.find(y => y.id === o.value); if (!x) continue; o.disabled = !x.open; o.textContent = (x.open ? '' : '🔒 ') + x.name; o.title = x.open ? '' : 'Unlock: ' + x.need; } };
+    lock('style', LOOKS.u.pieces); lock('board-skin', LOOKS.u.boards);
+    const open = (list, id) => list.some(x => x.id === id && x.open);
+    if (!open(LOOKS.u.pieces, S.style)) S.style = 'statue';
+    if (!open(LOOKS.u.boards, S.board)) S.board = 'night';
+  }
+  const HOUSE_COL = { oracle: '#FF3DB8', alchemist: '#7BD88F', observatory: '#22E5FF', seance: '#B48CFF', scriptorium: '#F2B63C' };
+  function applyBoard() {
+    const look = NET && NET.look, b = look ? look.board : S.board, h = look ? look.house : LOOKS && LOOKS.house;
+    document.body.dataset.board = b || 'night';
+    if (HOUSE_COL[h]) document.body.style.setProperty('--house', HOUSE_COL[h]); else document.body.style.removeProperty('--house');
+  }
   function clockStart(cfg, t0) {
     CLK = cfg && cfg.base ? { base: cfg.base, inc: cfg.inc || 0, left: { w: cfg.base, b: cfg.base }, last: t0 || Date.now(), local: Date.now(), running: false, seen: 0 } : null;
   }
@@ -891,7 +924,8 @@ body.online #clock-wrap { display: none; }
     if (n < CLK.seen) { CLK.seen = n; CLK.last = at; CLK.local = Date.now(); return; } // a takeback or Rewrite the Page
     for (let i = CLK.seen; i < n; i++) {
       const mover = G.plies[i].by || (i % 2 ? 'b' : 'w');
-      if (CLK.running) CLK.left[mover] = CLK.left[mover] - Math.max(0, at - CLK.last) + CLK.inc;
+      // Seal of Silence (playtest P3): the turn it is cast on costs the caster no time; the clock stands still for it.
+      if (CLK.running) CLK.left[mover] = CLK.left[mover] - (G.plies[i].sid === 'silence' ? 0 : Math.max(0, at - CLK.last)) + CLK.inc;
       CLK.running = true; CLK.last = at; CLK.local = Date.now();
     }
     CLK.seen = n;
@@ -930,7 +964,7 @@ body.online #clock-wrap { display: none; }
     S.opp = 'online'; S.mode = st.mode; S.flipped = d.side === 'b';
     G = AG.newGame({ mystical, houseW: mystical ? st.houses.w : null, houseB: mystical ? st.houses.b : null });
     G.matchId = st.matchId; G.vsAI = false; G.endReported = false;
-    NET = { side: d.side || null, names: st.names || {}, n: 0, host: !!d.host };
+    NET = { side: d.side || null, names: st.names || {}, n: 0, host: !!d.host, look: st.look || null };
     sel = null; cast = null; thinking = false; TB = null;
     clockStart(CLOCKS[st.clock] || null, st.t0);
     for (const a of d.acts || []) { pendingAt = a.at || null; if (!applyAction(a)) break; clockSync(); NET.n++; }
@@ -942,6 +976,7 @@ body.online #clock-wrap { display: none; }
     if (e.source !== parent || e.origin !== location.origin) return;
     const d = e.data; if (!d || d.ag !== 1) return;
     if (d.t === 'setup') return startOnline(d);
+    if (d.t === 'looks') { LOOKS = { u: d.u, house: d.house || null }; applyLooks(); render(); renderBook(); return; }
     if (d.t === 'offline') { NET = null; TB = null; S.opp = 'local'; document.body.classList.remove('online'); return newGame(); }
     if (d.t === 'act' && NET) {
       if (d.seq < NET.n) return; // our own action coming back
@@ -1002,9 +1037,11 @@ body.online #clock-wrap { display: none; }
       (s.eye ? '<circle cx="' + s.eye[0] + '" cy="' + s.eye[1] + '" r="2.6" fill="' + ink + '"/>' : '') + '</svg>';
   }
   // Small art for panels, dialogs and the legend (Classic falls back to the Sol & Luna set at small sizes).
-  const art = (p, cls) => S.style === 'alch' ? tokenSVG(p, cls) : statueSVG(p, cls);
+  /** The table's look: online, the host's pick for everyone; otherwise this player's own (playtest P3). */
+  const pieceSet = () => NET && NET.look ? NET.look.pieces : S.style;
+  const art = (p, cls) => pieceSet() === 'alch' ? tokenSVG(p, cls) : statueSVG(p, cls);
   function pieceHTML(p, cls) {
-    if (S.style === 'classic') return '<span class="glyph ' + p.c + ' ' + (cls || '') + '" role="img" aria-label="' + SIDE[p.c] + ' ' + ROLE[p.t] + '">' + CLASSIC[p.t] + '</span>';
+    if (pieceSet() === 'classic') return '<span class="glyph ' + p.c + ' ' + (cls || '') + '" role="img" aria-label="' + SIDE[p.c] + ' ' + ROLE[p.t] + '">' + CLASSIC[p.t] + '</span>';
     return art(p, cls);
   }
 
@@ -1053,7 +1090,7 @@ body.online #clock-wrap { display: none; }
     clockSync(); document.body.classList.toggle('clocked', !!CLK);
     if (G.result && !G.endReported) reportEnd();
     renderControls(); renderStatus(); renderBoard(); renderPlayers(); renderSpells(); renderLog();
-    if (!NET) try { localStorage.setItem('ag-settings-v2', JSON.stringify({ mode: S.mode, opp: S.opp, lvl: S.lvl, style: S.style, profile: S.profile })); } catch (e) {}
+    if (!NET) try { localStorage.setItem('ag-settings-v2', JSON.stringify({ mode: S.mode, opp: S.opp, lvl: S.lvl, style: S.style, board: S.board, profile: S.profile })); } catch (e) {}
   }
   function lastMoveSquares() {
     const n = G.plies.length; if (!n) return [];
@@ -1328,12 +1365,17 @@ body.online #clock-wrap { display: none; }
     for (const b of document.querySelectorAll('.seg.opp button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.opp));
     document.getElementById('lvl-wrap').hidden = S.opp !== 'ai';
     document.getElementById('lvl').value = String(S.lvl);
-    document.getElementById('style').value = S.style;
+    const look = NET && NET.look;
+    document.getElementById('style').value = look ? look.pieces : S.style; document.getElementById('board-skin').value = look ? look.board : S.board;
+    document.getElementById('style').disabled = document.getElementById('board-skin').disabled = !!look;
+    applyBoard();
   }
   document.querySelectorAll('.seg.mode button').forEach(b => b.onclick = () => { if (S.mode !== b.dataset.v) { S.mode = b.dataset.v; newGame(); } });
   document.querySelectorAll('.seg.opp button').forEach(b => b.onclick = () => { if (S.opp !== b.dataset.v) { S.opp = b.dataset.v; S.flipped = false; newGame(); } });
   document.getElementById('lvl').onchange = e => { S.lvl = +e.target.value; render(); };
   document.getElementById('style').onchange = e => { S.style = e.target.value; render(); renderBook(); };
+  document.getElementById('board-skin').onchange = e => { S.board = e.target.value; render(); };
+  if (EMBED) { const sb = document.getElementById('sound'); sb.hidden = false; sb.onclick = () => { try { parent.postMessage({ oracleSound: 1 }, location.origin); } catch (e) {} }; }
   document.getElementById('newgame').onclick = () => { if (!NET) newGame(); };
   document.getElementById('flip').onclick = () => { S.flipped = !S.flipped; renderBoard(); };
   document.getElementById('takeback').onclick = askTakeback;
