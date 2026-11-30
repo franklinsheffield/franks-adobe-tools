@@ -329,6 +329,7 @@ async function t(name, fn) {
   await require("./ascii3.js")(t);
   await require("./premiere-console.js")(t);
   await require("./ae-uxp-console.js")(t);
+  await require("./obs.js")(t);
 
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");
   process.exit(failed ? 1 : 0);

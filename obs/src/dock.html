@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Console</title>
+<style>
+/*@CSS@*/
+</style>
+</head>
+<body>
+<div id="app" class="arcade">
+  <div class="rack">
+    <div class="screw tl"><div class="slot"></div></div><div class="screw tr"><div class="slot v"></div></div>
+    <div class="screw bl"><div class="slot v"></div></div><div class="screw br"><div class="slot"></div></div>
+    <div class="rackl"><div class="rackcode">LAB · OBS CONSOLE <span id="ver"></span></div><div class="title" id="title">LAB CONSOLE</div></div>
+    <div class="rackr"><div class="led off" id="led"></div><span id="ledtxt">OFFLINE</span></div>
+  </div>
+
+  <div class="strip" id="strip">Not connected to OBS</div>
+
+  <div id="connBox">
+    <div class="section"><span class="secl"></span><span class="secn">CONNECT</span><span class="secrule"></span></div>
+    <div class="row"><span class="lbl">HOST</span><input type="text" id="host" value="localhost" spellcheck="false"><input class="num port" id="port" value="4455"></div>
+    <div class="row"><span class="lbl">PASSWORD</span><input type="password" id="pw" placeholder="WebSocket password" autocomplete="off"></div>
+    <div class="row small"><label class="sw"><input type="checkbox" id="remember" checked><span class="knobsw"></span>Remember on this computer</label></div>
+    <div class="row btns"><button class="btn key" id="connectBtn">CONNECT</button></div>
+    <div class="row small dim">In OBS: Tools &gt; WebSocket Server Settings &gt; Enable, then Show Connect Info for the password.</div>
+  </div>
+
+  <div id="main" class="hidden">
+    <div class="section"><span class="secl"></span><span class="secn">SOURCE</span><span class="secrule"></span></div>
+    <div class="row"><select id="target"></select></div>
+    <div class="row small"><label class="sw"><input type="checkbox" id="follow" checked><span class="knobsw"></span>Follow the source I click in OBS</label></div>
+
+    <div class="section"><span class="secl"></span><span class="secn">EFFECT</span><span class="secrule"></span></div>
+    <div class="tools two" id="tools"></div>
+    <div class="row btns"><button class="btn" id="addBtn">ADD</button><button class="btn" id="toggleBtn">ON / OFF</button><button class="btn" id="removeBtn">REMOVE</button></div>
+
+    <div class="section"><span class="secl"></span><span class="secn">LOOKS</span><span class="secrule"></span></div>
+    <div class="cats" id="cats"></div>
+    <div class="lookgrid" id="looks"></div>
+
+    <div class="section"><span class="secl"></span><span class="secn">CONTROLS</span><span class="secrule"></span></div>
+    <div id="controls"></div>
+    <div class="row btns"><button class="btn" id="resetBtn">RESET</button><button class="btn" id="randomBtn">SHUFFLE</button></div>
+
+    <div class="section"><span class="secl"></span><span class="secn">MY LOOKS</span><span class="secrule"></span></div>
+    <div class="row"><input type="text" id="saveName" placeholder="Name your look"><button class="btn" id="saveBtn">SAVE</button></div>
+    <div class="row"><select id="mine"></select></div>
+    <div class="row btns"><button class="btn" id="mineApply">APPLY</button><button class="btn" id="mineDel">DELETE</button></div>
+
+    <div class="section"><span class="secl"></span><span class="secn">OBS</span><span class="secrule"></span></div>
+    <div class="row btns"><button class="btn" id="refreshBtn">REFRESH</button><button class="btn" id="disconnectBtn">DISCONNECT</button></div>
+  </div>
+
+  <div class="status" id="status"></div>
+</div>
+<script>
+/*@DATA@*/
+</script>
+<script>
+/*@JS@*/
+</script>
+</body>
+</html>
