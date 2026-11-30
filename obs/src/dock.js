@@ -239,10 +239,16 @@
     const t = S.tool, box = $("controls"); box.innerHTML = "";
     let group = "";
     for (const p of TOOLS[t].params) {
+      if (p.hidden) continue;                       // gradient stop positions etc.: set by looks only
       if (p.group !== group) { group = p.group; box.appendChild(el("div", "grp", group.toUpperCase() + (p.live && group !== "Live" ? "  ·  LIVE" : ""))); }
       const row = el("div", "row ctl"); row.appendChild(el("span", "lbl", p.label.toUpperCase()));
       const v = S.values[t][p.key];
-      if (p.widget === "select") {
+      if (p.widget === "select" && p.options.length > 4) {
+        const dd = el("select", "dd");
+        for (const [val, lab] of p.options) { const o = el("option", null, lab); o.value = val; if (Number(v) === val) o.selected = true; dd.appendChild(o); }
+        dd.onchange = () => sendParam(t, p.key, Number(dd.value));
+        row.appendChild(dd);
+      } else if (p.widget === "select") {
         const seg = el("div", "seg");
         for (const [val, lab] of p.options) {
           const b = el("button", Number(v) === val ? "on" : "", lab.toUpperCase());
@@ -335,6 +341,6 @@
     loadConn(); renderTools(); renderLooks(); renderControls(); strip();
     if (store.get("auto", false) && store.get("conn", null)) connect();   // reconnect after OBS restarts the dock
   }
-  window.LabDock = { S, connect, applyLook, hexToObs, obsToHex, toObs, fromObs };
+  window.LabDock = { S, connect, applyLook, hexToObs, obsToHex, toObs, fromObs, render: () => { renderTools(); renderLooks(); renderControls(); } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
 })();
