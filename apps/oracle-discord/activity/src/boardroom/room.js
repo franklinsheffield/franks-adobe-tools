@@ -1,0 +1,62 @@
+// The Board Room: the Chamber's brand for board-game-style games (Frank, 2026-11-30). A hub room on its own home tab
+// (row "board") that lists every Board Room game, live or coming soon, plus the door to the Arcade (arcade-style
+// games, coming soon). A game goes live by adding its room to ROOMS (main.js) with row "board" and setting
+// status "live" here. Board Room games pay no Essence.
+
+/** Every Board Room game. room: the Chamber room id once it is live. */
+export const BOARD_GAMES = [
+  { id: "codexclash", room: "codexclash", name: "Codex Clash", emoji: "🗂️", status: "live", players: "2–5 Houses, or you vs the Oracle", blurb: "Flashcards by category. Claim the most categories for your House." },
+  { id: "alchemists-gambit", name: "The Alchemist's Gambit", emoji: "♟️", status: "soon", players: "2 players", blurb: "Chess, with a Mystical mode and a spellbook for each House." },
+  { id: "sigil-crossing", name: "Sigil Crossing", emoji: "⛀", status: "soon", players: "2 players", blurb: "Checkers, plus a Three Planes variant." },
+  { id: "watchers-web", name: "The Watcher's Web", emoji: "⚫", status: "soon", players: "2 players", blurb: "Go on a cosmic board: Black Holes against Stars." },
+  { id: "five-pointed", name: "Five Pointed", emoji: "✴️", status: "soon", players: "2 players", blurb: "Five in a row, with eclipsed points in Mystical mode." },
+  { id: "hierophants-escape", name: "The Hierophant's Escape", emoji: "🏛️", status: "soon", players: "2 players", blurb: "Hnefatafl: guard the Hierophant to a corner, or trap the Hierophant." },
+];
+export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "soon", blurb: "Arcade-style games: quick rounds, high scores, House leaderboards." };
+
+const CSS = () => `
+.table.boardroom{background:radial-gradient(ellipse at 50% 10%,#2E1E68 0%,#120c2a 55%,#07050f 100%);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;padding:12px;overflow:auto}
+.br-sign{font:900 clamp(18px,3.4vw,30px)/1.1 var(--display);letter-spacing:.08em;color:var(--gold2);text-shadow:0 0 18px #E2B04A88;text-align:center}
+.br-sub{font:13px var(--body);color:var(--muted);text-align:center}
+.br-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px;width:100%;max-width:640px}
+.br-g{border:1px solid var(--line);border-radius:12px;padding:6px;background:#161030e6;text-align:center;color:var(--fg)}
+.br-g .e{font-size:24px}.br-g b{display:block;font:600 12px var(--display);margin-top:2px}
+.br-g i{display:inline-block;margin-top:5px;font:700 10px var(--body);letter-spacing:.1em;text-transform:uppercase;padding:1px 7px;border-radius:999px;border:1px solid var(--muted);color:var(--muted)}
+.br-g.live{border-color:var(--gold);box-shadow:0 0 16px #E2B04A44}.br-g.live i{border-color:var(--teal);color:var(--teal)}
+.br-door{border:2px dashed var(--pink);border-radius:14px;padding:6px 12px;margin-bottom:22px;color:var(--fg);text-align:center;max-width:640px;width:100%;background:#FF4FB30f}
+.br-door b{font:700 15px "Orbitron",var(--display);color:var(--pink);letter-spacing:.12em}
+`;
+const styleOnce = () => { if (document.getElementById("br-style")) return; const s = document.createElement("style"); s.id = "br-style"; s.textContent = CSS(); document.head.append(s); };
+
+export function boardHtml(esc) {
+  return `<div class="br-sign">♟️ THE BOARD ROOM</div><div class="br-sub">Board games for the Five Houses. Play in a call, on one screen, or against the Oracle.</div>
+    <div class="br-grid">${BOARD_GAMES.map((g) => `<div class="br-g ${g.status}"><div class="e">${g.emoji}</div><b>${esc(g.name)}</b><i>${g.status === "live" ? "Open" : "Coming soon"}</i></div>`).join("")}</div>
+    <div class="br-door"><b>${ARCADE.emoji} ${esc(ARCADE.name.toUpperCase())}</b><div class="br-sub">${esc(ARCADE.blurb)} Coming soon.</div></div>`;
+}
+
+export const boardroom = {
+  id: "boardroom", label: "The Board Room", emoji: "♟️", row: "board",
+  blurb: "Every board game in the Chamber, and the Arcade coming soon",
+  open(ctx) {
+    const { $, esc, say, ui, cap, clearReading, state, greet, tableEl } = ctx;
+    styleOnce(); clearReading(); cap("♟️ The Board Room");
+    const draw = () => { tableEl.className = "table boardroom"; tableEl.innerHTML = boardHtml(esc); };
+    function hub(line) {
+      draw();
+      say(line || `Welcome to the Board Room, ${state.name}. Pull up a chair. Codex Clash is open tonight, and more boards are being carved.`);
+      ui(`<div class="cx-top"><b>♟️ The Board Room</b> · ${BOARD_GAMES.filter((g) => g.status === "live").length} open · ${BOARD_GAMES.filter((g) => g.status !== "live").length} coming soon</div>
+        <div class="choices col">${BOARD_GAMES.map((g) => `<button class="c${g.status === "live" ? " main" : ""}" type="button" data-g="${g.id}"><b>${g.emoji} ${esc(g.name)}</b>${g.status === "live" ? "" : " <span class=\"note\">coming soon</span>"}<br><small>${esc(g.blurb)} ${esc(g.players)}.</small></button>`).join("")}
+        <button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">coming soon</span><br><small>${esc(ARCADE.blurb)}</small></button></div>
+        <div class="note">Board Room games pay ✦ for playing. They never pay 💎 Essence.</div>
+        <div class="choices"><button class="c" type="button" id="back">✦ Back</button></div>`);
+      $("ui").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { const g = BOARD_GAMES.find((x) => x.id === b.dataset.g);
+        if (g.status === "live") return ctx.go(g.room);
+        hub(`${g.name} isn't on the table yet. It's being carved now; it will open here first.`); }));
+      $("br-arcade").onclick = () => hub("The Arcade is next door, still behind a curtain. When the lights come on, you'll hear it.");
+      $("back").onclick = greet;
+    }
+    hub();
+  },
+};
+
+export function boardroomCodex() { return `<div class="note">♟️ The Board Room: ${BOARD_GAMES.filter((g) => g.status === "live").map((g) => g.name).join(", ")} open · ${BOARD_GAMES.filter((g) => g.status !== "live").length} games and the Arcade coming soon</div>`; }
