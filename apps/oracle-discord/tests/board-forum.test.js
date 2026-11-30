@@ -33,7 +33,8 @@ test("every post fits Discord's limits", () => {
 });
 test("the bot launches the Activity from a forum post's button", () => {
   const w = readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
-  assert.match(w, /id\.startsWith\(PLAY_ID \+ ":"\)\) return env\.ACTIVITY_READY === "true" \? json\(\{ type: 12 \}\)/);
+  assert.match(w, /id\.startsWith\(PLAY_ID \+ ":"\)\)/);
+  assert.match(w, /if \(!\[10, 11, 12\]\.includes\(ch\.type\)\) return json\(\{ type: 12 \}\)/); // outside threads: launch
 });
 test("the Activity reads the game from the post's first message, only when our bot posted it", async () => {
   const msg = (author) => ({ author: { id: author }, components: [{ components: [{ custom_id: forumPlayId("alchemists-gambit") }] }] });
@@ -46,6 +47,24 @@ test("the Activity reads the game from the post's first message, only when our b
 });
 test("launched from a forum post, the Chamber opens that game", () => {
   const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
-  assert.match(js, /if \(!hall\) forumStart\(\)/);
+  assert.match(js, /if \(!hall\) return forumStart\(\)/);
   assert.match(js, /api\("\/api\/forum-game\?channel="/);
+});
+test("forum threads can't launch Activities, so the button sends the member to #board-room with their game remembered", async () => {
+  const { boardDetour, BOARD_WANT, BOARD_CARD } = await import("../src/board-forum.js");
+  const d = boardDetour("hexcraft");
+  assert.equal(d.type, 4); assert.equal(d.data.flags, 64);
+  assert.match(d.data.content, /Hexcraft/);
+  const b = d.data.components[0].components[0];
+  assert.equal(b.style, 5); assert.ok(b.url.endsWith(`/${BOARD_CARD.channel}/${BOARD_CARD.message}`));
+  const w = readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
+  assert.match(w, /\[10, 11, 12\]\.includes\(ch\.type\)/);
+  assert.match(w, /BOARD_WANT \+ user\.id/);
+  const { boardWant } = await import("../activity/worker.mjs");
+  const kv = new Map([[BOARD_WANT + "u1", JSON.stringify({ game: "hexcraft" })]]);
+  const env = { PROFILES: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), delete: async (k) => kv.delete(k) } };
+  assert.equal(await boardWant(env, "u1"), "hexcraft");
+  assert.equal(await boardWant(env, "u1"), null); // read once
+  const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
+  assert.match(js, /api\("\/api\/board-want"\)/);
 });

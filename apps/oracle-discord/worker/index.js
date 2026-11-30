@@ -8,6 +8,7 @@ import { menuMessage, askModal, systemByKey } from "../src/oracle/chat.js";
 import { optionsFor } from "../src/oracle/systems.js";
 import { PORTRAIT_PNG_B64 } from "../src/oracle/portrait.js";
 import { PLAY_ID } from "../src/play-posts.js";
+import { gameOfButton, boardDetour, BOARD_WANT } from "../src/board-forum.js";
 
 const PORTRAIT = Uint8Array.from(atob(PORTRAIT_PNG_B64), (c) => c.charCodeAt(0));
 
@@ -76,7 +77,15 @@ export default {
       if (id === "oracle:menu") return json(menuMessage(env, who));
       if (id === PLAY_ID) return env.ACTIVITY_READY === "true" ? json({ type: 12 }) : say("The Houses open soon. Try /oracle for now."); // the pinned Play cards
       // A ♟-board-room-games post's Enter button (src/board-forum.js): launch here; the Activity reads the post to pick the game.
-      if (id.startsWith(PLAY_ID + ":")) return env.ACTIVITY_READY === "true" ? json({ type: 12 }) : say("The Board Room opens soon. Try /oracle for now.");
+      // Discord can't launch Activities inside forum threads ("You cannot launch activities in this channel", Frank 2026-11-30),
+      // so the button remembers the game for this member and sends them to #♟️-board-room's Enter card: the Activity opens it there.
+      if (id.startsWith(PLAY_ID + ":")) {
+        if (env.ACTIVITY_READY !== "true") return say("The Board Room opens soon. Try /oracle for now.");
+        const game = gameOfButton(id), ch = it.channel || {};
+        if (![10, 11, 12].includes(ch.type)) return json({ type: 12 }); // a normal channel: launch right here
+        if (env.PROFILES && game) await env.PROFILES.put(BOARD_WANT + user.id, JSON.stringify({ game, at: Date.now() }), { expirationTtl: 900 });
+        return json(boardDetour(game));
+      }
       if (id === "oracle:chamber") {
         if (env.ACTIVITY_READY === "true") return json({ type: 12 }); // launch the Oracle Chamber Activity
         return say("✨ The Oracle Chamber is still being built. For now, the Oracle reads for you right here: press **Another reading**.");
