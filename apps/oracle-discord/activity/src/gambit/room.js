@@ -6,12 +6,13 @@
 //   - In a call: two players sit as Sol (gold, moves first) and Luna (silver); everyone else watches. The host's client
 //     keeps the list of actions and relays each one (net.js / tables.mjs). The engine is deterministic, so every frame
 //     replays the same list.
-// Houses (arcade-wide rule, Frank 2026-11-29): play as a House you have joined; with all five joined, any House.
+// Houses (arcade-wide rule, Frank 2026-11-29): play as your own House (any House you have joined); all five at Magus
+// (Scholar's Path rank 4, MAGUS_POINTS) or once you have joined all five. No House yet: the Chamber's House, with a note.
 // Rewards: ✦ only, never 💎 (Board Room games pay no Essence). House bets settle elsewhere once they exist; the frame
 // reports every finished game (window.onGameEnd contract) and this room logs it.
 import { joinTable } from "../net.js";
 import { host } from "../hosts/index.js";
-import { pathOf } from "../levels.js";
+import { pathOf, MAGUS_POINTS } from "../levels.js";
 import { playCue } from "../chamber-sfx.js";
 import { reportResult } from "../rivals.js";
 
@@ -22,17 +23,18 @@ const HN = { oracle: "🔮 Oracle Chamber", alchemist: "⚗️ Alchemist's House
 const SIDE = { w: "☀️ Sol", b: "🌙 Luna" };
 const PAY = { win: 20, played: 8, practice: 5, watcherWin: 10 }; // ✦; a game must last 10 moves to pay
 
-/** The Houses this member may play as: every House they have joined; all five once they have joined all five. */
-export function gambitHouses(prog, current) {
+/** The Houses this member may play as: every House they have joined; all five at Magus or once they have joined all five.
+ *  `scholar` = Scholar's Path points (from /api/level). */
+export function gambitHouses(prog, current, scholar = 0) {
   const joined = pathOf(prog || {}).map((h) => TO_AG[h]).filter(Boolean);
-  if (joined.length >= 5) return Object.values(TO_AG);
+  if (joined.length >= 5 || (Number(scholar) || 0) >= MAGUS_POINTS) return Object.values(TO_AG);
   const cur = TO_AG[current];
   return [...new Set(joined.length ? joined : cur ? [cur] : ["oracle"])];
 }
 
 const CSS = () => `
 .table.gambit{padding:0;overflow:hidden;background:#07050f}
-.table.gambit iframe{border:0;width:100%;height:100%;min-height:560px;display:block;background:#07050f}
+.table.gambit iframe{border:0;width:100%;height:100%;min-height:0;display:block;background:#07050f}
 `;
 const styleOnce = () => { if (document.getElementById("ag-style")) return; const s = document.createElement("style"); s.id = "ag-style"; s.textContent = CSS(); document.head.append(s); };
 
@@ -47,7 +49,7 @@ export const gambit = {
     const frame = tableEl.querySelector("iframe");
     const alive = () => tableEl.classList.contains("gambit") && tableEl.contains(frame);
     const toFrame = (m) => { try { frame.contentWindow.postMessage({ ag: 1, ...m }, location.origin); } catch (e) { /* frame gone */ } };
-    const houses = () => gambitHouses(state.prog, host().id);
+    const houses = () => gambitHouses(state.prog, host().id, state.scholar);
     let table = null, net = null, myHouse = houses()[0], mode = "mystical";
     const paid = new Set();
     const music = (mode) => dispatchEvent(new CustomEvent("chamber:music", { detail: { mode } })); // Battle Grounds vs Board Room music
@@ -124,7 +126,7 @@ export const gambit = {
       const seat = (s) => { const who = net.seats[s]; return `<button class="c${who === me ? " main" : ""}" type="button" data-seat="${s}"><b>${SIDE[s]}</b> <span class="note">${who ? esc(table.nameOf(who)) + (net.mode === "mystical" && net.houses[s] ? " · " + HN[net.houses[s]] : "") : "empty"}</span></button>`; };
       ui(`${top()}<div class="choices col">${seat("w")}${seat("b")}</div>
         <label>Your House for Mystical games<select id="ag-house">${hs.map((h) => `<option value="${h}"${h === myHouse ? " selected" : ""}>${HN[h]}</option>`).join("")}</select></label>
-        ${hs.length < 5 ? `<div class="note">You play as a House you have joined. Join all five and every House opens.</div>` : ""}
+        ${hs.length < 5 ? `<div class="note">${pathOf(state.prog || {}).length ? "You play as a House you have joined." : `You haven't joined a House yet, so you play for the ${HN[hs[0]]} for now.`} Reach Magus on the Scholar's Path, or join all five, and every House opens.</div>` : ""}
         ${isHost ? `<div class="choices"><button class="c${net.mode === "classical" ? " main" : ""}" type="button" data-mode="classical">Classical</button><button class="c${net.mode === "mystical" ? " main" : ""}" type="button" data-mode="mystical">Mystical</button></div>` : `<div class="note">Mode: ${net.mode === "mystical" ? "Mystical (spells)" : "Classical (standard rules)"}</div>`}
         <div class="choices">${isHost ? `<button class="c main" type="button" id="ag-start" ${net.seats.w && net.seats.b ? "" : "disabled"}>♟️ Start</button>` : ""}${mine ? `<button class="c" type="button" id="ag-stand">Stand up</button>` : ""}<button class="c" type="button" id="ag-leave">Leave the table</button></div>`);
       $("ag-house").onchange = (e) => { myHouse = e.target.value; if (mine) sit(mine); };

@@ -103,7 +103,7 @@ export const starPilgrimage = {
     const people = () => Object.values(net.seats).filter((v) => v && v !== WATCHER);
     function seatScreen() {
       if (!table || !alive()) return;
-      const isHost = table.isHost(), me = table.me.id, v = net.variant, keys = seatKeys(v), mine = keys.find((k) => net.seats[k] === me), hs = gambitHouses(state.prog, host().id);
+      const isHost = table.isHost(), me = table.me.id, v = net.variant, keys = seatKeys(v), mine = keys.find((k) => net.seats[k] === me), hs = gambitHouses(state.prog, host().id, state.scholar);
       say(isHost ? `You're hosting, ${state.name}. Pick the pilgrimage, then start when at least two players sit. The Watcher takes every empty seat.`
         : `Take a seat or watch. ${table.nameOf(table.host)} starts the pilgrimage.`);
       const seat = (k) => {

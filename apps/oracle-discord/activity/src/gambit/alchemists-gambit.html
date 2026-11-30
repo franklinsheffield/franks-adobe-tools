@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Alchemist's Gambit</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -149,6 +150,20 @@ dialog h3 { font-family: var(--f-display); font-weight: 400; margin: 0 0 12px; c
 .frame { padding: 0; background: none; box-shadow: none; }
 body.embed header.top { display: none; }
 body.online .seg.mode, body.online .seg.opp, body.online #lvl-wrap, body.online #newgame { display: none !important; }
+
+/* Playtest fixes (Frank and Devin, 2026-11-30). In the Board Room the page lives in a pane the player can resize or
+   send full screen, so the board sizes to that pane, the board comes before the spellbook on narrow panes, and the
+   captured pieces sit in a slim tray with counts (Sol & Luna pieces were growing to full width there). */
+.lost { gap: 6px; align-items: center; min-height: 20px; }
+.lost .lp { display: inline-flex; align-items: center; gap: 1px; font: 600 10px var(--f-mono); color: var(--mute); }
+.lost .lp svg, .lost .lp .tok, .lost .lp .tok.st { width: 18px; height: 18px; flex: none; }
+body.embed .wrap { padding-block: 10px 24px; }
+body.embed .controls { margin: 4px 0 10px; }
+body.embed .frame { max-width: min(100%, var(--fit, 620px)); margin-inline: auto; }
+body.embed .board-col { display: grid; justify-items: center; }
+body.embed .board-col > * { width: 100%; }
+@media (max-width: 900px) { body.embed #spell-panel { order: 0; } }
+@media (min-width: 640px) { body.embed .stage { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; } }
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -783,6 +798,14 @@ body.online .seg.mode, body.online .seg.opp, body.online #lvl-wrap, body.online 
   const EMBED = /[?&]embed=1/.test(location.search);
   let NET = null;
   if (EMBED) document.body.classList.add('embed');
+  // Embedded in a pane the player can resize: the board takes the largest square that fits under the controls, with
+  // room for the buttons below it (never smaller than 220px; below that the page scrolls).
+  if (EMBED) {
+    const fit = () => { const f = document.querySelector('.frame'); if (!f) return;
+      const top = f.getBoundingClientRect().top + window.scrollY, room = window.innerHeight - top - 60;
+      document.body.style.setProperty('--fit', Math.max(220, Math.floor(room)) + 'px'); };
+    window.addEventListener('resize', fit); requestAnimationFrame(fit); setTimeout(fit, 300);
+  }
   const toHost = m => { if (EMBED) try { parent.postMessage(Object.assign({ ag: 1 }, m), location.origin); } catch (e) {} };
   const myTurn = () => !NET || (!!NET.side && G.turn === NET.side);
   const sideName = c => NET ? (NET.names[c] || SIDE[c]) : SIDE[c];
@@ -1091,7 +1114,8 @@ body.online .seg.mode, body.online .seg.opp, body.online #lvl-wrap, body.online 
         if (started) html += '<div class="note">Houses lock once the first move is made. Start a new game to change.</div>';
       }
       const lost = G.lost[c].slice().sort((a, b) => 'qrbnp'.indexOf(a) - 'qrbnp'.indexOf(b));
-      html += '<div class="lost" title="Pieces ' + SIDE[c] + ' has lost">' + lost.map(t => art({ t, c })).join('') + '</div></div>';
+      const counts = {}; for (const t of lost) counts[t] = (counts[t] || 0) + 1;
+      html += '<div class="lost" title="Pieces ' + SIDE[c] + ' has lost">' + Object.keys(counts).map(t => '<span class="lp" title="' + PIECE_NAMES[t] + '">' + art({ t, c }) + (counts[t] > 1 ? '×' + counts[t] : '') + '</span>').join('') + '</div></div>';
     }
     box.innerHTML = html;
     box.querySelectorAll('select').forEach(s => s.onchange = () => {
