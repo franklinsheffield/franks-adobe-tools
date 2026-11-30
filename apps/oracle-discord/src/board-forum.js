@@ -55,7 +55,6 @@ export function boardDetour(gameId) {
     content: `♟️ Discord can't open games inside forum posts, so ${name} is waiting for you in <#${BOARD_CARD.channel}>.\n**Tap the button below, then press Enter there.** ${name} opens straight away (for the next 15 minutes).`,
     components: [{ type: 1, components: [{ type: 2, style: 5, label: "Go to the Board Room", emoji: { name: "♟️" }, url: `https://discord.com/channels/${BOARD_CARD.guild}/${BOARD_CARD.channel}/${BOARD_CARD.message}` }] }] } };
 }
-const SOON_PREFIX = "house:soon:";
 /** The game id a forum post's button carries (live or coming soon), or null. */
 export function gameOfButton(customId) {
   const m = /^house:(?:play|soon):([a-z0-9-]+)$/.exec(String(customId || ""));
@@ -64,38 +63,47 @@ export function gameOfButton(customId) {
 /** The game id behind a forum post message (its starter message), or null. */
 export const gameOfMessage = (m) => {
   for (const r of (m && m.components) || []) for (const c of r.components || []) { const g = gameOfButton(c.custom_id); if (g) return g; }
-  return null;
+  const t = m && m.embeds && m.embeds[0] && m.embeds[0].title; // posts without a button (Frank 2026-11-30) are found by their title
+  const g = t && FORUM_GAMES.find((x) => t === `${x.emoji} ${x.name}`);
+  return g ? g.id : null;
 };
+export const GUIDE_FOOTER = "Board Room forum guide · Science is Magic";
+export const isGuide = (m) => !!(m && m.embeds && m.embeds[0] && m.embeds[0].footer && m.embeds[0].footer.text === GUIDE_FOOTER);
+/** The one pinned post at the top of the forum (Frank 2026-11-30: "remove the button that doesn't work, make a pinned post for all that has
+ * a working link"). Discord can't launch games in forum posts, so it links to the #♟️-board-room Enter card. threads: { gameId: threadId }. */
+export function guidePost(threads = {}, { hallVoice } = {}) {
+  const list = FORUM_GAMES.map((g) => `${g.emoji} ${threads[g.id] ? `<#${threads[g.id]}>` : `**${g.name}**`}`).join("\n");
+  const lines = [
+    "Discord can't start games inside forum posts, so every Board Room game starts from one place:",
+    `1. Tap **Open the Board Room** below. It takes you to the Enter card in <#${BOARD_CARD.channel}>.`,
+    "2. Press **Enter** on that card.",
+    "3. Pick your game, then **Classic** or **Mystical**.",
+    ...(hallVoice ? ["", `Want a real opponent? Join <#${hallVoice}> and press Enter there, so everyone in the call shares the table.`] : []),
+    "", "**The games** (open one to read its rules and talk tactics)", list,
+    "", "The first time, Discord asks you to authorise **Science is Magic**: press Authorise. On a phone, update the Discord app if nothing opens.",
+  ];
+  return { name: "📌 How to play every Board Room game",
+    message: { embeds: [{ title: "♟️ How to play every Board Room game", description: lines.join("\n").slice(0, 4096), color: GOLD, footer: { text: GUIDE_FOOTER } }],
+      components: [{ type: 1, components: [{ type: 2, style: 5, label: "Open the Board Room", emoji: { name: "♟️" }, url: `https://discord.com/channels/${BOARD_CARD.guild}/${BOARD_CARD.channel}/${BOARD_CARD.message}` }] }],
+      allowed_mentions: { parse: [] } } };
+}
 
-const HOW_TO_ENTER = [
-  "**On a computer:** press the button. The first time, Discord asks you to authorise **Science is Magic**: press Authorise.",
-  "**On a phone:** the same button works. If nothing opens, update the Discord app and try again.",
-];
-
-/** The forum post for one game. live: is its Board Room room open? Returns { name, body } for POST /channels/{forum}/threads. */
-export function forumPost(g, live, { hallVoice } = {}) {
+/** The forum post for one game: art, rules and how to start it. No button: Discord can't launch games in forum posts, the pinned guide links out. */
+export function forumPost(g, live) {
   const lines = [
     `**Classic:** ${g.classic} · **Players:** ${g.players}`, "",
     "**How to play**", ...g.how.map((l) => `• ${l}`), "",
-    ...(live ? [
-      `**Press Enter below**, then tap **Go to the Board Room** and press Enter in <#${BOARD_CARD.channel}>. This game opens straight away (Discord can't open games inside forum posts).`,
-      ...(hallVoice ? [`Want a real opponent? Press Enter here, then join <#${hallVoice}> and start it there, so everyone in the call shares the table.`] : []),
-      "", ...HOW_TO_ENTER,
-    ] : [
-      "🔒 **Coming soon.** This board is still being carved. The Enter button below lights up here the day it opens, so follow this post to hear first.",
-    ]),
+    live ? `▶️ **To play:** go to <#${BOARD_CARD.channel}>, press **Enter**, then pick **${g.name}**. The pinned 📌 post at the top of this forum has a link straight there.`
+      : "🔒 **Coming soon.** This board is still being carved. Follow this post to hear when it opens.",
     "", "Every Board Room game is played as any of the five Houses. Board Room games never pay 💎 Essence.",
   ];
-  const button = live
-    ? { type: 2, style: 1, custom_id: forumPlayId(g.id), label: `Enter ${g.name}`.slice(0, 80), emoji: { name: "♟️" } }
-    : { type: 2, style: 2, custom_id: SOON_PREFIX + g.id, label: "Coming soon", emoji: { name: "🔒" }, disabled: true };
   const art = `${g.id}.jpg`;
   return {
     name: `${g.emoji} ${g.name}`.slice(0, 100), art,
     message: {
       embeds: [{ title: `${g.emoji} ${g.name}`, description: lines.join("\n"), color: live ? GOLD : VIOLET, image: { url: `attachment://${art}` },
         footer: { text: live ? "Open now · Science is Magic · The Board Room" : "Coming soon · Science is Magic · The Board Room" } }],
-      components: [{ type: 1, components: [button] }], allowed_mentions: { parse: [] },
+      components: [], allowed_mentions: { parse: [] },
     },
   };
 }
