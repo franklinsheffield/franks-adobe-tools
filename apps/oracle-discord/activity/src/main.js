@@ -2,6 +2,7 @@
 // Readings run here in the browser with the same modules the /oracle bot uses (src/modules), so results match.
 import { LITE, chamberHidden, onShow } from "./perf.js";
 import "./polish.js"; // one button size per row, the Grimoire tabs in one row, Full dive and Lite (Frank 2026-11-30)
+import "./panes.js"; // drag the gaps to resize the panes, full screen per pane (playtest 2026-11-30)
 import { gateOf } from "./hosts/gates.js";
 import { bookPoke } from "./library.js";
 import { recordShop, checkUnlocks, trackOf, musicOf, togglePlaylist, BATTLE_ROOMS, TRACKS, ALL_TRACKS, hasTrack } from "./music.js";

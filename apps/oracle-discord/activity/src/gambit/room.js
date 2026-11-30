@@ -34,7 +34,7 @@ export function gambitHouses(prog, current, scholar = 0) {
 
 const CSS = () => `
 .table.gambit{padding:0;overflow:hidden;background:#07050f}
-.table.gambit iframe{border:0;width:100%;height:100%;min-height:560px;display:block;background:#07050f}
+.table.gambit iframe{border:0;width:100%;height:100%;min-height:0;display:block;background:#07050f}
 `;
 const styleOnce = () => { if (document.getElementById("ag-style")) return; const s = document.createElement("style"); s.id = "ag-style"; s.textContent = CSS(); document.head.append(s); };
 

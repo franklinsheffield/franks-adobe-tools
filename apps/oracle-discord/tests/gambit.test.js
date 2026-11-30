@@ -28,3 +28,10 @@ test("Gambit: listed live in the Board Room, on the board row, and its page ship
   assert.match(html, /embed=1/); assert.match(html, /arcade:gameend/);
   assert.match(readFileSync(new URL("../activity/build.mjs", import.meta.url), "utf8"), /games\/alchemists-gambit\.html/);
 });
+
+test("Panes: splits stay between 20% and 80%, and anything unreadable falls back to the stylesheet", async () => {
+  const { clampFrac, tracks } = await import("../activity/src/panes.js");
+  assert.equal(clampFrac(0.05), 0.2); assert.equal(clampFrac(0.95), 0.8); assert.equal(clampFrac(0.5), 0.5);
+  assert.equal(clampFrac("x"), null); assert.equal(clampFrac(NaN), null);
+  assert.equal(tracks(0.25), "minmax(0,25.0fr) minmax(0,75.0fr)");
+});
