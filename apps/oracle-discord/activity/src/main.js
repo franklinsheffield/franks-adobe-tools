@@ -1,6 +1,7 @@
 // The Oracle Chamber (Discord Activity): pick a system, give the Oracle your details, and she reveals the reading.
 // Readings run here in the browser with the same modules the /oracle bot uses (src/modules), so results match.
 import { LITE, chamberHidden, onShow } from "./perf.js";
+import "./polish.js"; // one button size per row, the Grimoire tabs in one row, Full dive and Lite (Frank 2026-11-30)
 import { gateOf } from "./hosts/gates.js";
 import { bookPoke } from "./library.js";
 import { recordShop, checkUnlocks, trackOf, musicOf, togglePlaylist, BATTLE_ROOMS, TRACKS, ALL_TRACKS, hasTrack } from "./music.js";
@@ -166,11 +167,11 @@ const CAST = {
 };
 let starColors = ["#FADE8C", "#66E0C8"];
 const cv = $("stars"), cx = cv.getContext("2d"); let stars = [];
-// The starfield twinkles slowly (a ~6 s cycle), so it is redrawn at 30 fps (20 in lite mode) rather than every frame,
-// at no more than 2x pixel density (1.5x lite), and not at all while the Chamber is hidden (perf.js).
-const SKY = { dpr: Math.min(devicePixelRatio || 1, LITE ? 1.5 : 2), gap: LITE ? 50 : 33, last: -1e9, on: false };
+// The starfield twinkles slowly (a ~6 s cycle). Full dive redraws it every frame with more stars; Lite redraws it at
+// 15 fps with fewer, at no more than 1.25x pixel density, and neither draws while the Chamber is hidden (perf.js).
+const SKY = { dpr: Math.min(devicePixelRatio || 1, LITE ? 1.25 : 2), gap: LITE ? 66 : 15, last: -1e9, on: false };
 function sizeSky() { const r = cv.getBoundingClientRect(); cv.width = r.width * SKY.dpr; cv.height = r.height * SKY.dpr;
-  stars = Array.from({ length: LITE ? 80 : 110 }, () => ({ x: Math.random(), y: Math.random() * 0.75, r: Math.random() * 1.4 + 0.3, p: Math.random() * 6 })); paintSky(performance.now()); }
+  stars = Array.from({ length: LITE ? 60 : 170 }, () => ({ x: Math.random(), y: Math.random() * 0.75, r: Math.random() * 1.4 + 0.3, p: Math.random() * 6 })); paintSky(performance.now()); }
 function paintSky(t) { cx.clearRect(0, 0, cv.width, cv.height);
   for (const s of stars) { cx.globalAlpha = 0.35 + 0.35 * Math.sin(t / 900 + s.p); cx.fillStyle = s.p > 5 ? starColors[1] : starColors[0]; cx.beginPath(); cx.arc(s.x * cv.width, s.y * cv.height, s.r * SKY.dpr, 0, 7); cx.fill(); } }
 function drawSky(t) {
@@ -981,7 +982,7 @@ function openBook(sec = "codex") {
   const b = bookOf(state.prog); BK.sec = sec; BK.entry = null; BK.li = null;
   const el = document.createElement("div"); el.id = "book"; el.className = "book-ov"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Your Grimoire");
   el.innerHTML = `<div class="bk-stage" data-page="${b.page}" data-fx="${b.fx || ""}" style="--cv1:${b.cover[0]};--cv2:${b.cover[1]};--foil:${b.foil}">
-    <div class="bk-top"><nav class="bk-tabs" role="tablist">${BOOK_TABS.map(([k, l]) => `<button type="button" class="bk-tab" role="tab" data-bsec="${k}">${l}</button>`).join("")}</nav>
+    <div class="bk-top"><nav class="bk-tabs" role="tablist">${BOOK_TABS.map(([k, l]) => `<button type="button" class="bk-tab" role="tab" data-bsec="${k}" title="${l.replace(/^\S+\s/, "")}"><span class="bk-te" aria-hidden="true">${l.split(" ")[0]}</span><span class="bk-tl">${l.replace(/^\S+\s/, "")}</span></button>`).join("")}</nav>
       <button type="button" class="bk-sigil" id="bk-sigil" aria-label="The sigil on the spine">${emblemSvg(b)}</button><button class="c small" type="button" id="bk-share">📤 Share page</button><button class="c small" type="button" id="bk-store">💎 Bindings</button><button class="c small" type="button" id="bk-x" aria-label="Close Your Grimoire">✕ Close</button></div>
     <div class="bk-book"><div class="bk-pages"><div class="bk-endpaper" aria-hidden="true"></div><div class="bk-page bk-left" id="bk-left"></div><div class="bk-page bk-right" id="bk-right"></div>
       <div class="bk-leaves" id="bk-leaves" aria-hidden="true"></div></div><div class="bk-ribbons" id="bk-ribbons"></div>
