@@ -71,7 +71,7 @@ export function hallPost(kind, games) {
       "2. Play **The Watcher** (our computer opponent), pass-and-play on one screen, or study the cards.",
       `3. Want a real opponent? Join <#${PROVING_HALL.voice}> and start the game there, so everyone in the call shares the table.`,
       "",
-      "You play your own House at any rank. At **Magus** all five Houses unlock. Board Room games pay ✦, never 💎 Essence.",
+      "You play your own House at any rank. At ✦ **Star** (500 ✦) all five Houses unlock. Board Room games pay ✦, never 💎 Essence.",
       "🕹️ **The Arcade** opens later, in the same Activity.",
       "", ...HOW] },
     battle: { title: "⚔️ The Battle Grounds: how to fight", color: MAGENTA, label: "Enter the Battle Grounds", emoji: "⚔️", lines: [

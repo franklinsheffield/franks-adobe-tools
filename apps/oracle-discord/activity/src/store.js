@@ -8,7 +8,7 @@ import { ORACLE_VOICES, RETIRED_VOICES } from "./voices.js";
 import { roleReady } from "./voicebank.js";
 const today = (d = new Date()) => d.toLocaleDateString("en-CA");
 
-export const DAILY = [{ rank: "Seeker", n: 1 }, { rank: "Initiate", n: 3 }, { rank: "Adept", n: 5 }, { rank: "Magus", n: Infinity }, { rank: "Oracle-touched", n: Infinity }];
+export const DAILY = [{ rank: "Seeker", n: 1 }, { rank: "Spark", n: 3 }, { rank: "Flame", n: 5 }, { rank: "Star", n: Infinity }, { rank: "Oracle-touched", n: Infinity }];
 export const DAY_PASS = 40;
 export const dailyLimit = (rankName) => (DAILY.find((d) => d.rank === rankName) || DAILY[0]).n;
 export function readsLeft(p, rankName, now = new Date()) {

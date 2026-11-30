@@ -23,7 +23,7 @@ export const HOUSE_BOOKS = {
       { h: "Readings", p: [
         "<b>🃏 Cards</b>: tarot, Lenormand and the Science is Magic deck, plus card games. <b>❓ Ask a question</b>: coins, runes, bones and more. <b>🌌 Your birth</b>: readings from the day you were born, in DD/MM/YYYY.",
         "<b>✦ Draw today's card</b> starts your daily reading. Your history goes into your <b>Codex</b> and your 📖 <b>Grimoire</b>, and I read it back to you as patterns over time.",
-        "Ranks rise with ✦: <b>Seeker</b>, <b>Initiate</b> (60), <b>Adept</b> (200), <b>Magus</b> (500), <b>Oracle-touched</b> (1,200).",
+        "Ranks rise with ✦: <b>Seeker</b>, <b>Spark</b> (60), <b>Flame</b> (200), <b>Star</b> (500), <b>Oracle-touched</b> (1,200).",
       ] },
       { h: "Your Chamber", p: COMMON },
       { h: "The other Houses", p: [
