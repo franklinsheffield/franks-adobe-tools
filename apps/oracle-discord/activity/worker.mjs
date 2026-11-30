@@ -19,6 +19,9 @@ export { Tables };
 import { settleBoost } from "./src/boost.js";
 import { partyKey, addToParty, partyView } from "./src/starparty/shared.js";
 import { grantFor, rolesWanted, rolesDiff } from "./src/levels.js";
+import { liveJob, overCap, monthOf, dayOf, LIVE_MODEL } from "./src/livevoice.js";
+import { castOf } from "./src/voices.js";
+import CAST from "./voice/cast.json" with { type: "json" };
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -212,6 +215,42 @@ export async function expirePasses(env, fetchImpl = fetch, now = Date.now()) {
   return out;
 }
 
+/** POST /api/voice { role, tpl }: a line with no recording, voiced live and kept in KV (src/livevoice.js). Signed-in
+ *  members only, under a monthly cap for the whole server and a daily cap per member, so it can't outspend the plan. */
+async function liveVoice(req, env, fetchImpl = fetch) {
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  if (!env.ELEVENLABS_KEY || !env.PROFILES) return json({ error: "live voice is off" }, 503);
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+  const job = liveJob(await req.json().catch(() => null));
+  if (job.error) return json({ error: job.error }, 400);
+  // The audio itself is fetched with GET from this origin (Discord's frame allows media only from 'self', not blob:).
+  const done = () => json({ url: `api/voice/${job.role.replace(":", "-")}/${job.key.split(":").pop()}.mp3` });
+  if (await env.PROFILES.get(job.key, "stream").then((b) => (b ? (b.cancel(), true) : false))) return done();
+  const me = await whoIs(token, fetchImpl);
+  if (!me || !me.id) return json({ error: "sign in first" }, 401);
+  const voiceId = CAST[job.role]; if (!voiceId) return json({ error: "no voice cast" }, 404);
+  const mk = "ttsuse:" + monthOf(), dk = `ttsuse:${dayOf()}:${me.id}`;
+  const usage = { month: Number(await env.PROFILES.get(mk)) || 0, day: Number(await env.PROFILES.get(dk)) || 0 };
+  const cap = overCap(job.text.length, usage, { month: Number(env.TTS_MONTH_CHARS) || undefined, day: Number(env.TTS_DAY_CHARS) || undefined });
+  if (cap) return json({ error: "cap", cap }, 429);
+  const r = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`, { method: "POST",
+    headers: { "content-type": "application/json", accept: "audio/mpeg", "xi-api-key": env.ELEVENLABS_KEY },
+    body: JSON.stringify({ text: job.text, model_id: LIVE_MODEL, voice_settings: castOf(job.role).settings }) });
+  if (!r.ok) { console.error("live voice", r.status, (await r.text()).slice(0, 200)); return json({ error: "voice failed" }, 502); }
+  const buf = await r.arrayBuffer();
+  await Promise.all([env.PROFILES.put(job.key, buf), env.PROFILES.put(mk, String(usage.month + job.text.length), { expirationTtl: 60 * 60 * 24 * 40 }),
+    env.PROFILES.put(dk, String(usage.day + job.text.length), { expirationTtl: 60 * 60 * 48 })]);
+  return done();
+}
+/** GET /api/voice/<role>/<key>.mp3: a live line already voiced and kept. Free to read; nothing is generated here. */
+async function keptVoice(path, env) {
+  const m = path.match(/^\/api\/voice\/([a-z]+)-([a-z0-9-]+)\/([a-z0-9]{1,13})\.mp3$/);
+  if (!m || !env.PROFILES) return json({ error: "not found" }, 404);
+  const b = await env.PROFILES.get(`tts:${m[1]}:${m[2]}:${m[3]}`, "arrayBuffer");
+  return b ? new Response(b, { headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=31536000, immutable" } }) : json({ error: "not found" }, 404);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname.replace(/^\/\.proxy/, "");
@@ -248,6 +287,8 @@ export default {
       await env.PROFILES.put(key, JSON.stringify(p));
       return json({ ok: true });
     }
+    if (path === "/api/voice") return liveVoice(req, env);
+    if (path.startsWith("/api/voice/")) return keptVoice(path, env);
     if (path.startsWith("/api/daily/")) return daily(req, env, path.slice(11), url);
     if (path.startsWith("/api/party/")) return party(req, env, path.slice(11));
     if (path === "/api/wallet/grant") {
