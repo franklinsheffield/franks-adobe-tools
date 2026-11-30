@@ -33,6 +33,9 @@ await build({ ...opts, splitting: true, outdir: new URL(".", dist).pathname, ent
 mkdirSync(new URL("preview/", here), { recursive: true });
 await build({ ...opts, outfile: new URL("preview/chamber.js", here).pathname });
 for (const f of ["index.html", "chamber.css"]) copyFileSync(new URL("src/" + f, here), new URL(f, dist));
+// Board Room games that ship as their own page (shown in a frame by their room), e.g. src/gambit/alchemists-gambit.html.
+mkdirSync(new URL("games/", dist), { recursive: true });
+copyFileSync(new URL("src/gambit/alchemists-gambit.html", here), new URL("games/alchemists-gambit.html", dist));
 for (const f of ["Cinzel-Regular.otf", "Cinzel-Black.otf"]) if (existsSync(new URL("fonts/" + f, app))) copyFileSync(new URL("fonts/" + f, app), new URL("assets/" + f, dist));
 for (const f of ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "NotoSansEgyptianHieroglyphs-Subset.ttf", "NotoSansRunic-Subset.ttf", "NotoSerifSC-Subset.ttf"]) copyFileSync(new URL("assets/fonts/" + f, app), new URL("assets/" + f, dist));
 copyFileSync(new URL("assets/oracle.png", app), new URL("assets/oracle.png", dist));
