@@ -32,16 +32,28 @@ export function clipFor(roles, text, name, manifest = MANIFEST) {
   return null;
 }
 
-let audio = null, muted = false;
+/** Lines on screen are often several pool lines joined ("greeting + quip + joke"). Split into sentences and match
+ *  the longest run of sentences that is one recorded line, left to right; parts with no recording are skipped. */
+const sentences = (t) => speakable(t).split(/(?<=[.!?…])\s+/).filter(Boolean);
+export function clipsFor(roles, text, name, manifest = MANIFEST) {
+  const whole = clipFor(roles, text, name, manifest); if (whole) return [whole];
+  const S = sentences(text), out = [];
+  for (let i = 0; i < S.length; ) { let j = S.length;
+    for (; j > i; j--) { const c = clipFor(roles, S.slice(i, j).join(" "), name, manifest); if (c) { out.push(c); break; } }
+    i = j > i ? j : i + 1; }
+  return out;
+}
+
+let audio = null, muted = false, queue = [];
 export const setClipsMuted = (m) => { muted = !!m; if (m) stopClip(); };
-export function stopClip() { if (audio) { audio.pause(); audio = null; } }
-/** Play a line's recording if it has one. Returns true when a recording is playing (so the tick stays quiet). */
+export function stopClip() { queue = []; if (audio) { audio.onended = null; audio.pause(); audio = null; } }
+/** Play a line's recordings in order. Returns true when a recording is playing (so the tick stays quiet). */
 export function playClip(roles, text, name, { volume = 1, onend } = {}) {
   stopClip(); if (muted || typeof Audio === "undefined") return false;
-  const url = clipFor(roles, text, name); if (!url) return false;
-  audio = new Audio(url); audio.volume = volume; if (onend) audio.onended = onend;
-  audio.play().catch(() => { audio = null; });
-  return true;
+  queue = clipsFor(roles, text, name); if (!queue.length) return false;
+  const next = () => { const url = queue.shift(); if (!url) { audio = null; if (onend) onend(); return; }
+    audio = new Audio(url); audio.volume = volume; audio.onended = next; audio.play().catch(() => { audio = null; queue = []; }); };
+  next(); return true;
 }
 
 /** A role is ready once every one of its lines is recorded. Until then its voice is locked in the store. */

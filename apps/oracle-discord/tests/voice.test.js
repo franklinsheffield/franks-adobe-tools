@@ -80,3 +80,11 @@ test("a voice or personality without every line recorded is locked and can't be 
   const p = { owned: [], essence: 9999 };
   assert.equal(buy(p, "oracle-bright"), READY.includes("oracle:oracle-bright"));
 });
+
+test("joined lines play each recorded sentence run in order and skip the parts with no recording", async () => {
+  const { clipsFor, lineKey } = await import("../activity/src/voicebank.js");
+  const M = { "oracle:x": [lineKey("Sit, {name}. Science and magic are the same river."), lineKey("Return when the question changes.")] };
+  assert.deepEqual(clipsFor(["oracle:x"], "Hello there. Sit, Ada. Science and magic are the same river. Return when the question changes.", "Ada", M),
+    [`voice/oracle-x/${M["oracle:x"][0]}.mp3`, `voice/oracle-x/${M["oracle:x"][1]}.mp3`]);
+  assert.deepEqual(clipsFor(["oracle:x"], "Nothing here is recorded.", "Ada", M), []);
+});
