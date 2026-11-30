@@ -8,8 +8,8 @@ html, body { background: #05040c; }
 .led.off { background: #444 !important; box-shadow: none !important; }
 .strip .warn { color: #ffc23d; }
 
-/* two big effect tiles */
-.tools.two { grid-template-columns: repeat(2, 1fr); gap: 4px; }
+/* effect tiles, 3 per row */
+.tools.two { grid-template-columns: repeat(3, 1fr); gap: 4px; }
 .tools.two .tool { padding: 8px 4px 6px; }
 .tools.two .tool img { width: 34px; height: 34px; }
 .tools.two .tool .tn { font-size: 8px; }
@@ -39,3 +39,4 @@ html, body { background: #05040c; }
 input[type=password] { flex: 1; padding: 5px; font: 10px var(--ui); color: #fff; background: var(--panel); border: 1px solid var(--stroke); border-radius: 0; }
 input[type=password]:focus { outline: none; border-color: var(--glow); box-shadow: 0 0 5px var(--glow); }
 .row select { min-width: 0; }
+.ctl select.dd { flex: 1; min-width: 0; font-size: 10px; }

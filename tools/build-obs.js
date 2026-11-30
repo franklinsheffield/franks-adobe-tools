@@ -8,12 +8,13 @@
 const fs = require("fs"), path = require("path");
 const { execFileSync } = require("child_process");
 const ROOT = path.resolve(__dirname, ".."), OBS = path.join(ROOT, "obs"), SRC = path.join(OBS, "src");
-const VERSION = "1.0.1";
+const VERSION = "1.1.1";
 const P = require(path.join(SRC, "params.js"));
 
 function shaderText(t) {
   const T = P.TOOLS[t];
-  const body = fs.readFileSync(path.join(SRC, T.file + ".hlsl"), "utf8");
+  const body = fs.readFileSync(path.join(SRC, T.file + ".hlsl"), "utf8")
+    .replace(/\/\*@GEN:(\w+)@\*\//g, (m, k) => { if (!P.GEN[k]) throw new Error("no GEN " + k); return P.GEN[k](); });
   return `// ${T.name} ${VERSION} for OBS (obs-shaderfilter by Exeldro). Lab suite, ${T.code}.\n` +
     `// ${T.blurb}\n` +
     `// Made by tools/build-obs.js from obs/src: edit those, not this file.\n\n` +
@@ -30,7 +31,8 @@ function build() {
   const icon = (f) => "data:image/png;base64," + fs.readFileSync(path.join(ROOT, "ae/console/icons", f)).toString("base64");
   const tools = {};
   for (const [k, T] of Object.entries(P.TOOLS)) tools[k] = Object.assign({}, T);
-  const data = { VERSION, TOOLS: tools, LOOKS: P.buildLooks(ROOT), SHADERS: shaders, ICONS: { scanline: icon("crt-phaser.png"), halo: icon("mobglow.png") } };
+  const data = { VERSION, TOOLS: tools, LOOKS: P.buildLooks(ROOT), SHADERS: shaders, ICONS: {} };
+  for (const [k, T] of Object.entries(P.TOOLS)) data.ICONS[k] = icon(T.icon || { scanline: "crt-phaser.png", halo: "mobglow.png" }[k]);
   const css = fs.readFileSync(path.join(ROOT, "ae/console/css/console.css"), "utf8") + "\n" + fs.readFileSync(path.join(SRC, "dock.css"), "utf8");
   const js = fs.readFileSync(path.join(SRC, "obsws.js"), "utf8") + "\n" + fs.readFileSync(path.join(SRC, "dock.js"), "utf8");
   let html = fs.readFileSync(path.join(SRC, "dock.html"), "utf8");

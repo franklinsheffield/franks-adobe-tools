@@ -1,0 +1,647 @@
+// Depth Lab 1.1.1 for OBS (obs-shaderfilter by Exeldro). Lab suite, DT-03.
+// Depth from brightness (+ floor plane), drawn as contours, terraces, relief, depth waves, heat, anaglyph or haze.
+// Made by tools/build-obs.js from obs/src: edit those, not this file.
+
+uniform float mix_amount<
+    string label = "Mix";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 100.0;
+uniform int style<
+    string label = "Style";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Contours";
+    int option_1_value = 1;
+    string option_1_label = "Terraces";
+    int option_2_value = 2;
+    string option_2_label = "Relief";
+    int option_3_value = 3;
+    string option_3_label = "Ridges";
+    int option_4_value = 4;
+    string option_4_label = "Heat";
+    int option_5_value = 5;
+    string option_5_label = "Anaglyph";
+    int option_6_value = 6;
+    string option_6_label = "Haze";
+> = 1;
+uniform float photo<
+    string label = "Photo mix";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform int depth_view<
+    string label = "Show depth";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Off";
+    int option_1_value = 1;
+    string option_1_label = "On";
+> = 0;
+uniform int depth_mode<
+    string label = "Depth from";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Brightness";
+    int option_1_value = 1;
+    string option_1_label = "Floor + bright";
+> = 0;
+uniform int depth_auto<
+    string label = "Auto range";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Off";
+    int option_1_value = 1;
+    string option_1_label = "On";
+> = 1;
+uniform float horizon<
+    string label = "Horizon";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 95.0;
+    float step = 1.0;
+> = 45.0;
+uniform float pop<
+    string label = "Pop";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 50.0;
+uniform float depth_smooth<
+    string label = "Smooth";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 20.0;
+    float step = 0.5;
+> = 2.0;
+uniform float depth_far<
+    string label = "Far";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform float depth_near<
+    string label = "Near";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 100.0;
+uniform int depth_invert<
+    string label = "Invert";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Off";
+    int option_1_value = 1;
+    string option_1_label = "On";
+> = 0;
+uniform float4 dc1<
+    string label = "Colour 1";
+> = {0.1059, 0.1216, 0.2314, 1};
+uniform float4 dc2<
+    string label = "Colour 2";
+> = {0.2078, 0.3137, 0.4784, 1};
+uniform float4 dc3<
+    string label = "Colour 3";
+> = {0.3098, 0.4863, 0.6745, 1};
+uniform float4 dc4<
+    string label = "Colour 4";
+> = {0.502, 0.6275, 0.7373, 1};
+uniform float4 dc5<
+    string label = "Colour 5";
+> = {0.6275, 0.698, 0.7647, 1};
+uniform float4 dc6<
+    string label = "Colour 6";
+> = {0.949, 0.9098, 0.8118, 1};
+uniform float dp1<
+    string label = "Colour 1 at";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform float dp2<
+    string label = "Colour 2 at";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 25.0;
+uniform float dp3<
+    string label = "Colour 3 at";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 50.0;
+uniform float dp4<
+    string label = "Colour 4 at";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 62.0;
+uniform float dp5<
+    string label = "Colour 5 at";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 75.0;
+uniform float dp6<
+    string label = "Colour 6 at";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 100.0;
+uniform float fog<
+    string label = "Fog";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform float4 fog_color<
+    string label = "Fog colour";
+> = {0.7882, 0.8392, 0.8745, 1};
+uniform float levels<
+    string label = "Levels";
+    string widget_type = "slider";
+    float minimum = 2.0;
+    float maximum = 60.0;
+    float step = 1.0;
+> = 12.0;
+uniform float line_width<
+    string label = "Width";
+    string widget_type = "slider";
+    float minimum = 0.5;
+    float maximum = 8.0;
+    float step = 0.1;
+> = 2.0;
+uniform float line_every<
+    string label = "Every";
+    string widget_type = "slider";
+    float minimum = 1.0;
+    float maximum = 5.0;
+    float step = 1.0;
+> = 1.0;
+uniform int line_by<
+    string label = "Colour by";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Solid";
+    int option_1_value = 1;
+    string option_1_label = "Depth";
+> = 0;
+uniform float4 line_color<
+    string label = "Line colour";
+> = {0.0667, 0.0667, 0.0667, 1};
+uniform int fill_on<
+    string label = "Fill";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Off";
+    int option_1_value = 1;
+    string option_1_label = "On";
+> = 0;
+uniform int index_on<
+    string label = "Index lines";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Off";
+    int option_1_value = 1;
+    string option_1_label = "On";
+> = 1;
+uniform float light_angle<
+    string label = "Light angle";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 360.0;
+    float step = 1.0;
+> = 135.0;
+uniform float shadow<
+    string label = "Shadow";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 30.0;
+    float step = 1.0;
+> = 6.0;
+uniform float light_strength<
+    string label = "Strength";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 60.0;
+uniform float light_shine<
+    string label = "Shine";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 30.0;
+uniform float light_detail<
+    string label = "Detail";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 100.0;
+uniform float ridge_spacing<
+    string label = "Spacing";
+    string widget_type = "slider";
+    float minimum = 2.0;
+    float maximum = 30.0;
+    float step = 1.0;
+> = 7.0;
+uniform float ridge_lift<
+    string label = "Lift";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 40.0;
+uniform int ridge_by<
+    string label = "Colour by";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Depth";
+    int option_1_value = 1;
+    string option_1_label = "Photo";
+> = 0;
+uniform float4 ridge_bg<
+    string label = "Background";
+> = {0, 0, 0, 1};
+uniform int ridge_dir<
+    string label = "Direction";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Rows";
+    int option_1_value = 1;
+    string option_1_label = "Columns";
+> = 0;
+uniform float ridge_tilt<
+    string label = "Tilt";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform float ridge_contrast<
+    string label = "Contrast";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform float ridge_glow<
+    string label = "Glow";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform float ana_strength<
+    string label = "3D strength";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 40.0;
+uniform int ana_grey<
+    string label = "Grey left eye";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Off";
+    int option_1_value = 1;
+    string option_1_label = "On";
+> = 1;
+uniform float haze_blur<
+    string label = "Far blur";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 30.0;
+    float step = 1.0;
+> = 6.0;
+uniform float haze_warm<
+    string label = "Near warmth";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 100.0;
+uniform float4 near_tint<
+    string label = "Near tint";
+> = {1, 0.702, 0.4196, 1};
+uniform float scroll<
+    string label = "Ridge scroll";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+
+// ---- Depth Lab body (port of plugins/depthtone/js/engine.js) ----
+// Photoshop builds depth from Select Subject (or a depth map layer). A live filter has
+// neither, so depth here comes from brightness (bright = near), optionally standing on
+// a floor plane that comes nearer towards the bottom of the frame (Floor + brightness),
+// then smoothed and stretched between Far and Near. The 7 styles follow Photoshop:
+// contours, terraces, relief, ridges (depth waves), heat, anaglyph and haze.
+
+float lab_hash(float2 p)
+{
+    float3 p3 = frac(float3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return frac((p3.x + p3.y) * p3.z);
+}
+
+float3 lab_rgb(float2 px)
+{
+    return image.Sample(textureSampler, (px + 0.5) / uv_size).rgb;
+}
+
+float lab_lum(float2 px)
+{
+    return dot(lab_rgb(px), float3(0.299, 0.587, 0.114));
+}
+
+// brightness blurred over radius r (13 taps, or 5 when fast)
+float lab_blurL(float2 px, float r, bool fast)
+{
+    if (r < 0.75) return lab_lum(px);
+    float s = lab_lum(px) * 0.2;
+    float w = 0.2;
+    int n = fast ? 4 : 12;
+    for (int i = 0; i < 12; i++) {
+        if (i >= n) break;
+        float a = float(i) * (fast ? 1.5707963 : 0.5235988) + (i >= 4 ? 0.2617994 : 0.7853982);
+        float d = (i < 4 && !fast) ? r * 0.45 : r * (fast ? 0.7 : 1.0);
+        float k = (i < 4 && !fast) ? 0.12 : (fast ? 0.2 : 0.04);
+        s += lab_lum(px + float2(cos(a), sin(a)) * d) * k;
+        w += k;
+    }
+    return s / w;
+}
+
+float3 lab_blurRGB(float2 px, float r)
+{
+    if (r < 0.75) return lab_rgb(px);
+    float3 s = lab_rgb(px) * 0.2;
+    float w = 0.2;
+    for (int i = 0; i < 12; i++) {
+        float a = float(i) * 0.5235988 + (i >= 4 ? 0.2617994 : 0.7853982);
+        float d = i < 4 ? r * 0.45 : r;
+        float k = i < 4 ? 0.12 : 0.04;
+        s += lab_rgb(px + float2(cos(a), sin(a)) * d) * k;
+        w += k;
+    }
+    return s / w;
+}
+
+// depth before the range stretch: brightness, or a floor plane with a brightness-lifted body
+float lab_depth_raw(float2 px, float r, bool fast)
+{
+    float l = lab_blurL(px, r, fast);
+    float d = l;
+    if (depth_mode == 1) {
+        float hz = clamp(horizon / 100.0, 0.0, 0.95);
+        float t = (px.y / max(1.0, uv_size.y - 1.0) - hz) / (1.0 - hz);
+        float fl = t <= 0.0 ? 0.0 : pow(t, 1.3);
+        float lift = 0.06 + 0.0024 * pop;
+        float body = saturate(fl * 0.75 + lift + 0.25 * l);
+        d = lerp(fl * 0.75, body, smoothstep(0.2, 0.7, l)) + 0.08 * (lab_lum(px) - l);
+    }
+    return d;
+}
+
+// Auto range (like Photoshop's 1st..99th percentile stretch): low and high depth over a
+// 6 x 6 grid of blurred samples, pulled in 3% so a few stray highlights don't set it.
+// Off: the manual Far..Near range.
+float2 lab_range()
+{
+    if (depth_auto == 0) return float2(depth_far / 100.0, depth_near / 100.0);
+    float lo = 1e5;
+    float hi = -1e5;
+    float r = uv_size.y / 48.0;
+    for (int j = 0; j < 6; j++) {
+        for (int i = 0; i < 6; i++) {
+            float2 p = (float2(float(i), float(j)) + 0.5) / 6.0 * uv_size;
+            float d = lab_depth_raw(p, r, true);
+            lo = min(lo, d);
+            hi = max(hi, d);
+        }
+    }
+    float sp = hi - lo;
+    return float2(lo + sp * 0.03, hi - sp * 0.03);
+}
+
+// depth 0 = far, 1 = near, blurred over extra radius rx, stretched over range rg
+float lab_depth_r(float2 px, float rx, bool fast, float2 rg)
+{
+    float ref = uv_size.y / 1080.0;
+    float r = sqrt(depth_smooth * depth_smooth * ref * ref * 3.0 + rx * rx);
+    float d = saturate((lab_depth_raw(px, r, fast) - rg.x) / max(0.0001, rg.y - rg.x));
+    if (depth_invert == 1) d = 1.0 - d;
+    return d;
+}
+
+float lab_depth(float2 px, float2 rg)
+{
+    return lab_depth_r(px, 0.0, false, rg);
+}
+
+float3 lab_grad6(float t)
+{
+    float3 c1 = dc1.rgb; float3 c2 = dc2.rgb; float3 c3 = dc3.rgb; float3 c4 = dc4.rgb; float3 c5 = dc5.rgb; float3 c6 = dc6.rgb;
+    t = saturate(t) * 100.0;
+    if (t <= dp1) return c1;
+    if (t <= dp2) return lerp(c1, c2, (t - dp1) / max(dp2 - dp1, 0.0001));
+    if (t <= dp3) return lerp(c2, c3, (t - dp2) / max(dp3 - dp2, 0.0001));
+    if (t <= dp4) return lerp(c3, c4, (t - dp3) / max(dp4 - dp3, 0.0001));
+    if (t <= dp5) return lerp(c4, c5, (t - dp4) / max(dp5 - dp4, 0.0001));
+    if (t <= dp6) return lerp(c5, c6, (t - dp5) / max(dp6 - dp5, 0.0001));
+    return c6;
+}
+
+// far = more fog
+float3 lab_fog(float3 c, float t)
+{
+    float f = fog / 100.0 * (1.0 - t) * (1.0 - t);
+    return lerp(c, fog_color.rgb, f);
+}
+
+// photo tone: the picture's own brightness darkens / lightens the colour
+float lab_tone(float L)
+{
+    float ph = photo / 100.0;
+    return (1.0 - ph) + ph * (0.3 + 1.4 * L);
+}
+
+// ridges (depth waves): rows of lines lifted by depth, nearer rows hide farther ones
+float3 lab_ridges(float2 px, float ref, float2 rg)
+{
+    bool cols = ridge_dir == 1;
+    float2 q = cols ? px.yx : px;
+    float2 dim = cols ? uv_size.yx : uv_size;
+    float H0 = dim.y;
+    float step = max(2.0, floor(ridge_spacing * max(0.5, ref) + 0.5));
+    float amp = ridge_lift / 100.0 * H0 * 0.2;
+    float lw = max(0.8, line_width * 0.6 * max(0.5, ref));
+    float ct = ridge_contrast / 100.0;
+    float tilt = ridge_tilt / 100.0;
+    float ex = 1.0 + tilt * 1.2;
+    float span = H0 + amp;
+    float rowsN = ceil(span / step);
+    float scr = frac(elapsed_time * scroll / 100.0 * 0.5);
+    float3 bg = ridge_bg.rgb;
+    float3 o = bg;
+    // rows whose baseline is within [y - step, y + 1.6 amp + lw] can reach this pixel
+    float kHi = tilt > 0.0 ? ceil(rowsN * pow(saturate((q.y + amp * 1.6 + lw + step) / span), 1.0 / ex)) + 1.0 : ceil((q.y + amp + lw) / step - scr) + 1.0;
+    float kLo = tilt > 0.0 ? floor(rowsN * pow(saturate((q.y - step * 2.0) / span), 1.0 / ex)) - 1.0 : floor((q.y - step) / step - scr) - 1.0;
+    float glowD = 1e5;
+    float3 glowC = float3(0.0, 0.0, 0.0);
+    for (int i = 0; i < 64; i++) {
+        float k = kHi - float(i);
+        if (k < kLo || k < -1.0) break;
+        float y0 = tilt > 0.0 ? span * pow(saturate((k + scr) / rowsN), ex) : (k + scr) * step;
+        float y1 = tilt > 0.0 ? span * pow(saturate((k + 1.0 + scr) / rowsN), ex) : (k + 1.0 + scr) * step;
+        float gap = max(1.0, y1 - y0);
+        float ampR = tilt > 0.0 ? amp * min(1.6, (gap / step) * 0.7 + 0.3) : amp;
+        float row = clamp(floor(y0 + 0.5), 0.0, H0 - 1.0);
+        float2 sp = cols ? float2(row, q.x) : float2(q.x, row);
+        float2 sp0 = cols ? float2(row, q.x - 1.0) : float2(q.x - 1.0, row);
+        float d = lab_depth_r(sp, 2.0 * ref, true, rg);
+        float dp = lab_depth_r(sp0, 2.0 * ref, true, rg);
+        if (ct > 0.0) {
+            float s2 = d * d * (3.0 - 2.0 * d);
+            d = saturate(0.5 + (d + (s2 - d) * ct - 0.5) * (1.0 + ct));
+            s2 = dp * dp * (3.0 - 2.0 * dp);
+            dp = saturate(0.5 + (dp + (s2 - dp) * ct - 0.5) * (1.0 + ct));
+        }
+        float yl = y0 - ampR * d;
+        float ylp = y0 - ampR * dp;
+        float ya = min(yl, ylp);
+        float yb = max(yl, ylp);
+        float dist = q.y < ya ? ya - q.y : (q.y > yb ? q.y - yb : 0.0);
+        float a = saturate(lw / 2.0 + 0.5 - dist);
+        float L = lab_lum(sp);
+        float lum = 0.45 + 1.1 * pow(L, 0.8) * (photo > 0.0 ? 1.0 : 0.6) + (photo > 0.0 ? 0.0 : 0.25);
+        float3 lc = (ridge_by == 1 ? lab_rgb(sp) : lab_grad6(d)) * lum;
+        if (dist < glowD) { glowD = dist; glowC = lc; }
+        if (a > 0.0) { o = lerp(bg, lc, a); break; }
+        if (q.y >= yl && q.y < y0 + gap) { o = bg; break; }
+    }
+    if (ridge_glow > 0.0) o = min(float3(1.0, 1.0, 1.0), o + max(glowC - bg, float3(0.0, 0.0, 0.0)) * exp(-glowD / (6.0 * ref)) * ridge_glow / 100.0 * 0.9);
+    return o;
+}
+
+float4 mainImage(VertData v_in) : TARGET
+{
+    float2 uv = v_in.uv;
+    float4 src = image.Sample(textureSampler, uv);
+    float2 px = floor(uv * uv_size);
+    float ref = uv_size.y / 1080.0;
+    float2 rg = lab_range();
+    float az = light_angle * 0.0174533;
+    float2 ld = float2(cos(az), -sin(az));
+    float ph = photo / 100.0;
+    float3 C = float3(0.0, 0.0, 0.0);
+
+    if (depth_view == 1) {
+        float d = lab_depth(px, rg);
+        return float4(d, d, d, src.a);
+    }
+
+    if (style == 0) {
+        // contours: anti-aliased isolines, heavier index line every 5th, optional band fill
+        float lv = max(2.0, floor(levels + 0.5));
+        float every = max(1.0, floor(line_every + 0.5));
+        float D = lab_depth(px, rg);
+        float gx = (lab_depth(px + float2(1.0, 0.0), rg) - lab_depth(px - float2(1.0, 0.0), rg)) * 0.5;
+        float gy = (lab_depth(px + float2(0.0, 1.0), rg) - lab_depth(px - float2(0.0, 1.0), rg)) * 0.5;
+        float L = lab_lum(px);
+        if (fill_on == 1) {
+            float qd = min(lv - 1.0, floor(D * lv)) / (lv - 1.0);
+            C = lab_fog(lab_grad6(qd), qd) * lab_tone(L);
+        } else if (ph > 0.0) C = float3(1.0, 1.0, 1.0) * ph * L * 0.6;
+        else C = lab_grad6(0.0) * 0.14;
+        float v = D * lv;
+        float k = floor(v + 0.5);
+        float gm = length(float2(gx, gy)) * lv;
+        float wd = max(0.6, line_width * max(0.5, ref));
+        if (fmod(k, every) < 0.5 && gm >= 0.012 && D > 0.002 && D < 0.998) {
+            if (index_on == 1 && fmod(k, 5.0 * every) < 0.5) wd *= 2.0;
+            float a = saturate(wd / 2.0 + 0.5 - abs(v - k) / gm);
+            float3 lc = line_by == 1 ? lab_grad6(D) : line_color.rgb;
+            C = lerp(C, lc, a);
+        }
+    } else if (style == 1) {
+        // terraces: quantised bands with soft paper-cut shadows
+        float lv = max(2.0, floor(levels + 0.5));
+        float Q = min(lv - 1.0, floor(lab_depth(px, rg) * lv));
+        float off = max(1.0, floor(shadow * ref + 0.5));
+        float sh = 0.0;
+        for (int i = 0; i < 3; i++) {
+            float2 o = float2(float(i - 1), float(1 - i)) * off * 0.35;
+            float2 s = px - ld * off + float2(o.y * ld.y, o.x * ld.x) + o * 0.3;
+            sh += min(lv - 1.0, floor(lab_depth(s, rg) * lv)) > Q ? 1.0 : 0.0;
+        }
+        sh /= 3.0;
+        float t = Q / (lv - 1.0);
+        C = lab_fog(lab_grad6(t), t) * (1.0 - 0.6 * light_strength / 100.0 * sh) * lab_tone(lab_lum(px));
+    } else if (style == 2) {
+        // relief: lit sculpture from smooth depth + photo micro detail (diffuse, shine, occlusion)
+        float dk = 60.0 * (uv_size.x / 480.0);
+        float detail = 6.0 * light_detail / 100.0;
+        float rb = max(2.0, 4.0 * ref);
+        float Hc = lab_depth(px, rg) * dk + (lab_lum(px) - lab_blurL(px, rb, true) + 0.3 * lab_lum(px)) * detail;
+        float Hx1 = lab_depth(px + float2(1.0, 0.0), rg) * dk + (lab_lum(px + float2(1.0, 0.0)) * 1.3 - lab_blurL(px + float2(1.0, 0.0), rb, true)) * detail;
+        float Hx0 = lab_depth(px - float2(1.0, 0.0), rg) * dk + (lab_lum(px - float2(1.0, 0.0)) * 1.3 - lab_blurL(px - float2(1.0, 0.0), rb, true)) * detail;
+        float Hy1 = lab_depth(px + float2(0.0, 1.0), rg) * dk + (lab_lum(px + float2(0.0, 1.0)) * 1.3 - lab_blurL(px + float2(0.0, 1.0), rb, true)) * detail;
+        float Hy0 = lab_depth(px - float2(0.0, 1.0), rg) * dk + (lab_lum(px - float2(0.0, 1.0)) * 1.3 - lab_blurL(px - float2(0.0, 1.0), rb, true)) * detail;
+        float k = light_strength / 100.0;
+        float3 n = normalize(float3(-(Hx1 - Hx0) * 0.5 * k, -(Hy1 - Hy0) * 0.5 * k, 1.0));
+        float el = 40.0 * 0.0174533;
+        float3 l3 = float3(ld.x * cos(el), ld.y * cos(el), sin(el));
+        float3 h3 = normalize(l3 + float3(0.0, 0.0, 1.0));
+        float spc = light_shine / 100.0;
+        float sp = pow(max(0.0, dot(n, h3)), 8.0 + 40.0 * spc) * spc;
+        float AOh = lab_depth_r(px, uv_size.x / 48.0 * 1.6, false, rg) * dk;
+        float ao = clamp(1.0 - (AOh - Hc) * 0.04, 0.45, 1.0);
+        float m = (0.25 + 0.95 * max(0.0, dot(n, l3))) * ao;
+        float Ds = lab_depth(px, rg);
+        C = lab_fog(lab_grad6(Ds), Ds) * m * lab_tone(lab_lum(px)) + sp;
+    } else if (style == 3) {
+        C = lab_ridges(px, ref, rg);
+    } else if (style == 4) {
+        // heat: false colour depth, modulated by photo detail
+        float L = lab_lum(px);
+        float HP = L - lab_blurL(px, max(2.0, 4.0 * ref), true);
+        C = lab_grad6(lab_depth(px, rg)) * (0.55 + 0.9 * L * (0.4 + ph) + HP * 1.5 * (0.3 + ph));
+    } else if (style == 5) {
+        // anaglyph: red / cyan from depth parallax
+        float k = ana_strength / 100.0 * 0.025 * uv_size.x;
+        float dsp = (lab_depth(px, rg) - 0.5) * k;
+        float3 a = lab_rgb(float2(clamp(floor(px.x + dsp + 0.5), 0.0, uv_size.x - 1.0), px.y));
+        float3 b = lab_rgb(float2(clamp(floor(px.x - dsp + 0.5), 0.0, uv_size.x - 1.0), px.y));
+        C = float3(ana_grey == 1 ? dot(a, float3(0.3, 0.59, 0.11)) : a.r, b.g, b.b);
+    } else {
+        // haze: depth fog, far blur and near warmth
+        float d = lab_depth(px, rg);
+        float3 S = lab_rgb(px);
+        float3 B = lab_blurRGB(px, max(1.0, haze_blur * ref) * 1.6);
+        float f = pow(1.0 - d, 1.6) * fog / 100.0;
+        float bl = saturate((0.55 - d) * 2.2);
+        float3 v = S + (B - S) * bl;
+        v += (fog_color.rgb - v) * f;
+        C = v * (1.0 + 0.25 * d) + (near_tint.rgb - 0.5) * 0.18 * d * haze_warm / 100.0;
+    }
+    return float4(lerp(src.rgb, saturate(C), mix_amount / 100.0), src.a);
+}

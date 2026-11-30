@@ -23,12 +23,26 @@ module.exports = async function (t) {
   await t("OBS: looks come from the Photoshop presets and stay inside each control's range", () => {
     const L = P.buildLooks(ROOT);
     assert.strictEqual(L.scanline.length, 8); assert.strictEqual(L.halo.length, 13);
+    assert.strictEqual(L.dithers.length, 50); assert.strictEqual(L.chroma.length, 11); assert.strictEqual(L.depth.length, 22); assert.strictEqual(L.decompressor.length, 12);
     for (const tool of Object.keys(L)) for (const look of L[tool]) for (const p of P.TOOLS[tool].params) {
       const v = look.v[p.key];
       if (p.type === "float") assert.ok(v >= p.min && v <= p.max, tool + " " + look.name + " " + p.key + "=" + v);
       else if (p.type === "int") assert.ok(p.options.some(([o]) => o === v), look.name + " " + p.key);
       else assert.ok(/^#[0-9A-F]{6}$/i.test(v));
     }
+  });
+  await t("OBS 1.1: six tools in Lab order; shaders are Mac-safe (no GEN leftovers, array initialisers, #define)", () => {
+    assert.deepStrictEqual(Object.keys(P.TOOLS), ["dithers", "chroma", "depth", "halo", "decompressor", "scanline"]);
+    for (const tool of Object.keys(P.TOOLS)) {
+      const sh = B.shaderText(tool);
+      assert.ok(!/@GEN:/.test(sh), tool + " GEN marker left");
+      assert.ok(!/\]\s*=\s*\{/.test(sh), tool + " array initialiser");
+      assert.ok(!/^\s*#define/m.test(sh), tool + " #define");
+    }
+    const W = require("../obs/src/tools-wave2.js");
+    const st = W.fitStops([{ p: 0, c: "#000000" }, { p: 100, c: "#FFFFFF" }], 4);
+    assert.strictEqual(st.length, 4); assert.strictEqual(st[0][0], 0); assert.strictEqual(st[3][0], 100);
+    for (let i = 1; i < st.length; i++) assert.ok(st[i][0] >= st[i - 1][0]);
   });
   await t("OBS: SHA-256 and obs-websocket v5 auth string", () => {
     const W = require("../obs/src/obsws.js"), crypto = require("crypto");

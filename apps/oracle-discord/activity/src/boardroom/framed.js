@@ -62,7 +62,7 @@ export function framedRoom(cfg) {
       const frame = tableEl.querySelector("iframe");
       const alive = () => tableEl.classList.contains(cls) && tableEl.contains(frame);
       const toFrame = (m) => { try { frame.contentWindow.postMessage({ ag: 1, ...m }, location.origin); } catch (e) { /* frame gone */ } };
-      const houses = () => gambitHouses(state.prog, host().id);
+      const houses = () => gambitHouses(state.prog, host().id, state.scholar);
       let table = null, net = null, myHouse = houses()[0], mode = "mystical", opts = cleanOpts(cfg.options, {});
       const paid = new Set();
       const music = (m) => dispatchEvent(new CustomEvent("chamber:music", { detail: { mode: m } })); // Battle Grounds vs Board Room music

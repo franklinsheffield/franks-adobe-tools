@@ -1,4 +1,4 @@
-// Halo Lab 1.0.1 for OBS (obs-shaderfilter by Exeldro). Lab suite, MG-04.
+// Halo Lab 1.1.1 for OBS (obs-shaderfilter by Exeldro). Lab suite, MG-04.
 // Dreamy bloom: light spreads from the bright parts, with streaks and a tint.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 

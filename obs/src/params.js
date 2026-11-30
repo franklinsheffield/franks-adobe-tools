@@ -138,4 +138,11 @@ function uniformBlock(tool) {
   return lines.join("\n");
 }
 
-if (typeof module !== "undefined") module.exports = { TOOLS, defaults, buildLooks, uniformBlock, hexToRgba, scanlineFromPS, haloFromPS };
+// 1.1: Dithers, Chroma, Depth and Decompressor Lab (obs/src/tools-wave2.js); dock order = Lab code order
+const W2 = require("./tools-wave2.js");
+Object.assign(TOOLS, W2.TOOLS2);
+for (const k of Object.keys(TOOLS).sort((a, b) => TOOLS[a].code.split("-")[1] - TOOLS[b].code.split("-")[1])) { const T = TOOLS[k]; delete TOOLS[k]; TOOLS[k] = T; }
+const GEN = W2.GEN;
+function buildAllLooks(root) { return Object.assign(buildLooks(root), W2.buildLooks2(root, defaults)); }
+
+if (typeof module !== "undefined") module.exports = { TOOLS, GEN, defaults, buildLooks: buildAllLooks, uniformBlock, hexToRgba, scanlineFromPS, haloFromPS };
