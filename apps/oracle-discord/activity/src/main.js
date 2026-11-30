@@ -1326,7 +1326,13 @@ function sendEmote(id) {
   wheel.id = "emote-wheel"; wheel.className = "emote-wheel"; wheel.hidden = true; wheel.setAttribute("role", "menu");
   // the ring: your 7 most-used emotes, plus the emote book with all of them
   const ring = () => { const p = state.prog, mine = emoteSlots(p).map(emoteAny).map(hostEmote), all = [...mine, { id: "_book", e: "🔁", name: `Swap emotes (${emotesOwned(p).length} of ${ALL_EMOTES.length} collected)` }];
-    wheel.innerHTML = all.map((e, i) => `<button type="button" role="menuitem" style="--a:${(i / all.length) * 360 - 90}deg" data-emote="${e.id}" title="${e.name}" aria-label="${e.name}">${e.e}</button>`).join("");
+    // Two quarter-rings that open up and to the left of the button, sized to the pane, so every emote stays inside the
+    // Oracle's pane and can be tapped (playtest 2026-11-30: the full circle hung off the pane and only one or two worked).
+    const pr = pane.getBoundingClientRect(), R2 = Math.max(96, Math.min(128, Math.min(pr.width, pr.height) - 70)), R1 = Math.round(R2 * 0.56);
+    const inner = Math.min(3, all.length), outer = all.length - inner;
+    const at = (i) => { const ring2 = i >= inner, k = ring2 ? i - inner : i, n = ring2 ? outer : inner, r = ring2 ? R2 : R1;
+      const th = (Math.PI / 180) * (n > 1 ? 180 + (k * 90) / (n - 1) : 225); return [Math.round(r * Math.cos(th)), Math.round(r * Math.sin(th))]; };
+    wheel.innerHTML = all.map((e, i) => { const [x, y] = at(i); return `<button type="button" role="menuitem" style="--x:${x}px;--y:${y}px" data-emote="${e.id}" title="${e.name}" aria-label="${e.name}">${e.e}</button>`; }).join("");
     wheel.querySelectorAll("[data-emote]").forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); close(); if (b.dataset.emote === "_book") showStore("creator"); else sendEmote(b.dataset.emote); })); };
   pane.append(wheel, btn);
   const close = () => { wheel.hidden = true; btn.setAttribute("aria-expanded", "false"); };
