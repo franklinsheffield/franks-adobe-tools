@@ -65,6 +65,14 @@ Every speaking role is a human voice (Frank 2026-11-30; the synthesised store vo
 
 Bigger pools: answer openers per question type and the end of Go deeper (`answer.js`), the cross-Codex Go deeper lines including other traditions the member draws often (`game.js` `codexNotes`), per-personality deep / bottom / codex / first / fresh / again lines and more jokes (`persona-extras.js`), and each personality's own after-reading routine (`persona-specials.js`: rating, acceptance speech, roast, history lesson, stat sheet, red string, couplet, treasure map, recap reel).
 
+## Game music in the Proving Hall
+
+The Board Room games have their own music, like the battle rooms (Element Duel, Constellation Rummy) where your hero tracks take over. `GAME_MUSIC` in `activity/src/music.js` sets it:
+- **Board Room music** plays in the Board Room hub, in practice, in pass-and-play and against The Watcher.
+- **Battle Grounds music** plays once a House vs House game starts in a call (Alchemist's Gambit or Codex Clash), plus any hero tracks you own.
+
+Each game plays its own theme first (`GAME_TRACKS`: The Board Room, The Battle Grounds, The Alchemist's Gambit and Codex Clash, 90-second instrumentals made with ElevenLabs Music on 2026-11-30, levelled to the library's -16 LUFS), then the shared songs. These songs play whether or not you own them, the way a House's opening song does, and they are never added to your playlist. A room switches the music with `dispatchEvent(new CustomEvent("chamber:music", { detail: { mode: "battle" | "board" } }))`.
+
 ## Branded sound effects (ElevenLabs, pre-generated)
 
 `activity/src/chamber-sfx.js` plays the Chamber's own sound set across the whole Activity: every button (a soft brass-and-glass click, page-flick tabs, menu whooshes, a locked-drawer knock for disabled buttons), the loading door (candles as it loads, a bell when Enter wakes, the door and choir on Enter, then that House's own sting), the Essence store (shop bell, try-on swish, coins into the till), rewards and trophies, and the Board Room games (piece moves, captures, check, spells, your turn, win, lose, draw). The 30 cues are listed in `activity/src/sfx-cues.js` and were generated once with ElevenLabs sound effects (`node scripts/render-sfx.mjs`, about 15 credits a file), mastered with ffmpeg and kept as files in `activity/sfx/`, so playing them costs nothing.

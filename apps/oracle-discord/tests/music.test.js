@@ -47,3 +47,20 @@ test("the four themed records unlock their own way: runes, coins, daily streaks,
   p.gs = ["cipher"]; p.essence = 1000; p.daily = { duel: { best: 3 } }; p.boxes = 1;
   assert.deepEqual(checkUnlocks(p).map((t) => t.id).sort(), ["arcade-alley", "coin-drop-groove", "jade-cartridge-shop", "the-nordic-trading-post"]);
 });
+
+test("the Proving Hall's games have their own music: Board Room music, and Battle Grounds music in a House vs House call", async () => {
+  const { roomList, GAME_MUSIC, BOARD_ROOMS, trackOf, fileOf, musicOf } = await import("../activity/src/music.js");
+  const { existsSync } = await import("node:fs");
+  const p = {}; musicOf(p);
+  for (const id of [...GAME_MUSIC.board, ...GAME_MUSIC.battle]) {
+    assert.ok(trackOf(id), id); assert.ok(existsSync(new URL("../activity/" + fileOf(trackOf(id)), import.meta.url)), id + " file");
+  }
+  const { GAME_THEMES, GAME_TRACKS } = await import("../activity/src/music.js");
+  for (const t of GAME_TRACKS) assert.ok(existsSync(new URL("../activity/" + fileOf(t), import.meta.url)), t.id);
+  for (const r of BOARD_ROOMS) { const L = roomList(p, r); assert.equal(L[0], GAME_THEMES[r], r + " plays its own theme first"); assert.ok(GAME_MUSIC.board.every((id) => L.includes(id)), r); }
+  assert.deepEqual(roomList(p, "gambit", "battle"), GAME_MUSIC.battle);
+  musicOf(p).got.push("high-score-hero");
+  assert.deepEqual(roomList(p, "codexclash", "battle"), [...GAME_MUSIC.battle, "high-score-hero"], "owned hero tracks join the battle");
+  assert.equal(roomList(p, "seance"), null, "other rooms keep your playlist");
+  assert.deepEqual(roomList(p, "duel"), ["high-score-hero"], "the Oracle battle rooms work as before");
+});

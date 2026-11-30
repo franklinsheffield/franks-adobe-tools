@@ -36,7 +36,7 @@ export const STARTER = "ember-menu";
 export const BATTLE_ROOMS = ["duel", "rummy"];
 /** The store's id for a record sold on the Records shelf. */
 export const shopId = (t) => "rec-" + t.id;
-export const trackOf = (id) => ALL_TRACKS.find((t) => t.id === id || shopId(t) === id) || null;
+export const trackOf = (id) => ALL_TRACKS.find((t) => t.id === id || shopId(t) === id) || GAME_TRACKS.find((t) => t.id === id) || null;
 export const fileOf = (t) => `music/${t.id}.mp3`;
 
 /** The music settings in the member's progress (created on first use). on/vol: the always-there switch and volume. */
@@ -51,7 +51,7 @@ export function musicOf(p) {
 /** Does the member own this record? */
 export function hasTrack(p, t) {
   if (!t) return false;
-  if (t.how === "start") return true;
+  if (t.how === "start" || t.how === "game") return true; // game themes play in their rooms for everyone
   if (t.how === "shop") return (p.owned || []).includes(shopId(t)) || musicOf(p).got.includes(t.id);
   return musicOf(p).got.includes(t.id);
 }
@@ -77,6 +77,33 @@ export function moveInPlaylist(p, id, d) {
 }
 /** Battle music for a room: the hero tracks you own, or null (keep your playlist). */
 export const battleList = (p, roomId) => (BATTLE_ROOMS.includes(roomId) ? TRACKS.filter((t) => t.hero && hasTrack(p, t)).map((t) => t.id) : null);
+
+/** The Proving Hall's games (Frank 2026-11-30): dedicated music, like the battle rooms. The Board Room (the hub,
+ *  practice, pass-and-play and games against The Watcher) plays thinking music; the Battle Grounds (a House against
+ *  House game in a call) plays battle music, plus any hero tracks you own. These play whether or not you own the
+ *  records, the way a House's opening song does; they are not added to your playlist. */
+export const BOARD_ROOMS = ["boardroom", "gambit", "codexclash"];
+/** Themes made for the Proving Hall (ElevenLabs Music, 2026-11-30, 90 s each). Not records: they are never sold,
+ *  unlocked or put on a shelf, they just play in their rooms. */
+export const GAME_TRACKS = [
+  { id: "board-room-theme", title: "The Board Room", icon: "♟️", label: "#2E1E68", ink: "#E2B04A", how: "game" },
+  { id: "battle-grounds-theme", title: "The Battle Grounds", icon: "⚔️", label: "#7a1f2b", ink: "#ffe3c4", how: "game" },
+  { id: "gambit-theme", title: "The Alchemist's Gambit", icon: "☀️", label: "#C88A3A", ink: "#1a1030", how: "game" },
+  { id: "codex-clash-theme", title: "Codex Clash", icon: "🗂️", label: "#1f6f8a", ink: "#e9fbff", how: "game" },
+];
+/** Each game's own theme plays first, then the Board Room theme, then the shared songs. */
+export const GAME_THEMES = { boardroom: "board-room-theme", gambit: "gambit-theme", codexclash: "codex-clash-theme" };
+export const GAME_MUSIC = {
+  board: ["board-room-theme", "quasi-medieval-suite", "the-cipher-dance", "midnight", "night", "rainy", "calm-piano-1-vaporware"],
+  battle: ["battle-grounds-theme", "march-of-the-preobrazhensky-regiment-nes-remix", "forward-march"],
+};
+/** The music a room plays instead of your playlist, or null. mode "battle" = a House vs House game in a call. */
+export function roomList(p, roomId, mode = null) {
+  if (BATTLE_ROOMS.includes(roomId)) return battleList(p, roomId);
+  if (!BOARD_ROOMS.includes(roomId)) return null;
+  if (mode === "battle") return [...GAME_MUSIC.battle, ...TRACKS.filter((t) => t.hero && hasTrack(p, t)).map((t) => t.id)].filter((id) => trackOf(id));
+  return [...new Set([GAME_THEMES[roomId], ...GAME_MUSIC.board])].filter((id) => trackOf(id));
+}
 /** The next index in an endless loop. */
 export const nextIndex = (i, n, d = 1) => (n ? (((i + d) % n) + n) % n : 0);
 
