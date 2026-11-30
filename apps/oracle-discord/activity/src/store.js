@@ -5,6 +5,7 @@ import { SEASONAL } from "./character.js";
 // The slash commands in chat are never limited.
 import { CARD_BACK_ITEMS, migrateBacks } from "./cardbacks.js";
 import { ORACLE_VOICES, RETIRED_VOICES } from "./voices.js";
+import { roleReady } from "./voicebank.js";
 const today = (d = new Date()) => d.toLocaleDateString("en-CA");
 
 export const DAILY = [{ rank: "Seeker", n: 1 }, { rank: "Initiate", n: 3 }, { rank: "Adept", n: 5 }, { rank: "Magus", n: Infinity }, { rank: "Oracle-touched", n: Infinity }];
@@ -178,8 +179,12 @@ function migrateIds(p) {
 }
 export function ensureFree(p) { p.owned = p.owned || []; migrateIds(p); migrateBacks(p); for (const id of STORE.filter((s) => s.price === 0).map((s) => s.id)) if (!p.owned.includes(id)) p.owned.push(id); for (const [k, id] of [["outfit", "midnight"], ["avatar", "classic"], ["flame", "goldflame"], ["voice", "oracle-warm"], ["persona", "mystic"], ["cardback", "cb-deck"], ["vibe", "chamber"], ["gem", "gem-quartz"]]) if (!p[k]) p[k] = id; return p; }
 export const item = (id) => STORE.find((s) => s.id === id);
+/** The voice role an Oracle voice or personality speaks with, or null (Mystic uses the equipped Oracle voice). */
+export const voiceRoleOf = (it) => (!it ? null : it.kind === "voice" ? "oracle:" + it.id : it.kind === "persona" && it.id !== "mystic" ? "persona:" + it.id : null);
+/** Frank 2026-11-30: a voice or personality whose lines are not all recorded yet is locked (not for sale); its sample plays. */
+export const voiceLocked = (id, ready) => { const r = voiceRoleOf(item(id)); return !!r && !roleReady(r, ready); };
 export function buy(p, id) {
-  const it = item(id); if (!it || p.owned.includes(id) || (p.essence || 0) < it.price) return false;
+  const it = item(id); if (!it || p.owned.includes(id) || (p.essence || 0) < it.price || voiceLocked(id)) return false;
   p.essence -= it.price; p.owned.push(id); return true;
 }
 

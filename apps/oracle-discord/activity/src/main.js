@@ -23,9 +23,9 @@ import { chime, trance, deepen } from "./voice-sfx.js";
 import { answer, quip, deeperPages, bottomLine } from "./answer.js";
 import { themeOf } from "./codexthemes.js";
 import { CARD_BACK, cardBackSvg } from "./cardbacks.js";
-import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, departments, deptOf, kindLabel, goodsOf, ensureFree, item, buy, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
+import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, departments, deptOf, kindLabel, goodsOf, ensureFree, item, buy, voiceLocked, voiceRoleOf, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
 import { setVoiceStyle, sampleVoice, checkout, rimshot, cardDeal, sting } from "./voice-sfx.js";
-import { playClip, stopClip } from "./voicebank.js";
+import { playClip, stopClip, playSample } from "./voicebank.js";
 import { rolesFor } from "./voices.js";
 import { seance, codexHtml as seanceCodex } from "./seance/room.js";
 import { room as decoder, decoderCodex } from "./decoder/room.js";
@@ -300,7 +300,7 @@ function keepLine() { const t = (say.full || $("say").textContent).trim(); say.f
 /** Speak a line. With keep, earlier lines of the same reading stay above it; without, the box starts clean. */
 /** Who is speaking, for the human voice recordings (voices.js): a bought personality, else the House host, else the Oracle's voice. */
 const voiceRole = () => rolesFor({ host: HOST().id, persona: (state.prog && state.prog.persona) || "mystic", voice: (state.prog && state.prog.voice) || "oracle-warm" });
-function say(text, done, { keep = false, role = null } = {}) {
+function say(text, done, { keep = false, role = null, sample = null } = {}) {
   text = rename(text);
   clearTimeout(typing); const el = $("say"), box = $("feed"), teller = $("teller");
   keepLine(); const said = $("said"); while (said.children.length > 40) said.firstElementChild.remove(); // the conversation stays readable: earlier lines scroll up
@@ -315,7 +315,7 @@ function say(text, done, { keep = false, role = null } = {}) {
   say.finish = null;
   const sm = speechMode(), pace = (sm === "slow" ? 1.7 : sm === "fast" ? 0.45 : 1) * (plan && plan.slow ? 1.3 : 1); // dreamy lines are said a little slower
   // A recorded human voice for this line, when there is one: it plays and the text-box tick stays quiet.
-  const voiced = !isMuted() && playClip(role || voiceRole(), plain, state.name);
+  const voiced = !isMuted() && (sample ? playSample(sample) : playClip(role || voiceRole(), plain, state.name));
   if (reduced || sm === "off") { el.textContent = plain; stop(); follow(); done && done(); return; }
   /** Skip: show the whole line now (no more typing or blips), then carry on as if it finished. */
   say.finish = () => { say.finish = null; clearTimeout(typing); stopClip(); el.textContent = plain; stop(); follow(); done && done(); };
@@ -860,6 +860,7 @@ function showStore(tab = "outfit", opener = null) {
     const act = on ? `<button class="c small" type="button" disabled>✓ ${ACTIVE_KINDS.includes(k) ? "Active" : "Wearing"}</button>`
       : own ? `<button class="c small" type="button" data-w="${it.id}">${k === "record" ? "▶ Play" : "Use"}</button>`
       : it.earned ? `<span class="note">🔒 ${esc(it.how)}</span>`
+      : voiceLocked(it.id) ? `<span class="note">🔒 Still being recorded. Press Hear for a sample</span>`
       : (() => { const pr = priceNow(it.id); return pr == null ? `<span class="note">Not on sale this week</span>` : `<button class="c small main" type="button" data-buy="${it.id}" ${p.essence >= pr ? "" : "disabled"}>${pr < it.price ? `<s>${it.price}</s> ` : ""}💎 ${pr}</button>`; })();
     const tryBtn = k === "record" ? `<button class="c small" type="button" data-listen="${it.id}">▶ Listen</button>` : k === "voice" ? `<button class="c small" type="button" data-hear="${it.id}">▶ Hear</button>` : k === "persona" ? `<button class="c small" type="button" data-hearp="${it.id}">▶ Hear</button>` : on ? "" : `<button class="c small${tri ? " on" : ""}" type="button" data-try="${it.id}">${tri ? "✓ Trying on" : "👁 Try on"}</button>`;
     return `<div class="shop-card${on ? " on" : ""}${tri ? " try" : ""}${it.rare ? " rare" : ""}" style="--i:${i}">${thumb(it)}<div class="sc-body"><b>${esc(it.name)}</b>${tab === "haunted" ? `<span class="sc-tag">${kindLabel(k)}</span>` : ""}${it.note ? `<span class="note">${esc(it.note)}</span>` : ""}<div class="sc-acts">${tryBtn}${act}</div></div></div>`; };
@@ -913,9 +914,10 @@ function showStore(tab = "outfit", opener = null) {
   $("ui").querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { trying = null; showStore.deck = null; showStore(b.dataset.tab, talk(b.dataset.tab, "open")); }));
   $("ui").querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { trying = null; wear(b.dataset.w); const it = lookItem(b.dataset.w); showStore(tab, talk(it.kind, "tryon", it)); }));
   $("ui").querySelectorAll("[data-listen]").forEach((b) => (b.onclick = () => { const it = item(b.dataset.listen); player.preview(b.dataset.listen); say(talk("record", "tryon", it)); }));
-  $("ui").querySelectorAll("[data-hearp]").forEach((b) => (b.onclick = () => { const it = item(b.dataset.hearp), Q = persona(it.id);
+  const hearSample = (id) => { const it = item(id); say(`A sample of ${it.name}. The full recording is on its way.`, null, { sample: voiceRoleOf(it) }); };
+  $("ui").querySelectorAll("[data-hearp]").forEach((b) => (b.onclick = () => { if (voiceLocked(b.dataset.hearp)) return hearSample(b.dataset.hearp); const it = item(b.dataset.hearp), Q = persona(it.id);
     say(`${talk("persona", "tryon", it)} ${line(Q, "greet", { name: state.name }) || greeting(state.name)} ${personaQuip(it.id, state.name, []) || quip("iching", state.name, [])}`, null, { role: "persona:" + it.id }); }));
-  $("ui").querySelectorAll("[data-hear]").forEach((b) => (b.onclick = () => say(talk("voice", "tryon", item(b.dataset.hear)), null, { role: "oracle:" + b.dataset.hear })));
+  $("ui").querySelectorAll("[data-hear]").forEach((b) => (b.onclick = () => voiceLocked(b.dataset.hear) ? hearSample(b.dataset.hear) : say(talk("voice", "tryon", item(b.dataset.hear)), null, { role: "oracle:" + b.dataset.hear })));
   $("ui").querySelectorAll("[data-cr]").forEach((b) => (b.onclick = () => { const L = (p.look ||= {}); L[b.dataset.cr] = b.dataset.v; saveProgress(); applyLook(); flourish("avatar"); mood.emote(b.dataset.cr === "iris" || b.dataset.cr === "pupil" ? "wink" : "joy", { quiet: true }); showStore("creator", "Ooh. Let me see in the glass."); }));
   $("ui").querySelectorAll("[data-slot]").forEach((b) => (b.onclick = () => slotTap(b.dataset.slot)));
   $("ui").querySelectorAll("[data-cr-reset]").forEach((b) => (b.onclick = () => { p.look = {}; saveProgress(); applyLook(); showStore("creator", "Back to my natural look. Classic."); }));

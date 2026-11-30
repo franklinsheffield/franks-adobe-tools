@@ -65,3 +65,18 @@ test("questions rise, statements fall, shouting is louder, moods colour the voic
   assert.ok(at(0, VOICE_MOOD.angry).pitch < at(0).pitch); assert.ok(at(0, VOICE_MOOD.joy).pitch > at(0).pitch); assert.ok(at(0, VOICE_MOOD.sleepy).dur > at(0).dur);
   for (const m of Object.keys(VOICE_MOOD)) assert.ok(MOODS[m] && EMOTE_SFX[m], m);
 });
+
+test("bracket cues are never spoken: pauses become an ellipsis, other cues are dropped", async () => {
+  const { script, cleanCues } = await import("../activity/src/voicebank.js");
+  assert.equal(cleanCues("Hello. [soft laugh] Sit down."), "Hello. Sit down.");
+  assert.doesNotMatch(script("Wait [pause] there, {name}. [whispers] Quiet.", "friend"), /\[|\]/);
+});
+
+test("a voice or personality without every line recorded is locked and can't be bought; Mystic never locks", async () => {
+  const { voiceLocked, voiceRoleOf, item, buy } = await import("../activity/src/store.js");
+  assert.equal(voiceRoleOf(item("pirate")), "persona:pirate"); assert.equal(voiceRoleOf(item("mystic")), null);
+  assert.equal(voiceLocked("pirate", []), true); assert.equal(voiceLocked("pirate", ["persona:pirate"]), false); assert.equal(voiceLocked("mystic", []), false);
+  const { READY } = await import("../activity/src/voice-manifest.js");
+  const p = { owned: [], essence: 9999 };
+  assert.equal(buy(p, "oracle-bright"), READY.includes("oracle:oracle-bright"));
+});
