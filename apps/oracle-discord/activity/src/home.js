@@ -9,6 +9,7 @@ export const HOME_TABS = [
   { id: "question", emoji: "❓", label: "Ask a question", blurb: "Cast coins, runes, bones or chains for one question" },
   { id: "birth", emoji: "🌌", label: "Your birth", blurb: "Readings from the day you were born" },
   { id: "play", emoji: "🎲", label: "Play & learn", blurb: "Games about real magic and real science" },
+  { id: "board", emoji: "♟️", label: "The Board Room", blurb: "Board games for the Five Houses: in a call, on one screen, or against the Oracle. The Arcade is coming soon" },
   { id: "toys", emoji: "✨", label: "Just for fun", blurb: "Things to make, keep and share. No scores, no losing" },
   { id: "study", emoji: "📖", label: "Study", blurb: "Your House handbook and a guide for every game: how to play, tips and the real facts" },
   { id: "things", emoji: "🧳", label: "Your things", blurb: "The store, your trophies and Grimoire, this House's collections, and the sound" },
@@ -26,6 +27,7 @@ export function homeItems(systems, rooms, study, house = null, things = []) {
     question: systems.filter((s) => s.kind === "cast" && !s.row).map(sys),
     birth: systems.filter((s) => s.kind === "birth").map(sys),
     play: rooms.filter((r) => !r.row).map(room),
+    board: rooms.filter((r) => r.row === "board").map(room), // The Board Room (boardroom/): open to every House
     toys: rooms.filter((r) => r.row === "toy").map(room), // the House toys (toys/): no scores
     study: [...(house ? [{ kind: "study", id: "house", emoji: "📖", label: house.title, hint: `${house.name}: how this House works` }] : []),
       ...study.filter((x) => rooms.some((r) => r.id === x.room)).map((x) => ({ kind: "study", id: x.room, emoji: x.emoji, label: x.name, hint: "How to play, tips and the real facts" }))],
