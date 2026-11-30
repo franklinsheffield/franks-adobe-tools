@@ -92,7 +92,8 @@ export function cleanSetup(game, st) {
   const R = REFEREES[game], x = st && typeof st === "object" ? st : {}, h = x.houses || {}, n = x.names || {}, opts = R.opts(x.opts);
   const keys = seatKeysOf(R, opts), houses = {}, names = {};
   for (const k of keys) { houses[k] = pick(h[k], HOUSES, "oracle"); names[k] = String(n[k] || (k === "w" ? "Sol" : k === "b" ? "Luna" : "The Watcher")).slice(0, 40); }
-  return { mode: x.mode === "classical" ? "classical" : "mystical", houses, opts, names,
+  // ranked + stake: a Battle Grounds game and its House-point stake (src/boardroom/wagers.js); the Worker keeps the points, the table only carries them
+  return { mode: x.mode === "classical" ? "classical" : "mystical", houses, opts, names, ranked: !!x.ranked, stake: [0, 5, 10, 25, 50].includes(x.stake) ? x.stake : 0,
     matchId: String(x.matchId || "").replace(/[^\w-]/g, "").slice(0, 60) || "ref-" + Date.now().toString(36) };
 }
 /** Who may sit: every seat is a member of the call (each in one seat only), or, in games with more seats, The Watcher.

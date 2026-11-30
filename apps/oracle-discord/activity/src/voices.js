@@ -104,6 +104,12 @@ export const HOST_VOICES = {
     alts: [brief("General American", "Male, 35-40", "arena announcer", "bold, measured, impartial", "Strong, clear baritone. Deliberate pacing with a lift on the announcement, never shouting."),
       brief("with a soft Scottish accent", "Male, 30-35", "fencing-match referee", "calm, precise, dry", "Smooth, even timbre. Short, exact sentences with a dry pause before the verdict.")],
     preview: "On the field, challenger. House against House, and every result is written down. [pause] Stakes are set. Both Houses, equal. I favour no one. Make your move… Match to the Observatory. Shake hands, and come back stronger." },
+  // The Watcher: the Arcade's AI opponent and the eye on the logo. Speaks only its lines inside the board games (boardroom/arcade-voice.js).
+  watcher: { who: "The Watcher (it)", archetype: "the all-seeing opponent", address: "player", guidance: 40, settings: S(0.7, 0.25, 0.92),
+    brief: brief("General American", "Gender-neutral, 50-60, low and mid-pitched", "ancient all-seeing game master", "calm, amused, patient", "Low, smooth, resonant voice with precise diction. Slow, unhurried pacing, every sentence measured, quietly amused, never menacing."),
+    alts: [brief("with a soft British accent", "Male, 60-65", "timeless watcher of games", "serene, dry, knowing", "Deep, velvety, quiet voice. Deliberate pacing with long, calm pauses and a dry smile."),
+      brief("General American", "Female, 50-55", "ancient oracle of strategy", "composed, curious, faintly amused", "Cool, clear, low voice. Even, slow pacing, close and quiet, like speaking from behind a veil.")],
+    preview: "I have watched ten thousand games. Show me one I have not seen. [pause] The board is set. I am already looking three moves ahead… are you? Well taken. I will remember that. The eye bows. Take your victory to your House." },
 };
 for (const v of ORACLE_VOICES) v.preview = ORACLE_PREVIEW;
 

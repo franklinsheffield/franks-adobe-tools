@@ -10,6 +10,7 @@ import { playCue } from "../chamber-sfx.js";
 import { reportResult } from "../rivals.js";
 import { gambitHouses } from "../gambit/room.js";
 import { HN, payFor } from "./framed.js";
+import { hearFrame } from "./arcade-voice.js";
 
 const GAME = "star-pilgrimage", PAGE = "games/star-pilgrimage?embed=1", CLS = "framed-starpilgrimage", MIN = 20, WATCHER = "watcher";
 export const SP_SEATS = { 2: [0, 3], 3: [0, 2, 4], 4: [1, 2, 4, 5], 6: [0, 1, 2, 3, 4, 5] };
@@ -36,6 +37,7 @@ export const starPilgrimage = {
     tableEl.className = `table framed ${CLS}`;
     tableEl.innerHTML = `<iframe title="Star Pilgrimage" src="${PAGE}"></iframe>`;
     const frame = tableEl.querySelector("iframe");
+    hearFrame(frame);
     const alive = () => tableEl.classList.contains(CLS) && tableEl.contains(frame);
     const toFrame = (m) => { try { frame.contentWindow.postMessage({ ag: 1, ...m }, location.origin); } catch (e) { /* frame gone */ } };
     const music = (m) => dispatchEvent(new CustomEvent("chamber:music", { detail: { mode: m } }));
