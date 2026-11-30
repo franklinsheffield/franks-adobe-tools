@@ -6,7 +6,7 @@
 /** Every Board Room game. room: the Chamber room id once it is live. */
 export const BOARD_GAMES = [
   { id: "codexclash", room: "codexclash", name: "Codex Clash", emoji: "🗂️", status: "live", players: "2–5 Houses, or you vs the Oracle", blurb: "Flashcards by category. Claim the most categories for your House." },
-  { id: "alchemists-gambit", name: "The Alchemist's Gambit", emoji: "♟️", status: "soon", players: "2 players", blurb: "Chess, with a Mystical mode and a spellbook for each House." },
+  { id: "alchemists-gambit", room: "gambit", name: "The Alchemist's Gambit", emoji: "♟️", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Chess, with a Mystical mode and a spellbook for each House." },
   { id: "sigil-crossing", name: "Sigil Crossing", emoji: "⛀", status: "soon", players: "2 players", blurb: "Checkers, plus a Three Planes variant." },
   { id: "watchers-web", name: "The Watcher's Web", emoji: "⚫", status: "soon", players: "2 players", blurb: "Go on a cosmic board: Black Holes against Stars." },
   { id: "five-pointed", name: "Five Pointed", emoji: "✴️", status: "soon", players: "2 players", blurb: "Five in a row, with eclipsed points in Mystical mode." },
@@ -43,7 +43,7 @@ export const boardroom = {
     const draw = () => { tableEl.className = "table boardroom"; tableEl.innerHTML = boardHtml(esc); };
     function hub(line) {
       draw();
-      say(line || `Welcome to the Board Room, ${state.name}. Pull up a chair. Codex Clash is open tonight, and more boards are being carved.`);
+      say(line || `Welcome to the Board Room, ${state.name}. Pull up a chair. Codex Clash and the Alchemist's Gambit are open tonight, and more boards are being carved.`);
       ui(`<div class="cx-top"><b>♟️ The Board Room</b> · ${BOARD_GAMES.filter((g) => g.status === "live").length} open · ${BOARD_GAMES.filter((g) => g.status !== "live").length} coming soon</div>
         <div class="choices col">${BOARD_GAMES.map((g) => `<button class="c${g.status === "live" ? " main" : ""}" type="button" data-g="${g.id}"><b>${g.emoji} ${esc(g.name)}</b>${g.status === "live" ? "" : " <span class=\"note\">coming soon</span>"}<br><small>${esc(g.blurb)} ${esc(g.players)}.</small></button>`).join("")}
         <button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">coming soon</span><br><small>${esc(ARCADE.blurb)}</small></button></div>
