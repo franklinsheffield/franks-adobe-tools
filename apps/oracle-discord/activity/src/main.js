@@ -443,6 +443,9 @@ function greet() {
   const hush = state.hushHello; state.hushHello = false;
   if (needsDoors(state.prog, state.gate)) return showDoors();
   if (!houseOpen()) return visitor();
+  // The Proving Hall's hosts (hosts/hall.js) show only the multiplayer board games: their home IS the Board Room hub (Frank 2026-11-30).
+  // At launch from a hall channel hallStart() opens it (or the game a forum post picked), so greet stays out of its way.
+  if (HOST().hall) { if (!state.inRoom && !cine.mid && hallOf(state.channelId) && !state.hallReady) return; return openRoom("boardroom", hallArg()); }
   if (!cine.mid && (state.inRoom || $("ui").querySelector(".depts"))) return cine(CINE.home, greet);
   state.inRoom = null; delete document.body.dataset.room; player.room(null); idle.on = true; idleReset();
   clearReading(); table.idle(); cap("");
@@ -575,6 +578,7 @@ function award(xp = 0, essence = 0) {
   return { rankUp, levelUp };
 }
 function openRoom(id, arg = null) {
+  if (id === "boardroom" && HOST().hall && !(arg && arg.host)) arg = { ...hallArg(), ...(arg || {}) }; // a game's "♟️ The Board Room" button keeps the twin's room
   const r = ROOMS.find((x) => x.id === id); if (!r) return greet();
   if (!houseOpen() && id !== tasterOf(HOST()).id) return visitor(); // visitor mode: only the House's taster game
   if (state.inRoom !== id && !cine.mid) return cine(CINE.room, () => openRoom(id, arg));
@@ -1500,6 +1504,7 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   if (state.token) wireLiveVoice();
   loadStep("Finding your seat…", 35);
   setHost(hostFor({ channelId: state.channelId, search: location.search })); dressHouse();
+  if (HOST().hall) { const d = $("doors-btn"); d.textContent = "♟️ Tables"; d.title = d.ariaLabel = `Back to ${HOST().house}'s tables`; }
   await loadProgress(); loadStep("Counting your Essence…", 55);
   await checkBoost();
   await checkWallet();
@@ -1513,14 +1518,14 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   await Promise.all([document.fonts ? document.fonts.ready.catch(() => {}) : null, warmGreeting(), new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))]);
   { const b = $("enter"); b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = b.dataset.cta; b.classList.add("ready"); gate.classList.remove("loading"); }
   let entered = false; // a double tap on the door must not open it (and greet) twice
-  const enter = () => { if (entered) return; entered = true; state.hushHello = !!hallOf(state.channelId); unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
+  const enter = () => { if (entered) return; entered = true; state.hushHello = !!hallOf(state.channelId); unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(HOST().opener || OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
   $("enter").onclick = enter; $("enter").focus();
   if (!reduced && !LITE) gate.onpointermove = (e) => { gate.style.setProperty("--px", ((e.clientX / innerWidth) - 0.5).toFixed(3)); gate.style.setProperty("--py", ((e.clientY / innerHeight) - 0.5).toFixed(3)); };
 })();
 
 /** Launched from a Proving Hall channel (Enter button or /play in #♟️-board-room, #⚔️-battle-grounds or its voice room): go straight to the Board Room. */
 async function hallStart() {
-  const hall = hallOf(state.channelId);
+  const hall = hallOf(state.channelId); state.hallReady = true; // from now on greet() opens the hub itself
   if (!hall) return forumStart();
   if (needsDoors(state.prog, state.gate) || !houseOpen()) return;
   // Sent here by a ♟-board-room-games post's Enter button (Discord can't launch in forum posts): open the game picked there.
@@ -1528,8 +1533,10 @@ async function hallStart() {
   const g = j && j.game && BOARD_GAMES.find((x) => x.id === j.game);
   if (state.inRoom) return;
   if (g && g.status === "live" && g.room && ROOMS.some((r) => r.id === g.room)) return openRoom(g.room);
-  openRoom("boardroom", { hall });
+  openRoom("boardroom", { ...hallArg(), hall });
 }
+/** Where the Board Room hub opens from: the hall channel's welcome line and which twin hosts it (null under a House host). */
+function hallArg() { return { hall: hallOf(state.channelId) || HOST().hall || "board", host: HOST().hall || null }; }
 /** Launched from a ♟-board-room-games post (src/board-forum.js): open that post's game, or the Board Room if it isn't live yet. */
 async function forumStart() {
   if (!state.token || !state.channelId || needsDoors(state.prog, state.gate) || !houseOpen()) return;
@@ -1537,7 +1544,7 @@ async function forumStart() {
   if (!j || !j.game || state.inRoom) return; // not a forum post, or the member already walked into a room
   const g = BOARD_GAMES.find((x) => x.id === j.game);
   if (g && g.status === "live" && g.room && ROOMS.some((r) => r.id === g.room)) return openRoom(g.room);
-  openRoom("boardroom", { hall: "board" });
+  openRoom("boardroom", { hall: "board", host: HOST().hall || null });
 }
 
 // ---- one Essence (wallet.js): Essence earned outside the game (Scholar's Path, Trial prizes) is paid in here ----
@@ -1578,7 +1585,7 @@ async function checkBoost() {
 // ---- the House gate (levels.js, doors.js): Server level, the Five Doors, visitor mode, bot role sync ----
 // Off unless the Worker's HOUSE_GATE is "on": then picks lock Houses and the bot keeps the member's roles in step.
 { const st = document.createElement("style"); st.id = "doors-css"; st.textContent = DOORS_CSS; document.head.appendChild(st); }
-const houseOpen = () => canEnter(state.prog, HOST().id, state.gate);
+const houseOpen = () => !!HOST().hall || canEnter(state.prog, HOST().id, state.gate); // the Proving Hall's rooms are open to every member
 /** The one game a visitor may play here: the House's daily game, or the Oracle's card of the day. */
 function tasterOf(h) { const r = h.daily && ROOMS.find((x) => x.id === h.daily); return r ? { id: r.id, emoji: r.emoji, label: r.label } : { id: "", emoji: "🃏", label: "today's card", sys: "tarot" }; }
 function gamesOf(h) {

@@ -44,13 +44,23 @@ const CSS = () => `
 .br-g.live{border-color:var(--gold);box-shadow:0 0 16px #E2B04A44}.br-g.live i{border-color:var(--teal);color:var(--teal)}
 .br-door{border:2px dashed var(--pink);border-radius:14px;padding:6px 12px;margin-bottom:22px;color:var(--fg);text-align:center;max-width:640px;width:100%;background:#FF4FB30f}
 .br-door b{font:700 15px "Orbitron",var(--display);color:var(--pink);letter-spacing:.12em}
+.br-host{font:600 12px var(--body);letter-spacing:.14em;text-transform:uppercase;color:#22E5FF}
+.table.boardroom.tw-battle{background:radial-gradient(ellipse at 50% 10%,#7A1F2B 0%,#2a0a14 55%,#0E0B1A 100%)}
+.tw-battle .br-host{color:#FF3DB8}.tw-battle .br-g.live{box-shadow:0 0 16px #FF3DB844}.tw-battle .br-g.live i{border-color:#FF3DB8;color:#FF3DB8}
+.tw-board .br-g.live i{border-color:#22E5FF;color:#22E5FF}
 `;
 const styleOnce = () => { if (document.getElementById("br-style")) return; const s = document.createElement("style"); s.id = "br-style"; s.textContent = CSS(); document.head.append(s); };
 
-export function boardHtml(esc) {
-  return `<div class="br-sign">♟️ THE BOARD ROOM</div><div class="br-sub">Board games for the Five Houses. Play in a call, on one screen, or against the Oracle.</div>
+/** The two Proving Hall rooms as the Morrow Twins host them (hosts/hall.js). Only the multiplayer board games show there. */
+const TWIN = {
+  board: { sign: "♟️ THE BOARD ROOM", host: "Casual tables · hosted by Ilsa Morrow", sub: "Every board game, just for play. Practise against The Watcher or play someone in the call. Nothing here is ranked." },
+  battle: { sign: "⚔️ THE BATTLE GROUNDS", host: "Ranked · House against House · Kael Morrow keeps the score", sub: "Every game here is played in a call against another House. Results count for your House." },
+};
+export function boardHtml(esc, twin = null) {
+  const T = TWIN[twin];
+  return `<div class="br-sign">${T ? T.sign : "♟️ THE BOARD ROOM"}</div>${T ? `<div class="br-host">${esc(T.host)}</div>` : ""}<div class="br-sub">${T ? esc(T.sub) : "Board games for the Five Houses. Play in a call, on one screen, or against the Oracle."}</div>
     <div class="br-grid">${BOARD_GAMES.map((g) => `<div class="br-g ${g.status}"><div class="e">${g.emoji}</div><b>${esc(g.name)}</b><i>${g.status === "live" ? "Open" : "Coming soon"}</i></div>`).join("")}</div>
-    <div class="br-door"><b>${ARCADE.emoji} ${esc(ARCADE.name.toUpperCase())}</b><div class="br-sub">${esc(ARCADE.blurb)} Coming soon.</div></div>`;
+    ${T ? "" : `<div class="br-door"><b>${ARCADE.emoji} ${esc(ARCADE.name.toUpperCase())}</b><div class="br-sub">${esc(ARCADE.blurb)} Coming soon.</div></div>`}`;
 }
 
 export const boardroom = {
@@ -58,28 +68,32 @@ export const boardroom = {
   blurb: "Every board game in the Chamber, and the Arcade coming soon",
   open(ctx) {
     const { $, esc, say, ui, cap, clearReading, state, greet, tableEl } = ctx;
-    styleOnce(); clearReading(); cap("♟️ The Board Room");
-    const draw = () => { tableEl.className = "table boardroom"; tableEl.innerHTML = boardHtml(esc); };
+    // twin: "board" | "battle" when a Morrow twin hosts (launched in #♟️-board-room / #⚔️-battle-grounds); null inside a House.
+    const twin = (ctx.arg && TWIN[ctx.arg.host] && ctx.arg.host) || null, battle = twin === "battle";
+    styleOnce(); clearReading(); cap(battle ? "⚔️ The Battle Grounds" : "♟️ The Board Room");
+    const draw = () => { tableEl.className = `table boardroom${twin ? " tw-" + twin : ""}`; tableEl.innerHTML = boardHtml(esc, twin); };
     // How the next game opens (playtest 2026-11-30: one place to pick a game and who you play it with). "call" opens the
     // game's table for everyone in this Activity; launched from the Battle Grounds or the Proving Hall voice room it starts there.
-    let how = ctx.arg && (ctx.arg.hall === "battle" || ctx.arg.hall === "voice") ? "call" : "solo";
+    // In the Battle Grounds every game is House against House in a call (Frank 2026-11-30: the ranked room), so "call" is fixed there.
+    let how = battle || (ctx.arg && (ctx.arg.hall === "battle" || ctx.arg.hall === "voice")) ? "call" : "solo";
     function hub(line) {
       draw();
       say(line || `Welcome to the Board Room, ${state.name}. Pull up a chair. ${BOARD_GAMES.filter((g) => g.status === "live").length} games are open tonight, and more boards are being carved.`);
-      ui(`<div class="cx-top"><b>♟️ The Board Room</b> · ${BOARD_GAMES.filter((g) => g.status === "live").length} open · ${BOARD_GAMES.filter((g) => g.status !== "live").length} coming soon</div>
-        <div class="group">How do you want to play?</div>
-        <div class="choices"><button class="c${how === "solo" ? " main" : ""}" type="button" data-how="solo">🕯️ On my own</button><button class="c${how === "call" ? " main" : ""}" type="button" data-how="call">⚔️ With someone in this call</button></div>
-        ${how === "call" ? `<div class="note">Pick a game: it opens a table everyone in this Activity can sit at or watch.${ctx.arg && ctx.arg.hall === "battle" ? " In the Battle Grounds only House against House counts." : ""}</div>` : ""}
+      const open = BOARD_GAMES.filter((g) => g.status === "live").length, soon = BOARD_GAMES.length - open;
+      ui(`<div class="cx-top"><b>${battle ? "⚔️ The Battle Grounds" : "♟️ The Board Room"}</b> · ${open} open${soon ? ` · ${soon} coming soon` : ""}${battle ? " · Ranked" : twin ? " · Casual" : ""}</div>
+        ${battle ? `<div class="note">Ranked: play someone from another House in this call. Kael calls every result for the Houses.</div>` : `<div class="group">How do you want to play?</div>
+        <div class="choices"><button class="c${how === "solo" ? " main" : ""}" type="button" data-how="solo">🕯️ ${twin ? "Practise against The Watcher" : "On my own"}</button><button class="c${how === "call" ? " main" : ""}" type="button" data-how="call">⚔️ With someone in this call</button></div>`}
+        ${how === "call" && !battle ? `<div class="note">Pick a game: it opens a table everyone in this Activity can sit at or watch.${ctx.arg && ctx.arg.hall === "battle" ? " In the Battle Grounds only House against House counts." : ""}${twin ? " Casual: nothing here is ranked or staked. For ranked games, go to #⚔️-battle-grounds." : ""}</div>` : ""}
         <div class="choices col">${BOARD_GAMES.map((g) => `<button class="c${g.status === "live" ? " main" : ""}" type="button" data-g="${g.id}"><b>${g.emoji} ${esc(g.name)}</b>${g.status === "live" ? "" : " <span class=\"note\">coming soon</span>"}<br><small>${esc(g.blurb)} ${esc(g.players)}.</small></button>`).join("")}
-        <button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">coming soon</span><br><small>${esc(ARCADE.blurb)}</small></button></div>
-        <div class="note">Board Room games pay ✦ for playing. They never pay 💎 Essence.</div>
-        <div class="choices"><button class="c" type="button" id="back">✦ Back</button></div>`);
+        ${twin ? "" : `<button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">coming soon</span><br><small>${esc(ARCADE.blurb)}</small></button>`}</div>
+        <div class="note">${battle ? "Battle Grounds" : "Board Room"} games pay ✦ for playing. They never pay 💎 Essence.</div>
+        ${twin ? "" : `<div class="choices"><button class="c" type="button" id="back">✦ Back</button></div>`}`);
       $("ui").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { const g = BOARD_GAMES.find((x) => x.id === b.dataset.g);
         if (g.status === "live") return ctx.go(g.room, how === "call" ? { mode: "call" } : undefined);
         hub(`${g.name} isn't on the table yet. It's being carved now; it will open here first.`); }));
       $("ui").querySelectorAll("[data-how]").forEach((b) => (b.onclick = () => { how = b.dataset.how; hub(how === "call" ? "Choose the board, and I'll set the table for your call." : null); }));
-      $("br-arcade").onclick = () => hub("The Arcade is next door, still behind a curtain. When the lights come on, you'll hear it.");
-      $("back").onclick = greet;
+      if ($("br-arcade")) $("br-arcade").onclick = () => hub("The Arcade is next door, still behind a curtain. When the lights come on, you'll hear it.");
+      if ($("back")) $("back").onclick = greet;
     }
     hub(ctx.arg && ctx.arg.hall ? hallLine(ctx.arg.hall, state.name) : null);
   },

@@ -65,5 +65,5 @@ test("launching from a Proving Hall channel opens the Board Room with a hall lin
   assert.match(hallLine("battle", "Ada"), /House against House/);
   const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
   assert.match(js, /greet\(\); hallStart\(\);/);
-  assert.match(js, /openRoom\("boardroom", \{ hall \}\)/);
+  assert.match(js, /openRoom\("boardroom", \{ \.\.\.hallArg\(\), hall \}\)/);
 });

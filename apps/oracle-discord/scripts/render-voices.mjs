@@ -15,7 +15,7 @@ import { ROLES, castOf } from "../activity/src/voices.js";
 import { lineKey, script, renderable, speakable, cleanCues } from "../activity/src/voicebank.js";
 import { PERSONAS } from "../activity/src/personas.js";
 import { HOUSE_PERSONAS } from "../activity/src/hosts/house-personas.js";
-import { HOSTS } from "../activity/src/hosts/index.js";
+import { HOSTS, HALL_HOSTS } from "../activity/src/hosts/index.js";
 import { BANTER, PERSONA_BANTER } from "../activity/src/banter.js";
 import { IDLE } from "../activity/src/idle.js";
 import { GENERAL, BY_SYSTEM } from "../activity/src/jokes.js";
@@ -36,7 +36,7 @@ const strings = (v, out = []) => { if (typeof v === "string") out.push(v); else 
 export function linesFor(role) {
   const [k, id] = role.split(":"); let pool = [];
   if (k === "persona") pool = strings([PERSONAS[id], HOUSE_PERSONAS[id], Object.values(BANTER).map((g) => g[id]), PERSONA_BANTER[id], IDLE[id], SPECIALS[id] && SPECIALS[id].lines]);
-  else if (k === "host") { const h = HOSTS.find((x) => x.id === id); pool = strings([h.lines, h.banter, h.poke, h.perfect, (h.shelves || []).map((s) => s.talk)]); }
+  else if (k === "host") { const h = [...HOSTS, ...HALL_HOSTS].find((x) => x.id === id); pool = strings([h.lines, h.banter, h.poke, h.perfect, (h.shelves || []).map((s) => s.talk)]); }
   else if (k === "oracle") { // the Chamber's own lines (src/oracle/voice.js)
     pool = strings([GREETINGS, ASK, OPEN, CLOSE, GENERAL, BY_SYSTEM, Object.values(BANTER).map((g) => g.mystic), PERSONA_BANTER.mystic, IDLE.mystic, SHOP_TALK]); }
   // A line whose only blank besides {name} is {system} is recorded once per system name, as the game fills it in.
