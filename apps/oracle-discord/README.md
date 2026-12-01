@@ -93,6 +93,18 @@ Each game plays its own theme first (`GAME_TRACKS`: The Board Room, The Battle G
 - **House 5, The Scriptorium** (`hosts/scriptorium.js`, #🪶-scriptorium): Archivist Wren (quill-feather hood, red wax-seal badge) hosts Scribe's Hand and Grimoire Memory. The 🪶 inks-and-pigments shelf (8 real inks, iron-gall free; the chosen ink colours Wren's eye), the Hurdy-Gurdy, and 📜 scrolls for 8 Scriptorium relics (quill, seal, cuneiform tablet, ogham stone, Jelling stone, Rosetta Stone cast, Book of Kells page, Gallehus horn).
 - **New House:** add `hosts/<id>.js` with `channelIds`, `rooms`, `lines`, `banter` for each of its rooms, a shelf and a `player.deck`, then list it in `HOSTS`. `tests/houses.test.js` checks that it is complete.
 
+## The House guide (`/guide`)
+A tutorial bot for members: how to open the game, pick a House, play each board game, and earn ✦, Essence, Scholar's Path
+points and House points. `/guide question:<text>` (optional `house:` and `share:`), or the pinned **📜 Ask the Houses** card.
+Answers are instant, $0 templates (no AI), private unless shared, and come in the voice of the House you ask: the channel's
+House, else your last pick, else the Oracle. "Ask another House" buttons replay the same facts in each voice.
+- Facts: `src/guide/knowledge.js`, read from the game's own source (board-forum.js, game.js, levels.js, wagers.js,
+  wallet.js, castle.js, party/hub.js), so numbers can't drift. Scholar's Path numbers are a copy of the Path bot's config
+  in `src/guide/scholars-path.js` (update it when the bot's config changes). `tests/guide.test.js` checks the rest.
+- Voices: `src/guide/voices.js`. Search: `src/guide/search.js` (keyword scoring with synonyms).
+- Card: Actions > House guide > `send` (default #🚪-choose-your-house, or give a channel id). `misses` lists questions the
+  guide couldn't answer (kept 60 days, question text only), to add as entries.
+
 ## Human Design
 `src/humandesign/`: chart (26 activations, design moment at 88° of solar arc, true node), branded bodygraph PNG, and original Science is Magic interpretation text. Verified against Ra Uru Hu's published chart and 400 random charts from an independent engine.
 

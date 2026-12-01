@@ -1,0 +1,42 @@
+# The House guide (apps/oracle-discord/src/guide). Run by hand only.
+#   plan:   read only; says whether the "Ask the Houses" card is posted in the channel
+#   send:   posts (or edits) and pins the card
+#   misses: lists the questions the guide couldn't answer (last 60 days), to add to src/guide/knowledge.js
+name: House guide
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "plan | send | misses"
+        required: true
+        default: plan
+        type: choice
+        options: [plan, send, misses]
+      channel:
+        description: "Channel id for the card (blank: #choose-your-house)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+jobs:
+  guide:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: apps/oracle-discord } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - name: Card (${{ inputs.mode }})
+        if: inputs.mode != 'misses'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.ORACLE_DISCORD_BOT_TOKEN }}
+          MODE: ${{ inputs.mode }}
+          CHANNEL: ${{ inputs.channel }}
+        run: node scripts/guide-post.js "$MODE" $CHANNEL
+      - name: Unanswered questions
+        if: inputs.mode == 'misses'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/guide-misses.js

@@ -9,6 +9,7 @@ import { optionsFor } from "../src/oracle/systems.js";
 import { PORTRAIT_PNG_B64 } from "../src/oracle/portrait.js";
 import { PLAY_ID } from "../src/play-posts.js";
 import { gameOfButton, boardDetour, BOARD_WANT } from "../src/board-forum.js";
+import { handleGuide } from "../src/guide/index.js";
 
 const PORTRAIT = Uint8Array.from(atob(PORTRAIT_PNG_B64), (c) => c.charCodeAt(0));
 
@@ -70,6 +71,11 @@ export default {
     const user = (it.member && it.member.user) || it.user || {};
     const say = (content) => json({ type: 4, data: { content, flags: 64 } });
 
+    // The House guide (/guide, its buttons and its question form): instant $0 answers, no reading job.
+    if ((it.type === 2 && it.data && it.data.name === "guide") || ((it.type === 3 || it.type === 5) && String((it.data || {}).custom_id || "").startsWith("guide:"))) {
+      const r = await handleGuide(env, it);
+      return r ? json(r) : say("That button has faded. Try /guide again.");
+    }
     const who = String(user.global_name || user.username || "traveller").slice(0, 40);
     let name, options;
     if (it.type === 3) { // buttons and the Oracle's system menu
