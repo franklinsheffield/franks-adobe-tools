@@ -1,20 +1,20 @@
-// The Proving Hall's hosts, the Morrow Twins (Frank 2026-11-30): Ilsa hosts #♟️-board-room (casual), Kael hosts
+// The Board Room and Battle Grounds hosts, the Morrow Twins (Frank 2026-11-30): Ilsa hosts #♟️-board-room (casual), Kael hosts
 // #⚔️-battle-grounds (ranked, House against House). Only the multiplayer board games are reachable there.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HOSTS, HALL_HOSTS, hostFor, hostById, hasRoom } from "../activity/src/hosts/index.js";
 import { ilsa, kael } from "../activity/src/hosts/hall.js";
-import { PROVING_HALL, BOARD_GAMES, boardHtml } from "../activity/src/boardroom/room.js";
+import { GAME_CHANNELS, BOARD_GAMES, boardHtml } from "../activity/src/boardroom/room.js";
 import { HOST_VOICES, rolesFor } from "../activity/src/voices.js";
 import { GATES } from "../activity/src/hosts/gates.js";
 
 const esc = (s) => String(s);
 
-test("each Proving Hall channel gets its twin; the twins are not Houses", () => {
-  assert.equal(hostFor({ channelId: PROVING_HALL.board }).id, "board");
-  assert.equal(hostFor({ channelId: PROVING_HALL.voice }).id, "board");
-  assert.equal(hostFor({ channelId: PROVING_HALL.battle }).id, "battle");
+test("each Common Grounds channel gets its twin; the twins are not Houses", () => {
+  assert.equal(hostFor({ channelId: GAME_CHANNELS.board }).id, "board");
+  assert.equal(hostFor({ channelId: GAME_CHANNELS.voice }).id, "board");
+  assert.equal(hostFor({ channelId: GAME_CHANNELS.battle }).id, "battle");
   assert.equal(hostFor({ search: "?house=battle" }), kael);
   assert.equal(hostById("board"), ilsa);
   assert.ok(HALL_HOSTS.every((h) => !HOSTS.includes(h) && h.hall && !h.readings && !h.shelves && !h.relics && !h.secrets));

@@ -443,7 +443,7 @@ function greet() {
   const hush = state.hushHello; state.hushHello = false;
   if (needsDoors(state.prog, state.gate)) return showDoors();
   if (!houseOpen()) return visitor();
-  // The Proving Hall's hosts (hosts/hall.js) show only the multiplayer board games: their home IS the Board Room hub (Frank 2026-11-30).
+  // The Morrow Twins (hosts/hall.js) show only the multiplayer board games: their home IS the Board Room hub (Frank 2026-11-30).
   // At launch from a hall channel hallStart() opens it (or the game a forum post picked), so greet stays out of its way.
   if (HOST().hall) { if (!state.inRoom && !cine.mid && hallOf(state.channelId) && !state.hallReady) return; return openRoom("boardroom", hallArg()); }
   if (!cine.mid && (state.inRoom || $("ui").querySelector(".depts"))) return cine(CINE.home, greet);
@@ -452,7 +452,7 @@ function greet() {
   const roomBtn = (r) => `<button class="c room" type="button" data-room="${r.id}" title="${esc(r.blurb || "")}">${r.emoji} ${esc(r.label)}</button>`; // a room with row: "cards" sits in the By the cards row
   const sys = HOST().readings ? available(MODULES) : [], btn = (s) => `<button class="c" type="button" data-k="${s.key}">${s.emoji} ${esc(s.label)}</button>`;
   const st = liveStreak(state.prog), rk = rankOf(state.prog.xp).name;
-  // Launched from a Proving Hall channel, the Board Room's own welcome follows at once: the hall stays quiet so she welcomes once.
+  // Launched from a Board Room / Battle Grounds channel, the Board Room's own welcome follows at once: the hall stays quiet so she welcomes once.
   if (!hush) say(helloLine(personaHouseLine(pid(), "greet", state.name) || hostLine("greet", state.name) || line(P(), "greet", { name: state.name }) || greeting(state.name),
     { back: !!state.prog.readings, rank: rk, streak: st > 1 ? hostStreak(st) || `${st} days in a row now… the stars notice.` : "" }));
   showStats();
@@ -1523,7 +1523,7 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   if (!reduced && !LITE) gate.onpointermove = (e) => { gate.style.setProperty("--px", ((e.clientX / innerWidth) - 0.5).toFixed(3)); gate.style.setProperty("--py", ((e.clientY / innerHeight) - 0.5).toFixed(3)); };
 })();
 
-/** Launched from a Proving Hall channel (Enter button or /play in #♟️-board-room, #⚔️-battle-grounds or its voice room): go straight to the Board Room. */
+/** Launched from a Board Room / Battle Grounds channel (Enter button or /play in #♟️-board-room, #⚔️-battle-grounds or its voice room): go straight to the Board Room. */
 async function hallStart() {
   const hall = hallOf(state.channelId); state.hallReady = true; // from now on greet() opens the hub itself
   if (!hall) return forumStart();
@@ -1585,7 +1585,7 @@ async function checkBoost() {
 // ---- the House gate (levels.js, doors.js): Server level, the Five Doors, visitor mode, bot role sync ----
 // Off unless the Worker's HOUSE_GATE is "on": then picks lock Houses and the bot keeps the member's roles in step.
 { const st = document.createElement("style"); st.id = "doors-css"; st.textContent = DOORS_CSS; document.head.appendChild(st); }
-const houseOpen = () => !!HOST().hall || canEnter(state.prog, HOST().id, state.gate); // the Proving Hall's rooms are open to every member
+const houseOpen = () => !!HOST().hall || canEnter(state.prog, HOST().id, state.gate); // the Board Room and Battle Grounds are open to every member
 /** The one game a visitor may play here: the House's daily game, or the Oracle's card of the day. */
 function tasterOf(h) { const r = h.daily && ROOMS.find((x) => x.id === h.daily); return r ? { id: r.id, emoji: r.emoji, label: r.label } : { id: "", emoji: "🃏", label: "today's card", sys: "tarot" }; }
 function gamesOf(h) {
@@ -1737,7 +1737,7 @@ function wireCaseTabs() { $("tcase").querySelectorAll("[data-cv]").forEach((b) =
 
 // ---- music (music.js data, player.js audio + record player): always-there 🎵 button, the record player in the Trophy Case ----
 const player = createPlayer({ getProg: () => state.prog, save: saveProgress, onChange: () => musicUi() });
-// A Proving Hall game switches between Board Room music and Battle Grounds music (a House vs House game in a call).
+// A Common Grounds game switches between Board Room music and Battle Grounds music (a House vs House game in a call).
 addEventListener("chamber:arcade-say", (e) => { const d = e.detail || {}; if (state.inRoom && !isMuted()) playClip(d.role, d.text, state.name); }); // a board game's chatter (boardroom/arcade-voice.js)
 addEventListener("chamber:music", (e) => { if (state.inRoom) player.room(state.inRoom, e.detail && e.detail.mode); });
 const musicDeps = () => ({ getProg: () => state.prog, save: saveProgress, onOpenStore: () => { $("tcase").hidden = true; $("tcase").innerHTML = ""; showStore("record"); }, redraw: musicUi });

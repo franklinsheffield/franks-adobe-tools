@@ -20,15 +20,15 @@ export const BOARD_GAMES = [
   { id: "passage-of-the-dead", room: "passageofthedead", name: "Passage of the Dead", emoji: "☥", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Senet, with Anubis Judgment squares." },
   { id: "hierophants-escape", room: "hierophantsescape", name: "The Hierophant's Escape", emoji: "🏛️", status: "live", players: "2 players in a call, or you vs The Watcher", blurb: "Hnefatafl: guard the Hierophant to a corner, or trap the Hierophant." },
 ];
-/** The Proving Hall: the Discord category for the games (#♟️-board-room, #⚔️-battle-grounds, 🔊 Proving Hall voice). Launching the
+/** The game channels in ⛲ The Common Grounds (the old 🌙 Proving Hall category was merged in, Frank 2026-12-01: #♟️-board-room, #⚔️-battle-grounds, 🎲 Game Night voice). Launching the
  * Activity from one of them opens straight into the Board Room (main.js enter); scripts/play-posts.js pins an Enter card in each. */
-export const PROVING_HALL = { board: "1576822548124008529", battle: "1576822556982509608", voice: "1576822565727375362" };
-/** "board" | "battle" | "voice" when this launch came from a Proving Hall channel, else null. */
-export const hallOf = (channelId) => Object.keys(PROVING_HALL).find((k) => PROVING_HALL[k] === String(channelId || "")) || null;
+export const GAME_CHANNELS = { board: "1576822548124008529", battle: "1576822556982509608", voice: "1576822565727375362" };
+/** "board" | "battle" | "voice" when this launch came from a Board Room / Battle Grounds channel, else null. */
+export const hallOf = (channelId) => Object.keys(GAME_CHANNELS).find((k) => GAME_CHANNELS[k] === String(channelId || "")) || null;
 const HALL_LINE = {
   board: (n) => `Welcome to the Board Room, ${n}. Pull up a chair: practise against The Watcher, play pass-and-play, or study the cards.`,
   battle: (n) => `The Battle Grounds, ${n}. Only House against House counts here: start a game in a call with someone from another House.`,
-  voice: (n) => `Game night in the Proving Hall, ${n}. Everyone in this call can join the same table.`,
+  voice: (n) => `Game night in Common Grounds, ${n}. Everyone in this call can join the same table.`,
 };
 export const hallLine = (hall, name) => (HALL_LINE[hall] ? HALL_LINE[hall](name) : null);
 export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "soon", blurb: "Arcade-style games: quick rounds, high scores, House leaderboards." };
@@ -51,7 +51,7 @@ const CSS = () => `
 `;
 const styleOnce = () => { if (document.getElementById("br-style")) return; const s = document.createElement("style"); s.id = "br-style"; s.textContent = CSS(); document.head.append(s); };
 
-/** The two Proving Hall rooms as the Morrow Twins host them (hosts/hall.js). Only the multiplayer board games show there. */
+/** The two Common Grounds rooms as the Morrow Twins host them (hosts/hall.js). Only the multiplayer board games show there. */
 const TWIN = {
   board: { sign: "♟️ THE BOARD ROOM", host: "Casual tables · hosted by Ilsa Morrow", sub: "Every board game, just for play. Practise against The Watcher or play someone in the call. Nothing here is ranked." },
   battle: { sign: "⚔️ THE BATTLE GROUNDS", host: "Ranked · House against House · Kael Morrow keeps the score", sub: "Every game here is played in a call against another House. Results count for your House." },
@@ -73,7 +73,7 @@ export const boardroom = {
     styleOnce(); clearReading(); cap(battle ? "⚔️ The Battle Grounds" : "♟️ The Board Room");
     const draw = () => { tableEl.className = `table boardroom${twin ? " tw-" + twin : ""}`; tableEl.innerHTML = boardHtml(esc, twin); };
     // How the next game opens (playtest 2026-11-30: one place to pick a game and who you play it with). "call" opens the
-    // game's table for everyone in this Activity; launched from the Battle Grounds or the Proving Hall voice room it starts there.
+    // game's table for everyone in this Activity; launched from the Battle Grounds or the 🎲 Game Night voice room it starts there.
     // In the Battle Grounds every game is House against House in a call (Frank 2026-11-30: the ranked room), so "call" is fixed there.
     let how = battle || (ctx.arg && (ctx.arg.hall === "battle" || ctx.arg.hall === "voice")) ? "call" : "solo";
     function hub(line) {

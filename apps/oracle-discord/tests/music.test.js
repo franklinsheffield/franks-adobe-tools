@@ -48,7 +48,7 @@ test("the four themed records unlock their own way: runes, coins, daily streaks,
   assert.deepEqual(checkUnlocks(p).map((t) => t.id).sort(), ["arcade-alley", "coin-drop-groove", "jade-cartridge-shop", "the-nordic-trading-post"]);
 });
 
-test("the Proving Hall's games have their own music: Board Room music, and Battle Grounds music in a House vs House call", async () => {
+test("the Board Room and Battle Grounds games have their own music: Board Room music, and Battle Grounds music in a House vs House call", async () => {
   const { roomList, GAME_MUSIC, BOARD_ROOMS, trackOf, fileOf, musicOf } = await import("../activity/src/music.js");
   const { existsSync } = await import("node:fs");
   const p = {}; musicOf(p);

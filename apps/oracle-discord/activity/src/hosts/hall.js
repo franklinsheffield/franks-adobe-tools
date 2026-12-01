@@ -1,12 +1,12 @@
-// The Proving Hall's hosts: the Morrow Twins (Frank 2026-11-30, option A of the host pitch). They are not Houses: they
-// host the two game rooms of the Proving Hall and show ONLY the multiplayer board games there (Frank: "in these rooms,
+// The Board Room and Battle Grounds hosts: the Morrow Twins (Frank 2026-11-30, option A of the host pitch). They are not Houses: they
+// host the two game rooms of Common Grounds and show ONLY the multiplayer board games there (Frank: "in these rooms,
 // all you can access are the multiplayer games"). No readings, store, relics or House extras.
-//   Ilsa Morrow   #♟️-board-room (and the Proving Hall voice room): casual play. The patient tutor twin: rules, practice
+//   Ilsa Morrow   #♟️-board-room (and the 🎲 Game Night voice room): casual play. The patient tutor twin: rules, practice
 //                 against The Watcher, tips. Indigo + Neon Cyan.
 //   Kael Morrow   #⚔️-battle-grounds: the ranked room, House against House only, where House wagers are handled
 //                 (earned House points only, never bought or converted to Essence). The
 //                 neutral arbiter twin: calls matches, holds the stakes, never teaches, never takes a side. Crimson + Halo Magenta.
-// Both wear the same Honey Gold trim and an octagonal Proving Hall seal on the hood, mirrored: ♟ for Ilsa, ⚔ for Kael.
+// Both wear the same Honey Gold trim and an octagonal Morrow seal on the hood, mirrored: ♟ for Ilsa, ⚔ for Kael.
 // Brand: brand/brand-bible.md (Night Arcade). Rank names (Seeker…Oracle-touched, Neophyte…Magus) are never reused here.
 import { turntableSvg } from "../player.js";
 import { BOARD_GAMES } from "../boardroom/room.js";
@@ -16,7 +16,7 @@ const GOLD = "#F2B63C";
 /** The five House colours, for Kael's pennants (each House pack's accent). */
 const HOUSE_COLOURS = ["#FF4FB3", "#E89A55", "#8FB8FF", "#C3A6FF", "#E8483B"];
 
-/** The octagonal Proving Hall seal: the same frame for both twins, a different mark inside. */
+/** The octagonal Morrow seal: the same frame for both twins, a different mark inside. */
 export function hallSeal(mark, field, ring = GOLD) {
   const pts = Array.from({ length: 8 }, (_, i) => { const a = (Math.PI / 8) + i * (Math.PI / 4); return `${(Math.cos(a) * 14).toFixed(2)},${(Math.sin(a) * 14).toFixed(2)}`; }).join(" ");
   return `<polygon points="${pts}" fill="${field}" stroke="${ring}" stroke-width="2"/><polygon points="${pts}" transform="scale(.78)" fill="none" stroke="${ring}" stroke-width=".8" opacity=".7"/>${mark}`;
@@ -106,13 +106,13 @@ const MOON = { id: "moon", emoji: "🌙", name: "moon token", plural: "moon toke
 
 export const ilsa = {
   id: "board", hall: "board", name: "Ilsa Morrow", house: "The Board Room", emoji: "♟️", accent: "#22E5FF", opener: "board-room-theme",
-  channelIds: ["1576822548124008529", "1576822565727375362"], // #♟️-board-room, then the Proving Hall voice room (game night is casual)
+  channelIds: ["1576822548124008529", "1576822565727375362"], // #♟️-board-room, then the 🎲 Game Night voice room (game night is casual)
   readings: false, rooms: ROOMS, player: { name: "The Record Player", deck: turntableSvg }, token: MOON,
   paint: twinPaint({ key: "ilsa", hood: ["#4a3a9a", "#2E1E68", "#07050f"], iris: ["#d6fbff", "#22E5FF", "#0a5f70"], field: "#2E1E68", mark: PAWN, extra: ilsaExtra, prop: pocketBoard }),
   css: HALL_CSS,
   lines: {
     // hub: the Board Room's own welcome lines (boardroom/room.js HALL_LINE), listed here so they are recorded in her voice
-    hub: ["Welcome to the Board Room, {name}. Pull up a chair: practise against The Watcher, play pass-and-play, or study the cards.", "Game night in the Proving Hall, {name}. Everyone in this call can join the same table."],
+    hub: ["Welcome to the Board Room, {name}. Pull up a chair: practise against The Watcher, play pass-and-play, or study the cards.", "Game night in Common Grounds, {name}. Everyone in this call can join the same table."],
     streak: ["{n} days in a row at the tables. That's how good players are made.", "{n} days running. Practice is quiet, then one day it isn't."],
     greet: ["Welcome to the Board Room, {name}. Pull up a chair. Nothing here is ranked, so play to learn.",
       "Hello, {name}. I'm Ilsa. My brother runs the Battle Grounds; I run the friendly tables.",

@@ -1,12 +1,12 @@
 // The ♟-board-room-games forum (src/board-forum.js), run by .github/workflows/board-forum.yml. Re-runnable.
 //   node scripts/board-forum.js plan   read only: prints the forum, each game's post, and what a send would do
-//   node scripts/board-forum.js send   creates the forum in the Proving Hall if it is missing, posts one thread per game
+//   node scripts/board-forum.js send   creates the forum in Common Grounds if it is missing, posts one thread per game
 //                                      (or edits the one already there), tags it Open now / Coming soon and pins its Enter card.
 // A game's post turns live when its BOARD_GAMES status (activity/src/boardroom/room.js) is "live": run send again after that.
 // Never deletes a channel, a thread or a message.
 import { readFileSync } from "node:fs";
 import { FORUM_NAME, FORUM_TOPIC, TAG_LIVE, TAG_SOON, FORUM_GAMES, forumPost, gameOfMessage, guidePost, isGuide } from "../src/board-forum.js";
-import { PROVING_HALL } from "../src/play-posts.js";
+import { GAME_CHANNELS } from "../src/play-posts.js";
 import { BOARD_GAMES } from "../activity/src/boardroom/room.js";
 
 const mode = process.argv[2], GUILD = process.env.GUILD_ID || "1530029383404884069", token = process.env.DISCORD_BOT_TOKEN;
@@ -28,12 +28,12 @@ const P = { VIEW: 1n << 10n, SEND: 1n << 11n, EMBED: 1n << 14n, ATTACH: 1n << 15
 const link = (c, m) => `https://discord.com/channels/${GUILD}/${c}${m ? "/" + m : ""}`;
 
 const me = await api("/users/@me"), chans = await api(`/guilds/${GUILD}/channels`);
-const board = chans.find((c) => c.id === PROVING_HALL.board);
-if (!board || !board.parent_id) { console.error(`::error::#board-room (${PROVING_HALL.board}) or its Proving Hall category not found`); process.exit(1); }
+const board = chans.find((c) => c.id === GAME_CHANNELS.board);
+if (!board || !board.parent_id) { console.error(`::error::#board-room (${GAME_CHANNELS.board}) or its Common Grounds category not found`); process.exit(1); }
 const category = chans.find((c) => c.id === board.parent_id);
-console.log(`Proving Hall category: ${category ? category.name : "?"} (${board.parent_id})`);
+console.log(`Game category: ${category ? category.name : "?"} (${board.parent_id})`);
 
-// 1. The forum: found by name anywhere in the server (so a forum Frank made by hand is used too), else created in the Proving Hall.
+// 1. The forum: found by name anywhere in the server (so a forum Frank made by hand is used too), else created in Common Grounds.
 let forum = chans.find((c) => c.type === 15 && c.name === FORUM_NAME);
 const wantTags = [{ name: TAG_LIVE, emoji_name: "🟢" }, { name: TAG_SOON, emoji_name: "🔒" }];
 if (forum) console.log(`forum #${forum.name} = ${forum.id} (exists)`);
@@ -49,7 +49,7 @@ else {
   console.log(`forum #${FORUM_NAME}: new, in ${category ? category.name : board.parent_id}, gallery view, tags ${wantTags.map((t) => t.name).join(" / ")}, members reply but can't start posts`);
   if (send) {
     forum = await api(`/guilds/${GUILD}/channels`, { method: "POST", body: JSON.stringify(body) }).catch((e) => {
-      console.error(`::error::could not create the forum (the bot needs Manage Channels in the Proving Hall). Create a forum named ${FORUM_NAME} there by hand, then run send again. ${e.message}`);
+      console.error(`::error::could not create the forum (the bot needs Manage Channels in Common Grounds). Create a forum named ${FORUM_NAME} there by hand, then run send again. ${e.message}`);
       process.exit(1);
     });
     console.log("  created:", link(forum.id));
@@ -101,7 +101,7 @@ for (const g of [...FORUM_GAMES].reverse()) {
 
 // 4. The one pinned guide post at the top of the forum, with the working link to #♟️-board-room's Enter card and a link to every game post.
 const threads = Object.fromEntries([...have].map(([g, x]) => [g, x.thread.id]));
-const gp = guidePost(threads, { hallVoice: PROVING_HALL.voice });
+const gp = guidePost(threads, { hallVoice: GAME_CHANNELS.voice });
 console.log(`${gp.name}: ${gp.message.embeds[0].description.length} chars; ${guide ? `edit ${guide.thread.id}` : "new post"}, pinned to the top of the forum`);
 if (send && forum && forum.id) {
   let tid, mid;

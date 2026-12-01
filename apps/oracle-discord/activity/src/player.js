@@ -53,7 +53,7 @@ export function createPlayer({ getProg, save, onChange = () => {} }) {
     refresh() { if (battle) return onChange(); const p = getProg(), list = playlist(p); queue = list.slice();
       if (cur && cur !== opening && !queue.includes(cur) && !audio.paused) { if (queue.length) { idx = 0; load(queue[0]); } else { audio.pause(); cur = null; } }
       else idx = Math.max(0, queue.indexOf(cur)); onChange(); },
-    /** Entering or leaving a room: battle rooms switch to the hero tracks you own, the Proving Hall's games to their
+    /** Entering or leaving a room: battle rooms switch to the hero tracks you own, the Board Room and Battle Grounds games to their
      *  own music (mode "battle" once a House vs House game starts in a call). */
     room(roomId, mode = null) { const b = roomId ? roomList(getProg(), roomId, mode) : null, nb = b && b.length ? b : null;
       kind = BOARD_ROOMS.includes(roomId) && mode !== "battle" ? "board" : "battle";
