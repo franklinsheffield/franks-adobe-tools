@@ -19,7 +19,7 @@ import { SECRETS_CSS } from "./secrets.js";
 import { addRing, DISGUISE_CSS } from "./disguise.js";
 
 export const HOSTS = [oracle, alchemist, observatory, parlour, scriptorium];
-/** The Proving Hall's hosts (hall.js): not Houses, so they sit outside HOSTS (no doors, purse, shelves or Grimoire page). */
+/** The Morrow Twins (hall.js): not Houses, so they sit outside HOSTS (no doors, purse, shelves or Grimoire page). */
 export { HALL_HOSTS };
 export const hostById = (id) => HOSTS.find((h) => h.id === id) || HALL_HOSTS.find((h) => h.id === id) || null;
 

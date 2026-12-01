@@ -1,4 +1,4 @@
-// ♟ Board Room Games: a forum in the Proving Hall with one post per Board Room game (Frank 2026-11-30: "can we make these
+// ♟ Board Room Games: a forum in Common Grounds with one post per Board Room game (Frank 2026-11-30: "can we make these
 // rooms forums with each game having its own game channel with a button link?"). Each post carries the game's art, a short
 // how-to and an Enter button from the Oracle bot. A live game's button (custom_id "house:play:<id>") answers LAUNCH_ACTIVITY
 // (worker/index.js); the Activity then reads the post's button to open that game (activity/worker.mjs /api/forum-game).

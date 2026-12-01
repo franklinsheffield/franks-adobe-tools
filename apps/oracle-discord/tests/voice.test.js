@@ -30,7 +30,7 @@ test("the Voices shelf sells only human voices, each with a casting brief; nothi
 test("every personality and House host has its own human voice and spoken address", () => {
   for (const k of Object.keys(PERSONAS).filter((k) => PERSONAS[k])) { const c = PERSONA_VOICES[k]; assert.ok(c && c.brief && c.address && c.settings, k); }
   const hosts = Object.entries(HOST_VOICES).filter(([, v]) => v);
-  assert.equal(hosts.length, 7); // four House hosts, the Proving Hall's Morrow Twins and The Watcher
+  assert.equal(hosts.length, 7); // four House hosts, the Morrow Twins and The Watcher
   for (const [id, h] of hosts) { assert.ok(h.brief && h.alts.length === 2 && h.address && h.archetype, id); }
   const briefs = [...Object.values(PERSONA_VOICES), ...Object.values(HOST_VOICES), ...ORACLE_VOICES].filter(Boolean).map((v) => v.brief);
   assert.equal(new Set(briefs).size, briefs.length, "no two roles share a casting brief");

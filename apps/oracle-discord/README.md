@@ -65,7 +65,7 @@ Every speaking role is a human voice (Frank 2026-11-30; the synthesised store vo
 
 Bigger pools: answer openers per question type and the end of Go deeper (`answer.js`), the cross-Codex Go deeper lines including other traditions the member draws often (`game.js` `codexNotes`), per-personality deep / bottom / codex / first / fresh / again lines and more jokes (`persona-extras.js`), and each personality's own after-reading routine (`persona-specials.js`: rating, acceptance speech, roast, history lesson, stat sheet, red string, couplet, treasure map, recap reel).
 
-## Game music in the Proving Hall
+## Game music in the Board Room and Battle Grounds
 
 The Board Room games have their own music, like the battle rooms (Element Duel, Constellation Rummy) where your hero tracks take over. `GAME_MUSIC` in `activity/src/music.js` sets it:
 - **Board Room music** plays in the Board Room hub, in practice, in pass-and-play and against The Watcher.

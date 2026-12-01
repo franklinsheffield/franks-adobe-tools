@@ -73,8 +73,8 @@ function scriptBg(rnd) {
   <div class="gs-corner tl"></div><div class="gs-corner tr"></div><div class="gs-corner bl"></div><div class="gs-corner br"></div><div class="gb-vig"></div></div>`;
 }
 
-/** The Proving Hall (the Morrow Twins, hosts/hall.js): a lit board floor running into the dark under the octagonal
- *  Proving Hall seal. Ilsa's Board Room glows cyan with pieces drifting up; Kael's Battle Grounds glows magenta with
+/** The Board Room and Battle Grounds (the Morrow Twins, hosts/hall.js): a lit board floor running into the dark under the octagonal
+ *  Morrow seal. Ilsa's Board Room glows cyan with pieces drifting up; Kael's Battle Grounds glows magenta with
  *  the five House pennants. Same frame, mirrored marks: the rooms read as a pair. */
 const hallBg = (kind) => (rnd) => {
   const board = kind === "board", glyphs = board ? ["♟", "♞", "♜", "♝", "♛", "⛀", "⬢"] : ["⚔", "⚑", "⚔", "⚑", "✦"];
@@ -90,8 +90,8 @@ export const GATES = {
   alchemist: { eye: "Science is Magic · House I", title: "The Alchemist's House", sub: "Real chemistry and the strange history of alchemy, with a magister who measures everything", cta: "⚗ Enter the Lab", note: "🔊 Sound on: Magister Vell speaks. You can mute the voice any time.", bg: labBg },
   observatory: { eye: "Science is Magic · House II", title: "The Observatory", sub: "The real sky tonight, star lore from every culture, and a keeper who shows you where to look", cta: "🔭 Open the Dome", note: "🔊 Sound on: Keeper Altair speaks. You can mute the voice any time.", bg: domeBg },
   parlour: { eye: "Science is Magic · House III", title: "The Séance Parlour", sub: "Ghosts, conjurors and the real history of magic, with a medium who shows you the trick", cta: "🕯 Take your seat", note: "🔊 Sound on: Madame Rook speaks. You can mute the voice any time.", bg: stageBg },
-  board: { eye: "Science is Magic · The Proving Hall", title: "The Board Room", sub: "Casual tables for every board game: practise against The Watcher or play someone in the call, with a host who teaches the rules", cta: "♟ Take a seat", note: "🔊 Sound on: Ilsa Morrow speaks. You can mute the voice any time.", bg: hallBg("board") },
-  battle: { eye: "Science is Magic · The Proving Hall", title: "The Battle Grounds", sub: "Ranked House against House. Every result counts for your House, and the arbiter favours no one", cta: "⚔ Take the field", note: "🔊 Sound on: Kael Morrow speaks. You can mute the voice any time.", bg: hallBg("battle") },
+  board: { eye: "Science is Magic · Common Grounds", title: "The Board Room", sub: "Casual tables for every board game: practise against The Watcher or play someone in the call, with a host who teaches the rules", cta: "♟ Take a seat", note: "🔊 Sound on: Ilsa Morrow speaks. You can mute the voice any time.", bg: hallBg("board") },
+  battle: { eye: "Science is Magic · Common Grounds", title: "The Battle Grounds", sub: "Ranked House against House. Every result counts for your House, and the arbiter favours no one", cta: "⚔ Take the field", note: "🔊 Sound on: Kael Morrow speaks. You can mute the voice any time.", bg: hallBg("battle") },
   scriptorium: { eye: "Science is Magic · House IV", title: "The Scriptorium", sub: "Runes, ciphers and old scripts, with an archivist who reads every mark", cta: "🪶 Open the Book", note: "🔊 Sound on: Archivist Wren speaks. You can mute the voice any time.", bg: scriptBg },
 };
 /** This House's door, or null for the Oracle's own. */
