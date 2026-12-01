@@ -51,7 +51,7 @@ export function doorsPost(houses) {
 
 // The game channels in Common Grounds (Frank 2026-11-30: "the new game centers need button entry points and pinned messages"). Same button:
 // launched from these channels the Activity opens straight into the Board Room (activity/src/boardroom/room.js hallOf).
-export const GAME_CHANNELS = { board: "1576822548124008529", battle: "1576822556982509608", voice: "1576822565727375362" };
+export const GAME_CHANNELS = { board: "1576822548124008529", battle: "1576822556982509608", voice: "1576822565727375362", party: "1577318705828855991" };
 const GOLD = "#F2B63C", MAGENTA = "#FF3DB8", CYAN = "#22E5FF"; // brand bible: Honey Gold, Halo Magenta, Neon Cyan
 const HOW = [
   "**On a computer:** press the button. The first time, Discord asks you to authorise **Science is Magic**: press Authorise.",
@@ -84,6 +84,15 @@ export function hallPost(kind, games) {
       "",
       "**Open now**", live, "",
       "⚖️ Throwing games or farming wins disqualifies you. Staff review flagged matches.",
+      "", ...HOW] },
+    party: { title: "🎭 The Party Room: play together", color: MAGENTA, label: "Enter the Party Room", emoji: "🎭", lines: [
+      "**Press the button below** and Juno Morrow opens the Party Room: the one place to play the Houses' games **together**.",
+      "",
+      "1. Join a voice call with friends (or <#" + GAME_CHANNELS.voice + ">), then press **Enter** there so everyone shares the table.",
+      "2. Pick a table: séances, cipher duels, star rummy, lab races and more, grouped by House.",
+      "3. You can sit at the tables of the Houses your picks have opened. Each new House pick opens more.",
+      "",
+      "Inside each House's own channel the games are solo. Party games pay what their rooms pay. No wagers here: House stakes live only in <#" + GAME_CHANNELS.battle + ">.",
       "", ...HOW] },
     voice: { title: "🎲 Game Night: play together", color: CYAN, label: "Start a game in this call", emoji: "🎲", lines: [
       "Press the button while you're in this voice room and the Board Room opens **inside the call**. Everyone here can join the same table.",

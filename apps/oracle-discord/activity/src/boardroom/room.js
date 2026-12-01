@@ -22,13 +22,14 @@ export const BOARD_GAMES = [
 ];
 /** The game channels in ⛲ The Common Grounds (the old 🌙 Proving Hall category was merged in, Frank 2026-12-01: #♟️-board-room, #⚔️-battle-grounds, 🎲 Game Night voice). Launching the
  * Activity from one of them opens straight into the Board Room (main.js enter); scripts/play-posts.js pins an Enter card in each. */
-export const GAME_CHANNELS = { board: "1576822548124008529", battle: "1576822556982509608", voice: "1576822565727375362" };
+export const GAME_CHANNELS = { board: "1576822548124008529", battle: "1576822556982509608", voice: "1576822565727375362", party: "1577318705828855991" };
 /** "board" | "battle" | "voice" when this launch came from a Board Room / Battle Grounds channel, else null. */
 export const hallOf = (channelId) => Object.keys(GAME_CHANNELS).find((k) => GAME_CHANNELS[k] === String(channelId || "")) || null;
 const HALL_LINE = {
   board: (n) => `Welcome to the Board Room, ${n}. Pull up a chair: practise against The Watcher, play pass-and-play, or study the cards.`,
   battle: (n) => `The Battle Grounds, ${n}. Only House against House counts here: start a game in a call with someone from another House.`,
   voice: (n) => `Game night in Common Grounds, ${n}. Everyone in this call can join the same table.`,
+  party: (n) => `Welcome to the Party Room, ${n}! Grab a seat: everyone who opens this table in the call plays together.`,
 };
 export const hallLine = (hall, name) => (HALL_LINE[hall] ? HALL_LINE[hall](name) : null);
 export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "soon", blurb: "Arcade-style games: quick rounds, high scores, House leaderboards." };
