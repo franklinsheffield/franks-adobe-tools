@@ -9,7 +9,7 @@ import { CARD, CONS, CLASSES, FIGURE } from "./deck.js";
 import { GUIDE } from "./guide.js";
 import { LEVELS, newGame, levelOf, top, setType, fits, draw, layDown, layOff, discard, tally, oracleTurn, settle, pts, room as rummyOf,
   winsOf, titleOf, nextTitle, backOf, PERSONAS, freeze, thaw } from "./engine.js";
-import { joinTable, canJoin } from "../net.js";
+import { joinTable, canJoin, soloWhy } from "../net.js";
 import { dailySeed, dailyState, finishDaily, postDaily, boardOf, boardHtml, dayNumber } from "../daily.js";
 import { cardBackSvg, CARD_BACK } from "../cardbacks.js";
 import { project, centroid } from "../stars/engine.js";
@@ -471,7 +471,7 @@ export const rummy = {
     // ---------- playing together ----------
     async function together() {
       ui(`<div class="note">Finding your table…</div>`);
-      if (!canJoin(state)) { say("Playing together works inside a Discord call: open the Oracle Chamber Activity in a voice channel with friends."); return lobby(false); }
+      if (!canJoin(state)) { say(soloWhy("Playing together works inside a Discord call: open the Oracle Chamber Activity in a voice channel with friends.")); return lobby(false); }
       try { T = await joinTable("rummy", state); } catch (e) { T = null; say(`I couldn't set the table: ${e.message}`); return lobby(false); }
       me = T.me.id; g = null; real = T.isHost(); cfg = { level: 1, opp: PERSONAS[prog().opp] ? prog().opp : "seer" };
       T.on("msg", onMsg).on("members", onMembers).on("host", onHost).on("close", () => { if (!T) return; T = null; say("The table closed. You're back in the lobby."); lobby(false); });

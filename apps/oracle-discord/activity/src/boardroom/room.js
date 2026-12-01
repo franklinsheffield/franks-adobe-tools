@@ -87,13 +87,14 @@ export const boardroom = {
         <div class="choices col">${BOARD_GAMES.map((g) => `<button class="c${g.status === "live" ? " main" : ""}" type="button" data-g="${g.id}"><b>${g.emoji} ${esc(g.name)}</b>${g.status === "live" ? "" : " <span class=\"note\">coming soon</span>"}<br><small>${esc(g.blurb)} ${esc(g.players)}.</small></button>`).join("")}
         ${twin ? "" : `<button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">coming soon</span><br><small>${esc(ARCADE.blurb)}</small></button>`}</div>
         <div class="note">${battle ? "Battle Grounds" : "Board Room"} games pay ✦ for playing. They never pay 💎 Essence.</div>
-        ${twin ? "" : `<div class="choices"><button class="c" type="button" id="back">✦ Back</button></div>`}`);
+        <div class="choices">${twin ? "" : `<button class="c" type="button" id="back">✦ Back</button>`}${ctx.map ? `<button class="c" type="button" id="br-map">🏰 Castle map</button>` : ""}</div>`);
       $("ui").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { const g = BOARD_GAMES.find((x) => x.id === b.dataset.g);
         if (g.status === "live") return ctx.go(g.room, how === "call" ? { mode: "call" } : undefined);
         hub(`${g.name} isn't on the table yet. It's being carved now; it will open here first.`); }));
       $("ui").querySelectorAll("[data-how]").forEach((b) => (b.onclick = () => { how = b.dataset.how; hub(how === "call" ? "Choose the board, and I'll set the table for your call." : null); }));
       if ($("br-arcade")) $("br-arcade").onclick = () => hub("The Arcade is next door, still behind a curtain. When the lights come on, you'll hear it.");
       if ($("back")) $("back").onclick = greet;
+      if ($("br-map")) $("br-map").onclick = () => ctx.map();
     }
     hub(ctx.arg && ctx.arg.hall ? hallLine(ctx.arg.hall, state.name) : null);
   },

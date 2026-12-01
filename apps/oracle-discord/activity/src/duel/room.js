@@ -13,7 +13,7 @@ import { sceneSvg, kindOf, KIND, powerTier, structureSvg } from "./scene.js";
 import { USES, MILESTONES } from "./uses.js";
 import { friendDuel } from "./friend.js";
 import { cardFace, CLASSICAL, PLANET } from "./cardart.js";
-import { canJoin } from "../net.js";
+import { canJoin, soloWhy } from "../net.js";
 import { equippedBack } from "../cardbacks.js";
 import { SHOP, SLOTS, SHELF_TALK, shopItem, owns, lookOf, buyOrUse } from "./shop.js";
 import { CSS } from "./style.js";
@@ -109,7 +109,7 @@ export const room = {
         <div class="choices"><button class="c" type="button" id="ff-open">🎭 Fact or Fib (party)</button><button class="c" type="button" id="back">✦ Back to the Oracle</button></div>`);
       $("ui").querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => start(LEVELS[+b.dataset.l - 1])));
       $("ui").querySelectorAll("[data-rv]").forEach((b) => (b.onclick = () => start(LEVELS[2], false, b.dataset.rv)));
-      $("du-friend").onclick = () => { if (!canJoin(state)) return say("Duel a friend works inside a Discord voice call: open the Chamber in the call, and you both open Element Duel and press Duel a friend."); gen++; g = null; fx = null; clearReading(); friendDuel(ctx, { look, back: () => lobby(false) }); };
+      $("du-friend").onclick = () => { if (!canJoin(state)) return say(soloWhy("Duel a friend works inside a Discord voice call: open the Chamber in the call, and you both open Element Duel and press Duel a friend.")); gen++; g = null; fx = null; clearReading(); friendDuel(ctx, { look, back: () => lobby(false) }); };
       $("du-daily").onclick = () => start(LEVELS[DAILY_LEVEL - 1], true);
       $("du-board").onclick = () => showBoard();
       $("du-how").onclick = () => toggle(guideHtml);
