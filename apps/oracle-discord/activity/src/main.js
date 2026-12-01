@@ -1560,6 +1560,7 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
 async function hallStart() {
   const hall = hallOf(state.channelId); state.hallReady = true; // from now on greet() opens the hub itself
   if (!hall) return forumStart();
+  if (hall === "party") { if (!needsDoors(state.prog, state.gate) && !state.inRoom) openRoom("partyroom"); return; }
   if (needsDoors(state.prog, state.gate) || !houseOpen()) return;
   // Sent here by a ♟-board-room-games post's Enter button (Discord can't launch in forum posts): open the game picked there.
   const j = state.token ? await fetch(api("/api/board-want"), { headers: { authorization: "Bearer " + state.token } }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;

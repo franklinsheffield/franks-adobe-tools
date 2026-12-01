@@ -185,7 +185,7 @@ export const kael = {
 const PARTY = [...PARTY_ROOMS, "partyroom"];
 export const juno = {
   id: "party", hall: "party", name: "Juno Morrow", house: "The Party Room", emoji: "🎭", accent: "#FF3DB8", opener: "board-room-theme",
-  channelIds: [], // #🎭-party-room goes here once the channel is made (scripts/play-posts.js pins its Enter card)
+  channelIds: ["1577318705828855991"], // #🎭-party-room in ⛲ The Common Grounds (made 2026-12-01; scripts/play-posts.js pins its Enter card)
   readings: false, rooms: PARTY, player: { name: "The Record Player", deck: turntableSvg }, token: MOON,
   paint: twinPaint({ key: "juno", hood: ["#a8307a", "#5a1446", "#12040e"], iris: ["#fff0c8", "#F2B63C", "#7a4f12"], field: "#5a1446", mark: MASK, extra: junoExtra, prop: candleHat }),
   css: HALL_CSS,
