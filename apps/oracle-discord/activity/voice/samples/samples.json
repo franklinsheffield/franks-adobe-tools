@@ -901,5 +901,68 @@
         "secs": 19.358541666666667
       }
     ]
+  },
+  "host-party-a": {
+    "role": "host:party",
+    "brief": "Native English, General American. Female, 30-35. Studio quality. Persona: party game emcee. Emotion: bright, teasing, warm. Lively, bright voice with quick pacing, a playful lift on reveals and a laugh close to the surface.",
+    "previews": [
+      {
+        "file": "host-party-a-1.mp3",
+        "id": "FKX5Wkg6HgHq7vGiKNdk",
+        "secs": 15.962625
+      },
+      {
+        "file": "host-party-a-2.mp3",
+        "id": "7iiGvvWdvsMd0OpdV7Wx",
+        "secs": 14.055708333333333
+      },
+      {
+        "file": "host-party-a-3.mp3",
+        "id": "aSdCddND8GgeJDqsHhpo",
+        "secs": 11.730791666666667
+      }
+    ]
+  },
+  "host-party-b": {
+    "role": "host:party",
+    "brief": "Native English, with a soft Scottish accent. Female, 30-35. Studio quality. Persona: ceilidh host. Emotion: warm, cheeky, welcoming. Light, musical voice. Bouncy pacing that slows for the big reveal.",
+    "previews": [
+      {
+        "file": "host-party-b-1.mp3",
+        "id": "j4ETHPu9J1ehZlnksT83",
+        "secs": 20.377333333333333
+      },
+      {
+        "file": "host-party-b-2.mp3",
+        "id": "g64Zluwr7PdtDpOoMm4y",
+        "secs": 15.492416666666667
+      },
+      {
+        "file": "host-party-b-3.mp3",
+        "id": "puGMHA9v3D1RXhZz4FNr",
+        "secs": 13.689958333333333
+      }
+    ]
+  },
+  "host-party-c": {
+    "role": "host:party",
+    "brief": "Native English, with a soft British accent. Female, 30-35. Studio quality. Persona: quiz night host. Emotion: witty, quick, friendly. Clear, crisp voice. Brisk pacing with a theatrical pause before the answer.",
+    "previews": [
+      {
+        "file": "host-party-c-1.mp3",
+        "id": "fVLRXpJnieKTdkKiI5xi",
+        "secs": 17.138125
+      },
+      {
+        "file": "host-party-c-2.mp3",
+        "id": "DrOy52wUMLCGHJlLZXIM",
+        "secs": 12.35775
+      },
+      {
+        "file": "host-party-c-3.mp3",
+        "id": "QtTOgEF6GE5YDTJtSWkL",
+        "secs": 14.055708333333333
+      }
+    ]
   }
 }
