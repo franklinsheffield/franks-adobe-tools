@@ -99,6 +99,12 @@ export const HOST_VOICES = {
     alts: [brief("General American", "Female, 35-40", "friendly chess coach", "calm, kind, gently amused", "Soft, mellow timbre. Relaxed conversational pacing with small pauses before a hint."),
       brief("with a soft Scottish accent", "Female, 30-35", "games-club host", "bright, welcoming, playful", "Light, lively voice. Easy pacing that brightens when a move is clever.")],
     preview: "Pull up a chair, friend. Nothing here is ranked, so play to learn. [soft laugh] See that knight? It jumps, it never slides. Try a few moves against The Watcher, and if a rule trips you up, ask me. I'll walk you through it." },
+  // Juno Morrow, Party Room emcee (Frank 2026-12-01): the twins' cousin. Brief only: no voice cast yet (needs Frank's pick).
+  party: { who: "Juno Morrow (she)", archetype: "the party emcee cousin", address: "friend", guidance: 35, settings: S(0.5, 0.45),
+    brief: brief("General American", "Female, 30-35", "party game emcee", "bright, teasing, warm", "Lively, bright voice with quick pacing, a playful lift on reveals and a laugh close to the surface."),
+    alts: [brief("with a soft Scottish accent", "Female, 30-35", "ceilidh host", "warm, cheeky, welcoming", "Light, musical voice. Bouncy pacing that slows for the big reveal."),
+      brief("with a soft British accent", "Female, 30-35", "quiz night host", "witty, quick, friendly", "Clear, crisp voice. Brisk pacing with a theatrical pause before the answer.")],
+    preview: "Welcome to the Party Room, friend! Grab a seat. Everyone in the call plays together in here. [laughs] Pick a table: séances, cipher duels, star rummy. Your Houses decide where you can sit. Ready? Candle's lit." },
   battle: { who: "Kael Morrow (he)", archetype: "the neutral arbiter twin", address: "challenger", guidance: 35, settings: S(0.6, 0.35),
     brief: brief("with a soft British accent", "Male, 35-40", "tournament arbiter and herald", "steady, commanding, fair", "Clear, resonant, mid-low voice with crisp diction. Firm, even pacing, announcing each result with quiet authority."),
     alts: [brief("General American", "Male, 35-40", "arena announcer", "bold, measured, impartial", "Strong, clear baritone. Deliberate pacing with a lift on the announcement, never shouting."),

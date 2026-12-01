@@ -22,7 +22,7 @@ test("each Common Grounds channel gets its twin; the twins are not Houses", () =
 });
 
 test("only the board games (and their hub) are rooms of the twins", () => {
-  for (const h of HALL_HOSTS) {
+  for (const h of HALL_HOSTS.filter((x) => x.hall !== "party")) {
     for (const g of BOARD_GAMES) assert.ok(hasRoom(h, g.room), `${h.id} ${g.id}`);
     assert.ok(hasRoom(h, "boardroom")); assert.ok(!hasRoom(h, "seance")); assert.ok(!hasRoom(h, "comet"));
     assert.ok(h.banter.boardroom && h.banter.gambit && h.lines.greet.length && h.lines.hub.length);
@@ -53,4 +53,45 @@ test("in the hall the home screen is the Board Room hub; the hub never offers so
   assert.match(js, /const houseOpen = \(\) => !!HOST\(\)\.hall \|\|/);
   const room = readFileSync(new URL("../activity/src/boardroom/room.js", import.meta.url), "utf8");
   assert.match(room, /let how = battle \|\|/);
+});
+
+// The 🎭 Party Room (Frank 2026-12-01): the one place to play House games together; Juno Morrow hosts.
+import { juno } from "../activity/src/hosts/hall.js";
+import { PARTY_GAMES, PARTY_ROOMS, partyCanPlay, partyHouses } from "../activity/src/party/hub.js";
+import { setMultiHere, canJoin, soloWhy, PARTY_NOTE } from "../activity/src/net.js";
+import { placesFor, castleSvg, travelUrl, PLACES } from "../activity/src/castle.js";
+
+test("Juno hosts the Party Room: only its House games and hub, no board games, no store", () => {
+  assert.equal(hostFor({ search: "?house=party" }), juno);
+  assert.ok(hasRoom(juno, "partyroom") && hasRoom(juno, "seance") && hasRoom(juno, "rummy") && hasRoom(juno, "possession"));
+  assert.ok(!hasRoom(juno, "gambit") && !hasRoom(juno, "comet"));
+  assert.ok(GATES.party && HOST_VOICES.party && juno.lines.greet.length && juno.banter.partyroom);
+  for (const r of PARTY_ROOMS) assert.ok(HOSTS.some((h) => h.rooms !== "all" && h.rooms.includes(r)), r + " belongs to a House");
+});
+
+test("Party Room tables follow House picks; Possession is open to everyone", () => {
+  const p = { path: ["parlour", "scriptorium"] };
+  assert.deepEqual(partyHouses(p, true), ["parlour", "scriptorium"]);
+  assert.ok(partyCanPlay("seance", p, true) && partyCanPlay("memory", p, true) && partyCanPlay("possession", p, true));
+  assert.ok(!partyCanPlay("rummy", p, true) && !partyCanPlay("alchemy", p, true));
+  assert.ok(partyCanPlay("grimoire", p, true), "a room two Houses share opens with either");
+  assert.ok(partyCanPlay("rummy", p, false), "gate off: every House is open");
+  assert.ok(partyCanPlay("rummy", { founding: true }, true), "Founding Members keep every House");
+});
+
+test("House wings are solo: no table joins outside the Common Grounds rooms", () => {
+  const st = { token: "t", instance: "i" };
+  setMultiHere(false); assert.equal(canJoin(st), false); assert.equal(soloWhy("call hint"), PARTY_NOTE);
+  setMultiHere(true); assert.equal(soloWhy("call hint"), "call hint");
+  const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
+  assert.match(js, /setMultiHere\(!!HOST\(\)\.hall\)/);
+  assert.match(js, /const ORACLE_OWN = \[/); assert.doesNotMatch(js, /r\.row === "board" \|\| hasRoom\(H, r\.id\)/);
+});
+
+test("the castle map lights what you can reach and keeps Discord's query when travelling", () => {
+  const ps = placesFor({ here: "parlour", canEnter: (id) => ["parlour", "oracle"].includes(id), hint: () => "Opens with your House pick at Level 2" });
+  assert.equal(ps.length, PLACES.length);
+  assert.ok(ps.find((p) => p.id === "parlour").here && ps.find((p) => p.id === "party").open && !ps.find((p) => p.id === "observatory").open);
+  const svg = castleSvg(ps, esc); assert.match(svg, /COMMON GROUNDS/); assert.match(svg, /🔒 Observatory/);
+  assert.equal(travelUrl("https://x.test/?frame_id=1&instance_id=2", "party"), "https://x.test/?frame_id=1&instance_id=2&house=party");
 });

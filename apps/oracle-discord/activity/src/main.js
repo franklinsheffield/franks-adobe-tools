@@ -10,7 +10,7 @@ import { recordShop, checkUnlocks, trackOf, musicOf, togglePlaylist, BATTLE_ROOM
 import { createPlayer, recordPlayerHtml, musicSwitchHtml, wireMusic, vinylSvg, crateHtml } from "./player.js";
 import { OPENER, crateOf, musicEvent, buyRecord } from "./hosts/house-music.js";
 import { homeItems, homeHtml, wireHome, savedTab, gateHtml } from "./home.js";
-import { levelOf, levelInfo, levelName, pathLabel, pathOf, homeOf, picksOwed, pickHouse, canEnter, needsDoors, starterPacks } from "./levels.js";
+import { levelOf, levelInfo, levelName, pathLabel, pathOf, homeOf, picksOwed, pickHouse, canEnter, needsDoors, starterPacks, unlockHint } from "./levels.js";
 import { doorsHtml, wireDoors, visitorHtml, channelUrl, DOORS_CSS } from "./doors.js";
 import { ghostBody } from "./seance/ghostlooks.js";
 import { figureSvg, sigilRingSvg } from "../../src/oracle/figure.js";
@@ -91,7 +91,9 @@ import { CODES, BOOK_CODES, broken as cdBroken, tryCode, spot as cdSpot, codesOn
 import { SECRETS, secretOf, found as gsFound, findSecret, INK, inkLit, CIPHER, toRunes, cipherSolved, diary, calendarPage, CREED, monthGrid, weekRecap, recapLine, searchLog } from "./secrets.js";
 import { ALL as HERBS, keyOf as herbKey } from "./grimoire/logic.js";
 import { thumbSvg as herbSvg } from "./grimoire/sketch.js";
-import { joinTable, canJoin } from "./net.js";
+import { joinTable, inCall, setMultiHere } from "./net.js";
+import { partyRoom, partyroomCodex, partyCanPlay, PARTY_ROOMS } from "./party/hub.js";
+import { placesFor, castleSvg, CASTLE_CSS, travelUrl, keepName } from "./castle.js";
 import { gemShop, gemSvg } from "./gems.js";
 import { giftState, claimGift, giftHtml, eventNow, eventBanner, boost as eventBoost, profileOf, profileHtml, profileLines, inviteSent, INVITE_REWARD } from "./pullin.js";
 import { sceneHtml, CINE, cineHtml, readingCardHtml, orbsFor, orbHtml, markCard, markStore } from "./scene.js";
@@ -445,6 +447,7 @@ function greet() {
   if (!houseOpen()) return visitor();
   // The Morrow Twins (hosts/hall.js) show only the multiplayer board games: their home IS the Board Room hub (Frank 2026-11-30).
   // At launch from a hall channel hallStart() opens it (or the game a forum post picked), so greet stays out of its way.
+  if (HOST().hall === "party") return openRoom("partyroom"); // Juno's Party Room: its hub IS the home screen
   if (HOST().hall) { if (!state.inRoom && !cine.mid && hallOf(state.channelId) && !state.hallReady) return; return openRoom("boardroom", hallArg()); }
   if (!cine.mid && (state.inRoom || $("ui").querySelector(".depts"))) return cine(CINE.home, greet);
   state.inRoom = null; delete document.body.dataset.room; player.room(null); idle.on = true; idleReset();
@@ -471,7 +474,7 @@ function greet() {
     { id: "card", emoji: "🪪", label: "My card", hint: "Your rank, streak and Houses" },
     { id: "invite", emoji: "💌", label: "Invite a friend", hint: "Bring someone to the server", badge: state.prog.invited ? "" : `+💎${INVITE_REWARD}` },
   ];
-  const items = homeItems(sys, ROOMS.filter((r) => (r.house ? r.house === H.id : r.row === "board" || hasRoom(H, r.id))), STUDY, { title: (HOUSE_BOOKS[H.id] || HOUSE_BOOKS.oracle).title, name: H.house }, things);
+  const items = homeItems(sys, ROOMS.filter((r) => (r.house ? r.house === H.id : ownsRoom(H, r.id))), STUDY, { title: (HOUSE_BOOKS[H.id] || HOUSE_BOOKS.oracle).title, name: H.house }, things);
   ui(homeHtml(items, savedTab(), esc)); wireHome($("ui"), { reduced });
   $("ui").querySelector(".hm-quick")?.insertAdjacentHTML("beforebegin", eventBanner(esc));
   const ACT = { store: () => $("store-btn").click(), trophies: () => $("trophy-btn").click(), grimoire: () => $("grimoire-btn").click(), library: () => openLibrary(),
@@ -482,6 +485,7 @@ function greet() {
   if (HOST().menuBg) { $("ui").classList.add("has-mbg"); $("ui").insertAdjacentHTML("afterbegin", HOST().menuBg.html(Date.now(), { prog: state.prog })); }
   secretEvent("home", { at: Date.now() });
   $("hm-daily").onclick = () => (HOST().daily ? openRoom(HOST().daily) : choose(systemByKey("tarot")));
+  if ($("hm-map")) $("hm-map").onclick = () => openMap();
   $("hm-surprise").onclick = () => { const all = [...items.question, ...items.cards, ...items.birth, ...items.play], it = all[Math.floor(Math.random() * all.length)];
     mood.emote("wink", { quiet: true }); it.kind === "sys" ? choose(systemByKey(it.id)) : openRoom(it.id); };
   $("ui").querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => choose(systemByKey(b.dataset.k))));
@@ -542,7 +546,7 @@ function openLibrary() {
 // ---- Study: every game's study guides, one tap from the main menu (study.js). Rooms can send players here with ctx.study(id). ----
 function openStudy(roomId, back) {
   const H = HOST(), house = roomId === "house";
-  const x = house ? houseStudy(H, STUDY.filter((g) => hasRoom(H, g.room) && ROOMS.some((r) => r.id === g.room))) : studyFor(roomId); if (!x) return greet();
+  const x = house ? houseStudy(H, STUDY.filter((g) => ownsRoom(H, g.room) && ROOMS.some((r) => r.id === g.room))) : studyFor(roomId); if (!x) return greet();
   if (!document.getElementById("study-style")) { const st = document.createElement("style"); st.id = "study-style"; st.textContent = STUDY_CSS; document.head.appendChild(st); }
   state.inRoom = null; delete document.body.dataset.room; clearReading(); table.idle(); cap(`📖 Study: ${x.name}`);
   let first = true;
@@ -563,7 +567,7 @@ function openStudy(roomId, back) {
 
 // ---- rooms: games inside the Chamber (src/<room>/). Each exports { id, label, emoji, blurb, open(ctx), codexHtml? }
 // and keeps its progress in state.prog.rooms[id] (with a plays counter, so merge() counts it). ----
-const ROOMS = [{ ...seance, codexHtml: seanceCodex }, { ...decoder, codexHtml: decoderCodex }, { ...timeline, codexHtml: timelineCodex }, { ...alchemy, codexHtml: alchemyCodex }, { ...calendar, codexHtml: calendarCodex }, { ...grimoire, codexHtml: grimoireCodex }, { ...starLore, codexHtml: starsCodex }, { ...duel, codexHtml: duelCodex }, { ...memory, codexHtml: memoryCodex }, { ...rummy, codexHtml: rummyCodex }, { ...flametest, codexHtml: flametestCodex }, { ...minerals, codexHtml: mineralsCodex }, { ...watch, codexHtml: watchCodex }, { ...inscriptions, codexHtml: inscriptionsCodex }, { ...bench, codexHtml: benchCodex }, { ...casefiles, codexHtml: casefilesCodex }, { ...comet, codexHtml: cometCodex }, { ...commissions, codexHtml: commissionsCodex }, { ...fireworks, codexHtml: fireworksCodex }, { ...leadgold, codexHtml: leadgoldCodex }, { ...cipherdesk, codexHtml: cipherdeskCodex }, { ...workshop, codexHtml: workshopCodex }, { ...bookings, codexHtml: bookingsCodex }, { ...darkseance, codexHtml: darkseanceCodex }, { ...mentalist, codexHtml: mentalistCodex }, { ...phantasmagoria, codexHtml: phantasmagoriaCodex }, { ...possession, codexHtml: possessionCodex }, { ...roguesgallery, codexHtml: galleryCodex }, { ...eclipse, codexHtml: eclipseCodex }, { ...celestialNavigator, codexHtml: navigatorCodex }, { ...messier, codexHtml: messierCodex }, { ...starParty, codexHtml: starPartyCodex }, { ...blackchamber, codexHtml: blackchamberCodex }, { ...illuminator, codexHtml: illuminatorCodex }, { ...bombe, codexHtml: bombeCodex }, { ...forgery, codexHtml: forgeryCodex }, { ...boardroom, codexHtml: boardroomCodex }, { ...codexclash, codexHtml: codexclashCodex }, { ...gambit, codexHtml: gambitCodex }, ...FRAMED.map((r) => ({ ...r, codexHtml: framedCodex(r) })), ...SCRIPTORIUM_TOYS, ...ALCHEMIST_TOYS];
+const ROOMS = [{ ...seance, codexHtml: seanceCodex }, { ...decoder, codexHtml: decoderCodex }, { ...timeline, codexHtml: timelineCodex }, { ...alchemy, codexHtml: alchemyCodex }, { ...calendar, codexHtml: calendarCodex }, { ...grimoire, codexHtml: grimoireCodex }, { ...starLore, codexHtml: starsCodex }, { ...duel, codexHtml: duelCodex }, { ...memory, codexHtml: memoryCodex }, { ...rummy, codexHtml: rummyCodex }, { ...flametest, codexHtml: flametestCodex }, { ...minerals, codexHtml: mineralsCodex }, { ...watch, codexHtml: watchCodex }, { ...inscriptions, codexHtml: inscriptionsCodex }, { ...bench, codexHtml: benchCodex }, { ...casefiles, codexHtml: casefilesCodex }, { ...comet, codexHtml: cometCodex }, { ...commissions, codexHtml: commissionsCodex }, { ...fireworks, codexHtml: fireworksCodex }, { ...leadgold, codexHtml: leadgoldCodex }, { ...cipherdesk, codexHtml: cipherdeskCodex }, { ...workshop, codexHtml: workshopCodex }, { ...bookings, codexHtml: bookingsCodex }, { ...darkseance, codexHtml: darkseanceCodex }, { ...mentalist, codexHtml: mentalistCodex }, { ...phantasmagoria, codexHtml: phantasmagoriaCodex }, { ...possession, codexHtml: possessionCodex }, { ...roguesgallery, codexHtml: galleryCodex }, { ...eclipse, codexHtml: eclipseCodex }, { ...celestialNavigator, codexHtml: navigatorCodex }, { ...messier, codexHtml: messierCodex }, { ...starParty, codexHtml: starPartyCodex }, { ...blackchamber, codexHtml: blackchamberCodex }, { ...illuminator, codexHtml: illuminatorCodex }, { ...bombe, codexHtml: bombeCodex }, { ...forgery, codexHtml: forgeryCodex }, { ...boardroom, codexHtml: boardroomCodex }, { ...partyRoom(HOSTS), codexHtml: partyroomCodex }, { ...codexclash, codexHtml: codexclashCodex }, { ...gambit, codexHtml: gambitCodex }, ...FRAMED.map((r) => ({ ...r, codexHtml: framedCodex(r) })), ...SCRIPTORIUM_TOYS, ...ALCHEMIST_TOYS];
 for (const r of ROOMS) [r.shop, ...(r.shops || [])].forEach((sh) => registerShelf(sh, { room: r.id })); // tagged with the room so the store files it under its House
 bookShop.preview = (id, ctx) => { const b = BOOKS.find((x) => x.id === id); if (!b) return; ctx.tableEl.className = "table bkp-show"; ctx.tableEl.innerHTML = bookPreviewHtml(b); ctx.cap("📖 " + b.name); bookSfx("cover"); setTimeout(() => bookSfx("page"), 1300); };
 HOSTS.forEach((h) => (h.shelves || []).forEach((sh) => registerShelf(sh, { host: h.id }))); registerShelf(recordShop); registerShelf(bookShop); registerShelf(familiarShop); registerShelf(gemShop); // the 🎵 Records shelf (music.js) // each room may export shop = { kind, label, items, talk, preview } (see store.js)
@@ -577,15 +581,43 @@ function award(xp = 0, essence = 0) {
   if (levelUp) levelNews(levelUp);
   return { rankUp, levelUp };
 }
+/** The games on a House's own menu (Frank 2026-12-01: compartments). The Oracle no longer shows every game: she keeps her
+ *  readings and the rooms in ORACLE_OWN. Board games live only in the Common Grounds rooms, never on a House menu. */
+const ORACLE_OWN = ["possession"];
+function ownsRoom(h, id) { if (h.hall) return hasRoom(h, id); return h.rooms === "all" ? ORACLE_OWN.includes(id) : hasRoom(h, id); }
+
+/** 🏰 The castle map: every place in the Chamber, lit where this member can go. Travelling reloads at that place. */
+function openMap() {
+  if (!document.getElementById("castle-css")) { const st = document.createElement("style"); st.id = "castle-css"; st.textContent = CASTLE_CSS; document.head.appendChild(st); }
+  state.inRoom = null; delete document.body.dataset.room; clearReading(); cap(""); // the drawing names itself; a caption would sit on the courtyard label
+  const places = placesFor({ here: HOST().id, canEnter: (id) => canEnter(state.prog, id, state.gate),
+    hint: (id) => { const u = unlockHint(state.prog, id); return u.now ? "Pick it at the Five Doors" : u.level ? `Opens with your House pick at Level ${u.level}` : "Opens with a later House pick"; } });
+  const kesc = (t) => keepName(esc(t)), tb = $("table"); tb.className = "table castle"; tb.innerHTML = castleSvg(places, kesc);
+  say(`The whole castle, ${state.name}. Lit doors are open to you. Each wing has its own host, games, rewards and study; playing together happens in the Common Grounds.`);
+  const btn = (p) => `<button class="c${p.here ? " main" : ""}" type="button" data-go="${p.id}"${p.open && !p.here ? "" : ' aria-disabled="true"'}><b>${p.emoji} ${kesc(p.name)}</b>${p.here ? " · you are here" : ""}<br><small>${kesc(p.open ? p.what : "🔒 " + p.hint)}</small></button>`;
+  ui(`<div class="cx-top"><b>🏰 The castle</b> · ${places.filter((p) => p.open).length} of ${places.length} places open</div>
+    <div class="group">The wings</div><div class="choices col">${places.filter((p) => !p.hall).map(btn).join("")}</div>
+    <div class="group">⛲ The Common Grounds</div><div class="choices col">${places.filter((p) => p.hall).map(btn).join("")}</div>
+    <div class="choices"><button class="c" type="button" id="back">✦ Back</button></div>`);
+  const go = (id) => { const p = places.find((x) => x.id === id); if (!p) return;
+    if (p.here) return say("You're already here.");
+    if (!p.open) return say(`${p.name} is locked for now. ${p.hint}.`);
+    say(`To ${p.name}…`); setTimeout(() => location.replace(travelUrl(location.href, id)), reduced ? 0 : 500); };
+  $("ui").querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  tb.querySelectorAll("[data-place]").forEach((g) => { g.onclick = () => go(g.dataset.place); g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(g.dataset.place); } }; });
+  $("back").onclick = greet;
+}
+
 function openRoom(id, arg = null) {
   if (id === "boardroom" && HOST().hall && !(arg && arg.host)) arg = { ...hallArg(), ...(arg || {}) }; // a game's "♟️ The Board Room" button keeps the twin's room
   const r = ROOMS.find((x) => x.id === id); if (!r) return greet();
   if (!houseOpen() && id !== tasterOf(HOST()).id) return visitor(); // visitor mode: only the House's taster game
+  if (HOST().hall === "party" && PARTY_ROOMS.includes(id) && !partyCanPlay(id, state.prog, state.gate)) { say("That table belongs to a House you haven't opened yet. Pick it at the Five Doors when your level allows, and it opens here."); return; }
   if (state.inRoom !== id && !cine.mid) return cine(CINE.room, () => openRoom(id, arg));
   state.inRoom = id; document.body.dataset.room = id; chat.n = 0; chat.next = 3; chat.at = Date.now() - 12000; player.room(id);
   const roomAward = (xp, es) => { const eb = eventBoost(id, xp, es); xp = eb.xp; es = eb.es; const r = award(xp, es); if (!mood.mood() && (xp || es)) mood.emote(r.rankUp ? "cheer" : "joy", { quiet: true }); if (xp || es) strayCheck(); return r; };
   r.open({ $, esc, say, ui, talkThrough, cap, clearReading, table, tableEl: $("table"), state, saveProgress, showStats, chime, applyLook, greet, wait, reduced, award: roomAward, trophy, logEvent, emote: mood.emote, bubble: mood.bubble, banter: roomBanter, study: (rid = id, back) => openStudy(rid, back),
-    arg, go: (rid, a) => openRoom(rid, a), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
+    arg, go: (rid, a) => openRoom(rid, a), map: () => openMap(), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
 }
 
 function choose(sys) {
@@ -876,7 +908,7 @@ function showStore(tab = null, opener = null) {
   if (!$("ui").querySelector(".depts") && !cine.mid) return cine(CINE.store, () => showStore(tab, opener));
   markStore(state.prog); $("store-btn").querySelector(".orb")?.remove();
   clearReading(); cap(trying ? "👁 Trying on: " + (trying.set ? `the ${LOOK_SETS.find((x) => x.id === trying.set).name} set` : lookItem(trying.id)?.name || "") : "💎 The Essence store"); table.idle();
-  const p = state.prog, hs = houseStore(HOSTS).filter((h) => h.kinds.length);
+  const p = state.prog, hs = houseStore(HOSTS).filter((h) => h.kinds.length && (h.id === "shared" || h.id === HOST().id)); // Frank 2026-12-01: a House's rewards are sold only in that House
   if (!tab) { const h0 = hs.find((h) => h.id === (showStore.house || HOST().id)) || hs.find((h) => h.id === "oracle") || hs[0]; tab = h0.kinds[0]; showStore.house = h0.id; }
   const dept = houseOf(tab, hs, showStore.house || HOST().id); showStore.house = dept.id;
   say(opener || (p.essence ? `Ah, a customer. You have ${p.essence} Essence, ${state.name}. Everything here is cosmetic. Destiny is not for sale. Lip gloss for the crystal ball, however…` : "Essence comes from readings, traveller. Every ✦ you earn is a drop of 💎 Essence. Come back with a full pocket."));
@@ -1373,7 +1405,7 @@ function slotTap(id) {
 }
 /** The Chamber lobby: one shared table per call, used only to pass emotes around. Quietly off when it can't start. */
 function joinLobby() {
-  if (EMO.lobby || !canJoin(state)) return;
+  if (EMO.lobby || !inCall(state)) return;
   joinTable("lobby", state).then((L) => { EMO.lobby = L;
     L.on("msg", ({ from, m }) => { if (!m || !emoteAny(m.emote)) return;
       if (L.isHost() && from !== L.me.id && !m.fwd) L.to("*", { ...m, fwd: true });
@@ -1504,7 +1536,8 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   if (state.token) wireLiveVoice();
   loadStep("Finding your seat…", 35);
   setHost(hostFor({ channelId: state.channelId, search: location.search })); dressHouse();
-  if (HOST().hall) { const d = $("doors-btn"); d.textContent = "♟️ Tables"; d.title = d.ariaLabel = `Back to ${HOST().house}'s tables`; }
+  setMultiHere(!!HOST().hall); // Frank 2026-12-01: House wings are solo; playing together happens in the Common Grounds rooms (Party Room, Board Room, Battle Grounds)
+  if (HOST().hall) { const d = $("doors-btn"); d.textContent = HOST().hall === "party" ? "🎭 Tables" : "♟️ Tables"; d.title = d.ariaLabel = `Back to ${HOST().house}'s tables`; }
   await loadProgress(); loadStep("Counting your Essence…", 55);
   await checkBoost();
   await checkWallet();

@@ -10,6 +10,7 @@
 // Brand: brand/brand-bible.md (Night Arcade). Rank names (Seeker…Oracle-touched, Neophyte…Magus) are never reused here.
 import { turntableSvg } from "../player.js";
 import { BOARD_GAMES } from "../boardroom/room.js";
+import { PARTY_ROOMS } from "../party/hub.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const GOLD = "#F2B63C";
@@ -60,15 +61,27 @@ const ilsaExtra = () => `<path d="M162 156 Q200 196 238 156 Z" fill="#22E5FF" op
 const kaelExtra = () => `<path d="M128 244 C160 280 240 280 272 244 L268 258 C236 296 164 296 132 258 Z" fill="${GOLD}" stroke="#7a4f12" stroke-width="1.4"/>
   <circle cx="200" cy="281" r="6" fill="#FF3DB8" stroke="#7a4f12"/>${pennantStaff()}`;
 
+// Juno Morrow (Frank 2026-12-01): the twins' cousin, emcee of the 🎭 Party Room. A Halo Magenta sash, a gold domino
+// mask over the eye, and a top hat with a lit candle in its band where the crystal ball was. Halo Magenta + Honey Gold.
+const MASK = `<g fill="${GOLD}"><path d="M-9 -3q4 -4 9 0q5 -4 9 0q-1 6 -5 6q-3 0 -4 -3q-1 3 -4 3q-4 0 -5 -6z"/></g><circle cx="-4.5" cy="0" r="1.4" fill="#5a1446"/><circle cx="4.5" cy="0" r="1.4" fill="#5a1446"/>`;
+const junoExtra = () => `<path d="M126 262 C170 292 230 292 274 262" fill="none" stroke="#FF3DB8" stroke-width="5" opacity=".85"/>
+  <path d="M140 270 l8 10 l8 -10 M244 270 l8 10 l8 -10" fill="none" stroke="${GOLD}" stroke-width="2" stroke-linecap="round"/>`;
+/** A top hat on a stand where the crystal ball was, with a candle burning in its band. */
+const candleHat = () => `<g class="jn-hat" transform="translate(200 322)"><path d="M-34 26h68" stroke="${GOLD}" stroke-width="4" stroke-linecap="round"/>
+  <path d="M-22 24V-16h44V24z" fill="#1a0820" stroke="${GOLD}" stroke-width="2"/><path d="M-22 10h44" stroke="#FF3DB8" stroke-width="5"/>
+  <rect x="10" y="-30" width="6" height="16" rx="1.5" fill="#F4F1FF"/><path class="jn-flame" d="M13 -40q5 6 0 10q-5 -4 0 -10z" fill="${GOLD}"/></g>`;
+
 export const HALL_CSS = `
-body[data-house="board"] .speaker{color:#22E5FF;letter-spacing:.08em}body[data-house="battle"] .speaker{color:#FF3DB8;letter-spacing:.08em}
+body[data-house="board"] .speaker{color:#22E5FF;letter-spacing:.08em}body[data-house="party"] .speaker{color:#FF3DB8;letter-spacing:.08em}body[data-house="party"] .gate-title{color:#F2B63C}
+body[data-house="party"] #store-btn,body[data-house="party"] #grimoire-btn{display:none}body[data-house="party"] .o-ball>:not(.h-prop):not(defs){display:none}
+.jn-flame{animation:jn-flick 1.6s ease-in-out infinite;transform-origin:13px -30px;transform-box:view-box}@keyframes jn-flick{0%,100%{transform:scale(1)}50%{transform:scale(1.15,.9)}}body[data-house="battle"] .speaker{color:#FF3DB8;letter-spacing:.08em}
 body[data-house="board"] .gate-title{color:#22E5FF}body[data-house="battle"] .gate-title{color:#FF3DB8}
 body[data-house="board"] #store-btn,body[data-house="battle"] #store-btn,body[data-house="board"] #grimoire-btn,body[data-house="battle"] #grimoire-btn{display:none}
 body[data-house="board"] .o-ball>:not(.h-prop):not(defs),body[data-house="battle"] .o-ball>:not(.h-prop):not(defs){display:none}
 .kl-pen{animation:kl-wave 3.2s ease-in-out infinite;animation-delay:var(--d);transform-origin:336px center;transform-box:view-box}@keyframes kl-wave{0%,100%{transform:skewY(0)}50%{transform:skewY(4deg)}}
 .kl-beam{animation:kl-weigh 6s ease-in-out infinite;transform-origin:0 -22px}@keyframes kl-weigh{0%,100%{transform:rotate(0)}30%{transform:rotate(3deg)}70%{transform:rotate(-3deg)}}
 .hl-piece{animation:hl-hop 4s ease-in-out infinite}@keyframes hl-hop{0%,80%,100%{transform:translate(0,0)}88%{transform:translate(-12px,-6px)}94%{transform:translate(-12px,0)}}
-@media (prefers-reduced-motion: reduce){.kl-pen,.kl-beam,.hl-piece{animation:none}}`;
+@media (prefers-reduced-motion: reduce){.kl-pen,.kl-beam,.hl-piece,.jn-flame{animation:none}}`;
 
 /** Every board game room, and the hub itself. */
 const ROOMS = [...BOARD_GAMES.map((g) => g.room).filter(Boolean), "boardroom"];
@@ -168,4 +181,33 @@ export const kael = {
   perfect: ["A flawless match, {name}. Rare on this field."],
 };
 
-export const HALL_HOSTS = [ilsa, kael];
+/** The Party Room's rooms: the multiplayer side of every House game, and the hub. */
+const PARTY = [...PARTY_ROOMS, "partyroom"];
+export const juno = {
+  id: "party", hall: "party", name: "Juno Morrow", house: "The Party Room", emoji: "🎭", accent: "#FF3DB8", opener: "board-room-theme",
+  channelIds: [], // #🎭-party-room goes here once the channel is made (scripts/play-posts.js pins its Enter card)
+  readings: false, rooms: PARTY, player: { name: "The Record Player", deck: turntableSvg }, token: MOON,
+  paint: twinPaint({ key: "juno", hood: ["#a8307a", "#5a1446", "#12040e"], iris: ["#fff0c8", "#F2B63C", "#7a4f12"], field: "#5a1446", mark: MASK, extra: junoExtra, prop: candleHat }),
+  css: HALL_CSS,
+  lines: {
+    hub: ["Welcome to the Party Room, {name}! I'm Juno. Grab a seat: everyone who opens this table in the call plays together."],
+    streak: ["{n} nights in a row at the party. The candles know your name.", "{n} days running, {name}. Save me a seat."],
+    greet: ["Welcome to the Party Room, {name}! Every House's games, played together.",
+      "Hello, {name}. I'm Juno, Ilsa and Kael's cousin. They keep the boards; I keep the party going.",
+      "{name}! Pick a table. Your Houses decide which ones you can sit at."],
+    idle: ["Every House plays solo in its own wing. In here, we play together.",
+      "Nothing in the Party Room is staked. If you want to bet House points, my cousin Kael runs the Battle Grounds.",
+      "Open a new House with your next pick, and its tables open here too.",
+      "A party game is a lesson nobody notices they're having."],
+    joke: ["Why did the séance end early? Nobody wanted to be the medium of attention.", "I asked the alchemist to bring snacks. He brought lead. Says it'll be gold by dessert."],
+  },
+  banter: Object.fromEntries(PARTY.map((r) => [r, {
+    mid: ["Keep it moving, {name}. The candle's burning.", "Ooh, the table's getting tense.", "Everyone's watching, {name}. No pressure."],
+    win: ["That's the round, {name}! Take a bow.", "A winner! The Houses will hear about this."],
+    lose: ["Next round's yours, {name}. Shake it off.", "Close! Again?"],
+  }])),
+  poke: ["Mind the candle, {name}, it's real wax.", "Hands off the hat. It has a rabbit's lawyer."],
+  perfect: ["Flawless, {name}! Somebody write that down."],
+};
+
+export const HALL_HOSTS = [ilsa, kael, juno];

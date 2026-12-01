@@ -77,7 +77,7 @@ function scriptBg(rnd) {
  *  Morrow seal. Ilsa's Board Room glows cyan with pieces drifting up; Kael's Battle Grounds glows magenta with
  *  the five House pennants. Same frame, mirrored marks: the rooms read as a pair. */
 const hallBg = (kind) => (rnd) => {
-  const board = kind === "board", glyphs = board ? ["♟", "♞", "♜", "♝", "♛", "⛀", "⬢"] : ["⚔", "⚑", "⚔", "⚑", "✦"];
+  const board = kind === "board", glyphs = board ? ["♟", "♞", "♜", "♝", "♛", "⛀", "⬢"] : kind === "party" ? ["✦", "♪", "♫", "☆", "✧", "⁂"] : ["⚔", "⚑", "⚔", "⚑", "✦"];
   const drift = Array.from({ length: 16 }, () => `<b style="left:${f(4 + rnd() * 92)}%;--d:${f(rnd() * 14)}s;--t:${f(12 + rnd() * 10)}s;--r:${Math.round(rnd() * 50 - 25)}deg">${glyphs[Math.floor(rnd() * glyphs.length)]}︎</b>`).join("");
   const oct = Array.from({ length: 8 }, (_, i) => { const a = Math.PI / 8 + i * Math.PI / 4; return `${f(Math.cos(a) * 118)},${f(Math.sin(a) * 118)}`; }).join(" ");
   const pennants = board ? "" : ["#FF4FB3", "#E89A55", "#8FB8FF", "#C3A6FF", "#E8483B"].map((c, i) => `<path class="gh-pen" style="--d:${i * 0.4}s" d="M${-96 + i * 48} -112v-54l26 9l-26 9" fill="${c}" stroke="#F2B63C" stroke-width="2"/>`).join("");
@@ -92,6 +92,7 @@ export const GATES = {
   parlour: { eye: "Science is Magic · House III", title: "The Séance Parlour", sub: "Ghosts, conjurors and the real history of magic, with a medium who shows you the trick", cta: "🕯 Take your seat", note: "🔊 Sound on: Madame Rook speaks. You can mute the voice any time.", bg: stageBg },
   board: { eye: "Science is Magic · Common Grounds", title: "The Board Room", sub: "Casual tables for every board game: practise against The Watcher or play someone in the call, with a host who teaches the rules", cta: "♟ Take a seat", note: "🔊 Sound on: Ilsa Morrow speaks. You can mute the voice any time.", bg: hallBg("board") },
   battle: { eye: "Science is Magic · Common Grounds", title: "The Battle Grounds", sub: "Ranked House against House. Every result counts for your House, and the arbiter favours no one", cta: "⚔ Take the field", note: "🔊 Sound on: Kael Morrow speaks. You can mute the voice any time.", bg: hallBg("battle") },
+  party: { eye: "Science is Magic · Common Grounds", title: "The Party Room", sub: "Every House's games, played together in a call. Your House picks decide which tables you can sit at", cta: "🎭 Join the party", note: "🔊 Sound on: Juno Morrow speaks. You can mute the voice any time.", bg: hallBg("party") },
   scriptorium: { eye: "Science is Magic · House IV", title: "The Scriptorium", sub: "Runes, ciphers and old scripts, with an archivist who reads every mark", cta: "🪶 Open the Book", note: "🔊 Sound on: Archivist Wren speaks. You can mute the voice any time.", bg: scriptBg },
 };
 /** This House's door, or null for the Oracle's own. */
@@ -195,6 +196,7 @@ export const GATES_CSS = `
 .gs-corner.br{right:14px;bottom:14px;border-left:0;border-top:0}.gs-corner.br::after{right:-9px;bottom:-9px}
 @media (prefers-reduced-motion:reduce){.gh-lab *,.gh-dome *,.gh-stage *,.gh-script *{animation:none!important}.gl-bubbles,.gl-steam,.gp-suits,.gp-smoke,.gs-letters,.gh-dome u{display:none}.gs-b1,.gs-frame path{stroke-dashoffset:0}}
 .gate[data-house=board]{background:radial-gradient(60% 55% at 50% 38%,rgba(46,30,104,.95),rgba(7,5,15,.98) 75%);--gg1:#7FF2FF;--gg2:#22A9C4;--ggt:#06121a;--ha:#22E5FF}
+.gate[data-house=party]{background:radial-gradient(60% 55% at 50% 38%,rgba(90,20,70,.95),rgba(14,4,12,.98) 75%);--gg1:#FFD27A;--gg2:#FF3DB8;--ggt:#1a0410;--ha:#F2B63C}
 .gate[data-house=battle]{background:radial-gradient(60% 55% at 50% 38%,rgba(122,31,43,.95),rgba(14,4,8,.98) 75%);--gg1:#FF9AD8;--gg2:#D0287F;--ggt:#1a0410;--ha:#FF3DB8}
 .gh-hall{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .gh-floor{position:absolute;left:-40%;right:-40%;bottom:-10%;height:60%;transform:perspective(500px) rotateX(62deg);transform-origin:50% 100%;
