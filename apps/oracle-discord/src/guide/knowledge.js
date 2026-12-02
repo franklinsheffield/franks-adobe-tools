@@ -18,6 +18,8 @@ import { PASSES } from "../../activity/src/wallet.js";
 import { PLACES } from "../../activity/src/castle.js";
 import { PARTY_GAMES } from "../../activity/src/party/hub.js";
 import { PATH } from "./scholars-path.js";
+import { TIERS, TROPHIES } from "../../activity/src/trophies.js";
+import { READING_COMMANDS } from "./readings.js";
 
 /** Is the House gate on (activity/wrangler.toml HOUSE_GATE = "on")? Off today: every House is open to everyone. */
 export const GATE_ON = false;
@@ -36,7 +38,9 @@ export const TOPICS = [
   { id: "start", emoji: "🚪", label: "Getting started" },
   { id: "rooms", emoji: "⛲", label: "Rooms and play" },
   { id: "games", emoji: "♟️", label: "Board games" },
-  { id: "solo", emoji: "🏰", label: "House rooms" },
+  { id: "lab", emoji: "🧪", label: "Lab and sky rooms" },
+  { id: "stage", emoji: "🎭", label: "Stage and script rooms" },
+  { id: "readings", emoji: "🔮", label: "Readings and commands" },
   { id: "points", emoji: "⭐", label: "Points and ranks" },
   { id: "wagers", emoji: "⚔️", label: "House points and wagers" },
 ];
@@ -132,7 +136,7 @@ function base() {
     src: `the ${g.name} post in ♟-board-room-games`, next: `Practise it against The Watcher in ${ch(BOARD_CARD.channel)}.`, related: ["mystical", "board", "battle"] });
 
   // ---- House rooms (solo games in the wings; from the Chamber README, first batch 2026-12-02) ----
-  const room = (id, house, title, keys, lines, next) => add({ id: "r-" + id, topic: "solo", title, keys: keys + " room solo game play work", lines,
+  const room = (id, house, title, keys, lines, next) => add({ id: "r-" + id, topic: ["alchemist", "observatory"].includes(house) ? "lab" : "stage", title, keys: keys + " room solo game play work", lines,
     src: `the ${title.replace(/^\S+\s/u, "")} room notes`, next, related: ["house-" + house, "earn", "study"] });
   room("seance", "parlour", "🕯️ Séance: Guess the Ghost", "seance séance ghost guess clues candles debunker", [
     `A ghost raps out 5 clues, each a real method, tool or fact from what it practised in life.`,
@@ -194,7 +198,147 @@ function base() {
     `Sail one of 5 real voyages, one sight a day, with a sextant.`,
     `Level 1 finds latitude from Polaris, level 2 from the noon Sun, level 3 finds longitude with the chronometer.`,
   ], `Set sail with the Celestial Navigator.`);
-  add({ id: "study", topic: "solo", title: "📖 Study guides", keys: "study learn guide guides practice before playing hall",
+  // ---- More House rooms (second batch 2026-12-02, from each room's own header notes in activity/src/<room>/) ----
+  room("fireworks", "alchemist", "🎆 Fireworks Workshop", "fireworks workshop shell colour salts launch show night", [
+    `Pack a shell with real metal salts, an oxidiser, a chlorine donor and a star pattern to match a target burst, then launch it.`,
+    `Level 1 is one colour, level 2 adds two-stage stars, tails and patterns, level 3 is a timed show to a beat.`,
+    `Show Night: everyone in the call launches a shell to the same show and votes for the best burst.`,
+  ], `Light a shell in the Fireworks Workshop.`);
+  room("leadgold", "alchemist", "⚛️ Lead into Gold", "lead into gold transmutation nucleus decay alpha beta physics", [
+    `The alchemists' dream, done with real physics.`,
+    `Level 1: alpha or beta, what does the nucleus become? Level 2: walk a natural decay chain down to stable lead. Level 3: make gold-197 with a beam or a reactor, as was really done.`,
+    `Co-op chain: everyone in the call takes turns stepping one chain together.`,
+  ], `Walk your first decay chain in Lead into Gold.`);
+  room("flametest", "alchemist", "🔥 Flame Test Lab", "flame test lab colour element spectroscope cobalt glass", [
+    `Level 1: name the element from its flame colour.`,
+    `Level 2: sodium's yellow hides the metal, so look through cobalt glass.`,
+    `Level 3: read the lines in a spectroscope, like Bunsen and Kirchhoff, including the elements they discovered that way.`,
+  ], `Strike the burner in the Flame Test Lab.`);
+  room("minerals", "alchemist", "🪨 The Mineral Cabinet", "mineral cabinet rock rocks minerals geology streak scratch identify", [
+    `An unlabelled rock arrives. Test it like a field geologist (scratch, streak, magnet, acid, heft, flame, spectroscope, UV light) and name it.`,
+    `Named minerals go into your drawers, and each becomes an ingredient on the Discovery Bench.`,
+  ], `Test your first rock in the Mineral Cabinet.`);
+  room("bench", "alchemist", "🧪 The Discovery Bench", "discovery bench combine ingredients products discover make craft", [
+    `Combine 1 to 3 things from your shelf with an operation to discover real products.`,
+    `Minerals from the Cabinet join your shelf as ingredients, and every product you make joins it too.`,
+    `Products are what Commissions ask for.`,
+  ], `Mix your first discovery at the Bench.`);
+  room("commissions", "alchemist", "📜 Commissions", "commissions commission jobs clients deliver reputation village guild royal society philosopher's stones", [
+    `Three jobs a day, the same for everyone: real clients ask for real products you make at the Discovery Bench.`,
+    `Deliver them for Essence, philosopher's stones and reputation.`,
+    `Your reputation climbs from the Village to the Guild to the Royal Society.`,
+    `Type \`/commission\` anywhere to see today's three jobs.`,
+  ], `Check today's jobs with /commission.`);
+  room("watch", "observatory", "🔭 The Night Watch", "night watch tonight sky target eyepiece log plate room almanac", [
+    `Tonight's real sky over your city: pick a target, find it, choose the eyepiece and log it.`,
+    `Every logged object becomes a glass plate to measure in the Plate Room.`,
+    `The Almanac Desk has 3 jobs a day, the same for everyone. The hard ones need a Plate Room result.`,
+    `Type \`/tonight city:<your city>\` to see tonight's target in chat.`,
+  ], `Log tonight's target in the Night Watch.`);
+  room("messier", "observatory", "🌌 Messier's Catalogue", "messier catalogue objects galaxy nebula cluster 110", [
+    `All 110 Messier objects. Level 1: name the kind from an eyepiece sketch. Level 2: name its constellation. Level 3: which stands highest over your city tonight?`,
+    `Every 10 objects logged pays 50 Essence once. There's a Daily Messier too.`,
+  ], `Log your first Messier object.`);
+  room("starparty", "observatory", "🌠 Star Party", "star party weekly target meteor watch shower community", [
+    `Weekly Star Party: one target a week for everyone. Observe it when it's up over your city, and the whole channel counts toward a shared goal of 30.`,
+    `Meteor watch: tap the meteors that trace back to the shower's radiant and leave the strays.`,
+  ], `Join this week's Star Party.`);
+  room("casefiles", "parlour", "🗂️ Case Files", "case files claim supernatural investigate investigator method casebook", [
+    `A real claim of the supernatural arrives. Test it with an investigator's kit: magnifier, lights, controls, a magician, the lab, the record.`,
+    `Each tool burns one of 5 candles. Then name the method really behind it.`,
+    `Every method you uncover opens a trick to rehearse in the Workshop.`,
+  ], `Open your first case in the Séance Parlour.`);
+  room("workshop", "parlour", "🎩 The Workshop", "workshop trick tricks rehearse repertoire tell", [
+    `Rehearse a trick: tap its steps in the right order, then name the tell an investigator would catch.`,
+    `You have 3 spotlights, and each mistake dims one. A clean rehearsal adds the trick to your repertoire for a Booking.`,
+    `Locked tricks show which case opens them.`,
+  ], `Rehearse your first trick in the Workshop.`);
+  room("bookings", "parlour", "🎟️ Bookings", "bookings booking bill playbill perform theatre newspaper skeptics star turn", [
+    `Tonight's Bill has 3 bookings a day, the same for everyone: expose a claim for a newspaper, perform a trick for a theatre, explain a method for a skeptics' society.`,
+    `Good shows raise your billing, from Bottom of the Bill to Star Turn. Matinees are extra bookings at half pay.`,
+    `Type \`/booking\` anywhere to see Tonight's Bill.`,
+  ], `See Tonight's Bill with /booking.`);
+  room("darkseance", "parlour", "🕯️ The Dark Séance", "dark seance medium fake controls suspicion committee", [
+    `Play a fake medium using the real methods, against the real controls that caught them: feet held, luminous bands, red light, searches, sealed knots.`,
+    `Three eyes of suspicion and you're exposed.`,
+    `With friends, one plays the medium and the rest are the committee. No one contacts the dead: the medium is the trick.`,
+  ], `Try to fool the committee in the Dark Séance.`);
+  room("mentalist", "parlour", "🔮 The Mentalist", "mentalist mind reader mind reading card force cold reading code", [
+    `Play a stage "mind reader" with the real methods: card forces and cold reading, a two-person word code, then billets read one ahead.`,
+    `Wrong answers cost nerve. Lose it all and you're booed off.`,
+    `With friends, play the two-person act. Nobody reads minds: the audience is fooled, kindly.`,
+  ], `Take the stage as the Mentalist.`);
+  room("phantasmagoria", "parlour", "👻 Phantasmagoria", "phantasmagoria ghost show lantern pepper's ghost optics", [
+    `Run a ghost show with the real optics: a magic lantern on smoke, then Pepper's ghost in tilted glass, then a timed show on the music.`,
+    `With friends it's show night: everyone stages a ghost and votes.`,
+  ], `Stage your first ghost in Phantasmagoria.`);
+  room("possession", "parlour", "👻 Possession", "possession party tale story together vote host possess", [
+    `A party game that works in every House: players take turns "possessing" the host and answer a guiding question, then the host snaps back to the facts.`,
+    `True tales end with a "What really happened" card. In made-up tales, everyone writes the lines and votes.`,
+    `Every player can save the tale to their Grimoire Journal.`,
+  ], `Gather friends in a call and play Possession in the Party Room.`);
+  room("inscriptions", "scriptorium", "🏺 The Inscription Tray", "inscription tray script identify finds drawers", [
+    `Unlabelled finds arrive in the tray. Tests (direction, sign count, tool, word breaks, a telltale mark) narrow the list.`,
+    `Each test or wrong name costs an ink drop. Named scripts are filed in drawers, and the Cipher Desk can then read them.`,
+  ], `Identify your first find in the Inscription Tray.`);
+  room("cipherdesk", "scriptorium", "🗝️ The Cipher Desk", "cipher desk decipher key method forgery seal", [
+    `Real lines hidden in real methods: name the method, set the key where one is needed, and the plain text appears.`,
+    `Wrong names cost ink. Watch for forgeries: read one as genuine and Wren's seal cracks.`,
+  ], `Break your first cipher at the Desk.`);
+  room("blackchamber", "scriptorium", "🕯️ The Black Chamber", "black chamber cipher duel substitution codebreaker frequency", [
+    `A real line hidden in a substitution cipher, against a codebreaker's clock.`,
+    `Tap a cipher letter, then the letter you think it hides. Count letters and spot short words to break it first.`,
+    `Duel friends in a call.`,
+  ], `Race the clock in the Black Chamber.`);
+  room("illuminator", "scriptorium", "🎨 The Illuminator", "illuminator manuscript page pigment illuminated", [
+    `Make a manuscript page in the style of a real book: put the workshop stages in order, then choose each pigment from what it was made of.`,
+    `A finished page earns Wren's illuminator's mantle.`,
+  ], `Illuminate a page in the Scriptorium.`);
+  room("bombe", "scriptorium", "⚙️ The Bombe Room", "bombe enigma bletchley crib codebreaking", [
+    `Break a real Enigma message the Bletchley way: slide the crib until no letter sits on itself, run the bombe until it stops, then read the German.`,
+  ], `Crack an Enigma message in the Bombe Room.`);
+  room("forgery", "scriptorium", "🔏 The Forgery Desk", "forgery desk forged document fake date ink paper uv", [
+    `Documents arrive claiming a date. Test their ink, paper and words with the UV lamp, loupe and dictionary.`,
+    `Flag the feature that's too new for the date, or call it genuine. Tests are limited.`,
+  ], `Catch your first forger at the Desk.`);
+  room("memory", "scriptorium", "🃏 Grimoire Memory", "grimoire memory matching pairs symbols cards", [
+    `A matching card game: each pair is a symbol (a rune, an Ogham letter, a hieroglyph, a Maya numeral or an alchemy sign) and its meaning.`,
+    `Turn two cards. A pair stays up and the Oracle explains it. Fewer misses earn more stars.`,
+  ], `Match your first pair in Grimoire Memory.`);
+
+  // ---- Readings and commands ----
+  add({ id: "oracle-cmd", topic: "readings", title: "Readings with the Oracle", keys: "reading readings oracle command commands slash fortune divination which systems",
+    lines: [
+      `Type \`/oracle\` for the Oracle's menu of every reading, or use a command directly:`,
+      ...READING_COMMANDS.filter((c) => c.kind !== "daily").map((c) => `\`/${c.name}\`: ${c.what}`),
+      `Readings in the game earn ✦, Essence and Codex entries. Each one is an invitation to reflect and explore.`,
+    ], src: "the Oracle's commands (src/modules/)", next: `Try \`/tarot\` with a question.`, related: ["birth", "daily-cmds", "earn"] });
+  add({ id: "birth", topic: "readings", title: "Birth details and /profile", keys: "birth date time place profile save private astrology human design numerology chart",
+    lines: [
+      `Some readings need your birth date, and sometimes time and place: ${READING_COMMANDS.filter((c) => c.birth).map((c) => "/" + c.name).join(", ")}.`,
+      `Save them once with \`/profile set\` and those readings fill them in. They're stored encrypted and used only for your own readings.`,
+      `\`/profile show\` checks what's saved, \`/profile delete\` removes it. Birth-data readings are private by default.`,
+    ], src: "the /profile command (src/profiles.js)", next: `Save your details with \`/profile set\`.`, related: ["oracle-cmd"] });
+  add({ id: "daily-cmds", topic: "readings", title: "Daily commands", keys: "daily commands today slash list",
+    lines: [
+      ...READING_COMMANDS.filter((c) => c.kind === "daily").map((c) => `\`/${c.name}\`: ${c.what}`),
+      `\`/play\` opens the game in the channel you're in. \`/guide\` asks the Houses.`,
+    ], src: "the bot's daily commands (src/modules/)", next: `Try \`/tonight\` with your city.`, related: ["r-commissions", "r-bookings", "r-watch"] });
+
+  // ---- Trophies and secrets ----
+  add({ id: "trophies", topic: "points", title: "The Trophy Case", keys: "trophy trophies case bronze silver gold prismatic showcase upgrade",
+    lines: [
+      `Every game has one trophy (${TROPHIES.length} in all), upgraded by finishing harder levels: ${TIERS.filter((t) => t.pay).map((t) => `${t.name} (${n(t.pay)} Essence)`).join(", ")}.`,
+      `Each tier pays its Essence once. Puzzle rooms need a few wins at a level; match games need one.`,
+      `Oracle readings count toward the Crystal Eye trophy. Pick 3 trophies to show off in your showcase.`,
+    ], src: "the Trophy Case (activity/src/trophies.js)", next: `Finish level 1 of any room for your first Bronze.`, related: ["earn", "rank"] });
+  add({ id: "grimoire-secret", topic: "start", title: "The Grimoire (and other grimoires)", keys: "grimoire secret book hidden unlock arcade journal mystery",
+    lines: [
+      `A few things share the name: the Herbalist's Grimoire (plants), Grimoire Memory (matching symbols), Grimoire Grid (a board game) and your Grimoire Journal, where Possession tales are saved.`,
+      `Rumour says a secret book hides somewhere in the castle. How it opens is a secret the Houses keep. Finding it is part of the game.`,
+    ], src: "the castle's shelves", next: `Keep reading, and keep your eyes open.`, related: ["r-grimoire", "r-memory", "g-grimoire-grid"] });
+
+  add({ id: "study", topic: "lab", title: "📖 Study guides", keys: "study learn guide guides practice before playing hall",
     lines: [`The game's main menu has a Study row: one 📖 button for each game with study materials.`, `Read the guide, then press Play to try it.`],
     src: "the Study hall", next: `Open Study before a new room.`, related: ["earn"] });
 

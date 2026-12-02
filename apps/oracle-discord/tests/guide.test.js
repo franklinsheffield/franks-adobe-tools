@@ -125,7 +125,7 @@ test("off-topic questions get a House joke; game misses get 'not yet'; both are 
   const ask = (value, house = "observatory") => handleGuide(env, { type: 2, member: { user }, data: { name: "guide", options: [{ name: "question", value }, { name: "house", value: house }] } });
   const joke = (await ask("what's your favourite pizza")).data.embeds[0].description;
   assert.ok(JOKES.observatory.some((j) => joke.includes(j)), joke);
-  assert.equal((await ask("what is the secret ending of the zzyzx quest")).data.embeds[0].description, MISS.observatory);
+  assert.equal((await ask("is there a zzyzx quest")).data.embeds[0].description, MISS.observatory);
   assert.equal([...env.PROFILES.m.keys()].filter((k) => k.startsWith(MISS_PREFIX)).length, 2);
 });
 test("crisis and serious questions: no joke, no House theatre, never logged, never shared", async () => {
@@ -146,4 +146,17 @@ test("House room questions find the room", () => {
   const cases = { "how does the seance ghost game work": "r-seance", "how do I play element duel": "r-duel", "how do I decode runes": "r-decoder",
     "constellation rummy rules": "r-rummy", "what is the calendar keeper": "r-calendar", "how do I find constellations": "r-stars", "comet hunter": "r-comet" };
   for (const [q, want] of Object.entries(cases)) assert.equal((search(q)[0] || {}).entry?.id, want, q);
+});
+test("reading commands match the bot's modules; wider coverage routes right; the secret Grimoire stays secret", async () => {
+  const { READING_COMMANDS } = await import("../src/guide/readings.js");
+  const { MODULES, PERSONAL } = await import("../src/registry.js");
+  assert.deepEqual(READING_COMMANDS.map((c) => c.name).sort(), [...MODULES].sort());
+  for (const c of READING_COMMANDS) assert.equal(!!c.birth, PERSONAL.has(c.name), c.name);
+  const cases = { "how do commissions work": "r-commissions", "what trophies are there": "trophies", "how do I get a gold trophy": "trophies",
+    "what is the bombe room": "r-bombe", "fireworks": "r-fireworks", "how do I save my birth date": "birth", "what readings can the oracle do": "oracle-cmd",
+    "where is the secret grimoire": "grimoire-secret", "how do I identify minerals": "r-minerals", "what is tonights bill": "r-bookings", "enigma": "r-bombe",
+    "mind reading game": "r-mentalist", "how do I play possession": "r-possession", "messier objects": "r-messier" };
+  for (const [q, want] of Object.entries(cases)) assert.equal((search(q)[0] || {}).entry?.id, want, q);
+  const secret = JSON.stringify(entryById("grimoire-secret")).toLowerCase();
+  for (const w of ["atbash", "incantation", "knock", "eye 3", "three times", "spine", "seal", "sheshach", "bring your"]) assert.ok(!secret.includes(w), w);
 });

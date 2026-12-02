@@ -13,7 +13,7 @@ const SYN = { bet: "wager", bets: "wager", betting: "wager", gamble: "wager", st
 
 export function tokens(text) {
   return String(text || "").toLowerCase().replace(/[’`]/g, "'").split(/[^\p{L}\p{N}'✦-]+/u)
-    .map((w) => w.replace(/^'+|'+$/g, "")).filter((w) => w && !STOP.has(w)).map((w) => SYN[w] || w)
+    .map((w) => w.replace(/^'+|'+$/g, "").replace(/'s$/, "")).filter((w) => w && !STOP.has(w)).map((w) => SYN[w] || w)
     .map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
 }
 
