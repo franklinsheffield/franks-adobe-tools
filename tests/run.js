@@ -280,14 +280,14 @@ async function t(name, fn) {
     assert.ok(!b.classList.contains("pressed"), "glow fades");
   });
 
-  await t("Night Machine text: labels use the display font, no symbol fallback needed", async () => {
+  await t("Orbitron text: labels use the display font, no symbol fallback needed", async () => {
     const { loadPanel } = require("./harness.js");
     const P = await loadPanel(path.join(ROOT, "plugins", "depthtone"), { withDoc: false });
     const head = [...P.document.querySelectorAll(".ctitle")].find((e) => e.textContent === "Colour (far to near)");
     assert.ok(head, "card title present");
     assert.strictEqual(head.querySelectorAll(".sym").length, 0);
     const css = fs.readFileSync(path.join(ROOT, "shared/panel.css"), "utf8");
-    assert.ok(/--arcade:\s*"Night Machine"/.test(css) && /\.sym \{ font-family: var\(--ui\)/.test(css));
+    assert.ok(/--arcade:\s*"Orbitron"/.test(css) && /\.sym \{ font-family: var\(--ui\)/.test(css));
   });
 
   const NEW_TOOLS = { mobglow: ["Glow"], decompressor: ["Decompressed"], "crt-phaser": ["Screen"] };

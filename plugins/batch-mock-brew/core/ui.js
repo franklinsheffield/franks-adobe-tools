@@ -21,11 +21,11 @@ function setPath(o, p, v) {
   a[ks[ks.length - 1]] = v;
 }
 
-// Titles, card headings and labels use the suite display font (Night Machine).
+// Titles, card headings and labels use the suite display font (Orbitron, SIL OFL).
 // Runs of characters outside ARCADE_OK (the glyphs the font draws) are wrapped
 // in <span class="sym"> so they fall back to the UI font.
 const ARCADE = /(^|\s)(title|sub|ctitle|lbl|lbl2|lbl3)(\s|$)/;
-const ARCADE_OK = /[ -~]/; // Night Machine has every printable ASCII glyph
+const ARCADE_OK = /[ -\]_-~]/; // Orbitron draws every printable ASCII glyph except "^"
 function arcadeText(e, v) {
   e.textContent = "";
   let run = "", sym = false;
