@@ -36,6 +36,7 @@ export const TOPICS = [
   { id: "start", emoji: "🚪", label: "Getting started" },
   { id: "rooms", emoji: "⛲", label: "Rooms and play" },
   { id: "games", emoji: "♟️", label: "Board games" },
+  { id: "solo", emoji: "🏰", label: "House rooms" },
   { id: "points", emoji: "⭐", label: "Points and ranks" },
   { id: "wagers", emoji: "⚔️", label: "House points and wagers" },
 ];
@@ -80,7 +81,7 @@ function base() {
     src: "the House hosts (activity/src/hosts/)", next: `Ask any House about its own wing: \`/guide house:<name>\`.`, related: ["doors", "party"] });
   for (const id of Object.keys(HOUSE_NOTES)) {
     const p = place(id);
-    add({ id: "house-" + id, topic: "start", title: p.name, keys: `${id} ${p.name} wing ${id === "parlour" ? "seance séance rook" : ""}${id === "alchemist" ? "vell lab chemistry" : ""}${id === "observatory" ? "altair stars sky" : ""}${id === "scriptorium" ? "wren cipher scripts" : ""}`,
+    add({ id: "house-" + id, topic: "start", title: p.name, keys: `${id} ${p.name} wing ${id === "parlour" ? "rook stage magic" : ""}${id === "alchemist" ? "vell lab chemistry" : ""}${id === "observatory" ? "altair stars sky" : ""}${id === "scriptorium" ? "wren cipher scripts" : ""}`,
       lines: [...HOUSE_NOTES[id], `Its rooms are solo. To play its games with friends, use the Party Room.`],
       src: "the House hosts (activity/src/hosts/)", next: `Press Enter in that House's channel to walk in.`, related: ["houses", "doors"] });
   }
@@ -129,6 +130,73 @@ function base() {
     keys: `${g.name} ${g.classic} ${g.id.replace(/-/g, " ")} rules how play`,
     lines: [`It's ${g.classic} with a Science is Magic twist. Players: ${g.players}.`, ...g.how],
     src: `the ${g.name} post in ♟-board-room-games`, next: `Practise it against The Watcher in ${ch(BOARD_CARD.channel)}.`, related: ["mystical", "board", "battle"] });
+
+  // ---- House rooms (solo games in the wings; from the Chamber README, first batch 2026-12-02) ----
+  const room = (id, house, title, keys, lines, next) => add({ id: "r-" + id, topic: "solo", title, keys: keys + " room solo game play work", lines,
+    src: `the ${title.replace(/^\S+\s/u, "")} room notes`, next, related: ["house-" + house, "earn", "study"] });
+  room("seance", "parlour", "🕯️ Séance: Guess the Ghost", "seance séance ghost guess clues candles debunker", [
+    `A ghost raps out 5 clues, each a real method, tool or fact from what it practised in life.`,
+    `Say magic, science or both, then name it: type it (typos forgiven), or ask to "show me 4" choices, which costs candles.`,
+    `You have 5 candles. Extra clues and wrong names snuff one out.`,
+    `Levels go from kinds of practitioner, to specific techniques, to famous scientists and magicians. Level 4, Debunker, has real fake-medium cases.`,
+    `There's a Daily Ghost, the same for everyone each day.`,
+  ], `Visit the Séance Parlour and call up today's ghost.`);
+  room("decoder", "scriptorium", "🪶 Rune & Glyph Decoder", "decoder rune runes glyph glyphs hieroglyphs ogham futhark maya script", [
+    `Learn four real scripts over 19 levels: Elder Futhark runes, Ogham, Egyptian hieroglyphs and Maya numbers.`,
+    `It plays as a card game: the inscription is dealt as glyph cards, and you play the right sound card from your hand onto the glowing glyph.`,
+    `The Oracle teaches each new sign before you need it.`,
+  ], `Open the Scriptorium and decode your first rune.`);
+  room("grimoire", "alchemist", "🌿 Herbalist's Grimoire", "herbalist grimoire herb herbs plant plants poison identify", [
+    `A pressed plant is laid on the table and you get 5 true clues: its looks, where it grows, folklore, history and chemistry.`,
+    `Name it, say whether it's gentle, handle with care or poison, then judge one claim: science or folklore?`,
+    `Typed answers score double. Each plant you name earns a grimoire page with a safety note.`,
+  ], `Try the Herbalist's Grimoire and press your first page.`);
+  room("calendar", "observatory", "📅 Calendar Keeper", "calendar keeper maya tzolkin egyptian celtic eclipse festival daily sky birthday", [
+    `The Maya, Egyptian and Celtic calendars turn together to the same day.`,
+    `Three levels of puzzles: how the cycles turn, predicting festivals, then predicting eclipses.`,
+    `Daily Sky gives everyone the same three puzzles each day, with a streak bonus in Essence.`,
+    `You can also see your birthday in every calendar.`,
+  ], `Turn the gears in the Calendar Keeper and try today's Daily Sky.`);
+  room("duel", "alchemist", "⚛️ Element Duel", "element duel periodic table compound chemistry card battle react", [
+    `A card battle against the Oracle with the periodic table. Each side starts with 20 Stability and 7 element cards.`,
+    `Put cards on the bench and press React: if they make a real compound, its power hits the Oracle.`,
+    `Win by bringing the Oracle to 0, or by making 5 different compounds first.`,
+    `Each round has a lab condition and a bonus compound. Level 1 shows hints; higher levels add more elements and compounds.`,
+  ], `Challenge the Oracle to an Element Duel in the Alchemist's House.`);
+  room("stars", "observatory", "🔭 Star Lore Navigator", "star lore navigator constellation constellations find draw sky", [
+    `The Oracle names a constellation. Turn the sky with the little globe in the corner, find it, then draw its stick figure star to star.`,
+    `Beat the countdown and you're told one of its fables.`,
+  ], `Find your first constellation in the Observatory.`);
+  room("rummy", "observatory", "🃏 Constellation Rummy", "constellation rummy cards stars", [
+    `Rummy against the Oracle with 48 real stars, 4 from each of 12 constellations.`,
+    `Draw, lay down sets of 3 or 4 stars from one constellation, then discard. Empty your hand to go out.`,
+    `Brighter stars score more. You can also play it together in the Party Room.`,
+  ], `Deal a hand of Constellation Rummy.`);
+  room("timeline", "scriptorium", "⏳ History of Magic", "history of magic timeline events dates chronicle", [
+    `Real, datable events from magic, stage conjuring, science and skepticism are dealt one at a time.`,
+    `Tap the gap on the timeline where each one belongs. Each wrong place empties one of your 3 hourglasses.`,
+    `There's a Daily Chronicle, themed decks, and bonus Essence for guessing the exact year.`,
+  ], `Play today's Daily Chronicle.`);
+  room("alchemy", "alchemist", "⚗️ Alchemist's Lab", "alchemist's lab alchemy symbols recipes furnace experiments", [
+    `Mix real historical alchemy and learn the chemistry behind it, over 31 works in three levels.`,
+    `Level 1 reads the classic symbols, level 2 follows real recipes at the furnace, level 3 repeats the experiments that made chemistry.`,
+  ], `Light the furnace in the Alchemist's Lab.`);
+  room("comet", "observatory", "☄️ Comet Hunter", "comet hunter blink plates messier", [
+    `Two plates of the same sky blink: spot what moved.`,
+    `Then tell comets from Messier objects, and predict when real comets return.`,
+    `There's a Daily Blink for everyone.`,
+  ], `Blink the plates in Comet Hunter.`);
+  room("eclipse", "observatory", "🌒 Eclipse Chaser", "eclipse chaser solar lunar saros", [
+    `Line up the Sun, Earth and Moon to say which eclipse happens, if any.`,
+    `Later levels use real Full and New Moons and real eclipse cycles.`,
+  ], `Chase an eclipse in the Observatory.`);
+  room("navigator", "observatory", "🧭 Celestial Navigator", "celestial navigator sextant voyage latitude longitude", [
+    `Sail one of 5 real voyages, one sight a day, with a sextant.`,
+    `Level 1 finds latitude from Polaris, level 2 from the noon Sun, level 3 finds longitude with the chronometer.`,
+  ], `Set sail with the Celestial Navigator.`);
+  add({ id: "study", topic: "solo", title: "📖 Study guides", keys: "study learn guide guides practice before playing hall",
+    lines: [`The game's main menu has a Study row: one 📖 button for each game with study materials.`, `Read the guide, then press Play to try it.`],
+    src: "the Study hall", next: `Open Study before a new room.`, related: ["earn"] });
 
   // ---- Points and ranks ----
   add({ id: "overview", topic: "points", title: "The four kinds of points", keys: "points currencies kinds difference which points earn make overview explain",
@@ -206,7 +274,7 @@ function base() {
       `You can stake ${WAGER.dailyMax} a day in total, and play ${WAGER.samePairDaily} staked games a day against the same opponent.`,
       `No stakes against The Watcher or in pass-and-play. A stake of 0 is a ranked game with no wager.`,
     ], src: "the wager rules (activity/src/boardroom/wagers.js WAGER)", next: `Start with a ${WAGER.tiers[0]}-point stake while you learn.`, related: ["settle", "hp"] });
-  add({ id: "settle", topic: "wagers", title: "How wagers settle", keys: "settle payout win lose draw dispute void refund stake back unfinished left",
+  add({ id: "settle", topic: "wagers", title: "How wagers settle", keys: "settle payout win won lose lost draw dispute void refund stake back unfinished left both claim say report happen",
     lines: [
       `Both players report the result. A win and a loss: the winner gets their stake back plus the loser's stake and ${WAGER.winPoints} House points.`,
       `A draw returns both stakes.`,
