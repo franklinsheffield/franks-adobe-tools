@@ -1,0 +1,31 @@
+# Lab Studio: runs the app tests on every change, and builds the Windows zip (artifact "lab-studio-windows").
+# The Mac zip is built on Frank's Mac (this account has no macOS runners): cd apps/lab-studio && npm ci && npm run dist:mac
+name: Lab Studio
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["apps/lab-studio/**", "plugins/*/js/**", "shared/**", ".github/workflows/lab-studio.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/lab-studio/**", ".github/workflows/lab-studio.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/lab-studio } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm run sync && npm test
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults: { run: { working-directory: apps/lab-studio } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with: { name: lab-studio-windows, path: "apps/lab-studio/dist/*.zip" }
