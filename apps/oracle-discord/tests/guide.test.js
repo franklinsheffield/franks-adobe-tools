@@ -72,6 +72,7 @@ test("messages fit Discord: ≤5 buttons a row, ≤5 rows, labels ≤80, custom_
     for (const r of m.components) { assert.ok(r.components.length <= 5); for (const c of r.components) {
       if (c.custom_id) assert.ok(c.custom_id.length <= 100, c.custom_id);
       if (c.label) assert.ok(c.label.length <= 80 && c.label.length > 0, c.label);
+      if (c.emoji) assert.match(c.emoji.name, /^\p{Extended_Pictographic}/u, `button emoji ${c.emoji.name}`); // Discord rejects symbols like ✦
       if (c.options) assert.ok(c.options.length <= 25 && c.options.every((o) => o.label.length <= 100));
     } }
     for (const e of m.embeds) assert.ok(e.description.length <= 4096);

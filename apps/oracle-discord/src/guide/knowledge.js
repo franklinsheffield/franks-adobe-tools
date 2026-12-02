@@ -36,7 +36,7 @@ export const TOPICS = [
   { id: "start", emoji: "🚪", label: "Getting started" },
   { id: "rooms", emoji: "⛲", label: "Rooms and play" },
   { id: "games", emoji: "♟️", label: "Board games" },
-  { id: "points", emoji: "✦", label: "Points and ranks" },
+  { id: "points", emoji: "⭐", label: "Points and ranks" },
   { id: "wagers", emoji: "⚔️", label: "House points and wagers" },
 ];
 
