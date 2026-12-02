@@ -2,8 +2,11 @@
 // The list is apps/pixel-scape-discord/data/models-index.json (scripts/build-model-index.js); the .glb files stay in the
 // public assets repo. In the Discord Activity everything goes through our Worker (/.proxy/api/lib/...), because the
 // Activity frame may only reach its own origin; elsewhere (desktop, local web) the files load straight from GitHub.
+// The list lives in the public assets repo, so this (soon private) repo is never fetched by the app.
+// The old address stays as a fallback for the switch-over only.
 const DIRECT = {
-  index: "https://raw.githubusercontent.com/franklinsheffield/franks-adobe-tools/main/apps/pixel-scape-discord/data/models-index.json",
+  index: "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main/catalog/pixel-scape-models-index.json",
+  oldIndex: "https://raw.githubusercontent.com/franklinsheffield/franks-adobe-tools/main/apps/pixel-scape-discord/data/models-index.json",
 };
 const PROXY = "/.proxy/api/lib";
 export const MAX_BYTES = 40e6;   // bigger scans are left to the website (slow to share with a whole call)
@@ -15,7 +18,9 @@ async function fetchIndex() {
   if (window.__psWeb) {   // web build: our Worker serves the list and proxies the files (needed inside Discord)
     try { const r = await fetch(PROXY + "/index.json"); if (r.ok) return { j: await r.json(), proxy: true }; } catch (e) { /* not behind the Worker: go direct */ }
   }
-  const r = await fetch(DIRECT.index); if (!r.ok) throw new Error("3D library list: HTTP " + r.status);
+  let r = await fetch(DIRECT.index).catch(() => null);
+  if (!r || !r.ok) r = await fetch(DIRECT.oldIndex);
+  if (!r.ok) throw new Error("3D library list: HTTP " + r.status);
   return { j: await r.json(), proxy: false };
 }
 // -> { models, categories: [[name, n]], proxy, files, site }
