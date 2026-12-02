@@ -114,3 +114,36 @@ test("misses are logged without the member's id; buttons update private answers 
   assert.equal(form.data.embeds[0].color, VOICES.observatory.color);
   assert.equal(await handleGuide(env, { type: 3, member: { user }, data: { custom_id: "house:play" } }).then((x) => x.data.flags), 64);
 });
+
+test("off-topic questions get a House joke; game misses get 'not yet'; both are logged", async () => {
+  const { missKind, JOKES } = await import("../src/guide/offtopic.js");
+  const { MISS } = await import("../src/guide/voices.js");
+  assert.equal(missKind("what's the weather like"), "offtopic");
+  assert.equal(missKind("how do I get the moon tokens trophy in the comet game"), "game");
+  for (const h of HOUSE_ORDER) { assert.ok(JOKES[h].length >= 8, h); for (const j of JOKES[h]) assert.ok(j.length < 400 && !/\{|\}/.test(j), j); }
+  const env = { PROFILES: kv() }, user = { id: "7" };
+  const ask = (value, house = "observatory") => handleGuide(env, { type: 2, member: { user }, data: { name: "guide", options: [{ name: "question", value }, { name: "house", value: house }] } });
+  const joke = (await ask("what's your favourite pizza")).data.embeds[0].description;
+  assert.ok(JOKES.observatory.some((j) => joke.includes(j)), joke);
+  assert.equal((await ask("what is the secret ending of the zzyzx quest")).data.embeds[0].description, MISS.observatory);
+  assert.equal([...env.PROFILES.m.keys()].filter((k) => k.startsWith(MISS_PREFIX)).length, 2);
+});
+test("crisis and serious questions: no joke, no House theatre, never logged, never shared", async () => {
+  const { missKind, CRISIS_REPLY, SERIOUS_REPLY, JOKES } = await import("../src/guide/offtopic.js");
+  for (const q of ["I want to die", "thinking about suicide", "I keep hurting myself", "i don't want to be here anymore"]) assert.equal(missKind(q), "crisis", q);
+  for (const q of ["my dad passed away", "someone is harassing me in DMs", "I think my account was hacked"]) assert.equal(missKind(q), "serious", q);
+  const env = { PROFILES: kv() }, user = { id: "7" };
+  const ask = (value, share) => handleGuide(env, { type: 2, member: { user }, data: { name: "guide", options: [{ name: "question", value }, ...(share ? [{ name: "share", value: true }] : [])] } });
+  let r = await ask("I want to die, the battle grounds wager ruined me", true);
+  assert.equal(r.data.flags, 64); assert.equal(r.data.embeds[0].description, CRISIS_REPLY); assert.deepEqual(r.data.components, []);
+  assert.match(CRISIS_REPLY, /988/); assert.match(CRISIS_REPLY, /findahelpline\.com/);
+  r = await ask("someone keeps harassing me in the party room");
+  assert.equal(r.data.embeds[0].description, SERIOUS_REPLY);
+  assert.ok(!Object.values(JOKES).flat().some((j) => r.data.embeds[0].description.includes(j)));
+  assert.equal(env.PROFILES.m.size, 0);
+});
+test("House room questions find the room", () => {
+  const cases = { "how does the seance ghost game work": "r-seance", "how do I play element duel": "r-duel", "how do I decode runes": "r-decoder",
+    "constellation rummy rules": "r-rummy", "what is the calendar keeper": "r-calendar", "how do I find constellations": "r-stars", "comet hunter": "r-comet" };
+  for (const [q, want] of Object.entries(cases)) assert.equal((search(q)[0] || {}).entry?.id, want, q);
+});

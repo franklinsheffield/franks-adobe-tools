@@ -102,6 +102,7 @@ House, else your last pick, else the Oracle. "Ask another House" buttons replay 
   wallet.js, castle.js, party/hub.js), so numbers can't drift. Scholar's Path numbers are a copy of the Path bot's config
   in `src/guide/scholars-path.js` (update it when the bot's config changes). `tests/guide.test.js` checks the rest.
 - Voices: `src/guide/voices.js`. Search: `src/guide/search.js` (keyword scoring with synonyms).
+- No answer (`src/guide/offtopic.js`): crisis words get the 988 / findahelpline reply and sensitive topics a point to staff (no joke, never logged); a game question gets the House's "not yet"; anything else gets a House joke (8 per House, each with a real fact). Game and off-topic misses are logged.
 - Card: Actions > House guide > `send` (default #🚪-choose-your-house, or give a channel id). `misses` lists questions the
   guide couldn't answer (kept 60 days, question text only), to add as entries.
 

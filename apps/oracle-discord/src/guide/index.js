@@ -15,6 +15,7 @@ import { ENTRIES, TOPICS, entryById, entriesIn, topicById } from "./knowledge.js
 import { search } from "./search.js";
 import { VOICES, HOUSE_ORDER, voiceOf, speak, MISS, MENU } from "./voices.js";
 import { HOSTS } from "./channels.js";
+import { missKind, offtopicLine, CRISIS_REPLY, SERIOUS_REPLY } from "./offtopic.js";
 
 export const GUIDE_PREFIX = "guide:";
 export const MISS_PREFIX = "guide-miss:";
@@ -40,7 +41,8 @@ export const plain = (t) => String(t).replace(/^[^\p{L}\p{N}]+/u, "");
 function houseRow(make, here) {
   return row(HOUSE_ORDER.map((id) => ({ ...btn(make(id), VOICES[id].short, VOICES[id].emoji, id === here ? 1 : 2), disabled: id === here })));
 }
-const topicRow = (house) => row(TOPICS.map((t) => btn(`guide:t:${t.id}:${house}`, t.label, t.emoji)));
+/** The topic buttons, five to a row. */
+const topicRows = (house) => { const b = TOPICS.map((t) => btn(`guide:t:${t.id}:${house}`, t.label, t.emoji)), out = []; for (let i = 0; i < b.length; i += 5) out.push(row(b.slice(i, i + 5))); return out; };
 
 /** One answer as a message: embed in the House's colour + House row + related/share row. */
 export function answerMessage(entry, house, { shared = false } = {}) {
@@ -58,7 +60,7 @@ export function menuMessage(house, topicId = null, lead = null) {
   const v = voiceOf(house), t = topicId && topicById(topicId);
   const comps = [];
   if (t) comps.push(row([{ type: 3, custom_id: `guide:m:${house}`, placeholder: `${t.emoji} ${t.label}: choose one`, options: entriesIn(t.id).slice(0, 25).map((e) => ({ label: e.title.slice(0, 100), value: e.id })) }]));
-  comps.push(topicRow(house), houseRow((id) => (t ? `guide:t:${t.id}:${id}` : `guide:t:start:${id}`), house));
+  comps.push(...topicRows(house), houseRow((id) => (t ? `guide:t:${t.id}:${id}` : `guide:t:start:${id}`), house));
   return { embeds: [{ color: v.color, description: lead || MENU[house] || MENU.oracle, footer: { text: `${v.host} · ${v.house}` } }], allowed_mentions: NONE, components: comps };
 }
 
@@ -70,7 +72,7 @@ export function cardMessage() {
       "❓ Tap **Ask a question** and type it, or pick a topic below. Only you see the answer, unless you share it.",
       "⌨️ Anywhere on the server: `/guide question: how do wagers work`",
       "✦ Then go and play. Tell us below what the guide should learn next."].join("\n\n") }],
-    components: [row([btn("guide:ask", "Ask a question", "❓", 1)]), topicRow("oracle")] };
+    components: [row([btn("guide:ask", "Ask a question", "❓", 1)]), ...topicRows("oracle")] };
 }
 
 const askModal = (house) => ({ type: 9, data: { custom_id: `guide:q:${house}`, title: "Ask the Houses", components: [row([{ type: 4, custom_id: "question", label: "Your question", style: 1, min_length: 2, max_length: 200, required: true, placeholder: "e.g. how do I earn Essence?" }])] } });
@@ -92,12 +94,19 @@ async function logMiss(env, question) {
   await env.PROFILES.put(`${MISS_PREFIX}${day}:${crypto.randomUUID().slice(0, 8)}`, String(question).slice(0, 200), { expirationTtl: 60 * 86400 }).catch(() => {});
 }
 
-/** Answer a typed question: the best entry, or the House's "not yet" with the topics. */
-export async function answerQuestion(env, question, house) {
+/** A plain, caring message for crisis or serious questions: no House theatre, no joke, no buttons. */
+const careMessage = (text) => ({ embeds: [{ color: 0x8a86b8, description: text }], allowed_mentions: NONE, components: [] });
+
+/** Answer a typed question. Crisis and serious questions come first and are never logged or joked about; then the
+ *  guide's best entry; then a game question it can't answer yet ("not yet", logged) or an off-topic one (a joke, logged). */
+export async function answerQuestion(env, question, house, seed) {
+  const kind = missKind(question);
+  if (kind === "crisis") { console.log("guide: crisis reply sent"); return careMessage(CRISIS_REPLY); }
+  if (kind === "serious") return careMessage(SERIOUS_REPLY);
   const hits = search(question);
   if (hits.length) return answerMessage(hits[0].entry, house);
   await logMiss(env, question);
-  return menuMessage(house, null, MISS[house] || MISS.oracle);
+  return menuMessage(house, null, kind === "game" ? MISS[house] || MISS.oracle : offtopicLine(house, seed));
 }
 
 /** The full interaction response for /guide and every guide: component or form. null when it isn't the guide's. */
@@ -112,7 +121,7 @@ export async function handleGuide(env, it, ctx = {}) {
     const house = await houseFor(env, { asked: o.house, channelId, userId: user.id });
     if (o.house) await remember(env, user.id, o.house);
     if (!o.question || !String(o.question).trim()) return priv(menuMessage(house));
-    const q = String(o.question).trim(), hit = search(q)[0];
+    const q = String(o.question).trim(), hit = ["crisis", "serious"].includes(missKind(q)) ? null : search(q)[0];
     if (o.share && hit) return { type: 4, data: answerMessage(hit.entry, house, { shared: true }) };
     const msg = await answerQuestion(env, q, house);
     return priv(msg);
