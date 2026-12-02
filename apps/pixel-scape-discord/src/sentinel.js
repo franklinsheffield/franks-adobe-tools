@@ -80,8 +80,12 @@ async function texture(b, T, log = () => {}) {
   const rgb = new Uint8Array(T * T * 3), mask = new Uint8Array(T * T), used = [];
   let total = 0;
   const lists = await Promise.all(tilesFor(b).map((t) => scenesFor(t, b).catch(() => [])));
-  const cands = lists.flat().sort((x, y) => (y.cover > 0.999) - (x.cover > 0.999) || x.cloud - y.cloud);
-  for (const sc of cands.slice(0, 4)) {
+  const sorted = lists.flat().sort((x, y) => (y.cover > 0.999) - (x.cover > 0.999) || x.cloud - y.cloud);
+  // Best scene of each MGRS tile first, so a box across a tile edge gets imagery on both sides.
+  const tileOf = (sc) => sc.id.split("_")[1], seen = new Set(), firsts = [];
+  for (const sc of sorted) if (!seen.has(tileOf(sc))) { seen.add(tileOf(sc)); firsts.push(sc); }
+  const cands = firsts.concat(sorted.filter((sc) => !firsts.includes(sc)));
+  for (const sc of cands.slice(0, Math.max(4, firsts.length + 2))) {
     if (total >= T * T) break;
     try { const f = await paintScene(sc, b, T, rgb, mask); if (f) { total += f; used.push({ id: sc.id, date: sc.date.slice(0, 10), cloud: +sc.cloud.toFixed(1) }); log("scene " + sc.id + " filled " + f); } }
     catch (e) { log("scene " + sc.id + " failed: " + e.message); }
