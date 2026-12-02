@@ -1,0 +1,33 @@
+{
+  "name": "lab-studio",
+  "productName": "Lab Studio",
+  "version": "1.0.0",
+  "description": "Lab Studio (LS-11): the Lab effects as a standalone app, plus Print Lab separations",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "sync": "node tools/sync-engines.js",
+    "start": "npm run sync && electron .",
+    "test": "node tests/app-tests.js",
+    "dist:mac": "npm run sync && electron-builder --mac --publish never",
+    "dist:win": "npm run sync && electron-builder --win zip --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "38.2.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.franks.labstudio.app",
+    "productName": "Lab Studio",
+    "files": ["main.js", "renderer/**", "src/**", "engines/**"],
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "icon": "build/icon.png",
+      "identity": null,
+      "target": [{ "target": "zip", "arch": ["arm64", "x64"] }]
+    },
+    "win": { "icon": "build/icon.png" },
+    "directories": { "output": "dist" },
+    "publish": []
+  }
+}
