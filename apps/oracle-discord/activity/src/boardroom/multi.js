@@ -9,7 +9,7 @@ import { host } from "../hosts/index.js";
 import { playCue } from "../chamber-sfx.js";
 import { reportResult } from "../rivals.js";
 import { gambitHouses } from "../gambit/room.js";
-import { HN, payFor } from "./framed.js";
+import { HN, payFor, inviteHtml, wireInvites, FOLD_CSS } from "./framed.js";
 import { hearFrame } from "./arcade-voice.js";
 
 const GAME = "star-pilgrimage", PAGE = "games/star-pilgrimage?embed=1", CLS = "framed-starpilgrimage", MIN = 20, WATCHER = "watcher";
@@ -32,7 +32,7 @@ export const starPilgrimage = {
   blurb: "Chinese checkers for 2 to 6 pilgrims, with Shifting Rings and Five-House Chaos",
   open(ctx) {
     const { $, esc, say, ui, cap, clearReading, state, saveProgress, showStats, greet, award, tableEl } = ctx;
-    if (!document.getElementById("fr-style")) { const s = document.createElement("style"); s.id = "fr-style"; s.textContent = ".table.framed{padding:0;overflow:hidden;background:#07050f}.table.framed iframe{border:0;width:100%;height:100%;min-height:560px;display:block;background:#07050f}"; document.head.append(s); }
+    if (!document.getElementById("fr-style")) { const s = document.createElement("style"); s.id = "fr-style"; s.textContent = ".table.framed{padding:0;overflow:hidden;background:#07050f}.table.framed iframe{border:0;width:100%;height:100%;min-height:560px;display:block;background:#07050f}" + FOLD_CSS; document.head.append(s); }
     clearReading(); cap("✡️ Star Pilgrimage");
     tableEl.className = `table framed ${CLS}`;
     tableEl.innerHTML = `<iframe title="Star Pilgrimage" src="${PAGE}"></iframe>`;
@@ -59,6 +59,8 @@ export const starPilgrimage = {
 
     function ended(p) {
       console.info("arcade:gameend", p);
+      { const fold = document.querySelector("#ui .fr-fold"); if (fold) fold.open = true; } // the game is over: show the table's buttons again
+      dispatchEvent(new CustomEvent("chamber:gameover", { detail: { game: GAME } }));
       if (!p.matchId || paid.has(p.matchId)) return; paid.add(p.matchId);
       const rv = record(p);
       if ((p.moves || 0) < MIN) return say(`A short game. ${MIN} moves or more and the Board Room pays ✦.`);
@@ -126,6 +128,7 @@ export const starPilgrimage = {
       if ($("sp-start")) $("sp-start").onclick = hostStart;
       if ($("sp-stand")) $("sp-stand").onclick = () => sit(null);
       $("sp-leave").onclick = () => practice();
+      $("ui").insertAdjacentHTML("beforeend", inviteHtml(ctx, table, esc)); wireInvites(ctx, table, $, say, { room: starPilgrimage.id, label: "✡️ Star Pilgrimage" });
       toFrame({ t: "lobby", you: mine != null ? seatName(mine, v) : null }); // the frame puts its practice board away (playtest 03/12/2026)
     }
     function setVariant(v) { // host: a new variant keeps people in seats that still exist
@@ -154,9 +157,9 @@ export const starPilgrimage = {
       const me = table.me.id, st = net.setup, v = st.opts, mine = Object.keys(net.seats).find((k) => net.seats[k] === me);
       const line = Object.keys(net.seats).map((k) => `${seatName(k, v)} ${esc(net.seats[k] === WATCHER ? "The Watcher" : st.names[k] || table.nameOf(net.seats[k]))}`).join(" · ");
       say(mine != null ? `You play ${seatName(mine, v)}. Fill the star tip opposite yours.` : "You're watching the pilgrimage.");
-      ui(`${top()}<div class="note">${line}</div>
+      ui(`<details class="fr-fold"><summary>⚔️ Star Pilgrimage · ${mine != null ? "you play " + seatName(mine, v) : "watching"} <span class="note">· tap for the table</span></summary>${top()}<div class="note">${line}</div>
         <div class="note">${v.chaos ? "Five-House Chaos" : `${v.players} pilgrims${v.rings ? " · Shifting Rings" : ""}`}</div>
-        <div class="choices">${table.isHost() ? `<button class="c" type="button" id="sp-new">New game, same table</button>` : ""}<button class="c" type="button" id="sp-leave">Leave the table</button></div>`);
+        <div class="choices">${table.isHost() ? `<button class="c" type="button" id="sp-new">New game, same table</button>` : ""}<button class="c" type="button" id="sp-leave">Leave the table</button></div></details>`);
       if ($("sp-new")) $("sp-new").onclick = () => { table.ref({ reset: true }); net.setup = null; net.over = false; pushLobby(); toFrame({ t: "offline" }); seatScreen(); };
       $("sp-leave").onclick = () => practice();
     }

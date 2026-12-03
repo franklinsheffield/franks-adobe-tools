@@ -34,6 +34,11 @@ const HALL_LINE = {
 export const hallLine = (hall, name) => (HALL_LINE[hall] ? HALL_LINE[hall](name) : null);
 export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "soon", blurb: "Arcade-style games: quick rounds, high scores, House leaderboards." };
 
+/** The last Board Room game this device opened (the hub's Play now strip starts with it). */
+const LAST = "oracle-br-last";
+export function lastGame() { let id = null; try { id = localStorage.getItem(LAST); } catch { id = null; } return BOARD_GAMES.find((g) => g.id === id && g.status === "live") || BOARD_GAMES.find((g) => g.id === "nine-seals"); }
+const remember = (id) => { try { localStorage.setItem(LAST, id); } catch { /* storage blocked */ } };
+
 const CSS = () => `
 .table.boardroom{background:radial-gradient(ellipse at 50% 10%,#2E1E68 0%,#120c2a 55%,#07050f 100%);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;padding:12px;overflow:auto}
 .br-sign{font:900 clamp(18px,3.4vw,30px)/1.1 var(--display);letter-spacing:.08em;color:var(--gold2);text-shadow:0 0 18px #E2B04A88;text-align:center}
@@ -42,6 +47,8 @@ const CSS = () => `
 .br-g{border:1px solid var(--line);border-radius:12px;padding:6px;background:#161030e6;text-align:center;color:var(--fg)}
 .br-g .e{font-size:24px}.br-g b{display:block;font:600 12px var(--display);margin-top:2px}
 .br-g i{display:inline-block;margin-top:5px;font:700 10px var(--body);letter-spacing:.1em;text-transform:uppercase;padding:1px 7px;border-radius:999px;border:1px solid var(--muted);color:var(--muted)}
+.br-g.live{cursor:pointer}.br-g.live:hover,.br-g.live:focus-visible{transform:translateY(-2px);outline:none}
+.br-now{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%;max-width:640px}
 .br-g.live{border-color:var(--gold);box-shadow:0 0 16px #E2B04A44}.br-g.live i{border-color:var(--teal);color:var(--teal)}
 .br-door{border:2px dashed var(--pink);border-radius:14px;padding:6px 12px;margin-bottom:22px;color:var(--fg);text-align:center;max-width:640px;width:100%;background:#FF4FB30f}
 .br-door b{font:700 15px "Orbitron",var(--display);color:var(--pink);letter-spacing:.12em}
@@ -60,7 +67,7 @@ const TWIN = {
 export function boardHtml(esc, twin = null) {
   const T = TWIN[twin];
   return `<div class="br-sign">${T ? T.sign : "♟️ THE BOARD ROOM"}</div>${T ? `<div class="br-host">${esc(T.host)}</div>` : ""}<div class="br-sub">${T ? esc(T.sub) : "Board games for the Five Houses. Play in a call, on one screen, or against the Oracle."}</div>
-    <div class="br-grid">${BOARD_GAMES.map((g) => `<div class="br-g ${g.status}"><div class="e">${g.emoji}</div><b>${esc(g.name)}</b><i>${g.status === "live" ? "Open" : "Coming soon"}</i></div>`).join("")}</div>
+    <div class="br-grid">${BOARD_GAMES.map((g) => `<div class="br-g ${g.status}" data-tile="${g.id}" role="button" tabindex="0"><div class="e">${g.emoji}</div><b>${esc(g.name)}</b><i>${g.status === "live" ? "Open" : "Coming soon"}</i></div>`).join("")}</div>
     ${T ? "" : `<div class="br-door"><b>${ARCADE.emoji} ${esc(ARCADE.name.toUpperCase())}</b><div class="br-sub">${esc(ARCADE.blurb)} Coming soon.</div></div>`}`;
 }
 
@@ -80,8 +87,12 @@ export const boardroom = {
     function hub(line) {
       draw();
       say(line || `Welcome to the Board Room, ${state.name}. Pull up a chair. ${BOARD_GAMES.filter((g) => g.status === "live").length} games are open tonight, and more boards are being carved.`);
+      const L = lastGame();
       const open = BOARD_GAMES.filter((g) => g.status === "live").length, soon = BOARD_GAMES.length - open;
       ui(`<div class="cx-top"><b>${battle ? "⚔️ The Battle Grounds" : "♟️ The Board Room"}</b> · ${open} open${soon ? ` · ${soon} coming soon` : ""}${battle ? " · Ranked" : twin ? " · Casual" : ""}</div>
+        <div class="group">Play now</div>
+        <div class="choices">${battle ? "" : `<button class="c main" type="button" id="br-quick">⚡ Quick game vs The Watcher<br><small>${L.emoji} ${esc(L.name)}</small></button>`}<button class="c${battle ? " main" : ""}" type="button" id="br-callnow">⚔️ Play someone in this call<br><small>${L.emoji} ${esc(L.name)}</small></button></div>
+        ${ctx.quiet ? `<div class="choices"><button class="c small" type="button" id="br-quiet" aria-pressed="${ctx.quiet.on()}">${ctx.quiet.on() ? "🤫 Quiet Oracle in games: on" : "💬 Quiet Oracle in games: off"}</button></div>` : ""}
         ${battle ? `<div class="note">Ranked: play someone from another House in this call. Kael calls every result for the Houses.</div>` : `<div class="group">How do you want to play?</div>
         <div class="choices"><button class="c${how === "solo" ? " main" : ""}" type="button" data-how="solo">🕯️ ${twin ? "Practise against The Watcher" : "On my own"}</button><button class="c${how === "call" ? " main" : ""}" type="button" data-how="call">⚔️ With someone in this call</button></div>`}
         ${how === "call" && !battle ? `<div class="note">Pick a game: it opens a table everyone in this Activity can sit at or watch.${ctx.arg && ctx.arg.hall === "battle" ? " In the Battle Grounds only House against House counts." : ""}${twin ? " Casual: nothing here is ranked or staked. For ranked games, go to #⚔️-battle-grounds." : ""}</div>` : ""}
@@ -89,8 +100,14 @@ export const boardroom = {
         ${twin ? "" : `<button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">coming soon</span><br><small>${esc(ARCADE.blurb)}</small></button>`}</div>
         <div class="note">${battle ? "Battle Grounds" : "Board Room"} games pay ✦ for playing. They never pay 💎 Essence.</div>
         <div class="choices">${twin ? "" : `<button class="c" type="button" id="back">✦ Back</button>`}${ctx.map ? `<button class="c" type="button" id="br-map">🏰 Castle map</button>` : ""}</div>`);
+      const play = (g, arg) => { remember(g.id); return ctx.go(g.room, arg); };
+      if ($("br-quick")) $("br-quick").onclick = () => play(L, { vsai: true });
+      $("br-callnow").onclick = () => play(L, { mode: "call" });
+      if ($("br-quiet")) $("br-quiet").onclick = () => { const on = !ctx.quiet.on(); ctx.quiet.set(on); hub(on ? "Quiet it is. In the games I'll keep my thoughts to myself." : "I'll chat again while you play."); };
+      tableEl.querySelectorAll(".br-g.live[data-tile]").forEach((t) => { const go = () => { const g = BOARD_GAMES.find((x) => x.id === t.dataset.tile); if (g) play(g, how === "call" ? { mode: "call" } : undefined); };
+        t.onclick = go; t.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
       $("ui").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { const g = BOARD_GAMES.find((x) => x.id === b.dataset.g);
-        if (g.status === "live") return ctx.go(g.room, how === "call" ? { mode: "call" } : undefined);
+        if (g.status === "live") return play(g, how === "call" ? { mode: "call" } : undefined);
         hub(`${g.name} isn't on the table yet. It's being carved now; it will open here first.`); }));
       $("ui").querySelectorAll("[data-how]").forEach((b) => (b.onclick = () => { how = b.dataset.how; hub(how === "call" ? "Choose the board, and I'll set the table for your call." : null); }));
       if ($("br-arcade")) $("br-arcade").onclick = () => hub("The Arcade is next door, still behind a curtain. When the lights come on, you'll hear it.");

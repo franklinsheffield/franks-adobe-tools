@@ -2,6 +2,7 @@
 // seeker ranks from points, and cosmetic unlocks (table cloths, crystal-ball colours). Cosmetic only: readings are
 // never gated. Progress lives in localStorage and, when signed in to Discord, on the Chamber Worker (KV), so it
 // follows the member between devices.
+import { newerPrefs } from "./prefs.js";
 
 /** What each system adds to the Codex: total possible entries, a name for them, and the entries in a reading. */
 export const CODEX = {
@@ -193,8 +194,10 @@ export function merge(a, b) {
   if (!a) return b; if (!b) return a;
   const w = activity(b) > activity(a) ? b : a, o = w === a ? b : a, mx = (x, y) => { const r = { ...(x || {}) }; for (const [k, v] of Object.entries(y || {})) r[k] = Math.max(r[k] || 0, v || 0); return r; };
   // Essence paid in from outside (wallet.js) and passes bought are kept from both copies, so nothing is paid or lost twice.
-  if (o.credited || o.passes) return { ...w, credited: mx(w.credited, o.credited), passes: mx(w.passes, o.passes) };
-  return w;
+  // Settings (prefs.js) keep the newer copy, whichever copy wins the rest.
+  const prefs = newerPrefs(a, b), keep = (r) => (prefs && r.prefs !== prefs ? { ...r, prefs } : r);
+  if (o.credited || o.passes) return keep({ ...w, credited: mx(w.credited, o.credited), passes: mx(w.passes, o.passes) });
+  return keep(w);
 }
 /** Readings plus plays in the Chamber's rooms (Séance and friends), so room progress isn't lost to a merge. */
 export const activity = (p) => (p.readings || 0) + Object.values(p.rooms || {}).reduce((n, r) => n + ((r && r.plays) || 0), 0);
