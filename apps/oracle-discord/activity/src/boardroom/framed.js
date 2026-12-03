@@ -127,6 +127,8 @@ export function framedRoom(cfg) {
       function leave() { if (table) table.leave(); table = null; net = null; }
 
       // ---- in a call ----
+      /** The ribbon over the board: your seat, and your House in Mystical games. */
+      const youLabel = (side, m, house) => SEAT[side] + (m === "mystical" && HN[house] ? " · " + HN[house] : "");
       const top = () => `<div class="cx-top">⚔️ ${esc(cfg.label)} table · ${table ? table.members.length : 0} in the call${table && table.host ? ` · host ${esc(table.nameOf(table.host))}` : ""}</div>`;
       async function callLobby() {
         if (!table) {
@@ -163,6 +165,7 @@ export function framedRoom(cfg) {
         if ($("fr-start")) $("fr-start").onclick = hostStart;
         if ($("fr-stand")) $("fr-stand").onclick = () => sit(null);
         $("fr-leave").onclick = () => practice();
+        toFrame({ t: "lobby", you: mine ? youLabel(mine, net.mode, net.houses[mine] || myHouse) : null }); // the frame puts its practice board away (playtest 03/12/2026)
       }
       function sit(side) {
         if (table.isHost()) { seatMember(table.me.id, side, myHouse); pushLobby(); seatScreen(); }
@@ -194,7 +197,7 @@ export function framedRoom(cfg) {
         table.to("*", { k: "act", a, seq }); snap();
         if (!mine) toFrame({ t: "act", a, seq });
       }
-      function syncFrame() { music("battle"); const s = ["w", "b"].find((x) => net.seats[x] === table.me.id) || null; toFrame({ t: "setup", setup: net.setup, side: s, acts: net.acts }); }
+      function syncFrame() { music("battle"); const s = ["w", "b"].find((x) => net.seats[x] === table.me.id) || null; toFrame({ t: "setup", setup: net.setup, side: s, acts: net.acts, you: s ? youLabel(s, net.setup.mode, net.setup.houses[s]) : null }); }
       function playing() {
         if (!alive()) return;
         const me = table.me.id, side = ["w", "b"].find((s) => net.seats[s] === me), st = net.setup, myst = st.mode === "mystical";
@@ -250,7 +253,7 @@ export function framedRoom(cfg) {
           const turn = x.turn || x.s.turn;
           if (!x.s.result && turn !== net.turn && x.side && turn === x.side && !fresh) playCue("turn");
           net.turn = turn; net.over = !!x.s.result;
-          toFrame({ t: "rstate", setup: x.setup, side: x.side, s: x.s, m: x.m, seq: x.seq });
+          toFrame({ t: "rstate", setup: x.setup, side: x.side, s: x.s, m: x.m, seq: x.seq, you: x.side ? youLabel(x.side, x.setup.mode, (x.setup.houses || {})[x.side]) : null });
           if (fresh) { music("battle"); playing(); }
         });
         table.on("close", () => { table = null; net = null; if (alive()) { toFrame({ t: "offline" }); practice("The table closed. You're back in practice."); } });

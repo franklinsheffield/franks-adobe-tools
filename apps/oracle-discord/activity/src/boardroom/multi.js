@@ -126,6 +126,7 @@ export const starPilgrimage = {
       if ($("sp-start")) $("sp-start").onclick = hostStart;
       if ($("sp-stand")) $("sp-stand").onclick = () => sit(null);
       $("sp-leave").onclick = () => practice();
+      toFrame({ t: "lobby", you: mine != null ? seatName(mine, v) : null }); // the frame puts its practice board away (playtest 03/12/2026)
     }
     function setVariant(v) { // host: a new variant keeps people in seats that still exist
       net.variant = cleanVariant(v); const keys = seatKeys(net.variant), seats = {};
@@ -182,7 +183,7 @@ export const starPilgrimage = {
         net.setup = x.setup; net.seats = x.seats || net.seats; net.variant = cleanVariant(x.setup.opts);
         if (!x.s.result && x.turn !== net.turn && x.side != null && x.turn === x.side && !fresh) playCue("turn");
         net.turn = x.turn; net.over = !!x.s.result;
-        toFrame({ t: "rstate", setup: x.setup, side: x.side, s: x.s, m: x.m, seq: x.seq });
+        toFrame({ t: "rstate", setup: x.setup, side: x.side, s: x.s, m: x.m, seq: x.seq, you: x.side != null ? seatName(String(x.side), cleanVariant(x.setup.opts)) : null });
         if (fresh) { music("battle"); playing(); }
       });
       table.on("close", () => { table = null; net = null; if (alive()) { toFrame({ t: "offline" }); practice("The table closed. You're back in practice."); } });
