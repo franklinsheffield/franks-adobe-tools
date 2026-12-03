@@ -49,7 +49,7 @@
       rng: (opts.seed != null ? opts.seed : Math.floor(Math.random() * 2 ** 31)) >>> 0, last: {}, log: [], fx: null, result: null };
     if (chaos) { const w = opts.watcherTip != null ? opts.watcherTip : 3; s.watcherTip = w; s.seats = [0, 1, 2, 3, 4, 5].filter(t => t !== w); }
     else s.seats = SEATS[players].slice();
-    for (const t of s.seats) { for (const i of TIPS[t]) s.board[i] = t; s.shiftUsed[t] = false; }
+    for (const t of s.seats) { for (const i of TIPS[t]) s.board[i] = t; s.shiftUsed[t] = 0; }
     if (chaos) {
       // wormholes: 3 mouths on different rings (1..4); each exit on a different ring from its mouth
       const used = new Set(), ringsFree = [1, 2, 3, 4];
@@ -71,6 +71,15 @@
     const free = []; for (let k = 0; k <= 4; k++) for (const i of RINGS[k]) if (s.board[i] == null && !isWormCell(s, i)) free.push(i);
     for (let k = 0; k < 10 && free.length; k++) { const i = free.splice(rint(s, free.length), 1)[0]; s.board[i] = 'W'; }
   }
+  // Ring turns per seat (playtest 03/12/2026): 2 players 3 each, 3 players 2, 4 to 6 players 1. In a 2-player game
+  // nobody turns a ring straight after the other player did (no back-to-back shifts).
+  const shiftLimit = s => (s.seats.length <= 2 ? 3 : s.seats.length === 3 ? 2 : 1);
+  const shiftsLeft = (s, c) => (s.rings ? Math.max(0, shiftLimit(s) - (+s.shiftUsed[c] || 0)) : 0);
+  function canShift(s, c) {
+    if (!shiftsLeft(s, c)) return false;
+    const L = s.log[s.log.length - 1];
+    return !(s.seats.length === 2 && L && L.shift && L.c !== c);
+  }
   function shiftRing(s, k, dir) {
     const ids = RINGS[k], L = ids.length, vals = ids.map(i => s.board[i]);
     for (let p = 0; p < L; p++) s.board[ids[(p + dir + L) % L]] = vals[p];
@@ -91,7 +100,7 @@
       for (const j of NB[i]) if (j != null && s.board[j] == null) out.push({ type: 'move', path: [i, j] });
       for (const p of jumpsFrom(s, i)) out.push({ type: 'move', path: p });
     }
-    if (s.rings && !s.shiftUsed[c]) for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) out.push({ type: 'shift', ring: k, dir });
+    if (canShift(s, c)) for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) out.push({ type: 'shift', ring: k, dir });
     return out;
   }
   function targetOf(t) { return (t + 3) % 6; }
@@ -116,8 +125,8 @@
       return s;
     }
     if (m.type === 'shift') {
-      if (!s.rings || s.shiftUsed[c] || !(m.ring >= 1 && m.ring <= 4) || Math.abs(m.dir) !== 1) throw new Error('illegal');
-      shiftRing(s, m.ring, m.dir); s.shiftUsed[c] = true; s.log.push({ c, shift: m.ring, dir: m.dir }); s.fx = { shift: { ring: m.ring, dir: m.dir } };
+      if (!canShift(s, c) || !(m.ring >= 1 && m.ring <= 4) || Math.abs(m.dir) !== 1) throw new Error('illegal');
+      shiftRing(s, m.ring, m.dir); s.shiftUsed[c] = (+s.shiftUsed[c] || 0) + 1; s.log.push({ c, shift: m.ring, dir: m.dir }); s.fx = { shift: { ring: m.ring, dir: m.dir } };
       for (const t of s.seats) if (won(s, t)) { s.result = { winner: t, reason: 'filled the far tip' }; return s; }
       advance(s); return s;
     }
@@ -158,7 +167,7 @@
       v += rngNext({ rng: (s.ply * 7919 + f * 31 + t) >>> 0 }) * 0.01;
       if (v > bv) { bv = v; best = m; }
     }
-    if (s.rings && !s.shiftUsed[c] && s.ply > s.seats.length * 4) {
+    if (canShift(s, c) && s.ply > s.seats.length * 4) {
       for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) { const t = clone({ board: s.board, wormholes: s.wormholes }); shiftRing(t, k, dir); const v = evalSeat(t.board, c) - base; let hurt = 0; for (const o of s.seats) if (o !== c) hurt += evalSeat(s.board, o) - evalSeat(t.board, o); if (v + hurt * 0.3 > bv + 2) { bv = v + hurt * 0.3; best = { type: 'shift', ring: k, dir }; } }
     }
     return best || lm[0];
@@ -166,6 +175,6 @@
   // shortest path (as a hole list) for a given from/to, used by the UI to animate
   function pathFor(s, from, to) { const m = legalMoves(s).filter(x => x.type === 'move' && x.path[0] === from && x.path[x.path.length - 1] === to).sort((a, b) => a.path.length - b.path.length)[0]; return m ? m.path : null; }
 
-  const SP = { HOLES, KEY, NB, TIPS, APEX, RINGS, SEATS, N, px, newGame, legalMoves, apply, result, view, actor, aiMove, targetOf, won, inTarget, wormHole, pathFor, hexDist };
+  const SP = { HOLES, KEY, NB, TIPS, APEX, RINGS, SEATS, N, px, newGame, legalMoves, apply, result, view, actor, aiMove, targetOf, won, inTarget, wormHole, pathFor, hexDist, canShift, shiftLimit, shiftsLeft };
   if (typeof module !== 'undefined' && module.exports) module.exports = SP; else root.SP = SP;
 })(typeof window !== 'undefined' ? window : globalThis);

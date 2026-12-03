@@ -7,6 +7,8 @@ export const fivePointed = framedRoom({
   id: "fivepointed", game: "five-pointed", page: "games/five-pointed", prefix: "fp", label: "Five Pointed", emoji: "✴️", minMoves: 10,
   blurb: "Five in a row on a starry board, with a Pentacle win and star spells in Mystical mode",
   practice: "Practise Five Pointed here: pass-and-play on one screen, or take on The Watcher. Five in a row wins; in Mystical mode a Pentacle wins too.",
+  // Playtest 03/12/2026: an optional short clock. Run out and a random point is played for you; 3 timeouts lose.
+  options: [{ key: "clock", label: "Move clock", def: 0, choices: [[0, "No clock"], [10, "10 s a move"], [20, "20 s a move"]] }],
 });
 export const essenceWells = framedRoom({
   id: "essencewells", game: "essence-wells", page: "games/essence-wells", prefix: "ew", referee: true, label: "Essence Wells", emoji: "🫧", minMoves: 8,
