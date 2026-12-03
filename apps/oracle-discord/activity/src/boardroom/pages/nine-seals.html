@@ -145,6 +145,7 @@ body.online .local-only, body.online [data-local] { display: none !important; }
 
   // ---------- End-of-game contract (matches Alchemist's Gambit reportEnd) ----------
   function reportEnd(payload) {
+    if (root.agDemoOn) return payload; // a Show me demo is never reported
     if (typeof root.onGameEnd === 'function') root.onGameEnd(payload);
     if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent('arcade:gameend', { detail: payload }));
     return payload;
@@ -276,7 +277,7 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
 .ag-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 @keyframes agFade{from{opacity:0}}
 @keyframes agPop{from{opacity:0;transform:scale(.85)}}
-@media (prefers-reduced-motion: reduce){.ag-toast,.ag-end,.ag-card{animation:none}}`;
+@media (prefers-reduced-motion: reduce){.ag-toast,.ag-end,.ag-card{animation:none}}#ag-demo{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:70;width:min(560px,94vw);display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;border:1px solid #E2B04A99;background:#140d2cf2;color:#E8E2FF;font:14px/1.4 'Space Grotesk',system-ui,sans-serif;box-shadow:0 8px 30px #0009;animation:agUp .3s ease-out}#ag-demo b{color:#E2B04A;white-space:nowrap}#ag-demo p{margin:0;flex:1}#ag-demo p.new{animation:agFade .4s ease-out}body.ag-demo #planes,body.ag-demo svg{cursor:default}@keyframes agFade{from{opacity:0}to{opacity:1}}@keyframes agUp{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}`;
   function embed(cfg) {
     const on = typeof location !== 'undefined' && /[?&]embed=1/.test(location.search);
     const N = { on, online: false, ref: false, side: null, names: {}, n: 0, setup: null, quietEnd: null };
@@ -367,6 +368,7 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
     root.addEventListener('message', e => {
       if (e.source !== root.parent || e.origin !== root.location.origin) return;
       const d = e.data; if (!d || d.ag !== 1) return;
+      if (root.agDemoStop) root.agDemoStop(false); // the table takes over the board
       if (d.t === 'setup' && d.setup) {
         N.lobby = null; N.you = d.you || null; N.online = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup; N.n = 0; N.quietEnd = null;
         doc.body.classList.add('online'); cfg.setup(d.setup, N.side);
@@ -395,7 +397,46 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
     return N;
   }
 
-  const Arcade = { ledgerAdd, greatBoard, houseBoard, quarterOf, trialPayout, TRIAL_PRIZE, HOUSES, HOUSE_IDS, RANKS, playableHouses, canReswear, rng, powers, reportEnd, WAGER, stakeAllowed, settle, spectatorAllowed, fairPlayFlags, embed };
+
+  // "Show me" (playtest 03/12/2026: "how do you even play this one?"): The Watcher plays both sides of a short opening
+  // while captions explain the rules. Practice only: a demo game never reports an end, so it never pays.
+  // cfg: { moves, lines: [[moveNo, caption]], reset(), move() -> true while the demo can go on, done }
+  function demo(cfg) {
+    const d = root.document; if (!d || !d.getElementById || !cfg) return;
+    const nb = d.getElementById('newBtn'); if (!nb || d.getElementById('agDemoBtn')) return;
+    const btn = d.createElement('button'); btn.className = 'btn'; btn.id = 'agDemoBtn'; btn.type = 'button'; btn.setAttribute('data-local', ''); btn.textContent = '▶ Show me';
+    nb.parentNode.insertBefore(btn, nb.nextSibling);
+    let on = false, t = null, n = 0, bar = null;
+    const block = e => { if (on && !(e.target.closest && e.target.closest('#ag-demo'))) { e.stopPropagation(); e.preventDefault(); } };
+    const say = text => { const p = bar && bar.querySelector('p'); if (!p) return; p.textContent = text; p.classList.remove('new'); void p.offsetWidth; p.classList.add('new'); };
+    function finish(text) { say(text || cfg.done || 'That is the idea. Tap Play for your own game, or choose The Watcher beside the board.'); const x = bar && bar.querySelector('[data-x]'); if (x) x.textContent = 'Play'; root.agDemoOn = false; }
+    function stop(reset) {
+      if (!bar) return; on = false; root.agDemoOn = false; clearTimeout(t); d.removeEventListener('click', block, true);
+      d.body.classList.remove('ag-demo'); bar.remove(); bar = null; if (reset !== false) cfg.reset();
+    }
+    function tick() {
+      if (!on) return;
+      const line = (cfg.lines || []).find(l => l[0] === n); if (line) say(line[1]);
+      if (n >= (cfg.moves || 12)) return finish();
+      t = setTimeout(() => {
+        if (!on) return; let ok = false; try { ok = cfg.move(); } catch (err) { ok = false; }
+        if (!ok) return finish(); n++; tick();
+      }, line ? 2200 : 950);
+    }
+    btn.onclick = () => {
+      if (bar) return stop();
+      cfg.reset(); on = true; root.agDemoOn = true; n = 0; d.body.classList.add('ag-demo');
+      bar = d.createElement('div'); bar.id = 'ag-demo'; bar.setAttribute('role', 'status');
+      bar.innerHTML = '<b>▶ Show me</b><p></p><button class="btn" type="button" data-x>Stop</button>';
+      bar.querySelector('[data-x]').onclick = () => stop(); d.body.appendChild(bar); d.addEventListener('click', block, true);
+      if (root.Pieces && root.Pieces.play) try { root.Pieces.play('place'); } catch (err) { /* no sound */ }
+      t = setTimeout(tick, 300);
+    };
+    root.agDemoStop = stop;
+  }
+  /** Why a tapped piece can't move (playtest 03/12/2026): a short toast, practice and online alike. */
+  const why = text => { if (text && root.agToast) root.agToast(text, 3200); };
+  const Arcade = { ledgerAdd, greatBoard, houseBoard, quarterOf, trialPayout, TRIAL_PRIZE, HOUSES, HOUSE_IDS, RANKS, playableHouses, canReswear, rng, powers, reportEnd, WAGER, stakeAllowed, settle, spectatorAllowed, fairPlayFlags, embed, demo, why };
   if (typeof module !== 'undefined' && module.exports) module.exports = Arcade; else root.Arcade = Arcade;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -1141,6 +1182,7 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
     if (mv.some(m => m.type === 'place' && m.to === i)) return play({ type: 'place', to: i });
     if (sel != null && mv.some(m => m.from === sel && m.to === i)) return play({ type: 'move', from: sel, to: i });
     if (mv.some(m => m.from === i)) { sel = sel === i ? null : i; return render(); }
+    if (G.board[i] === G.turn) Arcade.why(G.pending ? 'You closed a mill: break an enemy seal first.' : G.hand[G.turn] ? `Place all your seals first (${G.hand[G.turn]} left). Seals on the board move after that.` : 'This seal is boxed in: every point next to it along a line is taken.');
     sel = null; render();
   }
   $('castBtn').onclick = () => {
@@ -1164,6 +1206,9 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
   const muteLabel = () => { $('muteBtn').textContent = Pieces.isMuted() ? 'Sound off' : 'Sound on'; $('muteBtn').setAttribute('aria-pressed', !Pieces.isMuted()); };
   $('muteBtn').onclick = () => { Pieces.setMuted(!Pieces.isMuted()); muteLabel(); if (!Pieces.isMuted()) Pieces.play('place'); };
   muteLabel(); syncLooks();
+  Arcade.demo({ moves: 14, lines: [[0, "The Nine Seals: Sol and Luna take turns placing 9 seals each on the empty points."], [4, "Three of your seals in a row along one line is a mill. Close one and you break an enemy seal."], [9, "A seal inside a mill is safe, unless every enemy seal is in one."], [13, "Once all 18 are down, you slide one seal a turn to a free point next door. With only 3 left, you fly anywhere."]],
+    reset: () => { const p = $('oPass'); if (p) p.click(); else start(); },
+    move: () => { if (G.result) return false; if (typeof aiTurn === 'function' && aiTurn()) return true; step(NS9.aiMove(G)); return !G.result; } });
   NET = Arcade.embed({
     sides: { w: 'w', b: 'b' },
     setup(st, side) { SEED = st.seed >>> 0; st.opts = st.opts || {}; if (side) you = side; mode = st.mode === 'mystical' ? 'mystic' : 'classic'; vsAI = false; houseW = chosen.w = st.houses.w; houseB = chosen.b = st.houses.b; syncLooks(); start(); },
