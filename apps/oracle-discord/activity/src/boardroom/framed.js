@@ -41,17 +41,35 @@ export function cleanOpts(options, picked) {
   return o;
 }
 
+/** Invite people to this table (playtest 03/12/2026): everyone in the call with the Chamber open who is not at the table,
+ *  one tap each, plus Discord's own invite window for anyone else. Shared by framed.js and multi.js. */
+export function inviteHtml(ctx, table, esc) {
+  if (!ctx.invite) return "";
+  const at = new Set((table.members || []).map((m) => m.id)), out = ctx.invite.people().filter((p) => !at.has(p.id)).slice(0, 8);
+  return `<div class="group">Invite to this table</div><div class="choices">${out.map((p) => `<button class="c small" type="button" data-inv="${esc(p.id)}">📨 ${esc(p.name)}</button>`).join("")}<button class="c small" type="button" id="inv-discord">➕ Invite from Discord</button></div>${out.length ? "" : `<div class="note">Everyone in the Chamber in this call is already at the table.</div>`}`;
+}
+export function wireInvites(ctx, table, $, say, game) {
+  if (!ctx.invite) return;
+  $("ui").querySelectorAll("[data-inv]").forEach((b) => (b.onclick = () => { const ok = ctx.invite.send(b.dataset.inv, game); b.disabled = true; b.textContent = ok ? "✓ Invited" : "Not sent";
+    if (ok) say(`Invitation sent. When they tap it, they come straight to this table.`); }));
+  if ($("inv-discord")) $("inv-discord").onclick = () => ctx.invite.discord();
+}
+
 /**
  * Make a Chamber room for one framed game.
  * cfg: { id (room id), game (Board Room id), page ("games/<file>" without .html), label, emoji, blurb, prefix (matchId), referee,
  *        seats ({ w, b }: names of the two seats when they are not Sol and Luna, e.g. the Coven and the Wolf; w moves first),
  *        minMoves, options: [{ key, label, choices: [[value, label]], def }], practice (line), call (button note) }
  */
+/** The folding table panel while a game is on (framed.js and multi.js share it). */
+export const FOLD_CSS = `.fr-fold>summary{cursor:pointer;list-style:none;padding:6px 2px;font:600 13px var(--body);color:var(--gold2,#E2B04A)}.fr-fold>summary::-webkit-details-marker{display:none}.fr-fold[open]>summary .note{display:none}`;
+
 export function framedRoom(cfg) {
   const PAGE = `${cfg.page}?embed=1`, cls = `framed-${cfg.id}`, min = cfg.minMoves || 10, SEAT = cfg.seats || SIDE;
   const CSS = () => `
 .table.framed{padding:0;overflow:hidden;background:#07050f}
 .table.framed iframe{border:0;width:100%;height:100%;min-height:560px;display:block;background:#07050f}
+${FOLD_CSS}
 `;
   const styleOnce = () => { if (document.getElementById("fr-style")) return; const s = document.createElement("style"); s.id = "fr-style"; s.textContent = CSS(); document.head.append(s); };
   return {
@@ -63,6 +81,8 @@ export function framedRoom(cfg) {
       tableEl.innerHTML = `<iframe title="${esc(cfg.label)}" src="${PAGE}"></iframe>`;
       const frame = tableEl.querySelector("iframe");
       hearFrame(frame); // the game's own chatter is spoken (arcade-voice.js)
+      if (ctx.arg && ctx.arg.vsai) frame.addEventListener("load", () => toFrameSoon({ t: "vsai" }), { once: true }); // Quick game: straight into a game against The Watcher
+      const toFrameSoon = (m) => setTimeout(() => toFrame(m), 60);
       const alive = () => tableEl.classList.contains(cls) && tableEl.contains(frame);
       const toFrame = (m) => { try { frame.contentWindow.postMessage({ ag: 1, ...m }, location.origin); } catch (e) { /* frame gone */ } };
       const houses = () => gambitHouses(state.prog, host().id, state.scholar);
@@ -90,6 +110,8 @@ export function framedRoom(cfg) {
 
       function ended(p) {
         console.info("arcade:gameend", p); // the arcade end-of-game contract
+        { const fold = document.querySelector("#ui .fr-fold"); if (fold) fold.open = true; } // the game is over: show the table's buttons again
+        dispatchEvent(new CustomEvent("chamber:gameover", { detail: { game: cfg.game } }));
         if (!p.matchId || paid.has(p.matchId)) return; paid.add(p.matchId);
         if (p.online && p.side && net && net.setup && net.setup.ranked && joined.has(net.setup.matchId)) wagerResult(state, { matchId: net.setup.matchId, result: p.draw ? "draw" : p.winner === p.side ? "win" : "loss" })
           .then((r) => { const l = settledLine(r); if (l && alive()) setTimeout(() => say(l), 2500); if (r && !r.error) wv = r; });
@@ -156,7 +178,9 @@ export function framedRoom(cfg) {
           ${isHost ? `<div class="choices"><button class="c${net.mode === "classical" ? " main" : ""}" type="button" data-mode="classical">Classic</button><button class="c${net.mode === "mystical" ? " main" : ""}" type="button" data-mode="mystical">Mystical</button></div>` : `<div class="note">Mode: ${net.mode === "mystical" ? "Mystical (House powers)" : "Classic (standard rules)"}</div>`}
           ${optsUi}
           ${ranked ? stakeHtml({ isHost, stake: net.stake, view: wv, esc, sameHouse: !!(net.houses.w && net.houses.w === net.houses.b) }) : ""}
-          <div class="choices">${isHost ? `<button class="c main" type="button" id="fr-start" ${net.seats.w && net.seats.b ? "" : "disabled"}>${cfg.emoji} Start</button>` : ""}${mine ? `<button class="c" type="button" id="fr-stand">Stand up</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div>`);
+          <div class="choices">${isHost ? `<button class="c main" type="button" id="fr-start" ${net.seats.w && net.seats.b ? "" : "disabled"}>${cfg.emoji} Start</button>` : ""}${mine ? `<button class="c" type="button" id="fr-stand">Stand up</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div>
+          ${inviteHtml(ctx, table, esc)}`);
+        wireInvites(ctx, table, $, say, { room: cfg.id, label: `${cfg.emoji} ${cfg.label}` });
         $("fr-house").onchange = (e) => { myHouse = e.target.value; if (mine) sit(mine); };
         $("ui").querySelectorAll("[data-seat]").forEach((b) => (b.onclick = () => sit(b.dataset.seat)));
         $("ui").querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { net.mode = mode = b.dataset.mode; pushLobby(); seatScreen(); }));
@@ -207,9 +231,10 @@ export function framedRoom(cfg) {
                 if (r && !r.error && alive()) say(`Kael: you can't stake ${st.stake} (${why}). You play unstaked, so neither stake is taken.`); }
               if (r && r.error) { joined.delete(st.matchId); if (alive()) say(`Kael: this match is not on the books for you (${r.error}). It plays unranked.`); } else if (r) wv = r; }); }
         say(side ? `You play ${SEAT[side]}${myst ? " for the " + HN[st.houses[side]] : ""}. Play on the board.` : `You're watching ${esc(st.names.w)} (${SEAT.w}) against ${esc(st.names.b)} (${SEAT.b}).`);
-        ui(`${top()}<div class="note">${SEAT.w} ${esc(st.names.w)}${myst ? " · " + HN[st.houses.w] : ""} vs ${SEAT.b} ${esc(st.names.b)}${myst ? " · " + HN[st.houses.b] : ""}</div>
+        // The panel folds to one line once the game starts (playtest 03/12/2026: the board needs the room); tap it to open.
+        ui(`<details class="fr-fold"><summary>⚔️ ${esc(cfg.label)} · ${SEAT.w} ${esc(st.names.w)} vs ${SEAT.b} ${esc(st.names.b)} <span class="note">· tap for the table</span></summary>${top()}<div class="note">${SEAT.w} ${esc(st.names.w)}${myst ? " · " + HN[st.houses.w] : ""} vs ${SEAT.b} ${esc(st.names.b)}${myst ? " · " + HN[st.houses.b] : ""}</div>
           ${(cfg.options || []).length ? `<div class="note">${esc(optLine())}</div>` : ""}
-          <div class="choices">${table.isHost() ? `<button class="c" type="button" id="fr-new">New game, same table</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div>`);
+          <div class="choices">${table.isHost() ? `<button class="c" type="button" id="fr-new">New game, same table</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div></details>`);
         if ($("fr-new")) $("fr-new").onclick = () => { if (cfg.referee) table.ref({ reset: true }); net.setup = null; net.acts = []; net.over = false; pushLobby(); table.to("*", { k: "reset" }); toFrame({ t: "offline" }); seatScreen(); };
         $("fr-leave").onclick = () => practice();
       }

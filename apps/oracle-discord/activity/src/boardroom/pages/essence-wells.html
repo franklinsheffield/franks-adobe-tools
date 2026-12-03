@@ -270,12 +270,53 @@ body.ag-wait aside .btn:not(#resignBtn):not(#muteBtn):not([data-free]),body.ag-w
 body.ag-lobby .local-only,body.ag-lobby [data-local],body.ag-lobby .mystic-only,body.ag-lobby #resignBtn{display:none!important}
 body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
 .btn.ag-resign{font-size:12px;padding:4px 10px;opacity:.7;margin-top:10px}
-.btn.ag-resign.ag-arm{opacity:1;border-color:#FF5A6E;color:#FFB3BD}`;
+.btn.ag-resign.ag-arm{opacity:1;border-color:#FF5A6E;color:#FFB3BD}
+.ag-toast{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:90;max-width:min(92vw,520px);padding:12px 18px;border-radius:12px;border:1px solid #F2B63C;background:#1d1236f2;color:#FFE7A8;font:600 15px/1.35 'Space Grotesk',system-ui,sans-serif;text-align:center;box-shadow:0 10px 40px #000a,0 0 24px #F2B63C55;animation:agIn .35s ease-out;pointer-events:none}
+.ag-toast.out{opacity:0;transition:opacity .5s}
+@keyframes agIn{from{opacity:0;transform:translate(-50%,-10px)}}
+.ag-end{position:fixed;inset:0;z-index:95;display:grid;place-items:center;background:#07050fb3;animation:agFade .3s ease-out}
+.ag-card{min-width:min(86vw,300px);max-width:min(92vw,440px);padding:22px 24px;border-radius:16px;border:1px solid #ffffff40;background:#170f30;text-align:center;color:#E8E2FF;box-shadow:0 20px 60px #000c;animation:agPop .35s cubic-bezier(.3,1.4,.5,1)}
+.ag-card b{display:block;font:700 28px/1.2 'Space Grotesk',system-ui,sans-serif;color:#F2B63C;margin-bottom:6px}
+.ag-end.won .ag-card{border-color:#F2B63C;box-shadow:0 20px 60px #000c,0 0 40px #F2B63C66}
+.ag-card p{margin:0 0 16px;font-size:14px;line-height:1.45;color:#CFC6EE}
+.ag-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+@keyframes agFade{from{opacity:0}}
+@keyframes agPop{from{opacity:0;transform:scale(.85)}}
+@media (prefers-reduced-motion: reduce){.ag-toast,.ag-end,.ag-card{animation:none}}`;
   function embed(cfg) {
     const on = typeof location !== 'undefined' && /[?&]embed=1/.test(location.search);
     const N = { on, online: false, ref: false, side: null, names: {}, n: 0, setup: null, quietEnd: null };
     N.mine = turn => !N.online || (N.side != null && turn === N.side && !N.pending); // pending: a refereed move is on its way
     N.sent = () => {};
+    // Playtest fixes, Batch B (03/12/2026): a card over the board when a game ends, and short banners when a game
+    // changes phase (root.agToast(text)). Both work in practice and at a table.
+    (function cards(d) {
+      if (!d || !d.body || !d.createElement) return;
+      if (!d.getElementById('ag-kit-css')) { const st = d.createElement('style'); st.id = 'ag-kit-css'; st.textContent = AG_KIT_CSS; d.head.appendChild(st); }
+      root.agToast = (text, ms) => {
+        const t = d.createElement('div'); t.className = 'ag-toast'; t.setAttribute('role', 'status'); t.textContent = text; d.body.appendChild(t);
+        setTimeout(() => t.classList.add('out'), ms || 2800); setTimeout(() => t.remove(), (ms || 2800) + 600);
+      };
+      if (!root.addEventListener) return;
+      root.addEventListener('arcade:gameend', e => {
+        const p = (e && e.detail) || {};
+        setTimeout(() => {
+          const old = d.getElementById('ag-end'); if (old) old.remove();
+          const st = d.getElementById('status'), how = st ? st.textContent.replace(/\s+/g, ' ').trim() : '';
+          let mine = null; try { mine = N.online ? N.side : p.vsAI && cfg.you ? cfg.you() : null; } catch (err) { mine = null; }
+          const won = !p.draw && mine != null && p.winner != null && String(p.winner) === String(mine);
+          const title = p.draw ? 'A draw' : mine != null && p.winner != null ? (won ? 'You win!' : 'You lose') : 'Game over';
+          const card = d.createElement('div'); card.id = 'ag-end'; card.className = 'ag-end' + (won ? ' won' : '');
+          card.innerHTML = '<div class="ag-card"><b></b><p></p><div class="ag-row"><button class="btn cast" type="button" data-ag="again">Play again</button><button class="btn" type="button" data-ag="look">See the board</button></div></div>';
+          card.querySelector('b').textContent = title; card.querySelector('p').textContent = how;
+          const again = card.querySelector('[data-ag="again"]'), nb = d.getElementById('newBtn');
+          if (N.online || !nb) again.remove(); else again.onclick = () => { card.remove(); nb.click(); };
+          card.querySelector('[data-ag="look"]').onclick = () => card.remove();
+          card.addEventListener('click', ev => { if (ev.target === card) card.remove(); });
+          d.body.appendChild(card);
+        }, 700);
+      });
+    })(root.document);
     // Playtest fixes (03/12/2026): Resign takes two taps and sits at the foot of its panel, away from the move buttons.
     (function guardResign(d) {
       if (!d || !d.getElementById) return;
@@ -348,6 +389,7 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
       }
       if (d.t === 'offline') { N.online = false; N.ref = false; N.side = null; N.seat = null; N.setup = null; doc.body.classList.remove('online'); N.lobby = null; cfg.offline(); return paint(); }
       if (d.t === 'lobby') { N.lobby = { you: d.you || null }; return paint(); }
+      if (d.t === 'vsai') { const b = doc.getElementById('oAI'); if (b && !N.online) b.click(); return; } // the Board Room's Quick game
       if (d.t === 'act' && N.online) {
         if (d.seq < N.n) return; // our own move coming back
         let ok = false; try { ok = cfg.act(toGame(d.a), false); } catch (err) { ok = false; }

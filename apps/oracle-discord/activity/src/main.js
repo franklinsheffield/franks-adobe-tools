@@ -123,6 +123,7 @@ import { dmy } from "../../src/birthplace.js";
 import { chartData, chartsHtml, storedRows } from "./mycharts.js"; // "My charts": the member's personal data, storage and delete
 import { findSecret as findHouseSecret, secretsPanelHtml, secretCount, secretsOf, tapCount, payLabel } from "./hosts/secrets.js";
 import { clueEvent, clueCount, dossierHtml, leftBehindHtml, CLUES, PAYOFF } from "./hosts/disguise.js";
+import { PREFS_AT, stampPrefs, applyPrefs } from "./prefs.js";
 import { HOSTS, host as HOST, hostFor, setHost, hasRoom, rename, hostLine, hostBanter, dressHouse, paintHost, houseChip, hostScene, hostReact, hostEmote, tokenIcon, hostStreak, personaHouseLine } from "./hosts/index.js";
 import { houseLevelTokens, dailyVisit, strayFind, strayLine, relicPanelHtml, buyHouseRelic, tokensLeft, walletOf } from "./hosts/tokens.js"; // each House's luxury token + strays sent home // the Houses engine: one host per channel
 
@@ -376,6 +377,13 @@ const clearReading = () => { $("reading-body").innerHTML = ""; $("box").scrollTo
 // ---- pull-in (pullin.js): the daily gift ladder, the profile card, invite a friend ----
 function modal(id, html) { $(id)?.remove(); const el = document.createElement("div"); el.id = id; el.className = "pull-modal"; el.innerHTML = html; document.body.append(el);
   const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), reduced ? 0 : 300); }; el.onclick = (e) => { if (e.target === el) close(); }; return { el, close }; }
+/** The daily gift: after the first finished game when launched in a game channel (playtest 03/12/2026: it popped over the board), else soon after the door. */
+function giftLater() {
+  if (!hallOf(state.channelId)) return setTimeout(showGift, reduced ? 300 : 1400);
+  let done = false; const go = () => { if (done) return; done = true; removeEventListener("chamber:gameover", onOver); setTimeout(showGift, reduced ? 300 : 2600); };
+  const onOver = () => go(); addEventListener("chamber:gameover", onOver);
+  setTimeout(() => { if (!state.inRoom || state.inRoom === "boardroom") go(); else setTimeout(go, 5 * 60 * 1000); }, 15 * 60 * 1000); // fallback: 15 minutes with no game on
+}
 function showGift() {
   if (!giftState(state.prog).ready || $("gift")) return;
   const m = modal("gift", giftHtml(state.prog, esc)); $("gift-take").focus();
@@ -442,7 +450,7 @@ function idleTick() {
 ["pointerdown", "keydown", "wheel", "input"].forEach((ev) => addEventListener(ev, idleReset, { capture: true, passive: true }));
 
 function greet() {
-  const hush = state.hushHello; state.hushHello = false;
+  const hush = state.hushHello; state.hushHello = false; document.body.classList.remove("oracle-quiet");
   if (needsDoors(state.prog, state.gate)) return showDoors();
   if (!houseOpen()) return visitor();
   // The Morrow Twins (hosts/hall.js) show only the multiplayer board games: their home IS the Board Room hub (Frank 2026-11-30).
@@ -615,8 +623,10 @@ function openRoom(id, arg = null) {
   if (HOST().hall === "party" && PARTY_ROOMS.includes(id) && !partyCanPlay(id, state.prog, state.gate)) { say("That table belongs to a House you haven't opened yet. Pick it at the Five Doors when your level allows, and it opens here."); return; }
   if (state.inRoom !== id && !cine.mid) return cine(CINE.room, () => openRoom(id, arg));
   state.inRoom = id; document.body.dataset.room = id; chat.n = 0; chat.next = 3; chat.at = Date.now() - 12000; player.room(id);
+  // Quiet Oracle in game rooms (playtest 03/12/2026, a saved setting): in the Board Room's games the host keeps still: no voice, no bubbles, no banter.
+  const quiet = r.row === "board" && id !== "boardroom" && quietGames(); // the hub still talks; the games keep quiet document.body.classList.toggle("oracle-quiet", quiet);
   const roomAward = (xp, es) => { const eb = eventBoost(id, xp, es); xp = eb.xp; es = eb.es; const r = award(xp, es); if (!mood.mood() && (xp || es)) mood.emote(r.rankUp ? "cheer" : "joy", { quiet: true }); if (xp || es) strayCheck(); return r; };
-  r.open({ $, esc, say, ui, talkThrough, cap, clearReading, table, tableEl: $("table"), state, saveProgress, showStats, chime, applyLook, greet, wait, reduced, award: roomAward, trophy, logEvent, emote: mood.emote, bubble: mood.bubble, banter: roomBanter, study: (rid = id, back) => openStudy(rid, back),
+  r.open({ $, esc, say, ui, talkThrough, cap, clearReading, table, tableEl: $("table"), state, saveProgress, showStats, chime, applyLook, greet, wait, reduced, award: roomAward, trophy, logEvent, emote: quiet ? () => {} : mood.emote, bubble: quiet ? () => {} : mood.bubble, banter: quiet ? () => {} : roomBanter, quiet: { on: quietGames, set: setQuietGames }, invite: roomInvite, study: (rid = id, back) => openStudy(rid, back),
     arg, go: (rid, a) => openRoom(rid, a), map: () => openMap(), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
 }
 
@@ -1403,11 +1413,32 @@ function slotTap(id) {
   if (r === "last") return mood.bubble("Keep at least one emote. I need to express myself.", 2600, "😶");
   saveProgress(); if (r === "on") doEmote(id); const y = $("box").scrollTop; showStore("creator"); $("box").scrollTop = y;
 }
+// ---- invites to a game table (playtest 03/12/2026: "a list of people in the room I could click to invite to a battle") ----
+// The call's lobby table (below) knows everyone with the Chamber open in this call. A room asks ctx.invite.people() for
+// them and ctx.invite.send(id, { room, label }) to ask one of them over; the host forwards it to that member only.
+function lobbyPeople() { const L = EMO.lobby; return L && L.me ? L.members.filter((m) => m.id !== L.me.id).map((m) => ({ id: m.id, name: m.name })) : []; }
+function sendInvite(to, game) {
+  const L = EMO.lobby; if (!L || !L.me || !game || !game.room) return false;
+  const m = { invite: { to: String(to), room: String(game.room), label: String(game.label || "a game").slice(0, 60), by: String(state.name || "Someone").slice(0, 32), byId: L.me.id } };
+  if (L.isHost()) L.to([String(to)], m); else L.up(m);
+  return true;
+}
+function gotInvite(L, from, m) {
+  const v = m.invite || {};
+  if (L.isHost() && from !== L.me.id && !m.fwd) { if (v.to && v.to !== L.me.id) return L.to([v.to], { ...m, fwd: true }); } // pass it on to the one invited
+  if (!L.me || v.to !== L.me.id || !ROOMS.some((r) => r.id === v.room)) return;
+  const md = modal("invite", `<div class="gift-in" role="dialog" aria-label="Game invite"><p class="gift-eye">An invitation</p><h2>⚔️ ${esc(v.by)} invites you</h2><p class="gift-note">to a table of ${esc(v.label)}.</p><div class="choices"><button class="c main" type="button" id="inv-yes">Take a seat</button><button class="c" type="button" id="inv-no">Not now</button></div></div>`);
+  chime(2); $("inv-yes").focus();
+  $("inv-yes").onclick = () => { md.close(); openRoom(v.room, { mode: "call" }); };
+  $("inv-no").onclick = md.close;
+}
+const roomInvite = { people: lobbyPeople, send: sendInvite, discord: () => inviteFriend() };
 /** The Chamber lobby: one shared table per call, used only to pass emotes around. Quietly off when it can't start. */
 function joinLobby() {
   if (EMO.lobby || !inCall(state)) return;
   joinTable("lobby", state).then((L) => { EMO.lobby = L;
-    L.on("msg", ({ from, m }) => { if (!m || !emoteAny(m.emote)) return;
+    L.on("msg", ({ from, m }) => { if (m && m.invite) return gotInvite(L, from, m);
+      if (!m || !emoteAny(m.emote)) return;
       if (L.isHost() && from !== L.me.id && !m.fwd) L.to("*", { ...m, fwd: true });
       if (m.byId && L.me && m.byId === L.me.id) return; CU.event("emote-in", m.emote); doEmote(m.emote, String(m.by || L.nameOf(from)).slice(0, 32)); });
     L.on("close", () => { EMO.lobby = null; }); }).catch(() => { /* not in a call */ });
@@ -1423,16 +1454,21 @@ function joinLobby() {
   next();
 })();
 $("grimoire-btn").onclick = () => openBook("codex");
+$("book-quick").onclick = () => openBook("codex"); // the Grimoire stays one tap away even where the ☰ menu is hidden (playtest 03/12/2026)
+$("look-btn").onclick = () => showStore("creator");
 if (PREVIEW) window.__relicTest = (ids) => { state.prog.relics = ids || RELICS.map((r) => r.id); paintScene(); };
 if (PREVIEW) window.__bookTest = (sec, book) => { if (book) { const p = state.prog; p.owned = [...new Set([...(p.owned || []), book])]; p.book = book; } openBook(sec); };
 
 // Progress: this device always; the member's Discord account too when signed in (newest by reading count wins).
 let pushT = null;
+const lsRaw = { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) };
 function saveProgress() {
+  if (stampPrefs(state.prog, lsRaw.get)) try { localStorage.setItem(PREFS_AT, String(state.prog.prefs.at)); } catch { /* blocked */ }
   saveLocal(state.userId, state.prog);
   if (!state.token) return;
   clearTimeout(pushT);
-  pushT = setTimeout(() => fetch(api("/api/progress"), { method: "PUT", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify(state.prog) }).catch(() => {}), 400);
+  pushT = setTimeout(() => { let body = JSON.stringify(state.prog); if (body.length > 31000 && state.prog.prefs) { const { prefs, ...rest } = state.prog; body = JSON.stringify(rest); } // never let settings push progress past the Worker's cap
+    fetch(api("/api/progress"), { method: "PUT", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body }).catch(() => {}); }, 400);
 }
 async function loadProgress() {
   let p = loadLocal(state.userId);
@@ -1440,7 +1476,10 @@ async function loadProgress() {
     const j = await fetch(api("/api/progress"), { headers: { authorization: "Bearer " + state.token } }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (j && j.progress && j.progress.v === 1) p = merge(p, { ...fresh(), ...j.progress });
   }
-  state.prog = p || fresh(); ensureFree(state.prog); applyLook(); showStats();
+  state.prog = p || fresh(); ensureFree(state.prog);
+  { let at = 0; try { at = +localStorage.getItem(PREFS_AT) || 0; } catch { /* blocked */ } // settings saved to the account (prefs.js)
+    if (applyPrefs(state.prog, lsRaw.set, at)) { try { localStorage.setItem(PREFS_AT, String(state.prog.prefs.at)); } catch { /* blocked */ } setFeedMini(localStorage.getItem("oracle-feed-mini") !== "0", false); showSpeech(); } }
+  applyLook(); showStats();
 }
 
 function layArt(files) {
@@ -1495,7 +1534,10 @@ addEventListener("keydown", unlockVoice, { capture: true });
 startSfx(); // branded sound effects for every button, the door, the store and the games; the Sound FX control in the menu
 // ---- speech: three speeds, or off (the words appear at once, no voice) ----
 const SPEECH = [["slow", "🐢", "Slow speech"], ["normal", "🗣️", "Normal speech"], ["fast", "🐇", "Fast speech"], ["off", "🔇", "Speech off: words appear at once, no voice"]];
-function speechMode() { try { const v = localStorage.getItem("oracle-speech"); if (SPEECH.some(([k]) => k === v)) return v; } catch { /* blocked */ } return isMuted() ? "off" : "normal"; }
+/** Quiet Oracle in game rooms (a setting that follows the account, prefs.js). */
+function quietGames() { try { return localStorage.getItem("oracle-quiet-games") === "1"; } catch { return false; } }
+function setQuietGames(on) { try { localStorage.setItem("oracle-quiet-games", on ? "1" : "0"); } catch { /* blocked */ } saveProgress(); }
+function speechMode() { if (document.body.classList.contains("oracle-quiet")) return "off"; try { const v = localStorage.getItem("oracle-speech"); if (SPEECH.some(([k]) => k === v)) return v; } catch { /* blocked */ } return isMuted() ? "off" : "normal"; }
 function showSpeech() { const m = speechMode(); $("speech-ctl").innerHTML = SPEECH.map(([k, e, l]) => `<button type="button" class="${k === m ? "on" : ""}" data-sp="${k}" aria-pressed="${k === m}" title="${l}" aria-label="${l}">${e}</button>`).join("");
   $("speech-ctl").querySelectorAll("[data-sp]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("oracle-speech", b.dataset.sp); } catch { /* blocked */ } setMuted(b.dataset.sp === "off"); if (b.dataset.sp === "off") CU.event("mute"); showSpeech(); if (say.finish && b.dataset.sp === "off") say.finish(); })); }
 showSpeech();
@@ -1551,7 +1593,7 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   await Promise.all([document.fonts ? document.fonts.ready.catch(() => {}) : null, warmGreeting(), new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))]);
   { const b = $("enter"); b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = b.dataset.cta; b.classList.add("ready"); gate.classList.remove("loading"); }
   let entered = false; // a double tap on the door must not open it (and greet) twice
-  const enter = () => { if (entered) return; entered = true; state.hushHello = !!hallOf(state.channelId); unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(HOST().opener || OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
+  const enter = () => { if (entered) return; entered = true; state.hushHello = !!hallOf(state.channelId); unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(HOST().opener || OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); giftLater(); };
   $("enter").onclick = enter; $("enter").focus();
   if (!reduced && !LITE) gate.onpointermove = (e) => { gate.style.setProperty("--px", ((e.clientX / innerWidth) - 0.5).toFixed(3)); gate.style.setProperty("--py", ((e.clientY / innerHeight) - 0.5).toFixed(3)); };
 })();
