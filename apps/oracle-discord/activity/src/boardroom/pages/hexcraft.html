@@ -268,11 +268,37 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   // turn() -> 'w'|'b', over() -> bool, state(move, s) (refereed games) }. Returns NET: { on, online, ref, side, names, mine(turn), sent(move) }.
   // Refereed games (Board Room games with hidden information): the table server holds the real game and sends this page
   // only its own view ('rstate'); a move is sent up and NOT applied here, then comes back as the server's new state.
+  const AG_KIT_CSS = `#ag-ribbon{grid-column:1/-1;position:sticky;top:0;z-index:50;margin:0;padding:7px 12px;border-radius:10px;font:600 13px/1.3 'Space Grotesk',system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;text-align:center;border:1px solid #ffffff33;background:#140d2ce6;color:#E8E2FF}
+#ag-ribbon:empty{display:none}
+#ag-ribbon.mine{border-color:#F2B63C;background:#3a2a08f0;color:#FFE7A8;box-shadow:0 0 18px #F2B63C66;animation:agPulse 1.4s ease-in-out 3}
+#ag-ribbon.practice{border-style:dashed;border-color:#22E5FF88;color:#9FEFFF}
+#ag-ribbon.lobby{border-color:#FF3DB8;color:#FFC2EA}
+@keyframes agPulse{50%{box-shadow:0 0 34px #F2B63Ccc}}
+body.ag-wait aside .btn:not(#resignBtn):not(#muteBtn):not([data-free]),body.ag-wait aside .seg button,body.ag-wait aside .pw{opacity:.38;filter:grayscale(.7);pointer-events:none}
+body.ag-lobby .local-only,body.ag-lobby [data-local],body.ag-lobby .mystic-only,body.ag-lobby #resignBtn{display:none!important}
+body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
+.btn.ag-resign{font-size:12px;padding:4px 10px;opacity:.7;margin-top:10px}
+.btn.ag-resign.ag-arm{opacity:1;border-color:#FF5A6E;color:#FFB3BD}`;
   function embed(cfg) {
     const on = typeof location !== 'undefined' && /[?&]embed=1/.test(location.search);
     const N = { on, online: false, ref: false, side: null, names: {}, n: 0, setup: null, quietEnd: null };
     N.mine = turn => !N.online || (N.side != null && turn === N.side && !N.pending); // pending: a refereed move is on its way
     N.sent = () => {};
+    // Playtest fixes (03/12/2026): Resign takes two taps and sits at the foot of its panel, away from the move buttons.
+    (function guardResign(d) {
+      if (!d || !d.getElementById) return;
+      const rb = d.getElementById('resignBtn');
+      if (rb) { rb.classList.add('ag-resign'); const row = rb.parentElement, panel = rb.closest('.panel'); if (panel && row && row !== panel) panel.appendChild(row); }
+      let armed = 0, t = null;
+      const reset = b => { armed = 0; clearTimeout(t); if (b.dataset.agLabel) b.textContent = b.dataset.agLabel; b.classList.remove('ag-arm'); };
+      d.addEventListener('click', e => {
+        const b = e.target && e.target.closest ? e.target.closest('#resignBtn') : null; if (!b || b.disabled) return;
+        if (Date.now() - armed < 3000) return reset(b);
+        e.stopImmediatePropagation(); e.preventDefault();
+        armed = Date.now(); b.dataset.agLabel = b.dataset.agLabel || b.textContent; b.textContent = 'Tap again to resign'; b.classList.add('ag-arm');
+        clearTimeout(t); t = setTimeout(() => reset(b), 3000);
+      }, true);
+    })(root.document);
     if (!on) return N;
     // cfg.sides maps the room's two seats (w = first seat, moves first; b = second) to this game's sides, e.g. { w: 'c', b: 'v' }.
     // Games with more seats (Star Pilgrimage) pass cfg.sideOf(seat key) and cfg.seatOf(side) instead.
@@ -284,15 +310,38 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     const seatTurn = () => seatOf(cfg.turn()) || cfg.turn();
     const doc = root.document, up = m => { try { root.parent.postMessage(Object.assign({ ag: 1 }, m), root.location.origin); } catch (e) { /* no host */ } };
     doc.body.classList.add('embed');
-    const status = () => up({ t: 'turn', turn: seatTurn(), over: !!cfg.over(), n: N.n });
+    // Playtest fixes (03/12/2026): a ribbon over the board says what you are in (practice, the table's lobby, your turn,
+    // waiting, watching), and the move buttons dim while it is not your turn. The room sends { t: 'lobby', you } while
+    // you sit at a table before the host starts; the local setup and board are then put away, so no one plays a private
+    // game by mistake or picks Houses twice.
+    if (!doc.getElementById('ag-kit-css')) { const st = doc.createElement('style'); st.id = 'ag-kit-css'; st.textContent = AG_KIT_CSS; doc.head.appendChild(st); }
+    const ribbon = doc.createElement('div'); ribbon.id = 'ag-ribbon'; ribbon.setAttribute('aria-live', 'polite');
+    { const w = doc.querySelector('.wrap') || doc.body, h = w.querySelector(':scope > header'); w.insertBefore(ribbon, h ? h.nextSibling : w.firstChild); }
+    N.lobby = null; N.you = null;
+    const safe = f => { try { return f(); } catch (e) { return null; } };
+    const paint = () => {
+      let cls = '', txt = '';
+      if (N.lobby) { cls = 'lobby'; txt = N.lobby.you ? `At the table · you sit as ${N.lobby.you} · the host starts the game` : 'At the table · the host starts the game'; }
+      else if (!N.online) { cls = 'practice'; txt = 'Practice · only you see this game'; }
+      else if (safe(() => cfg.over())) txt = 'Game over' + (N.you ? ` · you played ${N.you}` : '');
+      else if (!N.seat) { cls = 'wait'; txt = 'Watching'; }
+      else { const t = safe(seatTurn);
+        if (t === N.seat && !N.pending) { cls = 'mine'; txt = 'Your turn' + (N.you ? ` · ${N.you}` : ''); }
+        else { cls = 'wait'; txt = `Waiting for ${N.names[t] || 'the other player'}` + (N.you ? ` · you are ${N.you}` : ''); } }
+      if (ribbon.textContent !== txt || ribbon.className !== cls) { ribbon.className = cls; ribbon.textContent = txt; }
+      doc.body.classList.toggle('ag-wait', cls === 'wait'); doc.body.classList.toggle('ag-lobby', !!N.lobby);
+    };
+    N.paint = paint;
+    const status = () => { up({ t: 'turn', turn: seatTurn(), over: !!cfg.over(), n: N.n }); paint(); };
     N.sent = a => { if (!N.online) return; if (N.ref) { N.pending = true; return up({ t: 'act', a: toSeat(a) }); } N.n++; up({ t: 'act', a: toSeat(a), n: N.n, turn: seatTurn(), over: !!cfg.over() }); };
+    { const sent0 = N.sent; N.sent = a => { sent0(a); paint(); }; }
     const prev = root.onGameEnd;
     root.onGameEnd = p => { if (!(N.online && p && p.matchId === N.quietEnd)) up({ t: 'end', payload: Object.assign({}, p, N.online ? { online: true, side: N.seat, winner: p.winnerSeat != null ? seatOf(p.winnerSeat) : seatOf(p.winner) || p.winner, you: null } : { online: false, side: null, you: cfg.you ? cfg.you() : null }) }); if (typeof prev === 'function') prev(p); };
     root.addEventListener('message', e => {
       if (e.source !== root.parent || e.origin !== root.location.origin) return;
       const d = e.data; if (!d || d.ag !== 1) return;
       if (d.t === 'setup' && d.setup) {
-        N.online = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup; N.n = 0; N.quietEnd = null;
+        N.lobby = null; N.you = d.you || null; N.online = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup; N.n = 0; N.quietEnd = null;
         doc.body.classList.add('online'); cfg.setup(d.setup, N.side);
         for (const a of d.acts || []) { let ok = false; try { ok = cfg.act(toGame(a), true); } catch (err) { ok = false; } if (!ok) break; N.n++; }
         if (cfg.over()) N.quietEnd = d.setup.matchId; // a finished game joined late is not reported again
@@ -300,12 +349,13 @@ body.online .local-only, body.online [data-local] { display: none !important; }
       }
       if (d.t === 'rstate' && d.setup && d.s && cfg.state) {
         const fresh = !N.online || !N.ref || !N.setup || N.setup.matchId !== d.setup.matchId;
-        N.pending = false; N.online = true; N.ref = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup;
+        N.lobby = null; N.you = d.you || null; N.pending = false; N.online = true; N.ref = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup;
         if (fresh) { N.quietEnd = null; doc.body.classList.add('online'); cfg.setup(d.setup, N.side); if (d.seq > 0 && d.s.result) N.quietEnd = d.setup.matchId; cfg.state(null, d.s); }
         else cfg.state(d.seq === N.n + 1 ? d.m : null, d.s);
         N.n = d.seq; return status();
       }
-      if (d.t === 'offline') { N.online = false; N.ref = false; N.side = null; N.seat = null; N.setup = null; doc.body.classList.remove('online'); return cfg.offline(); }
+      if (d.t === 'offline') { N.online = false; N.ref = false; N.side = null; N.seat = null; N.setup = null; doc.body.classList.remove('online'); N.lobby = null; cfg.offline(); return paint(); }
+      if (d.t === 'lobby') { N.lobby = { you: d.you || null }; return paint(); }
       if (d.t === 'act' && N.online) {
         if (d.seq < N.n) return; // our own move coming back
         let ok = false; try { ok = cfg.act(toGame(d.a), false); } catch (err) { ok = false; }
@@ -313,6 +363,7 @@ body.online .local-only, body.online [data-local] { display: none !important; }
         N.n++; status();
       }
     });
+    paint();
     return N;
   }
 
@@ -996,10 +1047,10 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     $('swapBtn').hidden = !lm.some(m => m.type === 'swap');
     $('resignBtn').disabled = !!G.result || aiTurn();
     if (mode !== 'mystic') return;
-    const c = G.turn, P = HX.powerOf(G, c), box = $('powerList'); box.textContent = '';
+    const c = NET.online && NET.side ? NET.side : G.turn, P = HX.powerOf(G, c), box = $('powerList'); // your own power online box.textContent = '';
     $('powerWho').textContent = `${sideName(c)} · ${G.stones[c]} stones placed`;
     if (P) {
-      const used = G.used[c].includes(P.id), ready = !aiTurn() && !G.result && HX.powerReady(G, c, P.id), has = ready && HX.powerTargets(G, P.id).length > 0;
+      const used = G.used[c].includes(P.id), ready = c === G.turn && !aiTurn() && !G.result && HX.powerReady(G, c, P.id), has = ready && HX.powerTargets(G, P.id).length > 0;
       const b = document.createElement('button'); b.className = 'btn' + (casting === P.id ? ' cast' : ''); b.disabled = !has;
       b.innerHTML = `<b>${casting === P.id ? 'Cancel ' : ''}${P.name}</b>${P.free ? ' · free' : ''}<br><small style="font-weight:400;color:var(--dim)">${used ? 'Used.' : G.stones[c] < HX.POWER_WAKE ? `Wakes after stone ${HX.POWER_WAKE}.` : P.text}</small>`;
       b.style.textAlign = 'left';

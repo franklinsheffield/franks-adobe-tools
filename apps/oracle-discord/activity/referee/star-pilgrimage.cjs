@@ -5,7 +5,8 @@
 // a seat starting in tip t aims for tip (t + 3) % 6.
 // Move: step to an adjacent empty hole, or a chain of jumps over any single marble into the empty hole beyond.
 // Win: every hole of your target tip is filled and at least one of them is yours (stops spoiling by squatters).
-// Shifting Rings (toggle): every 3 full rounds one random ring turns one step, carrying its marbles; once per game
+// Shifting Rings (toggle): once per game each seat may turn any ring one step instead of moving. In Five-House Chaos
+// The Watcher also turns a random ring every 3 full rounds (Chaos only since the 03/12/2026 playtest); once per game
 // each seat may turn any ring one step instead of moving.
 // Five-House Chaos: 5 seats (one per house) plus The Watcher, whose 10 marbles start scattered in the central
 // hexagon and re-scatter every 3 rounds when a ring shifts. 3 wormhole mouths sit on rings 1-4; each exit hides on
@@ -100,7 +101,7 @@
     s.turn = (s.turn + 1) % s.seats.length; s.ply++;
     if (s.turn === 0) {
       s.round++;
-      if (s.rings && (s.round - 1) % 3 === 0) { const k = 1 + rint(s, 4), dir = rngNext(s) < 0.5 ? 1 : -1; shiftRing(s, k, dir); s.fx = Object.assign(s.fx || {}, { watcherShift: { ring: k, dir } }); if (s.chaos) { scatterWatcher(s); s.fx.scatter = true; } }
+      if (s.chaos && (s.round - 1) % 3 === 0) { const k = 1 + rint(s, 4), dir = rngNext(s) < 0.5 ? 1 : -1; shiftRing(s, k, dir); s.fx = Object.assign(s.fx || {}, { watcherShift: { ring: k, dir } }); if (s.chaos) { scatterWatcher(s); s.fx.scatter = true; } }
     }
     if (s.ply >= 300 * s.seats.length) { const best = s.seats.slice().sort((a, b) => inTarget(s, b) - inTarget(s, a)); s.result = { winner: best[0], reason: 'the night ended: most marbles home' }; }
   }
