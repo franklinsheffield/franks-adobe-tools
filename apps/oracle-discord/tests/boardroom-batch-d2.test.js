@@ -100,3 +100,21 @@ test("the Watcher casts powers and finishes games; the page shows the meter and 
   assert.match(page, /id="powerList"/);
   assert.match(page, /const RECHARGE = 6;/);
 });
+
+// Fix 15 (Frank chose option A): one Board Room with a Ranked switch; #⚔️-battle-grounds opens it with the switch on.
+import { rankedOn, setRankedSwitch, rankedSwitchOf } from "../activity/src/boardroom/ranked.js";
+test("Fix 15: one Board Room with a Ranked switch, on by default only in the Battle Grounds", () => {
+  setRankedSwitch(null);
+  assert.equal(rankedOn(true), true, "Battle Grounds: on");
+  assert.equal(rankedOn(false), false, "elsewhere: off");
+  assert.equal(setRankedSwitch(false, true), false, "the switch wins over the channel");
+  assert.equal(rankedOn(true), false);
+  assert.equal(setRankedSwitch(true, false), true);
+  setRankedSwitch(null); assert.equal(rankedSwitchOf(), null);
+  const room = readFileSync(new URL("../activity/src/boardroom/room.js", import.meta.url), "utf8");
+  const wc = readFileSync(new URL("../activity/src/boardroom/wager-client.js", import.meta.url), "utf8");
+  assert.match(room, /id="br-ranked" aria-pressed=/);
+  assert.match(room, /Ranked: stake House points/);
+  assert.match(room, /\$\("br-ranked"\)\.onclick = \(\) => \{ const on = setRanked\(!battle\); if \(on\) how = "call";/);
+  assert.match(wc, /export const isRanked = \(\) => rankedOn\(rankedDefault\(\)\);/, "framed tables stake only when the switch is on");
+});

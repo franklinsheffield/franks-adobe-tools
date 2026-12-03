@@ -205,7 +205,7 @@ ${FOLD_CSS}
       const snap = () => table.snap({ seats: net.seats, houses: net.houses, mode: net.mode, opts: net.opts, setup: net.setup, acts: net.acts });
       function hostStart() {
         if (!net.seats.w || !net.seats.b) return say("Two players first.");
-        if (ranked && net.houses.w === net.houses.b) return say("The Battle Grounds is House against House: the two seats need different Houses.");
+        if (ranked && net.houses.w === net.houses.b) return say("Ranked games are House against House: the two seats need different Houses. Turn Ranked off in the Board Room to play anyone.");
         net.setup = { mode: net.mode, houses: { ...net.houses }, opts: cleanOpts(cfg.options, net.opts), seed: Math.floor(Math.random() * 2 ** 31),
           names: { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }, matchId: `${cfg.prefix}-` + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), ...(ranked ? { ranked: true, stake: net.stake || 0 } : {}) };
         net.acts = []; net.turn = "w"; net.over = false;

@@ -1,10 +1,13 @@
 // The Activity's side of Battle Grounds House wagers (wagers.js holds the rules, worker.mjs /api/wager* the books).
-// Only games started in #⚔️-battle-grounds (Kael Morrow hosting) are ranked; the Board Room stays casual.
+// One Board Room with a Ranked switch (playtest 03/12/2026, fix 15, Frank chose option A): ranked games stake House
+// points. The switch starts on when the Activity opens in #⚔️-battle-grounds, off everywhere else.
 import { api } from "../discord.js";
 import { host } from "../hosts/index.js";
 import { WAGER } from "./wagers.js";
+import { rankedOn } from "./ranked.js";
 
-export const isRanked = () => host().hall === "battle";
+export const rankedDefault = () => host().hall === "battle";
+export const isRanked = () => rankedOn(rankedDefault());
 const call = async (state, path, body) => {
   if (!state.token) return { error: "sign in to play ranked" };
   try {

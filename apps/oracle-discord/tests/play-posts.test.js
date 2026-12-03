@@ -66,7 +66,7 @@ test("Common Grounds gets an Enter card in #board-room, #battle-grounds and its 
 test("launching from a Board Room / Battle Grounds channel opens the Board Room with a hall line", () => {
   assert.equal(hallOf(GAME_CHANNELS.board), "board"); assert.equal(hallOf(GAME_CHANNELS.battle), "battle");
   assert.equal(hallOf("1575683489712439467"), null); assert.equal(hallOf(null), null);
-  assert.match(hallLine("battle", "Ada"), /House against House/);
+  assert.match(hallLine("battle", "Ada"), /Ranked is on here/);
   const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
   assert.match(js, /greet\(\); hallStart\(\);/);
   assert.match(js, /openRoom\("boardroom", \{ \.\.\.hallArg\(\), hall \}\)/);

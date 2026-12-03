@@ -32,7 +32,9 @@ test("only the board games (and their hub) are rooms of the twins", () => {
 test("the two rooms are skinned as a pair; the Battle Grounds is ranked, the Board Room casual", () => {
   const b = boardHtml(esc, "board"), k = boardHtml(esc, "battle");
   assert.match(b, /THE BOARD ROOM/); assert.match(b, /Ilsa Morrow/); assert.match(b, /Casual/); assert.doesNotMatch(b, /ARCADE/);
-  assert.match(k, /THE BATTLE GROUNDS/); assert.match(k, /Kael Morrow/); assert.match(k, /Ranked/); assert.doesNotMatch(k, /ARCADE/);
+  assert.match(k, /THE BOARD ROOM · ⚔️ RANKED/); assert.match(k, /Kael Morrow/); assert.match(k, /Ranked/); assert.doesNotMatch(k, /ARCADE/);
+  assert.match(boardHtml(esc, "board", true), /RANKED/, "the switch, not the channel, picks the sign");
+  assert.doesNotMatch(boardHtml(esc, "battle", false), /RANKED/);
   assert.match(boardHtml(esc), /ARCADE/); // inside a House the hub is unchanged
   assert.ok(GATES.board && GATES.battle && GATES.board.cta !== GATES.battle.cta);
 });
@@ -52,7 +54,7 @@ test("in the hall the home screen is the Board Room hub; the hub never offers so
   assert.match(js, /if \(HOST\(\)\.hall\) \{[^\n]*openRoom\("boardroom", hallArg\(\)\)/);
   assert.match(js, /const houseOpen = \(\) => !!HOST\(\)\.hall \|\|/);
   const room = readFileSync(new URL("../activity/src/boardroom/room.js", import.meta.url), "utf8");
-  assert.match(room, /let how = battle \|\|/);
+  assert.match(room, /let how = isRanked\(\) \|\|/);
 });
 
 // The 🎭 Party Room (Frank 2026-12-01): the one place to play House games together; Juno Morrow hosts.
