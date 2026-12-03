@@ -91,6 +91,8 @@ export const boardroom = {
     let how = isRanked() || (ctx.arg && (ctx.arg.hall === "battle" || ctx.arg.hall === "voice")) ? "call" : "solo";
     function hub(line) {
       const battle = isRanked(); // ranked: House against House in a call, House points staked
+      // Ranked on: the Battle Grounds lives inside the Board Room, battle music and all (Frank 03/12/2026).
+      try { dispatchEvent(new CustomEvent("chamber:music", { detail: { mode: battle ? "battle" : "board" } })); } catch { /* not in a page */ }
       draw();
       say(line || `Welcome to the Board Room, ${state.name}. Pull up a chair. ${BOARD_GAMES.filter((g) => g.status === "live").length} games are open tonight, and more boards are being carved.`);
       const L = lastGame();
