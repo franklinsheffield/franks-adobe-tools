@@ -10,11 +10,13 @@ test("plain() strips emoji and tidies the dashes", () => {
   assert.equal(plain("🎲 Game Night"), "Game Night");
   assert.equal(plain("🇺🇸-usa"), "usa");
   assert.equal(plain("plain-name"), "plain-name");
+  assert.equal(plain("Thursday 9AM - Lit Lecture Hot Seat"), "Thursday 9AM - Lit Lecture Hot Seat", "no emoji: untouched");
+  assert.equal(plain("📚・qi-gong・12"), "qi-gong・12");
   assert.equal(plain("🔮"), "🔮", "a name that is only emoji is left alone");
 });
 
 test("game channels keep their emoji", () => {
   for (const id of Object.values(GAME_CHANNELS)) assert.ok(KEEP.has(id));
   assert.ok(KEEP.has("1575683489712439467"), "#🔮-oracle");
-  assert.equal(KEEP.size, 5 + Object.keys(GAME_CHANNELS).length);
+  assert.equal(KEEP.size, 7 + Object.keys(GAME_CHANNELS).length);
 });
