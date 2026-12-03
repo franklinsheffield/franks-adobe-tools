@@ -1,12 +1,13 @@
 // Grimoire Memory styles, injected once when the room opens or a card back is tried on in the store (Chamber palette
 // from chamber.css :root). The rune, Ogham and hieroglyph fonts are the Decoder's OFL Noto subsets.
 import { FONTS } from "../decoder/fonts.gen.js";
+import { CHANCE_CSS } from "../chance-icons.js";
 export function ensureStyle() {
   if (document.getElementById("gm-style")) return;
   const f = (fam, b64) => `@font-face{font-family:"${fam}";src:url(data:font/woff2;base64,${b64}) format("woff2");font-display:block}`;
   const st = document.createElement("style"); st.id = "gm-style";
   st.textContent = f("dec-runic", FONTS.runic) + f("dec-ogham", FONTS.ogham) + f("dec-egy", FONTS.egy)
-    + `.dec-runic{font-family:"dec-runic","Noto Sans Runic",serif}.dec-ogham{font-family:"dec-ogham",serif}.dec-egy{font-family:"dec-egy","Noto Sans Egyptian Hieroglyphs",serif}` + CSS;
+    + `.dec-runic{font-family:"dec-runic","Noto Sans Runic",serif}.dec-ogham{font-family:"dec-ogham",serif}.dec-egy{font-family:"dec-egy","Noto Sans Egyptian Hieroglyphs",serif}` + CSS + CHANCE_CSS;
   document.head.append(st);
 }
 export const CSS = `
