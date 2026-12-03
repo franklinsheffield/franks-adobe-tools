@@ -78,5 +78,7 @@ test("main: quiet games, invites, deferred gift, settings sync, menu buttons", (
   assert.match(s, /applyPrefs\(/);
   assert.match(h, /id="book-quick"/);
   assert.match(h, /id="look-btn"/);
-  assert.match(c, /body\.at-hall \.book-quick\{display:inline-flex\}/);
+  assert.match(c, /\.book-quick\{display:inline-flex\}/);
+  assert.match(h, /id="voice-kill"/);
+  assert.match(s, /\$\("voice-kill"\)\.onclick = /);
 });
