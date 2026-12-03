@@ -17,11 +17,13 @@ const api = async (path, o = {}) => {
 };
 
 /** The game channels: emoji stay. House channels (hosts/*.js) plus the Common Grounds game rooms. */
-export const KEEP = new Set(["1575683489712439467", "1575967994633396544", "1575975395692642596", "1575977181622829158", "1575977195048927232", ...Object.values(GAME_CHANNELS)]);
+export const KEEP = new Set(["1575683489712439467", "1575967994633396544", "1575975395692642596", "1575977181622829158", "1575977195048927232", ...Object.values(GAME_CHANNELS),
+  "1577021006986477658", "1575574504133099701"]); // #♟-board-room-games (the Board Room forum) and #🌍-pixel-scape-play
 /** A channel name without emoji: pictographs, flags, keycaps and joiners go; leftover dashes are tidied. */
 export function plain(name) {
-  const s = String(name).replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u{FE0F}\u{FE0E}\u{200D}\u{20E3}]/gu, "")
-    .replace(/[-_\s]{2,}/g, (m) => (m.includes(" ") ? " " : "-")).replace(/^[-_\s]+|[-_\s]+$/g, "");
+  const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u{FE0F}\u{FE0E}\u{200D}\u{20E3}]/gu;
+  if (!String(name).match(EMOJI)) return name; // no emoji: the name stays exactly as it is
+  const s = String(name).replace(EMOJI, "").replace(/^[-_\s・]+|[-_\s・]+$/g, "").replace(/-{2,}/g, "-");
   return s || name;
 }
 
