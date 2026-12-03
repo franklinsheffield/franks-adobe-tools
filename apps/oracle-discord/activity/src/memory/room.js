@@ -10,6 +10,8 @@ import { HOOKS, TIPS } from "./guide.js";
 import { backOf, backStyle, backHtml, fanHtml, sparkHtml, flourishOf, shop } from "./shop.js";
 import { ensureStyle } from "./style.js";
 import { SFX } from "./sfx.js";
+import { chanceRow, chanceMini, chanceWords, chanceFor } from "../chance-icons.js";
+import { host } from "../hosts/index.js";
 import { openDuel, canJoin } from "./duel.js";
 import { glyphSvg } from "../alchemy/glyphs.js";
 import { mayaSvg } from "../decoder/room.js";
@@ -52,7 +54,9 @@ export const room = {
   id: "memory", label: "Grimoire Memory", emoji: "🃏", row: "cards", shop,
   blurb: "A matching card game: pair runes, glyphs and alchemy signs with their meanings",
   open(ctx) {
-    const { $, esc, say, ui, cap, clearReading, state, saveProgress, showStats, chime, greet, award, tableEl, reduced } = ctx;
+    const { $, esc, ui, cap, clearReading, state, saveProgress, showStats, chime, greet, award, tableEl, reduced } = ctx;
+    // Chances follow the House you play in (playtest 03/12/2026, fix 22): candles in the Parlour, wax seals in the Scriptorium.
+    const H = () => (host() || {}).id, W = (t) => chanceWords(t, H()), say = (t, ...a) => ctx.say(W(t), ...a);
     styleOnce();
     const prog = () => mem(state.prog);
     const look = () => backOf(state.prog);
@@ -71,8 +75,8 @@ export const room = {
         ? `Grimoire Memory, ${state.name}. I deal the cards face down: every symbol has a twin that tells you what it means. Turn two at a time. Find a pair and it stays up, and I'll tell you its story. Every miss snuffs a candle; keep them lit for stars.`
         : pick([`Shall we shuffle, ${state.name}?`, `The cards remember you, ${state.name}. Do you remember them?`, `Pick a tier, ${state.name}. I'll pretend not to look.`]));
       ui(`${stats()}<div class="gm-levels">${TIERS.map((T) => { const got = DECKS.reduce((a, D) => a + starsOf(state.prog, T, D), 0);
-          return `<button class="c level" type="button" data-t="${T.n}"><b>${"🃏".repeat(T.n)} ${esc(T.name)}</b><span>${esc(T.what)} · points ×${T.mult} · ${got} / ${DECKS.length * 3} ★</span></button>`; }).join("")}</div>
-        <div class="note">Every pair is a real sign and its real meaning: scripts, alchemy, tarot, Lenormand, the zodiac and the elements. Each miss snuffs a candle. Clear the board with half your candles lit for 3 ★.</div>
+          return `<button class="c level" type="button" data-t="${T.n}"><b>${"🃏".repeat(T.n)} ${esc(T.name)}</b><span>${esc(W(T.what))} · points ×${T.mult} · ${got} / ${DECKS.length * 3} ★</span></button>`; }).join("")}</div>
+        <div class="note">Every pair is a real sign and its real meaning: scripts, alchemy, tarot, Lenormand, the zodiac and the elements. ${W("Each miss snuffs a candle. Clear the board with half your candles lit for 3 ★.")}</div>
         ${dailyCard()}
         <div class="choices"><button class="c" type="button" id="gm-duel" title="${canJoin(state) ? "Play a friend in this call" : "Start the Activity in a voice call to duel a friend"}">⚔️ Duel a friend</button><button class="c" type="button" id="gm-satchel">🎒 Spell satchel</button><button class="c" type="button" id="back">✦ Back to the Oracle</button></div>`);
       $("ui").querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => decks(TIERS[+b.dataset.t - 1])));
@@ -98,7 +102,7 @@ export const room = {
       clearReading(); cap("🎒 Spell satchel"); idleTable();
       const p = state.prog;
       say(pick(["Spells for the forgetful, at honest prices. They don't work on the daily board: the scribes check.", "A candle, a wick, a charm. One use each. Choose wisely."]));
-      ui(`<div class="cx-top"><b>💎 ${p.essence || 0} Essence</b></div><div class="gm-satchel">${SPELLS.map((S) => `<div class="row"><span><b>${S.emoji} ${esc(S.name)}</b> · you have ${spellCount(p, S.id)}<small>${esc(S.what)}</small></span>
+      ui(`<div class="cx-top"><b>💎 ${p.essence || 0} Essence</b></div><div class="gm-satchel">${SPELLS.map((S) => `<div class="row"><span><b>${S.emoji} ${esc(S.name)}</b> · you have ${spellCount(p, S.id)}<small>${esc(W(S.what))}</small></span>
         <button class="c small main" type="button" data-buy="${S.id}" ${(p.essence || 0) >= S.price ? "" : "disabled"}>💎 ${S.price}</button></div>`).join("")}</div>
         <div class="note">Cast them from the bar during a game. Spells can't be used on the daily board.</div>
         <div class="choices"><button class="c" type="button" id="gm-lobby">↩ Back to Grimoire Memory</button></div>`);
@@ -120,8 +124,7 @@ export const room = {
     }
 
     // ---- the reading table during a game: found pairs in slots, and the candles ----
-    const candleRow = (g, snuff = -1) => `<div class="gm-candles" aria-label="${g.candles} of ${g.of} candles lit">${Array.from({ length: g.of }, (_, i) =>
-      `<span class="gm-candle${i >= g.candles ? (i === snuff ? " snuff" : " out") : ""}" style="--i:${i}"><i class="gm-flame"></i><b></b></span>`).join("")}</div>`;
+    const candleRow = (g, snuff = -1) => chanceRow(H(), g.candles, g.of, snuff);
     const slots = (g, fresh) => `<div class="gm-slots" style="--n:${g.pairs.length}">${g.pairs.map((_, i) => { const key = g.found[i]; if (!key) return `<div class="gm-slot"></div>`;
       const c = cardByKey(key); return `<div class="gm-slot got${key === fresh ? " new" : ""}"><span class="gm-sym">${symHtml(c, 34, esc)}</span><b>${esc(c.name)}</b></div>`; }).join("")}</div>`;
     const drawTable = (g, { fresh = null, snuff = -1 } = {}) => { tableEl.className = "table gm-table play";
@@ -136,8 +139,8 @@ export const room = {
       let lock = true, timer = null;
       clearReading(); cap(`${mode.daily ? `📅 Daily #${dayNumber()} · ` : ""}${D.emoji} ${D.name} · ${T.name}`); drawTable(g);
       const spellBar = () => g.noSpells ? "" : `<div class="gm-spells" id="gm-spells">${SPELLS.map((S) => { const n = spellCount(state.prog, S.id);
-        return `<button class="c small" type="button" data-spell="${S.id}" title="${esc(S.what)}" ${n > 0 && !g.done && !(S.id === "wick" && g.candles >= g.of) ? "" : "disabled"}>${S.emoji} <span class="nm">${esc(S.name)} </span>×${n}</button>`; }).join("")}</div>`;
-      const top = () => `<span>🕯️ <b>${g.candles}</b> / ${g.of}</span><span>pairs <b>${g.matched} / ${g.pairs.length}</b></span><span>${starStr(starsFor(g.candles, g.of))}</span>${g.combo > 1 ? `<span class="gm-combo">combo ×${g.combo}</span>` : ""}`;
+        return `<button class="c small" type="button" data-spell="${S.id}" title="${esc(W(S.what))}" ${n > 0 && !g.done && !(S.id === "wick" && g.candles >= g.of) ? "" : "disabled"}>${S.emoji} <span class="nm">${esc(S.name)} </span>×${n}</button>`; }).join("")}</div>`;
+      const top = () => `<span>${chanceMini(H())} <b>${g.candles}</b> / ${g.of}</span><span>pairs <b>${g.matched} / ${g.pairs.length}</b></span><span>${starStr(starsFor(g.candles, g.of))}</span>${g.combo > 1 ? `<span class="gm-combo">combo ×${g.combo}</span>` : ""}`;
       ui(`<div class="gm-bar"><div class="gm-top" id="gm-top">${top()}</div><div class="gm-tools"><button class="c small" type="button" id="gm-guide" data-label="📖 Guide">📖 Guide</button><button class="c small" type="button" id="gm-redeal">↻ Deal again</button><button class="c small" type="button" id="gm-leave">✕ Leave</button></div>${spellBar()}</div>
         <div class="gm-board" id="gm-board" style="--cols:${T.cols};--cols-sm:${T.colsSm}">${g.cards.map((x) => { const c = cardByKey(x.key);
           return `<button class="gm-card" type="button" data-i="${x.i}" style="--i:${x.i};${backStyle(look())}" aria-label="Face-down card"><div class="gm-in"><div class="gm-back">${backHtml(look())}</div>${faceHtml(c, x.side, esc, mixed)}</div></button>`; }).join("")}</div>`);
@@ -174,7 +177,7 @@ export const room = {
         SFX.flip(); sync();
         if (r === "first") return;
         if (r === "miss" || r === "out") {
-          const [i, j] = g.open; lock = true; SFX.miss(); setTimeout(() => SFX.snuff(), 150); drawTable(g, { snuff: g.candles });
+          const [i, j] = g.open; lock = true; SFX.miss(); setTimeout(() => SFX.lose(chanceFor(H()).id), 150); drawTable(g, { snuff: g.candles });
           for (const k of [i, j]) { const x = el(k); x.classList.remove("miss"); void x.offsetWidth; x.classList.add("miss"); }
           if (r === "out") { say("The last candle gutters out…"); timer = setTimeout(() => finish(T, D, g, mode), 1300); return; }
           say(g.candles <= 2 ? `${g.candles === 1 ? "One candle left" : "Two candles left"}. Careful now.` : pick(MISS));
@@ -196,7 +199,7 @@ export const room = {
     function finish(T, D, g, mode = {}) {
       const before = learnedCount(state.prog), r = settle(state.prog, g, T, D);
       let day = null;
-      if (mode.daily) { const score = dailyScore(g), detail = `${D.name} · ${g.lost ? `${g.matched} of ${g.pairs.length} pairs` : `${g.candles} candles lit`}`;
+      if (mode.daily) { const score = dailyScore(g), detail = `${D.name} · ${g.lost ? `${g.matched} of ${g.pairs.length} pairs` : W(`${g.candles} candles lit`)}`;
         day = { score, ...finishDaily(state.prog, DAILY, { score, won: !g.lost, detail }) };
         if (day.first) { r.xp += 10; r.essence += 10; postDaily(state, DAILY, { score, won: !g.lost, detail }).then(() => showBoard()); } }
       const aw = award(r.xp, r.essence); saveProgress(); showStats();
@@ -211,7 +214,7 @@ export const room = {
         say(pick(["Darkness. The cards keep their secrets this time. Look them over, then relight the candles.", "All the candles are out. Every pair is shown now: study them and try again."]));
       } else {
         $("gm-board").classList.add("won"); SFX.win();
-        tableEl.className = "table gm-table"; tableEl.innerHTML = `<div class="gm-show"><div class="gm-trophy">🏆</div><b>${esc(D.name)} · ${esc(T.name)}</b><small>${g.pairs.length} pairs · ${g.candles} of ${g.of} candles still lit · best combo ×${g.bestCombo}</small></div>
+        tableEl.className = "table gm-table"; tableEl.innerHTML = `<div class="gm-show"><div class="gm-trophy">🏆</div><b>${esc(D.name)} · ${esc(T.name)}</b><small>${g.pairs.length} pairs · ${W(`${g.candles} of ${g.of} candles still lit`)} · best combo ×${g.bestCombo}</small></div>
           <div class="gm-spark">${Array.from({ length: 14 }, (_, i) => `<i style="--x:${5 + i * 6.6}%;--d:${(i % 7) * 90}ms"></i>`).join("")}</div>`;
         for (let i = 0; i < r.stars; i++) setTimeout(() => SFX.star(i), 550 + i * 350);
         say(r.stars === 3 ? pick(["Three stars, and the candles barely flickered.", "Flawless enough. The scribes of Thebes would hire you.", "Three stars! I may need to start cheating."])
@@ -225,7 +228,7 @@ export const room = {
       if (r.newStars && !r.first) bits.push("new best");
       ui(`${g.lost ? "" : `<div class="gm-result"><div class="gm-big">${Array.from({ length: 3 }, (_, i) => `<span style="--i:${i}"${i < r.stars ? "" : ' class="gm-stars"'}>${i < r.stars ? "⭐" : "☆"}</span>`).join("")}</div></div>`}
         <div class="reward"><div>${bits.join(" · ")}</div>${titled ? `<div class="up">🃏 Memory title: <b>${esc(t.name)}</b></div>` : ""}${aw.rankUp ? `<div class="up">🏅 You are now <b>${esc(aw.rankUp)}</b></div>` : ""}</div>
-        <div class="choices"><button class="c main" type="button" id="gm-again">${g.lost ? "🕯️ Relight and deal again" : "🃏 Deal again"}</button>${!g.lost && T.n < 3 && !g.review ? `<button class="c" type="button" id="gm-up">⬆ Try ${esc(TIERS[T.n].name)}</button>` : ""}<button class="c" type="button" id="gm-decks">📚 Another deck</button><button class="c" type="button" id="back">✦ Back to the Oracle</button></div>
+        <div class="choices"><button class="c main" type="button" id="gm-again">${g.lost ? (chanceFor(H()).id === "candle" ? "🕯️ Relight and deal again" : `${chanceMini(H())} Deal again`) : "🃏 Deal again"}</button>${!g.lost && T.n < 3 && !g.review ? `<button class="c" type="button" id="gm-up">⬆ Try ${esc(TIERS[T.n].name)}</button>` : ""}<button class="c" type="button" id="gm-decks">📚 Another deck</button><button class="c" type="button" id="back">✦ Back to the Oracle</button></div>
         ${g.lost ? `<div class="gm-board" id="gm-board" style="--cols:${T.cols};--cols-sm:${T.colsSm}">${$("gm-board").innerHTML.replace(/ miss"/g, '"')}</div>` : ""}`);
       if (titled || aw.rankUp) chime(2);
       $("gm-again").onclick = () => play(T, D, mode);
