@@ -1539,7 +1539,16 @@ function quietGames() { try { return localStorage.getItem("oracle-quiet-games") 
 function setQuietGames(on) { try { localStorage.setItem("oracle-quiet-games", on ? "1" : "0"); } catch { /* blocked */ } saveProgress(); }
 function speechMode() { if (document.body.classList.contains("oracle-quiet")) return "off"; try { const v = localStorage.getItem("oracle-speech"); if (SPEECH.some(([k]) => k === v)) return v; } catch { /* blocked */ } return isMuted() ? "off" : "normal"; }
 function showSpeech() { const m = speechMode(); $("speech-ctl").innerHTML = SPEECH.map(([k, e, l]) => `<button type="button" class="${k === m ? "on" : ""}" data-sp="${k}" aria-pressed="${k === m}" title="${l}" aria-label="${l}">${e}</button>`).join("");
-  $("speech-ctl").querySelectorAll("[data-sp]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("oracle-speech", b.dataset.sp); } catch { /* blocked */ } setMuted(b.dataset.sp === "off"); if (b.dataset.sp === "off") CU.event("mute"); showSpeech(); if (say.finish && b.dataset.sp === "off") say.finish(); })); }
+  $("speech-ctl").querySelectorAll("[data-sp]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("oracle-speech", b.dataset.sp); } catch { /* blocked */ } setMuted(b.dataset.sp === "off"); if (b.dataset.sp === "off") CU.event("mute"); showSpeech(); if (say.finish && b.dataset.sp === "off") say.finish(); })); paintVoiceKill(); }
+/** The voice kill switch in the avatar box (Frank 2026-12-03): one tap silences every voice (the host, the game chatter,
+ *  live voice); another tap brings back the speech speed you had. It is the same setting as Speech off in the menu. */
+function paintVoiceKill() { const off = speechMode() === "off", b = $("voice-kill"); b.textContent = off ? "🔇" : "🔊"; b.setAttribute("aria-pressed", String(off)); b.title = off ? "Voices are off. Tap to hear them again" : "Silence every voice"; }
+$("voice-kill").onclick = () => {
+  const off = speechMode() === "off";
+  try { if (!off) localStorage.setItem("oracle-speech-prev", speechMode()); localStorage.setItem("oracle-speech", off ? (localStorage.getItem("oracle-speech-prev") || "normal") : "off"); } catch { /* blocked */ }
+  setMuted(!off); if (!off) { CU.event("mute"); if (say.finish) say.finish(); }
+  showSpeech(); paintVoiceKill(); saveProgress();
+};
 showSpeech();
 startSoundMenu({ home: () => hallMode() }); // 🔊 one Sound & Speech menu on every screen (playtest P3)
 
