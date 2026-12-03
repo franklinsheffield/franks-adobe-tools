@@ -9,8 +9,13 @@
 // table -> client:
 //   welcome {you, members, host, snap?}   members {members, host}   msg {from, m}   host {snap}   error {error, fatal?}
 // Members are { id, name } with id = the Discord user id ("dev:<name>" in local dev).
+// Refereed games (referee.mjs: Board Room games with hidden information) are the exception: there the server holds the
+// game itself, so no screen, not even the host's, can read the other side's secrets.
+//   client -> table: ref {start: {game, setup, seats}} (host) | ref {move} | ref {sync} | ref {reset} (host)
+//   table -> client: ref {game, setup, seats, seq, side, s, m, mover} (each member's own view) | ref {reset} | ref {error}
 export const MAX_SEATS = 8;
 const SNAP_MAX = 120 * 1024, MSG_MAX = 64 * 1024, API = "https://discord.com/api/v10";
+import { hasReferee, startGame, playMove, viewFor, seatError } from "./referee.mjs";
 
 /** Who is this? A Discord sign-in token -> { id, name }. Local dev (DEV_ROOMS=1): { dev: true, name }. */
 export async function identify(env, hello, f = fetch) {
@@ -71,12 +76,35 @@ export class Table {
       for (const w of this.socks()) { const id = this.meta(w).id; if (id !== m.id && (!to || to.has(id))) this.send(w, o); }
       return;
     }
+    if (x.t === "ref") return this.referee(ws, m, isHost, x);
     if (x.t === "snap") {
       if (!isHost) return;
       const s = JSON.stringify(x.s ?? null); if (s.length > SNAP_MAX) return this.send(ws, { t: "error", error: "game too big to save" });
       await this.ctx.storage.put("snap", x.s ?? null); return;
     }
   }
+
+  /** Refereed games: the server keeps the real game and sends each member only their own view of it. */
+  async referee(ws, m, isHost, x) {
+    if (JSON.stringify(x).length > MSG_MAX) return;
+    const err = (error) => this.send(ws, { t: "ref", error });
+    if (x.start) {
+      if (!isHost) return err("only the host starts the game");
+      const { game, setup, seats } = x.start || {};
+      if (!hasReferee(game)) return err("this game has no referee");
+      const bad = seatError(game, setup, seats, this.members().map((p) => p.id)); if (bad) return err(bad);
+      const ref = startGame(game, setup, seats); await this.ctx.storage.put("ref", ref); return this.refAll(ref);
+    }
+    const ref = await this.ctx.storage.get("ref");
+    if (x.reset) { if (!isHost) return err("only the host resets"); await this.ctx.storage.delete("ref"); for (const w of this.socks()) this.send(w, { t: "ref", reset: true }); return; }
+    if (!ref) return x.sync ? undefined : err("no game is running");
+    if (x.sync) return this.send(ws, viewFor(ref, m.id));
+    if (x.move !== undefined) {
+      let next; try { next = playMove(ref, m.id, x.move); } catch (e) { err(e.message || "that move doesn't fit"); return this.send(ws, viewFor(ref, m.id)); }
+      await this.ctx.storage.put("ref", next); return this.refAll(next);
+    }
+  }
+  refAll(ref) { for (const w of this.socks()) this.send(w, viewFor(ref, this.meta(w).id)); }
 
   async hello(ws, m, x) {
     if (m.ok) return;
@@ -86,11 +114,12 @@ export class Table {
     for (const w of this.socks()) if (this.meta(w).id === who.id) { const o = this.meta(w); o.ok = false; this.setMeta(w, o); try { w.close(4003, "opened elsewhere"); } catch (e) { /* gone */ } }
     if (this.members().length >= MAX_SEATS) { this.send(ws, { t: "error", error: `this table is full (${MAX_SEATS} people)`, fatal: true }); return ws.close(4002, "full"); }
     Object.assign(m, who, { ok: true, at: Date.now() }); this.setMeta(ws, m);
-    if (!this.members().some((p) => p.id !== who.id)) await this.ctx.storage.delete(["host", "snap"]); // an empty table starts fresh
+    if (!this.members().some((p) => p.id !== who.id)) await this.ctx.storage.delete(["host", "snap", "ref"]); // an empty table starts fresh
     const h = await this.host();
     this.send(ws, { t: "welcome", you: who, members: this.members(), host: h.id, snap: h.id === who.id ? (await this.ctx.storage.get("snap")) || null : null });
     const o = JSON.stringify({ t: "members", members: this.members(), host: h.id });
     for (const w of this.socks()) if (w !== ws) this.send(w, o);
+    const ref = await this.ctx.storage.get("ref"); if (ref) this.send(ws, viewFor(ref, who.id)); // a refereed game in progress
   }
 
   async close(ws) {

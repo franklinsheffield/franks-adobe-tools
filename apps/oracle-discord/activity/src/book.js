@@ -2,6 +2,7 @@
 // every entry timestamped, with saved readings) and Patterns (what the data shows). The book's look is sold on the
 // "📖 Grimoire books" shelf (kind "book", prog.book). Rules and drawing only; main.js opens it and turns the pages.
 // Not to be confused with the Herbalist's Grimoire room or Grimoire Memory: this one is "Your Grimoire".
+import { fxMuted, fxOut } from "./chamber-sfx.js"; // the Sound FX switch and volume
 
 /** The book looks. cover: two leather colours; foil: tooling colour; page: paper style; emblem: the cover sigil. */
 export const BOOKS = [
@@ -124,11 +125,12 @@ let AC = null;
 /** Book sounds, made from shaped noise (no files): "page" a dry paper swish with crackle, "cover" the leather spine
  *  creaking open, "thump" the board landing, "close" a creak then a thump. */
 export function bookSfx(kind = "page", { gain = 1 } = {}) {
+  if (fxMuted()) return;
   try {
     AC ||= new (window.AudioContext || window.webkitAudioContext)(); const t0 = AC.currentTime;
     const noise = (dur, shape) => { const b = AC.createBuffer(1, Math.max(1, Math.floor(AC.sampleRate * dur)), AC.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = shape(i / d.length, Math.random() * 2 - 1); const s = AC.createBufferSource(); s.buffer = b; return s; };
-    const out = (node, at, peak, dur, attack = 0.012) => { const g = AC.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak * gain, at + attack); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); node.connect(g).connect(AC.destination); };
+    const out = (node, at, peak, dur, attack = 0.012) => { const g = AC.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak * gain, at + attack); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); node.connect(g).connect(fxOut(AC)); };
     const filt = (type, f, q = 0.7) => { const x = AC.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; };
     const page = (at, level = 0.32) => { // paper: a bright swish that rises and falls, with sparse crackles in it
       const dur = 0.26, s = noise(dur, (p, n) => n * Math.sin(Math.PI * Math.min(1, p * 1.6)) * (Math.random() < 0.035 ? 3.2 : 0.55));

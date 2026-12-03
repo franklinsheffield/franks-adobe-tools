@@ -1,6 +1,7 @@
 // Oracle personalities: comedic delivery styles sold in the Essence store. A personality changes how the Oracle
 // greets, asks, casts, reveals, frames the answer and which jokes it tells. The reading itself never changes.
 // {name} = member, {system} = reading system, {result} = the reading's headline. All lines original.
+import { EXTRAS } from "./persona-extras.js";
 
 export const PERSONAS = {
   "mystic": null, // the classic Oracle: uses the default lines and the shared joke pool
@@ -120,6 +121,9 @@ export const PERSONAS = {
       "Hot take: destiny is just vibes with a schedule.", "Remember besties, hydrate, moisturise, and consult a pyramid.", "That reading ate. It left no crumbs. The table cloth is spotless."] },
 };
 
+// The larger pools (persona-extras.js): go-deeper leads, the end of the well, Codex intros, first/new/again remarks, more jokes.
+for (const [id, X] of Object.entries(EXTRAS)) { const P = PERSONAS[id]; if (!P) continue; for (const [k, v] of Object.entries(X)) P[k] = k === "jokes" ? [...P.jokes, ...v] : v; }
+
 const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
 
@@ -142,3 +146,6 @@ export function deliver(id, answerLine, v) {
   const P = PERSONAS[id]; if (!P) return answerLine;
   return [fill(pick(P.pre), v), answerLine, Math.random() < 0.6 ? fill(pick(P.post), v) : ""].filter(Boolean).join(" ");
 }
+
+/** A personality's remark for a moment ("deep" | "bottom" | "codex" | "first" | "fresh" | "again"), or null for the classic mystic. */
+export const personaSays = (id, kind, v = {}) => { const P = PERSONAS[id]; return P && P[kind] && P[kind].length ? fill(pick(P[kind]), v) : null; };

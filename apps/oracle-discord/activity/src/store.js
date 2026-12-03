@@ -4,9 +4,11 @@ import { SEASONAL } from "./character.js";
 // Daily readings in the Chamber grow with rank (1, 3, 5, then unlimited) and an Essence day pass adds one more today.
 // The slash commands in chat are never limited.
 import { CARD_BACK_ITEMS, migrateBacks } from "./cardbacks.js";
+import { ORACLE_VOICES, RETIRED_VOICES } from "./voices.js";
+import { roleReady } from "./voicebank.js";
 const today = (d = new Date()) => d.toLocaleDateString("en-CA");
 
-export const DAILY = [{ rank: "Seeker", n: 1 }, { rank: "Initiate", n: 3 }, { rank: "Adept", n: 5 }, { rank: "Magus", n: Infinity }, { rank: "Oracle-touched", n: Infinity }];
+export const DAILY = [{ rank: "Seeker", n: 1 }, { rank: "Spark", n: 3 }, { rank: "Flame", n: 5 }, { rank: "Star", n: Infinity }, { rank: "Oracle-touched", n: Infinity }];
 export const DAY_PASS = 40;
 export const dailyLimit = (rankName) => (DAILY.find((d) => d.rank === rankName) || DAILY[0]).n;
 export function readsLeft(p, rankName, now = new Date()) {
@@ -66,21 +68,8 @@ export const STORE = [
   { id: "ritual", kind: "flame", name: "Black ritual candles", note: "Black wax, violet flames, carved sigils, red drips", price: 90, wax: ["#2a2230", "#120d16"], flame: ["#fff", "#d8a8ff", "#7a2aff"], halo: "#c79bff", detail: "sigil" },
   { id: "devotion", kind: "flame", name: "Red devotion candles", note: "Deep red wax with long drips and golden flames", price: 60, wax: ["#b0182e", "#7a0c1e"], flame: ["#fff", "#ffe08a", "#ff7a1a"], halo: "#ffd27a", detail: "drips" },
   { ghost: true, id: "mementomori", kind: "flame", name: "Memento mori candles", note: "Bone-white candles set in little skulls", price: 140, wax: ["#f3ead8", "#d8ccb2"], flame: ["#fff", "#e8ffd0", "#8fd14f"], halo: "#d9ffb8", detail: "skull" },
-  // Voices: how the Oracle's talk blips sound
-  { id: "classic-voice", kind: "voice", name: "Classic blips", note: "The old-school text-box voice", price: 0, v: { type: "square", base: 330, step: 28, vowel: 60, dur: 0.045, lp: 2600, scale: [0, 2, 4, 7, 9, 12, 14], melody: 0.6, jit: 0.15 } },
-  { id: "whisper", kind: "voice", name: "Whisper", note: "Soft, quick and secretive", price: 60, v: { type: "triangle", base: 520, step: 30, vowel: 40, dur: 0.03, lp: 4200, scale: [0, 3, 5, 7, 10, 12, 15], breath: 0.5, jit: 0.4, gain: 0.3, melody: 0.4 } },
-  { id: "deep", kind: "voice", name: "Deep temple voice", note: "Low and booming, like stone", price: 60, v: { type: "sawtooth", base: 130, step: 14, vowel: 30, dur: 0.07, lp: 900, scale: [0, 3, 5, 7, 8, -5, 12], harm: [0.5, 0.5], wordEnd: 0.85, melody: 0.4, vowelUp: 0 } },
-  { id: "bell", kind: "voice", name: "Glass bell", note: "Every word rings like crystal", price: 90, v: { type: "sine", base: 660, step: 55, vowel: 110, dur: 0.08, lp: 6000, scale: [0, 4, 7, 11, 12, 16, 19], harm: [2.76, 0.22], melody: 1, mouth: 0.2 } },
-  { id: "robot", kind: "voice", name: "Lab robot", note: "Beep-boop precision", price: 120, v: { type: "square", base: 220, step: 110, vowel: 0, dur: 0.035, lp: 1800, scale: [0, 0, 7, 12, 0, 7, -5], alt: ["square", "sawtooth"], trill: 0.25, vowelUp: 0, mouth: 0 } },
-  { id: "chipmunk", kind: "voice", name: "Chipmunk oracle", note: "Tiny, fast and extremely excited", price: 70, v: { type: "square", base: 900, step: 70, vowel: 90, dur: 0.028, lp: 6000, sweep: 1.25, scale: [0, 2, 4, 5, 7, 9, 12], jit: 0.5, trill: 0.3, melody: 1.2 } },
-  { ghost: true, id: "ghost-voice", kind: "voice", name: "Ghostly wail", note: "Ooooo… every syllable haunts", price: 80, v: { type: "sine", base: 320, step: 22, vowel: 40, dur: 0.13, lp: 3000, vib: 6, vibDepth: 28, sweep: 1.3, gain: 0.6, scale: [0, 1, 3, 6, 7, 10, 12], harm: [1.5, 0.3], melody: 0.8 } },
-  { id: "duck", kind: "voice", name: "Prophetic duck", note: "Quack-based divination", price: 80, v: { type: "sawtooth", base: 560, step: 30, vowel: 50, dur: 0.075, lp: 2400, band: 1400, sweep: 0.55, gain: 0.8, alt: ["sawtooth", "square"], jit: 0.3, trill: 0.2, melody: 0.5, scale: [0, 2, 3, 5, 7, 8, 10] } },
-  { id: "goblin", kind: "voice", name: "Goblin grumble", note: "Low, gravelly and a little rude", price: 80, v: { type: "sawtooth", base: 105, step: 18, vowel: 25, dur: 0.065, lp: 1200, vib: 32, vibDepth: 22, scale: [0, 1, 3, 5, 6, 8, 10], wordEnd: 0.7, harm: [0.5, 0.4], jit: 0.25 } },
-  { id: "kazoo", kind: "voice", name: "Kazoo of fate", note: "Destiny, but buzzy", price: 90, v: { type: "sawtooth", base: 300, step: 26, vowel: 40, dur: 0.065, lp: 3600, band: 900, vib: 11, vibDepth: 9, gain: 0.8, scale: [0, 2, 4, 5, 7, 9, 11], melody: 1.5, wordEnd: 1.12 } },
-  { id: "meow-voice", kind: "voice", name: "Meow-racle", note: "Every word is a little meow", price: 90, v: { type: "triangle", base: 560, step: 40, vowel: 80, dur: 0.11, lp: 4200, meow: true, gain: 0.6, scale: [0, 2, 5, 7, 9, 12, 14], melody: 0.8, jit: 0.3 } },
-  { id: "wizard", kind: "voice", name: "Tipsy wizard", note: "Wobbly, wise and slightly off-key", price: 100, v: { type: "square", base: 250, step: 24, vowel: 40, dur: 0.06, lp: 2000, wobble: 140, vib: 4, vibDepth: 30, scale: [0, 2, 3, 5, 7, 9, 10], alt: ["square", "triangle"], trill: 0.15, hic: 0.06, jit: 0.35, melody: 1 } },
-  { id: "alien", kind: "voice", name: "Alien transmission", note: "Greetings, Earth seeker. Bleep.", price: 120, v: { type: "sine", base: 880, step: 90, vowel: 0, dur: 0.05, lp: 7000, sweep: 2, vib: 40, vibDepth: 180, scale: [0, 2, 4, 6, 8, 10, 12], alt: ["sine", "square"], trill: 0.4, melody: 1.5, mouth: 0 } },
-  // Vibes: colour theme, fonts and backgrounds as one set (chamber.css [data-vibe])
+  // Voices: the Oracle's human voice variations (voices.js). Personalities and House hosts bring their own voices.
+  ...ORACLE_VOICES.map(({ id, name, note, price }) => ({ id, kind: "voice", name, note, price })),
   { id: "mystic", kind: "persona", name: "Mystic", note: "Classic: grand, warm, slightly smug", price: 0 },
   { id: "deadpan", kind: "persona", name: "Deadpan", note: "Bone-dry delivery. Unimpressed by destiny", price: 100 },
   { id: "drama", kind: "persona", name: "Drama Oracle", note: "Gasps, sobs and standing ovations for every omen", price: 120 },
@@ -154,9 +143,9 @@ export const SHOP_TALK = {
     buy: ["The {item} are lit. They'll never burn down. That's the magic part.", "Sold! I've always wanted the {item}. Mood lighting is half of mysticism.", "The {item} are yours. Please don't blow them out on your birthday."],
   },
   voice: {
-    open: ["Voices! I can sound however you like. Yes, even the kazoo. Especially the kazoo.", "Pick a voice and I'll speak in it. It's a bit like a new hat, but for sound.", "My throat is a pyramid. It can do anything. Including duck."],
-    tryon: ["How's this? Testing, testing, one, two, prophecy.", "Hear that? That's me, but fancier.", "I sound distinguished. Or haunted. Either way, it works."],
-    buy: ["New voice unlocked! I'll use it for all my big announcements.", "Sold! I'll practise my scales in the crystal ball.", "Ahem. Ahem. Yes. This is the voice of destiny now."],
+    open: ["Voices, {name}. Every one is a real actor's voice. Same Oracle, a different way of telling it.", "Pick a voice and I'll read your fortunes in it. Personalities bring voices of their own.", "A good reading is half in the telling. Have a listen."],
+    tryon: ["How's this? Testing, testing, one, two, prophecy.", "Hear that? Same wisdom, new telling.", "I sound distinguished. Or mysterious. Either way, it works."],
+    buy: ["New voice unlocked! I'll use it for all my readings.", "Sold! This is how I'll tell your fortunes from now on.", "Ahem. Yes. This is the voice of destiny now."],
   },
   persona: {
     open: ["Personalities! Same wisdom, different delivery. I contain multitudes. Most of them are hilarious.", "Pick how I talk, {name}. The prophecy stays true; the punchlines change.", "Comedy and prophecy have the same secret: timing. Choose mine."],
@@ -180,17 +169,22 @@ export const SHOP_TALK = {
   },
 };
 export const FREE = STORE.filter((s) => s.price === 0).map((s) => s.id);
-/** Old saves: the voices "cat" and "ghost" shared ids with the Cat avatar and Ghost orb. A save that uses or owned them as voices moves to the new ids. */
-const RENAMED_VOICES = { cat: "meow-voice", ghost: "ghost-voice" };
+/** Old saves: the retired synthesised voices (blips, duck, kazoo…) move to the closest human voice, owned for free
+ *  (voices.js RETIRED_VOICES). "cat" and "ghost" were once voice ids too, but they are also the Cat avatar and the Ghost
+ *  orb, so only the equipped voice moves for those two; owning the avatar or orb is left alone. */
 function migrateIds(p) {
-  for (const [old, now] of Object.entries(RENAMED_VOICES)) {
-    if (p.voice === old) { p.voice = now; if (!p.owned.includes(now)) p.owned.push(now); }
-  }
+  const mine = new Set(STORE.filter((s) => s.kind === "voice").map((s) => s.id));
+  if (p.voice && !mine.has(p.voice) && RETIRED_VOICES[p.voice]) { const now = RETIRED_VOICES[p.voice]; if (!p.owned.includes(now)) p.owned.push(now); p.voice = now; }
+  for (const [old, now] of Object.entries(RETIRED_VOICES)) if (old !== "cat" && old !== "ghost" && p.owned.includes(old) && !mine.has(old)) { p.owned.splice(p.owned.indexOf(old), 1); if (!p.owned.includes(now)) p.owned.push(now); }
 }
-export function ensureFree(p) { p.owned = p.owned || []; migrateIds(p); migrateBacks(p); for (const id of STORE.filter((s) => s.price === 0).map((s) => s.id)) if (!p.owned.includes(id)) p.owned.push(id); for (const [k, id] of [["outfit", "midnight"], ["avatar", "classic"], ["flame", "goldflame"], ["voice", "classic-voice"], ["persona", "mystic"], ["cardback", "cb-deck"], ["vibe", "chamber"], ["gem", "gem-quartz"]]) if (!p[k]) p[k] = id; return p; }
+export function ensureFree(p) { p.owned = p.owned || []; migrateIds(p); migrateBacks(p); for (const id of STORE.filter((s) => s.price === 0).map((s) => s.id)) if (!p.owned.includes(id)) p.owned.push(id); for (const [k, id] of [["outfit", "midnight"], ["avatar", "classic"], ["flame", "goldflame"], ["voice", "oracle-warm"], ["persona", "mystic"], ["cardback", "cb-deck"], ["vibe", "chamber"], ["gem", "gem-quartz"]]) if (!p[k]) p[k] = id; return p; }
 export const item = (id) => STORE.find((s) => s.id === id);
+/** The voice role an Oracle voice or personality speaks with, or null (Mystic uses the equipped Oracle voice). */
+export const voiceRoleOf = (it) => (!it ? null : it.kind === "voice" ? "oracle:" + it.id : it.kind === "persona" && it.id !== "mystic" ? "persona:" + it.id : null);
+/** Frank 2026-11-30: a voice or personality whose lines are not all recorded yet is locked (not for sale); its sample plays. */
+export const voiceLocked = (id, ready) => { const r = voiceRoleOf(item(id)); return !!r && !roleReady(r, ready); };
 export function buy(p, id) {
-  const it = item(id); if (!it || p.owned.includes(id) || (p.essence || 0) < it.price) return false;
+  const it = item(id); if (!it || p.owned.includes(id) || (p.essence || 0) < it.price || voiceLocked(id)) return false;
   p.essence -= it.price; p.owned.push(id); return true;
 }
 
@@ -199,7 +193,10 @@ export function buy(p, id) {
  *  ids carry the room's prefix (e.g. "tab-"), the kind is also the progress key (prog[kind] = the equipped id, read only by the room),
  *  talk = { open, tryon, buy } line pools ({item} = item name), preview draws a try-on on the table. Price 0 items are owned free. */
 export const SHELVES = [];
-export function registerShelf(shop) {
+/** Which game room (or House host) each shelf came from, so the store can file it under its House: kind -> { room?, host? }. */
+export const SHELF_FROM = {};
+export function registerShelf(shop, from = null) {
+  if (shop && shop.kind && from && !SHELF_FROM[shop.kind]) SHELF_FROM[shop.kind] = from;
   if (!shop || !shop.kind || SHELVES.some((x) => x.kind === shop.kind)) return;
   if (shop.kind === "cardback" || shop.kind === "rummyback") return; // card backs are one set for every deck (cardbacks.js)
   SHELVES.push(shop); for (const it of shop.items || []) STORE.push({ ...it, kind: shop.kind });
@@ -228,3 +225,38 @@ export const deptOf = (kind) => departments().find((d) => d.kinds.includes(kind)
 export const kindLabel = (kind) => (SPECIAL[kind] ? SPECIAL[kind] : kind === "haunted" ? "👻 Haunted picks" : (KINDS.find(([k]) => k === kind) || [kind, kind])[1]);
 /** Items on a shelf. "haunted" gathers the ghost-themed items from every other shelf, each keeping its own kind. */
 export const goodsOf = (kind) => (kind === "haunted" ? STORE.filter((s) => s.ghost && !s.rare && !s.season) : STORE.filter((s) => s.kind === kind && !s.rare && !s.season));
+
+/** The store by House (Frank 2026-11-30: "the game rooms shop should be better compartmentalized by house").
+ *  Top row: ✦ Shared, then one tab per House. Inside a House, sections of shelves: the host's own looks, then the
+ *  House's game rooms (a room that several Houses hold shows in each of them). The Oracle Chamber also keeps the
+ *  Oracle's looks and the Chamber, and every game room no other House holds. Nothing is dropped: any shelf with no
+ *  House lands in the Chamber section. hosts = hosts/index.js HOSTS ({ id, name, house, emoji, accent, rooms, shelves }). */
+const SHARED_ACC = "#E2B04A";
+export function houseStore(hosts = []) {
+  const known = new Set(KINDS.map(([k]) => k)), has = (k) => SPECIAL[k] || known.has(k);
+  const D = Object.fromEntries(DEPTS.map((d) => [d.id, d.kinds.filter(has)]));
+  const taken = new Set(), take = (ks) => ks.filter((k) => has(k) && (taken.add(k), true));
+  const roomOf = (k) => SHELF_FROM[k] && SHELF_FROM[k].room, hostOf = (k) => SHELF_FROM[k] && SHELF_FROM[k].host;
+  const holds = (h, room) => h.rooms !== "all" && (h.rooms || []).includes(room);
+  const shared = { id: "shared", label: "✦ Shared", house: "Shared", accent: SHARED_ACC, blurb: "For every House: this week's picks, full sets, mystery boxes and the card backs every deck uses",
+    groups: [{ label: "✨ Featured", kinds: take(D.featured) }, { label: "🃏 Cards", kinds: take(D.cards) }] };
+  const roomKinds = (h) => KINDS.map(([k]) => k).filter((k) => roomOf(k) && holds(h, roomOf(k)))
+    .sort((a, b) => h.rooms.indexOf(roomOf(a)) - h.rooms.indexOf(roomOf(b)));
+  const houses = hosts.filter((h) => h.rooms !== "all" && (h.shelves || []).length).map((h) => { // a House sells its host's looks; hosts without shelves (hall hosts) get no tab
+    const own = KINDS.map(([k]) => k).filter((k) => hostOf(k) === h.id || (h.shelves || []).some((s) => s.kind === k)), rooms = roomKinds(h);
+    own.forEach((k) => taken.add(k)); rooms.forEach((k) => taken.add(k));
+    return { id: h.id, label: `${h.emoji} ${h.house.replace(/^The /, "")}`, house: h.house, accent: h.accent, blurb: `${h.name}'s looks and the ${h.house.replace(/^The /, "")}'s game rooms`,
+      groups: [{ label: `${h.emoji} ${h.name}`, kinds: own }, { label: "🎲 Game rooms", kinds: rooms }].filter((g) => g.kinds.length) };
+  });
+  const o = hosts.find((h) => h.rooms === "all") || { id: "oracle", house: "The Oracle Chamber", emoji: "🔮", accent: "#FF4FB3", name: "The Oracle" };
+  const oracleLooks = take(D.oracle), chamberKinds = take([...D.chamber, "familiar", ...D.moon]);
+  const loose = KINDS.map(([k]) => k).filter((k) => !taken.has(k));
+  const oRooms = loose.filter((k) => roomOf(k)), rest = loose.filter((k) => !roomOf(k));
+  const oracle = { id: o.id, label: `${o.emoji} ${o.house.replace(/^The /, "")}`, house: o.house, accent: o.accent, blurb: "The Oracle's looks, voice and jokes, the Chamber itself, and the Chamber's own game rooms",
+    groups: [{ label: "🔮 The Oracle", kinds: oracleLooks }, { label: "🏛️ The Chamber", kinds: [...chamberKinds, ...rest] }, { label: "🎲 Game rooms", kinds: oRooms }].filter((g) => g.kinds.length) };
+  return [shared, oracle, ...houses].map((x) => ({ ...x, kinds: x.groups.flatMap((g) => g.kinds) }));
+}
+/** The House a shelf sits in: the House that's open (or the member's own) when the shelf is there too, else the first one. */
+export function houseOf(kind, hs, prefer = null) {
+  return (prefer && hs.find((x) => x.id === prefer && x.kinds.includes(kind))) || hs.find((x) => x.kinds.includes(kind)) || hs[0];
+}

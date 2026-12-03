@@ -1,0 +1,29 @@
+# The ♟-board-room-games forum in the Proving Hall (apps/oracle-discord/scripts/board-forum.js). Run by hand only.
+#   plan: read only; prints the forum and each game's post, and what send would do
+#   send: creates the forum if missing, posts (or edits) one thread per game with its art and Enter button, tags and pins it.
+#         Re-run after a game goes live (its BOARD_GAMES status in activity/src/boardroom/room.js) to light its button.
+name: Board Room forum
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "plan | send"
+        required: true
+        default: plan
+        type: choice
+        options: [plan, send]
+permissions:
+  contents: read
+jobs:
+  forum:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: apps/oracle-discord } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - name: Board Room forum (${{ inputs.mode }})
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.ORACLE_DISCORD_BOT_TOKEN }}
+        run: node scripts/board-forum.js "${{ inputs.mode }}"

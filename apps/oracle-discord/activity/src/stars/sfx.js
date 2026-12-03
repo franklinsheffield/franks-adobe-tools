@@ -1,6 +1,6 @@
 // Star Lore Navigator sounds: glassy star pings, a guttering lantern, the observatory dome, and a bell arpeggio when you
-// find something. Web Audio only (no files). Follows the Chamber's mute switch (voice-sfx.js isMuted).
-import { isMuted } from "../voice-sfx.js";
+// find something. Web Audio only (no files). Follows the Chamber's Sound FX switch and volume (chamber-sfx.js).
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ac = null, out = null;
 function ready() {
@@ -9,7 +9,7 @@ function ready() {
     if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
       ac = new AC(); out = ac.createGain(); out.gain.value = 0.16;
       const dl = ac.createDelay(); dl.delayTime.value = 0.23; const fb = ac.createGain(); fb.gain.value = 0.38; const wet = ac.createGain(); wet.gain.value = 0.3;
-      out.connect(ac.destination); out.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(ac.destination); }
+      out.connect(fxOut(ac)); out.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(fxOut(ac)); }
     if (ac.state === "suspended") ac.resume();
     return true;
   } catch { return false; }

@@ -12,7 +12,7 @@ import * as ps from "./sfx.js";
 import * as sfx from "../seance/sfx.js";
 import { page, coins, glass } from "../flametest/sfx.js";
 import { finishDaily, postDaily, boardOf, boardHtml, dailyState } from "../daily.js";
-import { canJoin, joinTable } from "../net.js";
+import { canJoin, soloWhy, joinTable } from "../net.js";
 import { host } from "../hosts/index.js";
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -149,7 +149,7 @@ export const phantasmagoria = {
     function leaveGroup() { if (T) { const t = T; T = null; G = null; t.leave(); } }
     async function group() {
       halt();
-      if (!canJoin(state)) return say("Show night needs friends: open the Chamber inside a Discord voice call, and everyone who opens Phantasmagoria joins the same hall.");
+      if (!canJoin(state)) return say(soloWhy("Show night needs friends: open the Chamber inside a Discord voice call, and everyone who opens Phantasmagoria joins the same hall."));
       say("Opening the hall…");
       try { T = await joinTable("phantasmagoria", state); } catch (e) { T = null; return say(`The hall won't open: ${e.message}`); }
       const t = T;

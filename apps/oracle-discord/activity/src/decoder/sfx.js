@@ -1,14 +1,14 @@
 // Decoder sounds, made with Web Audio (no audio files). Each script has its own carving sound:
 // a chisel on stone for runes, a knock on a standing stone for Ogham, a reed pen for hieroglyphs, a tap on clay for Maya.
-// Sounds follow the Chamber's mute button (voice-sfx.js) and only play after a click, as browsers require.
-import { isMuted } from "../voice-sfx.js";
+// Sounds follow the Chamber's Sound FX switch and volume (chamber-sfx.js) and only play after a click, as browsers require.
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ctx = null, out = null;
 function ac() {
   if (isMuted()) return null;
   try {
     if (!ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-      ctx = new AC(); out = ctx.createGain(); out.gain.value = 0.16; out.connect(ctx.destination); }
+      ctx = new AC(); out = ctx.createGain(); out.gain.value = 0.16; out.connect(fxOut(ctx)); }
     if (ctx.state === "suspended") ctx.resume();
     return ctx;
   } catch { return null; }

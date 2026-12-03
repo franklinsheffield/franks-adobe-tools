@@ -9,6 +9,7 @@ export const HOME_TABS = [
   { id: "question", emoji: "❓", label: "Ask a question", blurb: "Cast coins, runes, bones or chains for one question" },
   { id: "birth", emoji: "🌌", label: "Your birth", blurb: "Readings from the day you were born" },
   { id: "play", emoji: "🎲", label: "Play & learn", blurb: "Games about real magic and real science" },
+  { id: "board", emoji: "♟️", label: "The Board Room", blurb: "Board games for the Five Houses: in a call, on one screen, or against the Oracle. The Arcade is coming soon" },
   { id: "toys", emoji: "✨", label: "Just for fun", blurb: "Things to make, keep and share. No scores, no losing" },
   { id: "study", emoji: "📖", label: "Study", blurb: "Your House handbook and a guide for every game: how to play, tips and the real facts" },
   { id: "things", emoji: "🧳", label: "Your things", blurb: "The store, your trophies and Grimoire, this House's collections, and the sound" },
@@ -26,6 +27,7 @@ export function homeItems(systems, rooms, study, house = null, things = []) {
     question: systems.filter((s) => s.kind === "cast" && !s.row).map(sys),
     birth: systems.filter((s) => s.kind === "birth").map(sys),
     play: rooms.filter((r) => !r.row).map(room),
+    board: rooms.filter((r) => r.row === "board").map(room), // The Board Room (boardroom/): open to every House
     toys: rooms.filter((r) => r.row === "toy").map(room), // the House toys (toys/): no scores
     study: [...(house ? [{ kind: "study", id: "house", emoji: "📖", label: house.title, hint: `${house.name}: how this House works` }] : []),
       ...study.filter((x) => rooms.some((r) => r.id === x.room)).map((x) => ({ kind: "study", id: x.room, emoji: x.emoji, label: x.name, hint: "How to play, tips and the real facts" }))],
@@ -42,7 +44,7 @@ export function homeHtml(items, tab, esc) {
   const tabs = HOME_TABS.filter((t) => items[t.id]?.length);
   const on = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   return `<div class="home">
-  <div class="hm-quick"><button class="c main hm-magnet" type="button" id="hm-daily">✦ Draw today's card</button><button class="c" type="button" id="hm-surprise">🎲 Surprise me</button></div>
+  <div class="hm-quick"><button class="c main hm-magnet" type="button" id="hm-daily">✦ Draw today's card</button><button class="c" type="button" id="hm-surprise">🎲 Surprise me</button><button class="c" type="button" id="hm-map">🏰 Map</button></div>
   <div class="hm-tabs" role="tablist" aria-label="What would you like to do?">${tabs.map((t) => `<button class="hm-tab${t.id === on ? " on" : ""}" type="button" role="tab" aria-selected="${t.id === on}" aria-controls="hm-p-${t.id}" data-hm="${t.id}"><i class="hm-knob" aria-hidden="true"></i><span class="hm-de" aria-hidden="true">${t.emoji}</span> ${esc(t.label)}<em>${items[t.id].length}</em></button>`).join("")}</div>
   ${tabs.map((t) => `<div class="hm-panel" id="hm-p-${t.id}" role="tabpanel" data-panel="${t.id}"${t.id === on ? "" : " hidden"}><p class="hm-blurb">${esc(t.blurb)}</p><div class="hm-grid">${items[t.id].map(card).join("")}</div>${t.id === "things" ? `<div class="hm-sound" id="hm-sound" role="group" aria-label="Sound"><span class="hm-sound-l">🔊 Sound</span></div>` : ""}</div>`).join("")}
 </div>`;
@@ -90,14 +92,14 @@ export function gateBgHtml(rnd = Math.random) {
 }
 
 /** The door: shown once at start. Its tap unlocks the Oracle's voice, then she greets you out loud. */
-export function gateHtml({ name = "", rank = "", streak = 0, back = false, esc, art = "", gate = null }) {
+export function gateHtml({ name = "", rank = "", streak = 0, back = false, esc, art = "", gate = null, loading = "" }) {
   const G = gate || {};
   return `${G.bg ? G.bg(Math.random) : gateBgHtml()}<div class="gate-in">
   <div class="gate-sigil" aria-hidden="true"><i></i><i></i><i></i>${art}</div>
   <p class="gate-eye">${G.eye || "Science is Magic"}</p>
   <h1 class="gate-title">${G.title || "The Oracle Chamber"}</h1>
   <p class="gate-sub">${back ? `Welcome back${name ? ", " + esc(name) : ""}. ${esc(rank)}${streak > 1 ? ` · 🔥 ${streak} days in a row` : ""}` : `${G.sub || "Readings, card games and real science, with a fortune teller who talks back"}${name ? `. Come in, ${esc(name)}` : ""}.`}</p>
-  <button class="c main gate-go" type="button" id="enter">${G.cta || "✦ Enter the Chamber"}</button>
+  <button class="c main gate-go" type="button" id="enter" data-cta="${esc(G.cta || "✦ Enter the Chamber")}" ${loading ? `disabled aria-busy="true"><span class="gate-load">${esc(loading)}</span>` : `>${G.cta || "✦ Enter the Chamber"}`}</button>${loading ? `<div class="gate-bar" aria-hidden="true"><i style="width:85%"></i></div>` : ""}
   <p class="gate-note">${G.note || "🔊 Sound on: she speaks. You can mute her any time."}</p>
 </div>`;
 }

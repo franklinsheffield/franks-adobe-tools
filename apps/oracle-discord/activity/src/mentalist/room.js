@@ -12,7 +12,7 @@ import { equippedBack } from "../cardbacks.js";
 import * as sfx from "../seance/sfx.js";
 import { page, coins, glass } from "../flametest/sfx.js";
 import { finishDaily, postDaily, boardOf, boardHtml, dailyState } from "../daily.js";
-import { canJoin, joinTable } from "../net.js";
+import { canJoin, soloWhy, joinTable } from "../net.js";
 import { host } from "../hosts/index.js";
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -119,7 +119,7 @@ export const mentalist = {
     const gone = () => state.inRoom !== "mentalist" || !T;
     function leaveGroup() { if (T) { const t = T; T = null; G = null; t.leave(); } }
     async function group() {
-      if (!canJoin(state)) return say("The two-person act needs a partner: open the Chamber inside a Discord voice call, and everyone who opens The Mentalist joins the same stage.");
+      if (!canJoin(state)) return say(soloWhy("The two-person act needs a partner: open the Chamber inside a Discord voice call, and everyone who opens The Mentalist joins the same stage."));
       say("Setting the stage…");
       try { T = await joinTable("mentalist", state); } catch (e) { T = null; return say(`The stage won't open: ${e.message}`); }
       const t = T;

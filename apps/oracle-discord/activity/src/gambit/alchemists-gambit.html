@@ -1,0 +1,1412 @@
+<meta charset="utf-8">
+<title>Alchemist's Gambit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Uncial+Antiqua&family=Sora:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: arcade cabinet. Board is the stage, a narrow console column holds players, spells and the record. Single Night Arcade theme by design. */
+:root {
+  color-scheme: dark;
+  --night: #0E0B1A; --violet: #2A1A4A; --violet-2: #3A2766; --cyan: #22E5FF; --magenta: #FF3DB8;
+  --green: #7BD88F; --gold: #F2B63C; --star: #F4F1FF; --mute: #A99FCB; --line: #3E2E68;
+  --sq-light: #3B2A66; --sq-dark: #1D1433;
+  --f-display: 'Uncial Antiqua', 'Papyrus', Georgia, serif;
+  --f-body: 'Sora', 'Segoe UI', system-ui, sans-serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--night); color: var(--star); }
+body { font-family: var(--f-body); font-size: 14px; line-height: 1.5; margin: 0;
+  background: radial-gradient(1200px 600px at 50% -200px, #24134a 0%, transparent 70%), var(--night); min-height: 100vh; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 18px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+header.top img { width: 52px; height: 52px; filter: drop-shadow(0 0 10px rgba(242,182,60,.45)); }
+h1 { font-family: var(--f-display); font-weight: 400; font-size: clamp(26px, 4.4vw, 40px); margin: 0; line-height: 1.05; letter-spacing: .01em;
+  color: var(--gold); text-shadow: 0 0 18px rgba(242,182,60,.35); text-wrap: balance; }
+.eyebrow { font-family: var(--f-mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 16px 0 14px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: #150f28; }
+.seg button { font: 600 13px var(--f-body); color: var(--mute); background: none; border: 0; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--violet-2); color: var(--star); box-shadow: inset 0 0 0 1px rgba(34,229,255,.5), 0 0 14px rgba(34,229,255,.25); }
+.seg.mode button[aria-pressed="true"][data-v="mystical"] { box-shadow: inset 0 0 0 1px rgba(255,61,184,.6), 0 0 16px rgba(255,61,184,.35); }
+select, .btn { font: 600 13px var(--f-body); color: var(--star); background: #150f28; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
+.btn { cursor: pointer; }
+.btn:hover { border-color: var(--cyan); }
+.btn.primary { border-color: var(--gold); color: var(--gold); }
+button:focus-visible, select:focus-visible, .sq:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.ctl-label { font-family: var(--f-mono); font-size: 11px; color: var(--mute); letter-spacing: .08em; text-transform: uppercase; margin-right: 4px; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+@media (max-width: 900px) { .stage { grid-template-columns: minmax(0, 1fr); } #spell-panel { order: -1; } }
+.board-col { min-width: 0; }
+.status { font-family: var(--f-mono); font-size: 13px; margin: 0 0 10px; min-height: 22px; color: var(--star); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.status .pill { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: #150f28; }
+.status .pill.check { border-color: var(--magenta); color: var(--magenta); box-shadow: 0 0 12px rgba(255,61,184,.35); }
+.status .pill.end { border-color: var(--gold); color: var(--gold); }
+.frame { position: relative; width: 100%; max-width: 620px; padding: 10px; border-radius: 14px; background: linear-gradient(145deg, #1a1030, #0f0a1f);
+  box-shadow: 0 0 0 1px rgba(34,229,255,.35), 0 0 32px rgba(34,229,255,.12), inset 0 0 24px rgba(0,0,0,.6); }
+.board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); aspect-ratio: 1; max-width: 100%; border-radius: 6px; overflow: hidden; user-select: none; }
+.sq { position: relative; aspect-ratio: 1; min-width: 0; min-height: 0; overflow: hidden; border: 0; padding: 0; margin: 0; cursor: pointer; display: grid; place-items: center; }
+.sq.l { background: var(--sq-light); } .sq.d { background: var(--sq-dark); }
+.sq .coord { position: absolute; font: 600 9px var(--f-mono); color: rgba(244,241,255,.38); pointer-events: none; }
+.sq .coord.f { right: 3px; bottom: 1px; } .sq .coord.r { left: 3px; top: 1px; }
+.sq.last::before { content: ""; position: absolute; inset: 0; background: rgba(242,182,60,.18); }
+.sq.sel::before { content: ""; position: absolute; inset: 0; background: rgba(34,229,255,.22); box-shadow: inset 0 0 0 2px var(--cyan); }
+.sq.dot::after { content: ""; position: absolute; width: 26%; height: 26%; border-radius: 50%; background: rgba(34,229,255,.7); box-shadow: 0 0 10px var(--cyan); }
+.sq.capt::after { content: ""; position: absolute; inset: 6%; border-radius: 50%; box-shadow: inset 0 0 0 3px rgba(255,61,184,.85), 0 0 10px rgba(255,61,184,.5); }
+.sq.target::after { content: ""; position: absolute; inset: 8%; border-radius: 8px; border: 2px dashed var(--hc, var(--gold)); box-shadow: 0 0 12px var(--hc, var(--gold)); animation: pulse 1.4s ease-in-out infinite; }
+.sq.check .tok { filter: drop-shadow(0 0 9px var(--magenta)) drop-shadow(0 0 3px var(--magenta)); }
+.sq.hang::before { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px rgba(255,61,184,.9); }
+.sq .fx { position: absolute; top: 2px; right: 3px; font-size: clamp(10px, 1.8vw, 15px); pointer-events: none; z-index: 3; }
+.sq .seen { position: absolute; left: 3px; bottom: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--magenta); box-shadow: 0 0 8px var(--magenta); pointer-events: none; }
+.sq.cold::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, rgba(34,229,255,.16) 0 4px, transparent 4px 9px); }
+.tok { width: 86%; height: 86%; position: relative; z-index: 2; pointer-events: none; transition: transform .12s; }
+.sq:hover .tok { transform: translateY(-1px) scale(1.03); }
+.tok.st { width: 100%; height: 100%; }
+.tok.eclipsed { opacity: .45; filter: grayscale(.6); }
+.glyph { font-size: clamp(26px, 6.4vw, 54px); line-height: 1; position: relative; z-index: 2; pointer-events: none; }
+.glyph.w { color: #FFE3A0; text-shadow: 0 0 1px #5A3A10, 0 2px 0 #9C7224, 0 0 10px rgba(242,182,60,.45); }
+.glyph.b { color: #C9F7FF; text-shadow: 0 0 1px #0E0B1A, 0 2px 0 #1b5866, 0 0 10px rgba(34,229,255,.45); }
+@keyframes pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .sq.target::after { animation: none; } .tok { transition: none; } }
+.board-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+.console { display: grid; gap: 14px; min-width: 0; }
+.panel { background: linear-gradient(180deg, rgba(42,26,74,.75), rgba(21,15,40,.85)); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
+.panel h2 { font: 600 11px var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mute); margin: 0 0 10px; }
+.player { display: grid; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.player:first-of-type { border-top: 0; padding-top: 0; }
+.player .who { display: flex; align-items: center; gap: 10px; }
+.player .who svg { width: 30px; height: 30px; flex: none; }
+.player .nm { font-weight: 700; font-size: 15px; }
+.player .sub { font-family: var(--f-mono); font-size: 11px; color: var(--mute); }
+.player.active .nm { color: var(--cyan); text-shadow: 0 0 10px rgba(34,229,255,.4); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row label { font: 600 10px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--mute); display: grid; gap: 3px; }
+.row select { font-size: 12px; padding: 5px 7px; max-width: 100%; }
+.lost { display: flex; flex-wrap: wrap; gap: 1px; min-height: 18px; }
+.lost svg { width: 18px; height: 18px; }
+.housebadge { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--hc); color: var(--hc); }
+
+.spells { display: grid; gap: 8px; }
+.spell { text-align: left; display: grid; gap: 3px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #150f28; color: var(--star); font: inherit; cursor: pointer; position: relative; }
+.spell .sn { font-weight: 700; display: flex; justify-content: space-between; gap: 8px; }
+.spell .st { font: 600 10px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
+.spell .sd { font-size: 12px; color: var(--mute); }
+.spell.ready { border-color: var(--hc); box-shadow: 0 0 0 1px var(--hc) inset, 0 0 14px color-mix(in srgb, var(--hc) 35%, transparent); }
+.spell.ready .st { color: var(--hc); }
+.spell.casting { background: color-mix(in srgb, var(--hc) 18%, #150f28); }
+.spell[disabled] { cursor: default; opacity: .62; }
+.spell.used { opacity: .4; }
+.spell.used .sn span:first-child { text-decoration: line-through; }
+.castbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--hc); color: var(--star); font-size: 13px; }
+.note { font-size: 12px; color: var(--mute); }
+.log { font-family: var(--f-mono); font-size: 12px; max-height: 220px; overflow: auto; display: grid; grid-template-columns: 2.6em 1fr 1fr; gap: 2px 8px; }
+.log .n { color: var(--mute); }
+.log .s { color: var(--magenta); }
+
+.tabs { margin-top: 34px; }
+.tabbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.tabbar button { font: 600 13px var(--f-body); background: none; color: var(--mute); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.tabbar button[aria-selected="true"] { color: var(--gold); border-color: var(--gold); }
+.book { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.house { border: 1px solid var(--line); border-top: 3px solid var(--hc); border-radius: 12px; padding: 14px; background: #130d24; min-width: 0; }
+.house h3 { font-family: var(--f-display); font-weight: 400; font-size: 20px; color: var(--hc); margin: 0 0 2px; }
+.house .host { font: 600 11px var(--f-mono); color: var(--mute); letter-spacing: .06em; margin-bottom: 8px; }
+.house dl { margin: 0; display: grid; gap: 9px; }
+.house dt { font-weight: 700; }
+.house dt small { font: 600 10px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin-left: 6px; }
+.house dd { margin: 0; color: var(--mute); font-size: 13px; }
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.rules ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: #d9d3f2; }
+.legend { display: grid; gap: 8px; }
+.legend div { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
+.legend svg { width: 34px; height: 34px; }
+.legend b { color: var(--star); }
+.legend span { color: var(--mute); font-size: 13px; }
+footer { margin-top: 30px; font-size: 12px; color: var(--mute); max-width: 70ch; }
+
+dialog { background: #1a1130; color: var(--star); border: 1px solid var(--gold); border-radius: 14px; padding: 18px; box-shadow: 0 0 40px rgba(242,182,60,.25); max-width: min(92vw, 420px); }
+dialog::backdrop { background: rgba(5,3,12,.7); }
+dialog h3 { font-family: var(--f-display); font-weight: 400; margin: 0 0 12px; color: var(--gold); }
+.choices { display: flex; gap: 10px; flex-wrap: wrap; }
+.choices button { background: #150f28; border: 1px solid var(--line); border-radius: 12px; padding: 8px; cursor: pointer; display: grid; place-items: center; gap: 4px; color: var(--star); font: 600 12px var(--f-body); }
+.choices button:hover { border-color: var(--cyan); }
+.choices svg { width: 54px; height: 54px; }
+/* Sol & Luna board art (from games/01-gambit-board) */
+/* Alchemist's Gambit: branded Sol & Luna board (drop-in CSS). Works with .board > button.sq.l/.sq.d. */
+:root { --sq-light: #33265A; --sq-dark: #191230; --gb-gold: #F2B63C; --gb-silver: #BFD6F2; }
+.gb-wrap { position: relative; padding: 5.5%; border-radius: 14px; background: #120C22; isolation: isolate; }
+.gb-wrap > .gb-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.gb-wrap > .board { position: relative; z-index: 1; border-radius: 4px; box-shadow: 0 0 0 1px rgba(242,182,60,.55), 0 0 24px rgba(34,229,255,.18); }
+/* squares: light = engraved violet slab with a soft top light; dark = deep night with a faint alchemical ring */
+.gb-wrap .sq.l { background: radial-gradient(120% 90% at 30% 20%, rgba(255,255,255,.07), transparent 60%), var(--sq-light); }
+.gb-wrap .sq.d { background: radial-gradient(circle at 50% 50%, transparent 36%, rgba(201,212,255,.06) 37%, rgba(201,212,255,.06) 39%, transparent 40%), var(--sq-dark); }
+/* Sol's home ranks (1-2) warm, Luna's home ranks (7-8) cool: set by gb-sol / gb-luna classes from brandGambitBoard */
+.gb-wrap .sq.gb-sol { box-shadow: inset 0 -10px 18px -12px rgba(242,182,60,.35); }
+.gb-wrap .sq.gb-luna { box-shadow: inset 0 10px 18px -12px rgba(159,223,255,.35); }
+/* Unlockable boards (playtest P3): body[data-board]. Night Arcade is the default above. */
+body[data-board="marble"] { --sq-light: #E9E0CC; --sq-dark: #8C7A5B; }
+body[data-board="marble"] .gb-wrap { background: linear-gradient(145deg, #2A2116, #15100A); }
+body[data-board="marble"] .gb-wrap .sq.l { background: radial-gradient(140% 80% at 20% 10%, rgba(255,255,255,.5), transparent 55%), linear-gradient(120deg, transparent 46%, rgba(178,140,60,.28) 48%, transparent 51%), var(--sq-light); }
+body[data-board="marble"] .gb-wrap .sq.d { background: linear-gradient(60deg, transparent 40%, rgba(242,182,60,.25) 43%, transparent 47%), var(--sq-dark); }
+body[data-board="marble"] .sq .coord { color: rgba(40,28,10,.55); }
+body[data-board="star"] { --sq-light: #1E3566; --sq-dark: #0B1430; }
+body[data-board="star"] .gb-wrap { background: radial-gradient(circle at 30% 20%, #1B2B55, #05081A 70%); }
+body[data-board="star"] .gb-wrap .sq.l { background: radial-gradient(1.5px 1.5px at 30% 35%, rgba(255,255,255,.8), transparent 60%), radial-gradient(1px 1px at 70% 65%, rgba(191,214,242,.7), transparent 60%), var(--sq-light); }
+body[data-board="star"] .gb-wrap .sq.d { background: radial-gradient(1px 1px at 60% 25%, rgba(255,255,255,.7), transparent 60%), radial-gradient(circle at 50% 50%, transparent 38%, rgba(34,229,255,.08) 39%, transparent 42%), var(--sq-dark); }
+body[data-board="house"] { --sq-light: color-mix(in srgb, var(--house, #F2B63C) 38%, #20163C); --sq-dark: color-mix(in srgb, var(--house, #F2B63C) 14%, #0E0A1C); }
+body[data-board="house"] .gb-wrap > .board { box-shadow: 0 0 0 1px var(--house, #F2B63C), 0 0 26px color-mix(in srgb, var(--house, #F2B63C) 40%, transparent); }
+select option:disabled { color: #8a84a6; }
+
+.frame { padding: 0; background: none; box-shadow: none; }
+body.embed header.top { display: none; }
+body.online .seg.mode, body.online .seg.opp, body.online #lvl-wrap, body.online #newgame { display: none !important; }
+
+/* Playtest fixes (Frank and Devin, 2026-11-30). In the Board Room the page lives in a pane the player can resize or
+   send full screen, so the board sizes to that pane, the board comes before the spellbook on narrow panes, and the
+   captured pieces sit in a slim tray with counts (Sol & Luna pieces were growing to full width there). */
+.lost { gap: 6px; align-items: center; min-height: 20px; }
+.lost .lp { display: inline-flex; align-items: center; gap: 1px; font: 600 10px var(--f-mono); color: var(--mute); }
+.lost .lp svg, .lost .lp .tok, .lost .lp .tok.st { width: 18px; height: 18px; flex: none; }
+body.embed .wrap { padding-block: 10px 24px; }
+body.embed .controls { margin: 4px 0 10px; }
+body.embed .frame { max-width: min(100%, var(--fit, 620px)); margin-inline: auto; }
+body.embed .board-col { display: grid; justify-items: center; }
+body.embed .board-col > * { width: 100%; }
+@media (max-width: 900px) { body.embed #spell-panel { order: 0; } }
+@media (min-width: 640px) { body.embed .stage { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; } }
+/* Chess clock and takeback (playtest 2026-11-30). */
+.player .who { position: relative; }
+.clock { margin-left: auto; font: 600 18px var(--f-mono); padding: 3px 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d0920; color: var(--mute); min-width: 74px; text-align: center; }
+.clock.run { color: var(--star); border-color: var(--cyan); box-shadow: 0 0 12px rgba(34,229,255,.3); }
+.clock.low.run { color: var(--magenta); border-color: var(--magenta); box-shadow: 0 0 12px rgba(255,61,184,.4); }
+.status .pill.ask { display: inline-flex; gap: 8px; align-items: center; border-color: var(--gold); }
+.status .pill.ask .btn { padding: 2px 10px; font-size: 12px; }
+#addtime { display: none; }
+body.online.clocked #addtime { display: inline-flex; }
+body.online #clock-wrap { display: none; }
+/* Spell effects: a flare on each square the spell touched and the spell's name over the board, in the House colour. */
+.spellfx { position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: 4px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--hc) 70%, transparent) 0, transparent 70%);
+  box-shadow: inset 0 0 0 2px var(--hc), 0 0 18px var(--hc); animation: spellfx .9s ease-out both; }
+@keyframes spellfx { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; transform: scale(1.08); } 100% { opacity: 0; transform: scale(1); } }
+.spelltag { position: absolute; left: 50%; top: 50%; z-index: 6; pointer-events: none; white-space: nowrap;
+  font: 400 clamp(18px, 4vw, 30px) var(--f-display); color: var(--hc); text-shadow: 0 0 14px var(--hc), 0 2px 0 #000;
+  padding: 6px 16px; border-radius: 999px; background: rgba(14,11,26,.72); border: 1px solid var(--hc);
+  animation: spelltag 1.5s ease-out both; }
+@keyframes spelltag { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.8); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70%); } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="gSol" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#FFF6D6"/><stop offset=".5" stop-color="#F7C350"/><stop offset="1" stop-color="#B07A1C"/></radialGradient>
+    <radialGradient id="gSolRay" cx="50%" cy="50%" r="50%"><stop offset=".7" stop-color="#FFD86B"/><stop offset="1" stop-color="#E08A1E"/></radialGradient>
+    <radialGradient id="gLuna" cx="60%" cy="40%" r="70%"><stop offset="0" stop-color="#3C3A78"/><stop offset=".6" stop-color="#1C1640"/><stop offset="1" stop-color="#0B0820"/></radialGradient>
+    <linearGradient id="gLimb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F4F8FF"/><stop offset=".6" stop-color="#BFD6F2"/><stop offset="1" stop-color="#7FA3D6" stop-opacity=".2"/></linearGradient>
+    <linearGradient id="gStS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF3CF"/><stop offset=".45" stop-color="#F2B63C"/><stop offset="1" stop-color="#9C6A1A"/></linearGradient>
+    <linearGradient id="gStL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F4F8FF"/><stop offset=".5" stop-color="#A9B8E0"/><stop offset="1" stop-color="#4A4F8C"/></linearGradient>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <img alt="The Watcher seal" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiIgeG1sbnM6YzJwYT0iaHR0cDovL2MycGEub3JnL21hbmlmZXN0Ij48ZGVmcz4KIDxjbGlwUGF0aCBpZD0iZGlzYyI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIyNTYiLz48L2NsaXBQYXRoPgogPGNsaXBQYXRoIGlkPSJpbm5lciI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIyMjYiLz48L2NsaXBQYXRoPgogPHJhZGlhbEdyYWRpZW50IGlkPSJ2b2lkIiBjeD0iNTAlIiBjeT0iNDIlIiByPSI2MiUiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzJFMTY1MiIvPjxzdG9wIG9mZnNldD0iLjYiIHN0b3AtY29sb3I9IiMxNzBEMzAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwRTBCMUEiLz48L3JhZGlhbEdyYWRpZW50PgogPGxpbmVhckdyYWRpZW50IGlkPSJjbG9hayIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzI2MjIyRSIvPjxzdG9wIG9mZnNldD0iLjQ1IiBzdG9wLWNvbG9yPSIjMEMwQTEwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDMwMjA1Ii8+PC9saW5lYXJHcmFkaWVudD4KIDxsaW5lYXJHcmFkaWVudCBpZD0icm9sbCIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjAiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzVBM0ExMCIvPjxzdG9wIG9mZnNldD0iLjM1IiBzdG9wLWNvbG9yPSIjRjJCNjNDIi8+PHN0b3Agb2Zmc2V0PSIuNTUiIHN0b3AtY29sb3I9IiNGRkUzQTAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM2QTQ1MTIiLz48L2xpbmVhckdyYWRpZW50PgogPGxpbmVhckdyYWRpZW50IGlkPSJwYXBlcngiIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIwIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiM4QTZDNDIiLz48c3RvcCBvZmZzZXQ9Ii4xMiIgc3RvcC1jb2xvcj0iI0U0RDJBNCIvPjxzdG9wIG9mZnNldD0iLjUiIHN0b3AtY29sb3I9IiNGMEUyQkMiLz48c3RvcCBvZmZzZXQ9Ii44OCIgc3RvcC1jb2xvcj0iI0U0RDJBNCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzhBNkM0MiIvPjwvbGluZWFyR3JhZGllbnQ+CiA8bGluZWFyR3JhZGllbnQgaWQ9InB5ciIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzRBMzQxMiIvPjxzdG9wIG9mZnNldD0iLjQ1IiBzdG9wLWNvbG9yPSIjOUM3MjI0Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRjJCNjNDIi8+PC9saW5lYXJHcmFkaWVudD4KIDxyYWRpYWxHcmFkaWVudCBpZD0iZXllZ2xvdyIgY3g9IjUwJSIgY3k9IjUwJSIgcj0iNTAlIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRjNEQjgiIHN0b3Atb3BhY2l0eT0iMC43NSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGM0RCOCIgc3RvcC1vcGFjaXR5PSIwIi8+PC9yYWRpYWxHcmFkaWVudD4KIDxyYWRpYWxHcmFkaWVudCBpZD0iaXJpcyIgY3g9IjUwJSIgY3k9IjQ1JSIgcj0iNTUlIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkIzRUMiLz48c3RvcCBvZmZzZXQ9Ii40NSIgc3RvcC1jb2xvcj0iI0ZGM0RCOCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzVBMEY0NiIvPjwvcmFkaWFsR3JhZGllbnQ+CiA8bGluZWFyR3JhZGllbnQgaWQ9InBhcmNoIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRDlDMzhGIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjOUU4NTU4Ii8+PC9saW5lYXJHcmFkaWVudD4KIDxmaWx0ZXIgaWQ9ImJsdXI2IiB4PSItNTAlIiB5PSItNTAlIiB3aWR0aD0iMjAwJSIgaGVpZ2h0PSIyMDAlIj48ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI2Ii8+PC9maWx0ZXI+CiA8ZmlsdGVyIGlkPSJibHVyMTQiIHg9Ii01MCUiIHk9Ii01MCUiIHdpZHRoPSIyMDAlIiBoZWlnaHQ9IjIwMCUiPjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjE0Ii8+PC9maWx0ZXI+CiA8ZmlsdGVyIGlkPSJnMiIgeD0iLTUwJSIgeT0iLTUwJSIgd2lkdGg9IjIwMCUiIGhlaWdodD0iMjAwJSI+PGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMi41IiByZXN1bHQ9ImIiLz48ZmVNZXJnZT48ZmVNZXJnZU5vZGUgaW49ImIiLz48ZmVNZXJnZU5vZGUgaW49IlNvdXJjZUdyYXBoaWMiLz48L2ZlTWVyZ2U+PC9maWx0ZXI+CiA8Y2xpcFBhdGggaWQ9Imhvb2RvcGVuIj48cGF0aCBkPSJNIDI1NiwxMTggTCAzMzgsMjgyIFEgMjU2LDMwMCAxNzQsMjgyIFoiLz48L2NsaXBQYXRoPgogPGNsaXBQYXRoIGlkPSJleWVjbGlwIj48cGF0aCBkPSJNIDIyMCwyMTQgUSAyNTYsMTg2IDI5MiwyMTQgUSAyNTYsMjQyIDIyMCwyMTQgWiIvPjwvY2xpcFBhdGg+CjwvZGVmcz4KPGcgY2xpcC1wYXRoPSJ1cmwoI2Rpc2MpIj4KPGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIyNTYiIGZpbGw9IiMwRTBCMUEiLz4KPGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIyNDAiIGZpbGw9InVybCgjdm9pZCkiIHN0cm9rZT0iI0YyQjYzQyIgc3Ryb2tlLXdpZHRoPSI3Ii8+CjxnIHRyYW5zZm9ybT0icm90YXRlKDIxLjAgMjU2IDI1NikiPjx0ZXh0IHg9IjI1NiIgeT0iNTIiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJab2QiIGZvbnQtc2l6ZT0iMjQiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii44NSI+4pmIJiN4RkUwRTs8L3RleHQ+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMzMiIHI9IjAiIC8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDM2LjAgMjU2IDI1NikiPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjUyIiByPSIyIiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuNiIvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSg1MS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZiSYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSg2Ni4wIDI1NiAyNTYpIj48Y2lyY2xlIGN4PSIyNTYiIGN5PSI1MiIgcj0iMiIgZmlsbD0iI0YyQjYzQyIgb3BhY2l0eT0iLjYiLz48L2c+PGcgdHJhbnNmb3JtPSJyb3RhdGUoODEuMCAyNTYgMjU2KSI+PHRleHQgeD0iMjU2IiB5PSI1MiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZG9taW5hbnQtYmFzZWxpbmU9Im1pZGRsZSIgZm9udC1mYW1pbHk9IlpvZCIgZm9udC1zaXplPSIyNCIgZmlsbD0iI0YyQjYzQyIgb3BhY2l0eT0iLjg1Ij7imYomI3hGRTBFOzwvdGV4dD48Y2lyY2xlIGN4PSIyNTYiIGN5PSIzMyIgcj0iMCIgLz48L2c+PGcgdHJhbnNmb3JtPSJyb3RhdGUoOTYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDExMS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZiyYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgxMjYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDE0MS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZjCYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgxNTYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDE3MS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZjSYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgxODYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDIwMS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZjiYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgyMTYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDIzMS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZjyYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgyNDYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDI2MS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZkCYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgyNzYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDI5MS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZkSYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgzMDYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDMyMS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZkiYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgzMzYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPjxnIHRyYW5zZm9ybT0icm90YXRlKDM1MS4wIDI1NiAyNTYpIj48dGV4dCB4PSIyNTYiIHk9IjUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0ibWlkZGxlIiBmb250LWZhbWlseT0iWm9kIiBmb250LXNpemU9IjI0IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIuODUiPuKZkyYjeEZFMEU7PC90ZXh0PjxjaXJjbGUgY3g9IjI1NiIgY3k9IjMzIiByPSIwIiAvPjwvZz48ZyB0cmFuc2Zvcm09InJvdGF0ZSgzNjYuMCAyNTYgMjU2KSI+PGNpcmNsZSBjeD0iMjU2IiBjeT0iNTIiIHI9IjIiIGZpbGw9IiNGMkI2M0MiIG9wYWNpdHk9Ii42Ii8+PC9nPgo8Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjIyNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjJCNjNDIiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii42Ii8+CjxnIGNsaXAtcGF0aD0idXJsKCNpbm5lcikiPgogPGcgb3BhY2l0eT0iMC41NSI+PGNsaXBQYXRoIGlkPSJmb2xjIj48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNDYiIHI9IjE3NCIvPjwvY2xpcFBhdGg+PGcgY2xpcC1wYXRoPSJ1cmwoI2ZvbGMpIiBmaWxsPSJub25lIiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iMS44Ij48Y2lyY2xlIGN4PSIyNTYuMDAiIGN5PSIyNDYuMDAiIHI9IjU4Ii8+PGNpcmNsZSBjeD0iMzA2LjIzIiBjeT0iMjc1LjAwIiByPSI1OCIvPjxjaXJjbGUgY3g9IjI1Ni4wMCIgY3k9IjMwNC4wMCIgcj0iNTgiLz48Y2lyY2xlIGN4PSIyMDUuNzciIGN5PSIyNzUuMDAiIHI9IjU4Ii8+PGNpcmNsZSBjeD0iMjA1Ljc3IiBjeT0iMjE3LjAwIiByPSI1OCIvPjxjaXJjbGUgY3g9IjI1Ni4wMCIgY3k9IjE4OC4wMCIgcj0iNTgiLz48Y2lyY2xlIGN4PSIzMDYuMjMiIGN5PSIyMTcuMDAiIHI9IjU4Ii8+PGNpcmNsZSBjeD0iMzU2LjQ2IiBjeT0iMzA0LjAwIiByPSI1OCIvPjxjaXJjbGUgY3g9IjI1Ni4wMCIgY3k9IjM2Mi4wMCIgcj0iNTgiLz48Y2lyY2xlIGN4PSIxNTUuNTQiIGN5PSIzMDQuMDAiIHI9IjU4Ii8+PGNpcmNsZSBjeD0iMTU1LjU0IiBjeT0iMTg4LjAwIiByPSI1OCIvPjxjaXJjbGUgY3g9IjI1Ni4wMCIgY3k9IjEzMC4wMCIgcj0iNTgiLz48Y2lyY2xlIGN4PSIzNTYuNDYiIGN5PSIxODguMDAiIHI9IjU4Ii8+PGNpcmNsZSBjeD0iMzU2LjQ2IiBjeT0iMjQ2LjAwIiByPSI1OCIvPjxjaXJjbGUgY3g9IjMwNi4yMyIgY3k9IjMzMy4wMCIgcj0iNTgiLz48Y2lyY2xlIGN4PSIyMDUuNzciIGN5PSIzMzMuMDAiIHI9IjU4Ii8+PGNpcmNsZSBjeD0iMTU1LjU0IiBjeT0iMjQ2LjAwIiByPSI1OCIvPjxjaXJjbGUgY3g9IjIwNS43NyIgY3k9IjE1OS4wMCIgcj0iNTgiLz48Y2lyY2xlIGN4PSIzMDYuMjMiIGN5PSIxNTkuMDAiIHI9IjU4Ii8+PC9nPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI0NiIgcj0iMTc0IiBmaWxsPSJub25lIiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iMi40Ii8+PGNpcmNsZSBjeD0iMjU2IiBjeT0iMjQ2IiByPSIxODAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0YyQjYzQyIgc3Ryb2tlLXdpZHRoPSIxIi8+PC9nPgogPHBhdGggZD0iTSAyNTYsMjE0IEwgLTQ0LjAsMjE0LjAiIHN0cm9rZT0iI0YyQjYzQyIgc3Ryb2tlLXdpZHRoPSI2IiBvcGFjaXR5PSIwLjYzIi8+PHBhdGggZD0iTSAyNTYsMjE0IEwgLTMzLjgsMTM2LjQiIHN0cm9rZT0iI0YyQjYzQyIgc3Ryb2tlLXdpZHRoPSIzIiBvcGFjaXR5PSIwLjQ1Ii8+PHBhdGggZD0iTSAyNTYsMjE0IEwgLTMuOCw2NC4wIiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iNiIgb3BhY2l0eT0iMC42MyIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDQzLjksMS45IiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iMyIgb3BhY2l0eT0iMC40NSIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDEwNi4wLC00NS44IiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iNiIgb3BhY2l0eT0iMC42MyIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDE3OC40LC03NS44IiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iMyIgb3BhY2l0eT0iMC40NSIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDI1Ni4wLC04Ni4wIiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iNiIgb3BhY2l0eT0iMC42MyIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDMzMy42LC03NS44IiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iMyIgb3BhY2l0eT0iMC40NSIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDQwNi4wLC00NS44IiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iNiIgb3BhY2l0eT0iMC42MyIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDQ2OC4xLDEuOSIgc3Ryb2tlPSIjRjJCNjNDIiBzdHJva2Utd2lkdGg9IjMiIG9wYWNpdHk9IjAuNDUiLz48cGF0aCBkPSJNIDI1NiwyMTQgTCA1MTUuOCw2NC4wIiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iNiIgb3BhY2l0eT0iMC42MyIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDU0NS44LDEzNi40IiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iMyIgb3BhY2l0eT0iMC40NSIvPjxwYXRoIGQ9Ik0gMjU2LDIxNCBMIDU1Ni4wLDIxNC4wIiBzdHJva2U9IiNGMkI2M0MiIHN0cm9rZS13aWR0aD0iNiIgb3BhY2l0eT0iMC42MyIvPgogPGcgZmlsdGVyPSJ1cmwoI2JsdXIxNCkiIG9wYWNpdHk9Ii45Ij48ZWxsaXBzZSBjeD0iMTMyLjkiIGN5PSI0MjguOCIgcng9IjkwIiByeT0iMjYiIGZpbGw9IiM0QTE4NjgiIG9wYWNpdHk9Ii45Ii8+PGVsbGlwc2UgY3g9IjM3MC42IiBjeT0iNDQzLjIiIHJ4PSIxMDAiIHJ5PSIyNCIgZmlsbD0iIzdBMjM4MCIgb3BhY2l0eT0iLjkiLz48ZWxsaXBzZSBjeD0iMjY2LjYiIGN5PSI0NTguOCIgcng9IjE0MCIgcnk9IjMwIiBmaWxsPSIjNEExODY4IiBvcGFjaXR5PSIuOSIvPjxlbGxpcHNlIGN4PSIxODkuNCIgY3k9IjQ3My4yIiByeD0iODAiIHJ5PSIyMCIgZmlsbD0iIzdBMjM4MCIgb3BhY2l0eT0iLjkiLz48ZWxsaXBzZSBjeD0iMzM4LjAiIGN5PSI0NzAuMCIgcng9IjkwIiByeT0iMjAiIGZpbGw9IiM0QTE4NjgiIG9wYWNpdHk9Ii45Ii8+PC9nPgogPCEtLSBjbG9hayAtLT4KIDxwYXRoIGQ9Ik0gMjU2LDU4IEMgMjMyLDkyIDE2MCwyNDAgMTI4LDMzMCBDIDEwOCwzOTAgOTYsNDQwIDkwLDUyMCBMIDQyMiw1MjAgQyA0MTYsNDQwIDQwNCwzOTAgMzg0LDMzMCBDIDM1MiwyNDAgMjgwLDkyIDI1Niw1OCBaIiBmaWxsPSJ1cmwoI2Nsb2FrKSIgc3Ryb2tlPSIjRjJCNjNDIiBzdHJva2Utd2lkdGg9IjQiLz4KIDxwYXRoIGQ9Ik0gMjU2LDcyIEMgMjQwLDEwMCAxOTAsMjEwIDE2OCwyOTAiIHN0cm9rZT0iIzRBNDQ1OCIgc3Ryb2tlLXdpZHRoPSIzIiBmaWxsPSJub25lIiBvcGFjaXR5PSIuNyIvPjxwYXRoIGQ9Ik0gMTUwLDMzMCBDIDE0MCwzODAgMTMwLDQzMCAxMjYsNTAwIE0gMzYyLDMzMCBDIDM3MiwzODAgMzgyLDQzMCAzODYsNTAwIE0gMjEwLDQxMCBDIDIwNiw0NDAgMjA0LDQ3MCAyMDQsNTEwIE0gMzAyLDQxMCBDIDMwNiw0NDAgMzA4LDQ3MCAzMDgsNTEwIiBzdHJva2U9IiMyQTI1MzMiIHN0cm9rZS13aWR0aD0iMyIgZmlsbD0ibm9uZSIgb3BhY2l0eT0iLjgiLz4KIDxwYXRoIGQ9Ik0gMjU2LDU4IEwgMjU2LDExOCIgc3Ryb2tlPSIjRjJCNjNDIiBzdHJva2Utd2lkdGg9IjMiIG9wYWNpdHk9Ii42Ii8+CiA8IS0tIHB5cmFtaWQgZmFjZSBpbnNpZGUgaG9vZCAtLT4KIDxwYXRoIGQ9Ik0gMjU2LDExMCBMIDM0NCwyODYgUSAyNTYsMzA2IDE2OCwyODYgWiIgZmlsbD0iIzA3MDQwRiIvPgogPGcgY2xpcC1wYXRoPSJ1cmwoI2hvb2RvcGVuKSI+CiAgPHJlY3QgeD0iMTYwIiB5PSIxMTAiIHdpZHRoPSIyMDAiIGhlaWdodD0iMjAwIiBmaWxsPSJ1cmwoI3B5cikiLz4KICA8cGF0aCBkPSJNIDE2MCwxNDAgTCAzNjAsMTQwIiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjU1Ii8+PHBhdGggZD0iTSAxNjAsMTU4IEwgMzYwLDE1OCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii41NSIvPjxwYXRoIGQ9Ik0gMTYwLDE3NiBMIDM2MCwxNzYiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNTUiLz48cGF0aCBkPSJNIDE2MCwxOTQgTCAzNjAsMTk0IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjU1Ii8+PHBhdGggZD0iTSAxNjAsMjEyIEwgMzYwLDIxMiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii41NSIvPjxwYXRoIGQ9Ik0gMTYwLDIzMCBMIDM2MCwyMzAiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNTUiLz48cGF0aCBkPSJNIDE2MCwyNDggTCAzNjAsMjQ4IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjU1Ii8+PHBhdGggZD0iTSAxNjAsMjY2IEwgMzYwLDI2NiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii41NSIvPjxwYXRoIGQ9Ik0gMTYwLDI4NCBMIDM2MCwyODQiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNTUiLz4KICA8cGF0aCBkPSJNIDE3MCwxNDAgTCAxNzAsMTU4IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAxOTgsMTQwIEwgMTk4LDE1OCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjI2LDE0MCBMIDIyNiwxNTgiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDI1NCwxNDAgTCAyNTQsMTU4IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyODIsMTQwIEwgMjgyLDE1OCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMzEwLDE0MCBMIDMxMCwxNTgiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDMzOCwxNDAgTCAzMzgsMTU4IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAxODQsMTU4IEwgMTg0LDE3NiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjEyLDE1OCBMIDIxMiwxNzYiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDI0MCwxNTggTCAyNDAsMTc2IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyNjgsMTU4IEwgMjY4LDE3NiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjk2LDE1OCBMIDI5NiwxNzYiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDMyNCwxNTggTCAzMjQsMTc2IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAzNTIsMTU4IEwgMzUyLDE3NiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMTcwLDE3NiBMIDE3MCwxOTQiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDE5OCwxNzYgTCAxOTgsMTk0IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyMjYsMTc2IEwgMjI2LDE5NCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjU0LDE3NiBMIDI1NCwxOTQiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDI4MiwxNzYgTCAyODIsMTk0IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAzMTAsMTc2IEwgMzEwLDE5NCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMzM4LDE3NiBMIDMzOCwxOTQiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDE4NCwxOTQgTCAxODQsMjEyIiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyMTIsMTk0IEwgMjEyLDIxMiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjQwLDE5NCBMIDI0MCwyMTIiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDI2OCwxOTQgTCAyNjgsMjEyIiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyOTYsMTk0IEwgMjk2LDIxMiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMzI0LDE5NCBMIDMyNCwyMTIiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDM1MiwxOTQgTCAzNTIsMjEyIiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAxNzAsMjEyIEwgMTcwLDIzMCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMTk4LDIxMiBMIDE5OCwyMzAiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDIyNiwyMTIgTCAyMjYsMjMwIiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyNTQsMjEyIEwgMjU0LDIzMCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjgyLDIxMiBMIDI4MiwyMzAiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDMxMCwyMTIgTCAzMTAsMjMwIiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAzMzgsMjEyIEwgMzM4LDIzMCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMTg0LDIzMCBMIDE4NCwyNDgiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDIxMiwyMzAgTCAyMTIsMjQ4IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyNDAsMjMwIEwgMjQwLDI0OCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjY4LDIzMCBMIDI2OCwyNDgiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDI5NiwyMzAgTCAyOTYsMjQ4IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAzMjQsMjMwIEwgMzI0LDI0OCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMzUyLDIzMCBMIDM1MiwyNDgiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDE3MCwyNDggTCAxNzAsMjY2IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAxOTgsMjQ4IEwgMTk4LDI2NiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjI2LDI0OCBMIDIyNiwyNjYiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDI1NCwyNDggTCAyNTQsMjY2IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyODIsMjQ4IEwgMjgyLDI2NiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMzEwLDI0OCBMIDMxMCwyNjYiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDMzOCwyNDggTCAzMzgsMjY2IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAxODQsMjY2IEwgMTg0LDI4NCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjEyLDI2NiBMIDIxMiwyODQiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDI0MCwyNjYgTCAyNDAsMjg0IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyNjgsMjY2IEwgMjY4LDI4NCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjk2LDI2NiBMIDI5NiwyODQiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDMyNCwyNjYgTCAzMjQsMjg0IiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAzNTIsMjY2IEwgMzUyLDI4NCIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMTcwLDI4NCBMIDE3MCwzMDIiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDE5OCwyODQgTCAxOTgsMzAyIiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAyMjYsMjg0IEwgMjI2LDMwMiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMjU0LDI4NCBMIDI1NCwzMDIiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz48cGF0aCBkPSJNIDI4MiwyODQgTCAyODIsMzAyIiBzdHJva2U9IiMyQTFBMDgiIHN0cm9rZS13aWR0aD0iMiIgb3BhY2l0eT0iLjQ1Ii8+PHBhdGggZD0iTSAzMTAsMjg0IEwgMzEwLDMwMiIgc3Ryb2tlPSIjMkExQTA4IiBzdHJva2Utd2lkdGg9IjIiIG9wYWNpdHk9Ii40NSIvPjxwYXRoIGQ9Ik0gMzM4LDI4NCBMIDMzOCwzMDIiIHN0cm9rZT0iIzJBMUEwOCIgc3Ryb2tlLXdpZHRoPSIyIiBvcGFjaXR5PSIuNDUiLz4KICA8cGF0aCBkPSJNIDI1NiwxMTAgTCAyMTQsMzAwIEwgMTY4LDI4NiBaIiBmaWxsPSIjMDAwIiBvcGFjaXR5PSIuMzUiLz4KICA8cmVjdCB4PSIxNjAiIHk9IjExMCIgd2lkdGg9IjIwMCIgaGVpZ2h0PSI2MCIgZmlsbD0iIzA3MDQwRiIgb3BhY2l0eT0iLjU1Ii8+CiA8L2c+CiA8cGF0aCBkPSJNIDI1NiwxMTAgTCAzNDQsMjg2IFEgMjU2LDMwNiAxNjgsMjg2IFoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzA3MDQwRiIgc3Ryb2tlLXdpZHRoPSI4IiBvcGFjaXR5PSIuOCIvPgogPCEtLSBleWUgLS0+CiA8ZWxsaXBzZSBjeD0iMjU2IiBjeT0iMjE0IiByeD0iNzYuMCIgcnk9IjQ4LjAiIGZpbGw9InVybCgjZXllZ2xvdykiLz4KIDxnIGNsaXAtcGF0aD0idXJsKCNleWVjbGlwKSI+CiAgPHJlY3QgeD0iMjE2IiB5PSIxODQiIHdpZHRoPSI4MCIgaGVpZ2h0PSI2MCIgZmlsbD0iI0Y3RTlGMiIvPgogIDxjaXJjbGUgY3g9IjI1Ni4wMCIgY3k9IjIxNC4wMCIgcj0iMTUuMDAiIGZpbGw9InVybCgjaXJpcykiLz4KICA8ZWxsaXBzZSBjeD0iMjU2LjAwIiBjeT0iMjE0LjAwIiByeD0iNC4wMCIgcnk9IjEwLjAwIiBmaWxsPSIjMEIwNjE0Ii8+CiAgPGNpcmNsZSBjeD0iMjUyLjAwIiBjeT0iMjA5LjAwIiByPSIyLjQiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii45Ii8+CiAgPHJlY3QgeD0iMjE2IiB5PSIxODQiIHdpZHRoPSI4MCIgaGVpZ2h0PSIzLjAwIiBmaWxsPSIjM0EyODEwIi8+CiA8L2c+CiA8cGF0aCBkPSJNIDIyMCwyMTQgUSAyNTYsMTg2IDI5MiwyMTQgUSAyNTYsMjQyIDIyMCwyMTQgWiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjJCNjNDIiBzdHJva2Utd2lkdGg9IjMuNSIgZmlsdGVyPSJ1cmwoI2cyKSIvPgogPHBhdGggZD0iTSAyMTYsMjA0LjAgUSAyNTYsMTc0LjAgMjk2LDIwNC4wIiBzdHJva2U9IiMwNzA0MEYiIHN0cm9rZS13aWR0aD0iNSIgZmlsbD0ibm9uZSIvPgogPCEtLSBzbGVldmVzICsgc2Nyb2xsIC0tPgogPHBhdGggZD0iTSAxNDIsMzAwIEMgMTU2LDMyNiAxNjgsMzQwIDE4MiwzNDggTCAxODQsNDAyIEMgMTU2LDM5NiAxMzQsMzY4IDEyMCwzMzYgWiIgZmlsbD0idXJsKCNjbG9haykiIHN0cm9rZT0iI0YyQjYzQyIgc3Ryb2tlLXdpZHRoPSIzIi8+CiA8cGF0aCBkPSJNIDM3MCwzMDAgQyAzNTYsMzI2IDM0NCwzNDAgMzMwLDM0OCBMIDMyOCw0MDIgQyAzNTYsMzk2IDM3OCwzNjggMzkyLDMzNiBaIiBmaWxsPSJ1cmwoI2Nsb2FrKSIgc3Ryb2tlPSIjRjJCNjNDIiBzdHJva2Utd2lkdGg9IjMiLz4KIDxwYXRoIGQ9Ik0gMTgyLDM0OCBMIDE4NCw0MDIiIHN0cm9rZT0iI0YyQjYzQyIgc3Ryb2tlLXdpZHRoPSI2Ii8+PHBhdGggZD0iTSAzMzAsMzQ4IEwgMzI4LDQwMiIgc3Ryb2tlPSIjRjJCNjNDIiBzdHJva2Utd2lkdGg9IjYiLz4KIDxlbGxpcHNlIGN4PSIyNTYiIGN5PSI0MTQiIHJ4PSI4NCIgcnk9IjgiIGZpbGw9IiMwMDAiIG9wYWNpdHk9Ii41IiBmaWx0ZXI9InVybCgjYmx1cjYpIi8+CiA8cGF0aCBkPSJNIDE5MCwzNDIgQyAyMjAsMzM2IDIzNiwzNDYgMjU2LDM0MiBDIDI3NiwzMzggMjkyLDMzNiAzMjIsMzQyIEwgMzIyLDQwNCBDIDI5MiwzOTggMjc2LDQwMCAyNTYsNDA0IEMgMjM2LDQwOCAyMjAsMzk4IDE5MCw0MDQgWiIgZmlsbD0idXJsKCNwYXBlcngpIiBzdHJva2U9IiM2QjRBMjYiIHN0cm9rZS13aWR0aD0iMS41Ii8+CiA8cGF0aCBkPSJNIDE5MiwzNTIgQyAyMjAsMzQ4IDIzNiwzNTYgMjU2LDM1MiBDIDI3NiwzNDggMjkyLDM0NiAzMjAsMzUyIiBzdHJva2U9IiNCODlBNjYiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgb3BhY2l0eT0iLjYiLz4KIDxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDIyMiAzNzMpIiBzdHJva2U9IiNGRjNEQjgiIHN0cm9rZS13aWR0aD0iMS44IiBmaWxsPSJub25lIiBmaWx0ZXI9InVybCgjZzIpIiBvcGFjaXR5PSIwLjg0Ij4KICA8Y2lyY2xlIHI9IjE3Ii8+PGNpcmNsZSByPSIxMiIgb3BhY2l0eT0iLjciLz4KICA8cGF0aCBkPSJNIDAsLTEyIEwgMy41LDQuOCBMIC0xMS40LC0zLjcgTCAxMS40LC0zLjcgTCAtMy41LDQuOCBaIiB0cmFuc2Zvcm09InJvdGF0ZSgyNTEuOTk5OTk5OTk5OTk5OTcgMCAwKSIvPgogPC9nPgogPGcgZm9udC1mYW1pbHk9IlpvZCIgZm9udC1zaXplPSIxMSIgZmlsbD0iIzVBMTA0OCIgdGV4dC1hbmNob3I9InN0YXJ0Ij4KICA8dGV4dCB4PSIyNDYiIHk9IjM2MiI+4pmMJiN4RkUwRTsg4piJIOKYvSDimYA8L3RleHQ+CiAgPHRleHQgeD0iMjQ2IiB5PSIzNzciPuKZgiDimYMg4pmEIOKYvzwvdGV4dD4KICA8dGV4dCB4PSIyNDYiIHk9IjM5MiI+4pmSJiN4RkUwRTsg4pmIJiN4RkUwRTsg4piAIOKYhDwvdGV4dD4KIDwvZz4KIDxnIHN0cm9rZT0iI0ZGM0RCOCIgc3Ryb2tlLXdpZHRoPSIxLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgb3BhY2l0eT0iLjU1Ij48cGF0aCBkPSJNIDI0NiwzNjYgTCAzMDYsMzY2IE0gMjQ2LDM4MSBMIDMwNiwzODEgTSAyNDYsMzk2IEwgMzAwLDM5NiIvPjwvZz4KIDxyZWN0IHg9IjE3NiIgeT0iMzM0IiB3aWR0aD0iMTYiIGhlaWdodD0iNzgiIHJ4PSI3IiBmaWxsPSJ1cmwoI3JvbGwpIi8+CiA8cmVjdCB4PSIzMjAiIHk9IjMzNCIgd2lkdGg9IjE2IiBoZWlnaHQ9Ijc4IiByeD0iNyIgZmlsbD0idXJsKCNyb2xsKSIvPgogPGcgZmlsbD0iI0YyQjYzQyIgc3Ryb2tlPSIjNkE0NTEyIiBzdHJva2Utd2lkdGg9IjEuNSI+CiAgPHBhdGggZD0iTSAxNzgsMzM0IEwgMTkwLDMzNCBMIDE4NywzMjYgTCAxODEsMzI2IFoiLz48Y2lyY2xlIGN4PSIxODQiIGN5PSIzMjIiIHI9IjUiLz4KICA8cGF0aCBkPSJNIDE3OCw0MTIgTCAxOTAsNDEyIEwgMTg3LDQyMCBMIDE4MSw0MjAgWiIvPjxjaXJjbGUgY3g9IjE4NCIgY3k9IjQyNCIgcj0iNSIvPgogIDxwYXRoIGQ9Ik0gMzIyLDMzNCBMIDMzNCwzMzQgTCAzMzEsMzI2IEwgMzI1LDMyNiBaIi8+PGNpcmNsZSBjeD0iMzI4IiBjeT0iMzIyIiByPSI1Ii8+CiAgPHBhdGggZD0iTSAzMjIsNDEyIEwgMzM0LDQxMiBMIDMzMSw0MjAgTCAzMjUsNDIwIFoiLz48Y2lyY2xlIGN4PSIzMjgiIGN5PSI0MjQiIHI9IjUiLz4KIDwvZz4KIDxlbGxpcHNlIGN4PSIyNTYiIGN5PSIzNzIiIHJ4PSI3MCIgcnk9IjM0IiBmaWxsPSIjRkYzREI4IiBvcGFjaXR5PSIuMTAiIGZpbHRlcj0idXJsKCNibHVyNikiLz4KIDxnIGZpbHRlcj0idXJsKCNibHVyNikiIG9wYWNpdHk9Ii43Ij48ZWxsaXBzZSBjeD0iMTMyLjkiIGN5PSI0MjguOCIgcng9IjkwIiByeT0iMjYiIGZpbGw9IiM0QTE4NjgiIG9wYWNpdHk9Ii45Ii8+PGVsbGlwc2UgY3g9IjM3MC42IiBjeT0iNDQzLjIiIHJ4PSIxMDAiIHJ5PSIyNCIgZmlsbD0iIzdBMjM4MCIgb3BhY2l0eT0iLjkiLz48ZWxsaXBzZSBjeD0iMjY2LjYiIGN5PSI0NTguOCIgcng9IjE0MCIgcnk9IjMwIiBmaWxsPSIjNEExODY4IiBvcGFjaXR5PSIuOSIvPjxlbGxpcHNlIGN4PSIxODkuNCIgY3k9IjQ3My4yIiByeD0iODAiIHJ5PSIyMCIgZmlsbD0iIzdBMjM4MCIgb3BhY2l0eT0iLjkiLz48ZWxsaXBzZSBjeD0iMzM4LjAiIGN5PSI0NzAuMCIgcng9IjkwIiByeT0iMjAiIGZpbGw9IiM0QTE4NjgiIG9wYWNpdHk9Ii45Ii8+PC9nPgogPGNpcmNsZSBjeD0iMTUzLjEiIGN5PSIyNjAuMCIgcj0iMS42IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIwLjczIi8+PGNpcmNsZSBjeD0iMjM5LjEiIGN5PSI0NjQuNiIgcj0iMi40MDAwMDAwMDAwMDAwMDA0IiBmaWxsPSIjRkY2QUQ1IiBvcGFjaXR5PSIwLjA1Ii8+PGNpcmNsZSBjeD0iMzM2LjMiIGN5PSIxODkuMiIgcj0iMy4yIiBmaWxsPSIjRkY2QUQ1IiBvcGFjaXR5PSIwLjE4Ii8+PGNpcmNsZSBjeD0iMjM5LjAiIGN5PSIzOTMuOCIgcj0iMS42IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIwLjY0Ii8+PGNpcmNsZSBjeD0iMzE2LjEiIGN5PSI0MTguNCIgcj0iMi40MDAwMDAwMDAwMDAwMDA0IiBmaWxsPSIjRkY2QUQ1IiBvcGFjaXR5PSIwLjQ2Ii8+PGNpcmNsZSBjeD0iMjAyLjEiIGN5PSIzMjIuOSIgcj0iMy4yIiBmaWxsPSIjRkY2QUQ1IiBvcGFjaXR5PSIwLjkwIi8+PGNpcmNsZSBjeD0iMzE3LjAiIGN5PSIzNDcuNSIgcj0iMS42IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIwLjg2Ii8+PGNpcmNsZSBjeD0iMTk4LjEiIGN5PSIyNTIuMSIgcj0iMi40MDAwMDAwMDAwMDAwMDA0IiBmaWxsPSIjRkY2QUQ1IiBvcGFjaXR5PSIwLjY4Ii8+PGNpcmNsZSBjeD0iMjg0LjciIGN5PSIyNzYuNyIgcj0iMy4yIiBmaWxsPSIjRkY2QUQ1IiBvcGFjaXR5PSIwLjgxIi8+PGNpcmNsZSBjeD0iMTc1LjQiIGN5PSIxODEuMyIgcj0iMS42IiBmaWxsPSIjRjJCNjNDIiBvcGFjaXR5PSIwLjExIi8+PGNpcmNsZSBjeD0iMjcxLjkiIGN5PSIyMDUuOSIgcj0iMi40MDAwMDAwMDAwMDAwMDA0IiBmaWxsPSIjRkY2QUQ1IiBvcGFjaXR5PSIwLjMzIi8+PGNpcmNsZSBjeD0iMTYyLjciIGN5PSI0MTAuNSIgcj0iMy4yIiBmaWxsPSIjRkY2QUQ1IiBvcGFjaXR5PSIwLjUzIi8+CjwvZz4KPGNpcmNsZSBjeD0iMjU2IiBjeT0iMjU2IiByPSIyNTIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0YyQjYzQyIgc3Ryb2tlLXdpZHRoPSI2Ii8+CjwvZz48bWV0YWRhdGE+PGMycGE6bWFuaWZlc3Q+QUFBV2dtcDFiV0lBQUFBZWFuVnRaR015Y0dFQUVRQVFnQUFBcWdBNG0zRURZekp3WVFBQUFCWmNhblZ0WWdBQUFFZHFkVzFrWXpKdFlRQVJBQkNBQUFDcUFEaWJjUU4xY200Nll6SndZVG8yT0daaU0ySTVaQzB4TmpSaUxUUTFNelF0WWpKbE55MHdNemczTW1VM09UQTNaRFVBQUFBRGwycDFiV0lBQUFBcGFuVnRaR015WVhNQUVRQVFnQUFBcWdBNG0zRURZekp3WVM1aGMzTmxjblJwYjI1ekFBQUFBTHhxZFcxaUFBQUFSR3AxYldSalltOXlBQkVBRUlBQUFLb0FPSnR4RTJNeWNHRXVhVzVuY21Wa2FXVnVkQzUyTXdBQUFBQVlZekp6YUJRbmJ1NlRlT2hTUjZOMnc4a0JTcDRBQUFCd1kySnZjcU5wWkdNNlptOXliV0YwYldsdFlXZGxMM04yWnl0NGJXeHFhVzV6ZEdGdVkyVkpSSGdzZUcxd09tbHBaRG8zTW1RMVpUTmhZaTB4WkRBd0xUUmtPVGt0T0RrMFpDMDBOREEzTURRd01EZ3dNelJzY21Wc1lYUnBiMjV6YUdsd2FIQmhjbVZ1ZEU5bUFBQUI0bXAxYldJQUFBQkJhblZ0WkdOaWIzSUFFUUFRZ0FBQXFnQTRtM0VUWXpKd1lTNWhZM1JwYjI1ekxuWXlBQUFBQUJoak1uTm8zY3RoRlkxWndkM2pubEtzbmJHQWNnQUFBWmxqWW05eW9tZGhZM1JwYjI1emdxSm1ZV04wYVc5dWEyTXljR0V1YjNCbGJtVmthbkJoY21GdFpYUmxjbk9oYTJsdVozSmxaR2xsYm5SemdhSmpkWEpzZUMxelpXeG1JMnAxYldKbVBXTXljR0V1WVhOelpYSjBhVzl1Y3k5ak1uQmhMbWx1WjNKbFpHbGxiblF1ZGpOa2FHRnphRmdnRDdkV0Q0emNjR25aY1ZIa1F5TGJaNHBrSHFiZ2Y4Z0dnZzRlRnoraDdOK2tabUZqZEdsdmJuZ2RZMjl0TG1GdWRHaHliM0JwWXk1amJHRjFaR1V1Y0hKdmRtbGtaV1JxY0dGeVlXMWxkR1Z5YzZGNEgyTnZiUzVoYm5Sb2NtOXdhV011YjNKcFoybHVMV052Ym1acFpHVnVZMlZuZFc1cmJtOTNibXRrWlhOamNtbHdkR2x2Ym5obVEyeGhkV1JsSUhCeWIzWnBaR1ZrSUhSb2FYTWdabWxzWlNCaGRDQjBhR1VnY21WeGRXVnpkQ0J2WmlCaElIVnpaWElnWVc1a0lHMWhlU0JvWVhabElHTnlaV0YwWldRZ2IzSWdiVzlrYVdacFpXUWdkR2hsSUdacGJHVWdZMjl1ZEdWdWRITXViWE52Wm5SM1lYSmxRV2RsYm5TaFpHNWhiV1ZtUTJ4aGRXUmxjbUZzYkVGamRHbHZibk5KYm1Oc2RXUmxaUFVBQUFESWFuVnRZZ0FBQUVCcWRXMWtZMkp2Y2dBUkFCQ0FBQUNxQURpYmNSTmpNbkJoTG1oaGMyZ3VaR0YwWVFBQUFBQVlZekp6YUtmUm9lTTNJbU5Ya3QvWHJhdzFOMDBBQUFDQVkySnZjcVZqWVd4blpuTm9ZVEkxTm1Od1lXUk1BQUFBQUFBQUFBQUFBQUFBWkdoaGMyaFlJQlhlNUI1OTNMM1Uydm9PUktJZ0JYTXRjbm1ySTBJT0JaMG9oUkNtMEhUVlpHNWhiV1Z1YW5WdFltWWdiV0Z1YVdabGMzUnFaWGhqYkhWemFXOXVjNEdpWlhOMFlYSjBHVTl4Wm14bGJtZDBhQmtlQkFBQUFqNXFkVzFpQUFBQUoycDFiV1JqTW1Oc0FCRUFFSUFBQUtvQU9KdHhBMk15Y0dFdVkyeGhhVzB1ZGpJQUFBQUNEMk5pYjNLbFkyRnNaMlp6YUdFeU5UWnBjMmxuYm1GMGRYSmxlRTF6Wld4bUkycDFiV0ptUFM5ak1uQmhMM1Z5Ympwak1uQmhPalk0Wm1JellqbGtMVEUyTkdJdE5EVXpOQzFpTW1VM0xUQXpPRGN5WlRjNU1EZGtOUzlqTW5CaExuTnBaMjVoZEhWeVpXcHBibk4wWVc1alpVbEVlQ3g0YlhBNmFXbGtPbVF4T0RCalptSTBMV000TkRNdE5HTXlZUzFpTVRRNUxUaGtZMk00WVdKaFlqUXdaSEpqY21WaGRHVmtYMkZ6YzJWeWRHbHZibk9Eb21OMWNteDRMWE5sYkdZamFuVnRZbVk5WXpKd1lTNWhjM05sY25ScGIyNXpMMk15Y0dFdWFXNW5jbVZrYVdWdWRDNTJNMlJvWVhOb1dDQVB0MVlQak54d2FkbHhVZVJESXR0bmltUWVwdUIveUFhQ0RoNFhQNkhzMzZKamRYSnNlQ3B6Wld4bUkycDFiV0ptUFdNeWNHRXVZWE56WlhKMGFXOXVjeTlqTW5CaExtRmpkR2x2Ym5NdWRqSmthR0Z6YUZnZzlLRFNmRHVUZGo0NXZvZTBac1VxWE55MXZ3TWwrdVB2d1V3ejJXWmF1TVNpWTNWeWJIZ3BjMlZzWmlOcWRXMWlaajFqTW5CaExtRnpjMlZ5ZEdsdmJuTXZZekp3WVM1b1lYTm9MbVJoZEdGa2FHRnphRmdnTUtQQnJUaVlpT3dqdFRKTTJBYnZWSHRERFRtQTdGQXVkYmEyNGJscDBOZDBZMnhoYVcxZloyVnVaWEpoZEc5eVgybHVabStqWkc1aGJXVnZRVzUwYUhKdmNHbGpJRVpwYkdWelozWmxjbk5wYjI1bE1TNHdMakJyYzNCbFkxWmxjbk5wYjI1bE1pNDBMakFBQUJBNGFuVnRZZ0FBQUNocWRXMWtZekpqY3dBUkFCQ0FBQUNxQURpYmNRTmpNbkJoTG5OcFoyNWhkSFZ5WlFBQUFCQUlZMkp2Y3RLRVdRSVNvZ0VtR0NGWkFnb3dnZ0lHTUlJQmphQURBZ0VDQWhSQTVhQUs3c0k1MEw2NGcvb0dRZ1U5WjFVVEFEQUtCZ2dxaGtqT1BRUURBekJKTVJjd0ZRWURWUVFLRXc1QmJuUm9jbTl3YVdNc0lGQkNRekV1TUN3R0ExVUVBeE1sUVc1MGFISnZjR2xqSUVOdmJuUmxiblFnUTNKbFpHVnVkR2xoYkhNZ1VtOXZkQ0JEUVRBZUZ3MHlOakE0TURjeE9EUXpOVFphRncweU9EQTRNRFl4T1RRek5UWmFNRVF4RnpBVkJnTlZCQW9URGtGdWRHaHliM0JwWXl3Z1VFSkRNU2t3SndZRFZRUURFeUJCYm5Sb2NtOXdhV01nUTJ4aGRXUmxJRU52Ym5SbGJuUWdVMmxuYm1sdVp6QlpNQk1HQnlxR1NNNDlBZ0VHQ0NxR1NNNDlBd0VIQTBJQUJKaDZDbXZMVUJnRkZOVTB2VUtsT1Z0RTZkamQxN0w1U3V3WDBMZW1GaXNCTTNka2QvM2N5anhGQTNRbzVTNDZmWDAvaWhZMFZaN21mYjlLRjcwM3Q1T2pXREJXTUE0R0ExVWREd0VCL3dRRUF3SUhnREFWQmdOVkhTVUVEakFNQmdvckJnRUVBWVBvWGdJQk1Bd0dBMVVkRXdFQi93UUNNQUF3SHdZRFZSMGpCQmd3Rm9BVXpsSGlCSUZPWkZzaitPUEV6NW8rbk1IWFhNSXdDZ1lJS29aSXpqMEVBd01EWndBd1pBSXdNWE1kRko0QmV0TExWWTdPUnVFOW5vcWJiQVpPWm4vYUFyWHlUd0ZBWmZLclB6eEYydlBvSk5mMStVQ2RnMVhHQWpCd1gxemQ5V0dxWWtxbUw1U0ZxdzFReVNqcjF6SmZwSk05KzFyZER3U1BMTU9QT2pLdWlYam9VL3BVVWVHOVJ3bWhZM0JoWkZrTm5nQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBUFpZUUVXbG9Hb003eTRiZDNRMWFmVmJBMmUrbTNQVjJQZEs2ZzRwZmNwa0RjY01relRaQ1AvcDlMREorbHYrMzBpTlBvR1ppM1ZOeFR0bjBVb0RpYmJkRytJPTwvYzJwYTptYW5pZmVzdD48L21ldGFkYXRhPjwvc3ZnPg==">
+    <div>
+      <div class="eyebrow">Science is Magic · The Board Room</div>
+      <h1>Alchemist's Gambit</h1>
+    </div>
+  </header>
+
+  <div class="controls" role="toolbar" aria-label="Game settings">
+    <div class="seg mode" role="group" aria-label="Mode">
+      <button id="m-classical" data-v="classical" aria-pressed="false">Classical</button>
+      <button id="m-mystical" data-v="mystical" aria-pressed="true">Mystical</button>
+    </div>
+    <div class="seg opp" role="group" aria-label="Opponent">
+      <button id="o-local" data-v="local" aria-pressed="true">Pass &amp; play</button>
+      <button id="o-ai" data-v="ai" aria-pressed="false">vs The Watcher</button>
+    </div>
+    <label id="lvl-wrap" hidden><span class="ctl-label">Watcher</span>
+      <select id="lvl"><option value="1">Neophyte</option><option value="2" selected>Adept</option><option value="3">Magus</option></select></label>
+    <label><span class="ctl-label">Pieces</span>
+      <select id="style"><option value="statue">Sol &amp; Luna</option><option value="alch">Seals</option><option value="classic">Classic</option></select></label>
+    <label><span class="ctl-label">Board</span>
+      <select id="board-skin"><option value="night">Night Arcade</option><option value="marble">Alchemist's Marble</option><option value="star">Star Chart</option><option value="house">House board</option></select></label>
+    <label id="clock-wrap"><span class="ctl-label">Clock</span>
+      <select id="clock"><option value="off">Off</option><option value="3+2">3 + 2</option><option value="5+3">5 + 3</option><option value="10+5">10 + 5</option><option value="15+10">15 + 10</option></select></label>
+    <button class="btn primary" id="newgame">New game</button>
+  </div>
+
+  <div class="stage">
+    <div class="board-col">
+      <div class="status" id="status" aria-live="polite"></div>
+      <div class="frame"><div class="board" id="board" role="grid" aria-label="Chess board"></div></div>
+      <div class="board-actions">
+        <button class="btn" id="flip">Flip board</button>
+        <button class="btn" id="takeback" title="Online, your opponent is asked first">Take back</button>
+        <button class="btn" id="addtime" title="Give your opponent one more minute">+1 min to opponent</button>
+        <button class="btn" id="resign">Resign</button>
+        <button class="btn" id="sound" hidden title="Sound and speech settings for the whole Chamber">🔊 Sound</button>
+      </div>
+    </div>
+
+    <div class="console">
+      <section class="panel" id="players-panel"><h2>Players</h2><div id="players"></div></section>
+      <section class="panel" id="spell-panel"><h2 id="spell-title">Spells</h2><div id="spells" class="spells"></div></section>
+      <section class="panel"><h2>Record</h2><div class="log" id="log"></div></section>
+    </div>
+  </div>
+
+  <section class="tabs">
+    <div class="tabbar" role="tablist">
+      <button role="tab" id="t-book" aria-selected="true">Spellbook</button>
+      <button role="tab" id="t-rules" aria-selected="false">How to play</button>
+      <button role="tab" id="t-houses" aria-selected="false">Unlocking houses</button>
+    </div>
+    <div id="p-book"><div class="book" id="book"></div></div>
+    <div id="p-rules" hidden>
+      <div class="rules">
+        <div class="panel"><h2>The pieces</h2><div class="legend" id="legend"></div></div>
+        <div class="panel"><h2>Classical mode</h2><ul>
+          <li>Standard chess rules: castling, en passant, promotion, check and checkmate.</li>
+          <li>Draws by stalemate, threefold repetition, the 50-move rule and insufficient material.</li>
+          <li>Sol (gold) moves first. Luna (silver) replies.</li>
+          <li>Pick "Classic" pieces above if you prefer the traditional shapes.</li>
+        </ul></div>
+        <div class="panel"><h2>Mystical mode</h2><ul>
+          <li>Each player brings one house and its three spells, plus The Great Work, which every player has.</li>
+          <li>Spells awaken on your <b>move 6</b>. Each spell works once per game.</li>
+          <li>Most spells use your turn instead of a move. Foresight and Cold Spot are free: cast, then move.</li>
+          <li>A spell can give check, but it can never deliver checkmate or stalemate, and it can never leave your own Magus in check.</li>
+          <li>Hexes (Ward, Eclipse, Seal, Cold Spot) last for your opponent's next turn only.</li>
+          <li>Fate never forbids the last escape: if hexes would leave your opponent with no legal move, they lift.</li>
+          <li>The Watcher plays without spells, so practice games give you the edge.</li>
+        </ul></div>
+      </div>
+    </div>
+    <div id="p-houses" hidden>
+      <div class="panel" style="max-width:70ch">
+        <h2>Who can play which house</h2>
+        <ul style="margin:0;padding-left:18px;display:grid;gap:6px;color:#d9d3f2">
+          <li>You can always play as your own house, the house role you hold in the Science is Magic server.</li>
+          <li>Reach <b>Magus</b>, the 4th rank on the Scholar's Path (600 points and 3 presentations), to play as all five houses.</li>
+          <li>Without a house you can still play Mystical mode with The Great Work only.</li>
+          <li>Classical mode is open to everyone.</li>
+        </ul>
+        <p class="note" style="margin:12px 0 0">In this preview, set a rank and house for each player in the Players panel to see the lock rules work. The Discord version will read them from your server roles.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>Alchemist's Gambit is an original Science is Magic game built on the public-domain rules of chess. Rules engine and art made for the server. Preview build for review; nothing here posts to Discord.</footer>
+</div>
+
+<dialog id="dlg"><h3 id="dlg-title"></h3><div class="choices" id="dlg-choices"></div></dialog>
+
+<script>
+// Alchemist's Gambit rules engine. Original code, standard (public-domain) chess rules
+// plus the Mystical-mode spell layer. Squares: 0..63, sq = rank*8 + file, rank 0 = Sol's back rank.
+// Colors: 'w' = Sol (moves first), 'b' = Luna.
+(function (root) {
+  'use strict';
+  const SPELL_START = 6; // spells awaken on your 6th move
+  const N = [-17, -15, -10, -6, 6, 10, 15, 17];
+  const FILE = s => s & 7, RANK = s => s >> 3;
+  const opp = c => (c === 'w' ? 'b' : 'w');
+  const sqName = s => 'abcdefgh'[FILE(s)] + (RANK(s) + 1);
+  const ok = (f, r) => f >= 0 && f < 8 && r >= 0 && r < 8;
+  const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+
+  function newGame(opts) {
+    opts = opts || {};
+    const b = new Array(64).fill(null);
+    const back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+    for (let f = 0; f < 8; f++) {
+      b[f] = { t: back[f], c: 'w' }; b[8 + f] = { t: 'p', c: 'w' };
+      b[48 + f] = { t: 'p', c: 'b' }; b[56 + f] = { t: back[f], c: 'b' };
+    }
+    const s = {
+      board: b, turn: 'w', ep: null, half: 0, full: 1,
+      kingMoved: { w: false, b: false }, rookMoved: { w: [false, false], b: [false, false] }, // [queenside, kingside]
+      lost: { w: [], b: [] }, // piece types each color has lost (and not yet restored)
+      mystical: !!opts.mystical, house: { w: opts.houseW || null, b: opts.houseB || null },
+      used: { w: [], b: [] }, effects: [], foresight: null,
+      plies: [], reps: {}, log: [], result: null, moveNo: { w: 0, b: 0 },
+    };
+    s.reps[posKey(s)] = 1;
+    return s;
+  }
+  const clone = o => JSON.parse(JSON.stringify(o));
+
+  function posKey(s) {
+    let k = '';
+    for (const p of s.board) k += p ? (p.c === 'w' ? p.t.toUpperCase() : p.t) : '.';
+    return k + s.turn + (s.ep ?? '-') + JSON.stringify([s.kingMoved, s.rookMoved]);
+  }
+
+  function kingSq(board, c) { for (let i = 0; i < 64; i++) { const p = board[i]; if (p && p.t === 'k' && p.c === c) return i; } return -1; }
+
+  function attacked(board, sq, by) {
+    const f = FILE(sq), r = RANK(sq);
+    const pr = by === 'w' ? r - 1 : r + 1;
+    for (const df of [-1, 1]) if (ok(f + df, pr)) { const p = board[pr * 8 + f + df]; if (p && p.c === by && p.t === 'p') return true; }
+    for (const [df, dr] of [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]) if (ok(f + df, r + dr)) { const p = board[(r + dr) * 8 + f + df]; if (p && p.c === by && p.t === 'n') return true; }
+    for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++) if ((df || dr) && ok(f + df, r + dr)) { const p = board[(r + dr) * 8 + f + df]; if (p && p.c === by && p.t === 'k') return true; }
+    const rays = [[1, 0, 'rq'], [-1, 0, 'rq'], [0, 1, 'rq'], [0, -1, 'rq'], [1, 1, 'bq'], [1, -1, 'bq'], [-1, 1, 'bq'], [-1, -1, 'bq']];
+    for (const [df, dr, ts] of rays) {
+      let x = f + df, y = r + dr;
+      while (ok(x, y)) { const p = board[y * 8 + x]; if (p) { if (p.c === by && ts.includes(p.t)) return true; break; } x += df; y += dr; }
+    }
+    return false;
+  }
+  const inCheck = (board, c) => attacked(board, kingSq(board, c), opp(c));
+
+  // Pseudo-legal moves for color c. Castling checks attacked squares itself.
+  function pseudo(s, c, codex) {
+    const B = s.board, mv = [];
+    const fwd = c === 'w' ? 1 : -1, startR = c === 'w' ? 1 : 6, lastR = c === 'w' ? 7 : 0;
+    const add = (from, to, extra) => {
+      const p = B[from];
+      if (p.t === 'p' && RANK(to) === lastR) { for (const pr of ['q', 'r', 'b', 'n']) mv.push(Object.assign({ from, to, promo: pr, cap: !!B[to] }, extra)); }
+      else mv.push(Object.assign({ from, to, cap: !!B[to] }, extra));
+    };
+    for (let i = 0; i < 64; i++) {
+      const p = B[i]; if (!p || p.c !== c) continue;
+      const f = FILE(i), r = RANK(i);
+      if (p.t === 'p') {
+        const r1 = r + fwd;
+        if (ok(f, r1) && !B[r1 * 8 + f]) {
+          add(i, r1 * 8 + f);
+          if (r === startR && !B[(r1 + fwd) * 8 + f]) add(i, (r1 + fwd) * 8 + f, { dbl: true });
+        }
+        for (const df of [-1, 1]) if (ok(f + df, r1)) {
+          const t = r1 * 8 + f + df, q = B[t];
+          if (q && q.c !== c) add(i, t);
+          else if (!q && s.ep === t) add(i, t, { epc: true, cap: true });
+        }
+      } else if (p.t === 'n') {
+        for (const [df, dr] of [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]) if (ok(f + df, r + dr)) { const t = (r + dr) * 8 + f + df; if (!B[t] || B[t].c !== c) add(i, t); }
+      } else if (p.t === 'k') {
+        for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++) if ((df || dr) && ok(f + df, r + dr)) { const t = (r + dr) * 8 + f + df; if (!B[t] || B[t].c !== c) add(i, t); }
+        const home = c === 'w' ? 4 : 60;
+        if (i === home && !s.kingMoved[c] && !inCheck(B, c)) {
+          for (const side of [0, 1]) {
+            const rookSq = side ? home + 3 : home - 4, rk = B[rookSq];
+            if (!rk || rk.t !== 'r' || rk.c !== c) continue;
+            if (s.rookMoved[c][side] && !codex) continue;
+            const between = side ? [home + 1, home + 2] : [home - 1, home - 2, home - 3];
+            if (between.some(x => B[x])) continue;
+            const pass = side ? [home + 1, home + 2] : [home - 1, home - 2];
+            if (pass.some(x => attacked(B, x, opp(c)))) continue;
+            mv.push({ from: i, to: side ? home + 2 : home - 2, castle: side ? 'K' : 'Q', codex: !!codex && s.rookMoved[c][side] });
+          }
+        }
+      } else {
+        const dirs = p.t === 'r' ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : p.t === 'b' ? [[1, 1], [1, -1], [-1, 1], [-1, -1]] : [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+        for (const [df, dr] of dirs) {
+          let x = f + df, y = r + dr;
+          while (ok(x, y)) { const t = y * 8 + x; if (B[t]) { if (B[t].c !== c) add(i, t); break; } add(i, t); x += df; y += dr; }
+        }
+      }
+    }
+    return mv;
+  }
+
+  // Apply a move to a board-level state (mutates). Returns captured piece or null.
+  function applyMove(s, m) {
+    const B = s.board, p = B[m.from], c = p.c;
+    let captured = B[m.to];
+    if (m.epc) { const cs = m.to - (c === 'w' ? 8 : -8); captured = B[cs]; B[cs] = null; }
+    B[m.to] = m.promo ? { t: m.promo, c } : p; B[m.from] = null;
+    if (m.castle) {
+      const home = c === 'w' ? 4 : 60;
+      if (m.castle === 'K') { B[home + 1] = B[home + 3]; B[home + 3] = null; } else { B[home - 1] = B[home - 4]; B[home - 4] = null; }
+    }
+    s.ep = m.dbl ? (m.from + m.to) >> 1 : null;
+    if (captured) s.lost[captured.c].push(captured.t);
+    if (p.t === 'p' || captured) s.half = 0; else s.half++;
+    updateRights(s);
+    return captured;
+  }
+
+  // Track whether kings/rooks have left their start squares (by any means, spells included).
+  function updateRights(s) {
+    for (const c of ['w', 'b']) {
+      const home = c === 'w' ? 4 : 60, k = s.board[home];
+      if (!k || k.t !== 'k' || k.c !== c) s.kingMoved[c] = true;
+      [home - 4, home + 3].forEach((rs, side) => { const r = s.board[rs]; if (!r || r.t !== 'r' || r.c !== c) s.rookMoved[c][side] = true; });
+    }
+  }
+
+  function legalUnrestricted(s, c, codex) {
+    c = c || s.turn;
+    return pseudo(s, c, codex).filter(m => { const t = lite(s); applyMove(t, m); return !inCheck(t.board, c); });
+  }
+
+  // Effects that bind the side to move: ward (can't capture sq), eclipse (piece at sq can't move),
+  // silence (piece at sq can't capture), cold (can't move onto sq).
+  // "Fate never forbids the last escape": if restrictions leave no move, they lift.
+  function legalMoves(s) {
+    const all = legalUnrestricted(s, s.turn);
+    const fx = s.effects.filter(e => e.binds === s.turn);
+    if (!fx.length) return all;
+    const r = all.filter(m => !fx.some(e =>
+      (e.kind === 'ward' && m.cap && (m.to === e.sq)) ||
+      (e.kind === 'eclipse' && m.from === e.sq) ||
+      (e.kind === 'silence' && m.from === e.sq && m.cap) ||
+      (e.kind === 'cold' && (m.to === e.sq || (m.castle && rookDest(m) === e.sq)))));
+    return r.length ? r : all;
+  }
+  const rookDest = m => m.castle === 'K' ? m.to - 1 : m.to + 1;
+
+  function sufficient(s) {
+    const pcs = s.board.map((p, i) => p && p.t !== 'k' ? [p, i] : null).filter(Boolean);
+    if (!pcs.length) return false;
+    if (pcs.length === 1 && 'nb'.includes(pcs[0][0].t)) return false;
+    if (pcs.every(([p]) => p.t === 'b')) { const col = new Set(pcs.map(([, i]) => (FILE(i) + RANK(i)) & 1)); if (col.size === 1) return false; }
+    return true;
+  }
+
+  function endTurn(s, mover, plyRecord) {
+    s.effects = s.effects.filter(e => e.binds !== mover); // effects on the mover have expired
+    s.foresight = null;
+    s.moveNo[mover]++;
+    if (mover === 'b') s.full++;
+    s.turn = opp(mover);
+    s.plies.push(plyRecord);
+    const k = posKey(s); s.reps[k] = (s.reps[k] || 0) + 1;
+    const moves = legalMoves(s);
+    if (!moves.length) s.result = inCheck(s.board, s.turn) ? { kind: 'mate', winner: mover } : { kind: 'stalemate' };
+    else if (s.half >= 100) s.result = { kind: 'fifty' };
+    else if (s.reps[k] >= 3) s.result = { kind: 'repetition' };
+    else if (!sufficient(s)) s.result = { kind: 'material' };
+  }
+
+  function snapshot(s) { const { plies, log, ...rest } = s; const t = clone(rest); t.plies = []; t.log = []; t.logLen = log ? log.length : 0; return t; }
+  /** Take back the last k plies (a takeback both players agreed to): the position, spells and record go back with them. */
+  function takeBack(s, k) {
+    const n = s.plies.length; if (!(k >= 1 && k <= n)) return false;
+    const at = s.plies[n - k], plies = s.plies.slice(0, n - k), log = s.log.slice(0, at.snap.logLen == null ? s.log.length : at.snap.logLen);
+    const keep = { matchId: s.matchId, vsAI: s.vsAI, endReported: s.endReported };
+    const restored = clone(at.snap);
+    Object.keys(s).forEach(x => delete s[x]); Object.assign(s, restored, keep);
+    s.plies = plies; s.log = log; s.result = null;
+    return true;
+  }
+  function lite(s) { return { board: s.board.map(p => p && { t: p.t, c: p.c }), turn: s.turn, ep: s.ep, half: s.half, kingMoved: { w: s.kingMoved.w, b: s.kingMoved.b }, rookMoved: { w: s.rookMoved.w.slice(), b: s.rookMoved.b.slice() }, lost: { w: s.lost.w.slice(), b: s.lost.b.slice() } }; }
+
+  function makeMove(s, m) {
+    const snap = snapshot(s), c = s.turn, p = s.board[m.from];
+    const freeSpell = s._freeThisTurn || false;
+    const captured = applyMove(s, m);
+    if (p.t === 'k') s.kingMoved[c] = true;
+    let san = moveText(p, m, captured);
+    s.log.push({ c, text: san + (m.codex ? ' (Codex)' : '') });
+    s._freeThisTurn = false;
+    endTurn(s, c, { snap, spell: freeSpell, by: c });
+    if (s.result && s.result.kind === 'mate') s.log[s.log.length - 1].text += '#';
+    else if (inCheck(s.board, s.turn)) s.log[s.log.length - 1].text += '+';
+    return captured;
+  }
+
+  function moveText(p, m, captured) {
+    if (m.castle) return m.castle === 'K' ? 'O-O' : 'O-O-O';
+    const L = { p: '', n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' }[p.t];
+    const x = captured ? 'x' : '-';
+    return (L || '') + sqName(m.from) + x + sqName(m.to) + (m.promo ? '=' + m.promo.toUpperCase() : '');
+  }
+
+  // ---------- Spells ----------
+  const HOUSES = {
+    oracle: { name: 'The Oracle Chamber', short: 'Oracle Chamber', emoji: '🔮', color: '#FF3DB8', spells: ['foresight', 'ward', 'twist'] },
+    alchemist: { name: "The Alchemist's House", short: "Alchemist's House", emoji: '⚗️', color: '#7BD88F', spells: ['fireair', 'quicksilver', 'catalyst'] },
+    observatory: { name: 'The Observatory', short: 'Observatory', emoji: '🔭', color: '#22E5FF', spells: ['eclipse', 'shift', 'retrograde'] },
+    seance: { name: 'The Séance Parlour', short: 'Séance Parlour', emoji: '🕯️', color: '#B48CFF', host: 'Madame Rook', spells: ['ghost', 'departed', 'cold'] },
+    scriptorium: { name: 'The Scriptorium', short: 'Scriptorium', emoji: '🪶', color: '#F2B63C', host: 'Archivist Wren', spells: ['rewrite', 'codex', 'silence'] },
+  };
+  const SPELLS = {
+    transmute: { name: 'The Great Work', free: false, universal: true, text: 'Transmute one of your captured Lead pawns into a lost Fire, Air or Earth piece (knight, bishop or rook). Place it on an empty square of your back rank.' },
+    foresight: { name: 'Foresight', free: true, text: 'Free action. See every square the enemy attacks and which of your pieces hang. Then make your move.' },
+    ward: { name: 'Ward of Fate', free: false, text: 'Pick one of your pieces (not the Magus). It cannot be captured on your opponent’s next turn.' },
+    twist: { name: 'Twist of Fate', free: false, text: 'Swap two of your own pieces (not the Magus). A pawn cannot land on the first or last rank.' },
+    fireair: { name: 'Fire into Air', free: false, text: 'Turn one of your knights (Fire) into a bishop (Air), or a bishop into a knight.' },
+    quicksilver: { name: 'Quicksilver', free: false, text: 'Slide one of your pawns one square sideways to an empty square.' },
+    catalyst: { name: 'Catalyst', free: false, text: 'One pawn surges two squares forward from any rank. Both squares must be empty and it cannot reach the last rank.' },
+    eclipse: { name: 'Eclipse', free: false, text: 'Pick an enemy piece (not the Magus). It cannot move on their next turn, though it still guards and gives check.' },
+    shift: { name: 'Celestial Shift', free: false, text: 'Move one of your bishops one square straight (not diagonal) to an empty square, so it changes square color.' },
+    retrograde: { name: 'Retrograde', free: false, text: 'Move one of your pawns one square backward to an empty square. It cannot return to your back rank.' },
+    ghost: { name: 'Ghost Step', free: false, text: 'Your rook, bishop or Quintessence glides through exactly one piece in its path and lands on an empty square beyond. No capture.' },
+    departed: { name: 'Call the Departed', free: false, text: 'Return one of your captured pawns to an empty square on your pawn rank.' },
+    cold: { name: 'Cold Spot', free: true, text: 'Free action. Chill one empty square. On their next turn, no enemy piece may move onto it. Then make your move.' },
+    rewrite: { name: 'Rewrite the Page', free: false, text: 'Undo your last move and your opponent’s reply, then move again. Only works if neither move involved a spell.' },
+    codex: { name: 'Codex Castling', free: false, text: 'Castle even if that rook has already moved. The rook must be back on its corner, your Magus must never have moved, and the usual check rules apply.' },
+    silence: { name: 'Seal of Silence', free: false, text: 'Pick an enemy piece (not the Magus). It cannot capture on their next turn, though it can still move. With a clock on, the turn you cast it costs you no time.' },
+  };
+
+  function spellsFor(s, c) {
+    if (!s.mystical) return [];
+    const h = s.house[c];
+    return ['transmute'].concat(h ? HOUSES[h].spells : []);
+  }
+
+  // Validity for board-changing spells: own Magus safe, opponent keeps a legal move (spells never mate or stalemate).
+  function boardSpellOk(t, c) {
+    if (inCheck(t.board, c)) return false;
+    return legalUnrestricted(t, opp(c)).length > 0;
+  }
+  const own = (B, i, c) => B[i] && B[i].c === c;
+  const backR = c => (c === 'w' ? 0 : 7), pawnR = c => (c === 'w' ? 1 : 6), lastR = c => (c === 'w' ? 7 : 0);
+
+  // Returns the list of concrete actions for a spell. Each: {path:[sq...], choice?, label}
+  function spellActions(s, spellId) {
+    const c = s.turn, B = s.board, out = [];
+    if (s.result || !spellsFor(s, c).includes(spellId) || s.used[c].includes(spellId)) return out;
+    if (s.moveNo[c] + 1 < SPELL_START) return out;
+    const sp = SPELLS[spellId];
+    if (sp.free && s.foresight && spellId === 'foresight') return out;
+    const tryBoard = (path, fn, extra) => { const t = lite(s); fn(t); updateRights(t); if (boardSpellOk(t, c)) out.push(Object.assign({ path }, extra || {})); };
+    const pieces = t => [...Array(64).keys()].filter(i => own(B, i, c) && (!t || t.includes(B[i].t)));
+    switch (spellId) {
+      case 'transmute': {
+        if (!s.lost[c].includes('p')) break;
+        const types = [...new Set(s.lost[c].filter(x => 'nbr'.includes(x)))];
+        for (let f = 0; f < 8; f++) { const sq = backR(c) * 8 + f; if (B[sq]) continue; for (const ty of types) tryBoard([sq], t => { t.board[sq] = { t: ty, c }; }, { choice: ty }); }
+        break;
+      }
+      case 'foresight': if (!inCheck(B, c) || true) out.push({ path: [] }); break;
+      case 'cold': for (let i = 0; i < 64; i++) if (!B[i]) out.push({ path: [i] }); break;
+      case 'ward': if (!inCheck(B, c)) for (const i of pieces('pnbrq')) out.push({ path: [i] }); break;
+      case 'eclipse': case 'silence': if (!inCheck(B, c)) for (let i = 0; i < 64; i++) if (B[i] && B[i].c !== c && B[i].t !== 'k') out.push({ path: [i] }); break;
+      case 'twist': {
+        const ps = pieces('pnbrq');
+        for (const a of ps) for (const b2 of ps) {
+          if (a >= b2 || B[a].t === B[b2].t) continue;
+          const bad = (pc, to) => pc.t === 'p' && (RANK(to) === 0 || RANK(to) === 7);
+          if (bad(B[a], b2) || bad(B[b2], a)) continue;
+          tryBoard([a, b2], t => { const x = t.board[a]; t.board[a] = t.board[b2]; t.board[b2] = x; });
+          if (out.length && out[out.length - 1].path[0] === a && out[out.length - 1].path[1] === b2) out.push({ path: [b2, a] });
+        }
+        break;
+      }
+      case 'fireair': for (const i of pieces('nb')) tryBoard([i], t => { t.board[i] = { t: B[i].t === 'n' ? 'b' : 'n', c }; }); break;
+      case 'quicksilver': for (const i of pieces('p')) for (const df of [-1, 1]) { const f = FILE(i) + df; if (!ok(f, RANK(i))) continue; const to = i + df; if (!B[to]) tryBoard([i, to], t => { t.board[to] = t.board[i]; t.board[i] = null; }); } break;
+      case 'catalyst': { const d = c === 'w' ? 8 : -8; for (const i of pieces('p')) { const a = i + d, b2 = i + 2 * d; if (b2 < 0 || b2 > 63 || B[a] || B[b2] || RANK(b2) === lastR(c)) continue; tryBoard([i, b2], t => { t.board[b2] = t.board[i]; t.board[i] = null; t.ep = a; }); } break; }
+      case 'retrograde': { const d = c === 'w' ? -8 : 8; for (const i of pieces('p')) { const to = i + d; if (to < 0 || to > 63 || B[to] || RANK(to) === backR(c)) continue; tryBoard([i, to], t => { t.board[to] = t.board[i]; t.board[i] = null; }); } break; }
+      case 'shift': for (const i of pieces('b')) for (const [df, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const f = FILE(i) + df, r = RANK(i) + dr; if (!ok(f, r)) continue; const to = r * 8 + f; if (!B[to]) tryBoard([i, to], t => { t.board[to] = t.board[i]; t.board[i] = null; }); } break;
+      case 'ghost': {
+        for (const i of pieces('rbq')) {
+          const p = B[i];
+          const dirs = p.t === 'r' ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : p.t === 'b' ? [[1, 1], [1, -1], [-1, 1], [-1, -1]] : [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+          for (const [df, dr] of dirs) {
+            let x = FILE(i) + df, y = RANK(i) + dr, passed = 0;
+            while (ok(x, y)) {
+              const t2 = y * 8 + x;
+              if (B[t2]) { passed++; if (passed > 1) break; }
+              else if (passed === 1) { const to = t2; tryBoard([i, to], t => { t.board[to] = t.board[i]; t.board[i] = null; }); }
+              x += df; y += dr;
+            }
+          }
+        }
+        break;
+      }
+      case 'departed': if (s.lost[c].includes('p')) for (let f = 0; f < 8; f++) { const sq = pawnR(c) * 8 + f; if (!B[sq]) tryBoard([sq], t => { t.board[sq] = { t: 'p', c }; }); } break;
+      case 'rewrite': {
+        const n = s.plies.length; if (n < 2) break;
+        const a = s.plies[n - 1], b2 = s.plies[n - 2];
+        if (a.spell || b2.spell || b2.by !== c) break;
+        out.push({ path: [] });
+        break;
+      }
+      case 'codex': {
+        const ms = pseudo(s, c, true).filter(m => m.codex);
+        for (const m of ms) { const t = lite(s); applyMove(t, m); if (!inCheck(t.board, c) && legalUnrestricted(t, opp(c)).length) out.push({ path: [m.from, m.to], move: m }); }
+        break;
+      }
+    }
+    return out;
+  }
+
+  function castSpell(s, spellId, action) {
+    const c = s.turn, sp = SPELLS[spellId], [a, b2] = action.path;
+    const name = sp.name;
+    s.used[c].push(spellId);
+    const note = txt => s.log.push({ c, text: '✦ ' + name + (txt ? ' ' + txt : ''), spell: true });
+    if (sp.free) {
+      s._freeThisTurn = true;
+      if (spellId === 'foresight') s.foresight = { by: c };
+      if (spellId === 'cold') { s.effects.push({ kind: 'cold', sq: a, binds: opp(c) }); note(sqName(a)); }
+      else note('');
+      return;
+    }
+    if (spellId === 'rewrite') {
+      const n = s.plies.length, prev = s.plies[n - 2];
+      const keepUsed = clone(s.used), log = s.log.slice(), plies = s.plies.slice(0, n - 2);
+      const restored = clone(prev.snap);
+      Object.keys(s).forEach(k => delete s[k]); Object.assign(s, restored);
+      s.used = keepUsed; s.plies = plies; s.log = log; s.result = null;
+      note('(last two moves undone)');
+      return;
+    }
+    const snap = snapshot(s); snap.used[c] = snap.used[c].filter(x => x !== spellId);
+    const B = s.board;
+    let txt = '';
+    switch (spellId) {
+      case 'transmute': { B[a] = { t: action.choice, c }; const L = s.lost[c]; L.splice(L.indexOf('p'), 1); L.splice(L.indexOf(action.choice), 1); txt = PIECE_NAMES[action.choice] + ' at ' + sqName(a); break; }
+      case 'departed': { B[a] = { t: 'p', c }; const L = s.lost[c]; L.splice(L.indexOf('p'), 1); txt = sqName(a); break; }
+      case 'ward': s.effects.push({ kind: 'ward', sq: a, binds: opp(c) }); txt = sqName(a); break;
+      case 'eclipse': s.effects.push({ kind: 'eclipse', sq: a, binds: opp(c) }); txt = sqName(a); break;
+      case 'silence': s.effects.push({ kind: 'silence', sq: a, binds: opp(c) }); txt = sqName(a); break;
+      case 'twist': { const x = B[a]; B[a] = B[b2]; B[b2] = x; txt = sqName(a) + '⇄' + sqName(b2); break; }
+      case 'fireair': B[a] = { t: B[a].t === 'n' ? 'b' : 'n', c }; txt = sqName(a); break;
+      case 'codex': applyMove(s, action.move); s.kingMoved[c] = true; txt = action.move.castle === 'K' ? 'O-O' : 'O-O-O'; break;
+      default: B[b2] = B[a]; B[a] = null; txt = sqName(a) + '-' + sqName(b2);
+    }
+    if (spellId === 'catalyst') s.ep = (a + b2) >> 1; else if (spellId !== 'codex') s.ep = null;
+    if (spellId !== 'codex') s.half = 0;
+    updateRights(s);
+    s._freeThisTurn = false;
+    note(txt);
+    endTurn(s, c, { snap, spell: true, sid: spellId, by: c });
+    if (!s.result && inCheck(s.board, s.turn)) s.log[s.log.length - 1].text += '+';
+  }
+
+  const PIECE_NAMES = { p: 'Lead', n: 'Fire', b: 'Air', r: 'Earth', q: 'Quintessence', k: 'Magus' };
+
+  // ---------- The Watcher (computer opponent): alpha-beta search, plays without spells ----------
+  const PST = (() => {
+    const c = [0, 1, 2, 3, 3, 2, 1, 0];
+    const t = {};
+    t.p = i => [0, 5, 8, 12, 20, 32, 50, 0][RANK(i)] + (FILE(i) >= 2 && FILE(i) <= 5 ? 6 : 0) * (RANK(i) >= 2 && RANK(i) <= 4 ? 1 : 0);
+    t.n = i => (c[FILE(i)] + c[RANK(i)]) * 6 - 10;
+    t.b = i => (c[FILE(i)] + c[RANK(i)]) * 3;
+    t.r = i => (RANK(i) === 6 ? 15 : 0);
+    t.q = i => (c[FILE(i)] + c[RANK(i)]) * 2;
+    t.k = i => (RANK(i) === 0 ? ([2, 6].includes(FILE(i)) ? 20 : 0) : -15);
+    return t;
+  })();
+  function evaluate(B) {
+    let sc = 0;
+    for (let i = 0; i < 64; i++) { const p = B[i]; if (!p) continue; const ii = p.c === 'w' ? i : (7 - RANK(i)) * 8 + FILE(i); const v = VAL[p.t] + PST[p.t](ii); sc += p.c === 'w' ? v : -v; }
+    return sc;
+  }
+  function searchState(s) { return { board: s.board.slice(), turn: s.turn, ep: s.ep, kingMoved: clone(s.kingMoved), rookMoved: clone(s.rookMoved), lost: { w: [], b: [] }, half: 0 }; }
+  function child(st, m) { const t = { board: st.board.slice(), turn: opp(st.turn), ep: st.ep, kingMoved: { w: st.kingMoved.w, b: st.kingMoved.b }, rookMoved: { w: st.rookMoved.w.slice(), b: st.rookMoved.b.slice() }, lost: { w: [], b: [] }, half: 0 }; const pc = t.board[m.from]; applyMove(t, m); if (pc.t === 'k') t.kingMoved[st.turn] = true; return t; }
+  function order(B, ms) { return ms.sort((x, y) => (y.cap ? VAL[(B[y.to] || { t: 'p' }).t] * 10 - VAL[B[y.from].t] : 0) + (y.promo === 'q' ? 800 : 0) - ((x.cap ? VAL[(B[x.to] || { t: 'p' }).t] * 10 - VAL[B[x.from].t] : 0) + (x.promo === 'q' ? 800 : 0))); }
+  function negamax(st, depth, alpha, beta, ply) {
+    const c = st.turn, sign = c === 'w' ? 1 : -1;
+    if (depth === 0) return quiesce(st, alpha, beta, 4);
+    const ms = order(st.board, pseudo(st, c).filter(m => m.promo ? m.promo === 'q' || m.promo === 'n' : true));
+    let best = -1e9, any = false;
+    for (const m of ms) {
+      const t = child(st, m); if (inCheck(t.board, c)) continue; any = true;
+      const v = -negamax(t, depth - 1, -beta, -alpha, ply + 1);
+      if (v > best) best = v; if (v > alpha) alpha = v; if (alpha >= beta) break;
+    }
+    if (!any) return inCheck(st.board, c) ? -100000 + ply : 0;
+    return best;
+  }
+  function quiesce(st, alpha, beta, d) {
+    const c = st.turn, stand = (c === 'w' ? 1 : -1) * evaluate(st.board);
+    if (d === 0) return stand;
+    if (stand >= beta) return stand; if (stand > alpha) alpha = stand;
+    const ms = order(st.board, pseudo(st, c).filter(m => m.cap || m.promo === 'q'));
+    for (const m of ms) { const t = child(st, m); if (inCheck(t.board, c)) continue; const v = -quiesce(t, -beta, -alpha, d - 1); if (v >= beta) return v; if (v > alpha) alpha = v; }
+    return alpha;
+  }
+  function bestMove(s, depth, jitter) {
+    const moves = legalMoves(s); if (!moves.length) return null;
+    const st = searchState(s);
+    let best = null, bv = -1e9;
+    for (const m of order(st.board, moves.slice())) {
+      if (m.promo && m.promo !== 'q') continue;
+      const v = -negamax(child(st, m), depth - 1, -1e9, 1e9, 1) + (jitter ? Math.random() * jitter : 0);
+      if (v > bv) { bv = v; best = m; }
+    }
+    return best || moves[0];
+  }
+
+  root.AG = { takeBack, newGame, legalMoves, legalUnrestricted, makeMove, spellActions, castSpell, spellsFor, attacked, inCheck, kingSq, bestMove, HOUSES, SPELLS, PIECE_NAMES, SPELL_START, sqName, opp, FILE, RANK, clone };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// Alchemist's Gambit: branded Sol & Luna board art (drop-in). Original art drawn in code.
+// Usage, once after the board element exists:  brandGambitBoard(boardEl)
+// After each renderBoard():                      brandGambitBoard.ranks(boardEl, S.flipped)
+// Wraps .board in .gb-wrap and draws: starfield, gilded frame, a sun seal on Sol's side, a moon seal on Luna's side,
+// rank-edge rays. Flipping the board swaps which side shows the sun and the moon.
+(function (root) {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+  function rnd(seed) { let a = seed; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function sun(g, cx, cy, r) {
+    const s = el('g', { transform: `translate(${cx} ${cy})` }, g);
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, r1 = r * .62, r2 = k % 2 ? r * .9 : r * 1.15; el('line', { x1: r1 * Math.cos(a), y1: r1 * Math.sin(a), x2: r2 * Math.cos(a), y2: r2 * Math.sin(a), stroke: '#F2B63C', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: .9 }, s); }
+    el('circle', { r: r * .5, fill: 'url(#gb-sol)', stroke: '#5A3A10', 'stroke-width': 1 }, s);
+    el('circle', { r: r * .16, fill: 'none', stroke: '#5A3A10', 'stroke-width': 1 }, s);
+  }
+  function moon(g, cx, cy, r) {
+    const s = el('g', { transform: `translate(${cx} ${cy})` }, g);
+    el('circle', { r: r * .62, fill: 'url(#gb-luna)', stroke: '#9FDFFF', 'stroke-width': 1 }, s);
+    el('circle', { r: r * .5, cx: r * .34, cy: -r * .1, fill: '#120C22' }, s);
+    for (const [x, y, q] of [[-.28, -.18, .07], [-.34, .2, .05], [-.12, .36, .04]]) el('circle', { cx: x * r, cy: y * r, r: q * r, fill: '#4A4F8C', opacity: .7 }, s);
+    el('circle', { r: r * .92, fill: 'none', stroke: '#BFD6F2', 'stroke-width': .8, opacity: .5, 'stroke-dasharray': '2 3' }, s);
+  }
+  function draw(svg, flipped) {
+    svg.textContent = '';
+    const W = 1000, H = 1000, m = 1000 * .055 / 1.11; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none');
+    const d = el('defs', {}, svg);
+    d.innerHTML = '<radialGradient id="gb-sol" cx="35%" cy="30%"><stop offset="0" stop-color="#FFF3CF"/><stop offset=".55" stop-color="#F2B63C"/><stop offset="1" stop-color="#9C6A1A"/></radialGradient>' +
+      '<radialGradient id="gb-luna" cx="35%" cy="30%"><stop offset="0" stop-color="#F4F8FF"/><stop offset=".55" stop-color="#A9B8E0"/><stop offset="1" stop-color="#4A4F8C"/></radialGradient>' +
+      '<linearGradient id="gb-wash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22E5FF" stop-opacity=".10"/><stop offset=".5" stop-color="#120C22" stop-opacity="0"/><stop offset="1" stop-color="#F2B63C" stop-opacity=".12"/></linearGradient>';
+    el('rect', { width: W, height: H, rx: 28, fill: '#120C22' }, svg);
+    el('rect', { width: W, height: H, rx: 28, fill: 'url(#gb-wash)', transform: flipped ? `rotate(180 ${W / 2} ${H / 2})` : '' }, svg);
+    const r = rnd(4242); for (let k = 0; k < 120; k++) el('circle', { cx: r() * W, cy: r() * H, r: r() < .1 ? 2 : 1, fill: r() < .5 ? '#F4F1FF' : (r() < .5 ? '#F2B63C' : '#BFD6F2'), opacity: .25 + r() * .5 }, svg);
+    el('rect', { x: 4, y: 4, width: W - 8, height: H - 8, rx: 26, fill: 'none', stroke: '#F2B63C', 'stroke-width': 4, opacity: .85 }, svg);
+    el('rect', { x: 14, y: 14, width: W - 28, height: H - 28, rx: 20, fill: 'none', stroke: '#BFD6F2', 'stroke-width': 1.5, opacity: .45 }, svg);
+    const e = m / 2 + 4, solY = flipped ? e : H - e, lunaY = flipped ? H - e : e;
+    // corner seals: suns on Sol's corners, moons on Luna's
+    for (const x of [e + 4, W - e - 4]) { sun(svg, x, solY, 17); moon(svg, x, lunaY, 19); }
+    sun(svg, W / 2, solY, 17); moon(svg, W / 2, lunaY, 19);
+  }
+  function brandGambitBoard(boardEl) {
+    if (!boardEl || boardEl.parentNode.classList.contains('gb-wrap')) return;
+    const wrap = document.createElement('div'); wrap.className = 'gb-wrap';
+    boardEl.parentNode.insertBefore(wrap, boardEl); wrap.appendChild(boardEl);
+    const svg = el('svg', { class: 'gb-art', 'aria-hidden': 'true' }); wrap.insertBefore(svg, boardEl);
+    draw(svg, false); wrap._flipped = false;
+  }
+  // Tints home ranks and redraws the sun/moon when the board flips. Square order: data-sq = rank*8+file (a1 = 0).
+  brandGambitBoard.ranks = function (boardEl, flipped) {
+    const wrap = boardEl.parentNode; if (!wrap.classList.contains('gb-wrap')) return;
+    if (wrap._flipped !== !!flipped) { draw(wrap.querySelector('.gb-art'), !!flipped); wrap._flipped = !!flipped; }
+    for (const b of boardEl.querySelectorAll('.sq')) { const r = (+b.dataset.sq) >> 3; b.classList.toggle('gb-sol', r <= 1); b.classList.toggle('gb-luna', r >= 6); }
+  };
+  root.brandGambitBoard = brandGambitBoard;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+// Branded sound (the Oracle Chamber's cues, chamber-sfx.js): a piece set down, a capture, check, a spell, and the
+// end of the game. Files from ../sfx/ (or ../sfx/lite/ on phones), under the Chamber's Sound FX switch and volume,
+// which this page shares through localStorage. Opened on its own (no files beside it) it simply stays quiet.
+(function (root) {
+  'use strict';
+  const LS = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lite = LS('oracle-lite') === '1' || (LS('oracle-lite') !== '0' && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')));
+  const level = () => { let s = null; try { s = JSON.parse(LS('oracle-sfx')); } catch (e) {} return s && s.on === false ? 0 : (s && typeof s.vol === 'number' ? s.vol : 0.7); };
+  const FILES = { move: ['move-1', 'move-2', 'move-3'], capture: ['capture'], check: ['check'], spell: ['spell'], win: ['win'], lose: ['lose'], draw: ['draw'] };
+  let ac = null, out = null, woke = false; const bufs = {}, bad = {};
+  const ctx = () => { try { if (!ac) { const A = root.AudioContext || root.webkitAudioContext; if (!A) return null; ac = new A(); out = ac.createGain(); out.connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); return ac; } catch (e) { return null; } };
+  const load = f => bufs[f] ? Promise.resolve(bufs[f]) : bad[f] ? Promise.resolve(null) : (bufs[f] = fetch((lite ? '../sfx/lite/' : '../sfx/') + f + '.mp3')
+    .then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
+    .then(b => (bufs[f] = b)).catch(() => { bad[f] = 1; delete bufs[f]; return null; }));
+  function play(id, vol) {
+    const v = level(); if (v <= 0.001 || !woke || !ctx()) return;
+    const list = FILES[id], f = list[Math.floor(Math.random() * list.length)]; out.gain.value = v;
+    Promise.resolve(bufs[f]).then(b => b instanceof AudioBuffer ? b : load(f)).then(b => { if (!b) return; const s = ac.createBufferSource(), g = ac.createGain();
+      s.buffer = b; g.gain.value = vol || 1; s.connect(g); g.connect(out); s.start(); });
+  }
+  const wake = () => { woke = true; if (ctx()) Object.values(FILES).flat().forEach(f => { if (!lite) load(f); }); root.removeEventListener('pointerdown', wake, true); };
+  root.addEventListener('pointerdown', wake, true);
+  // Every move and spell on the board goes through these two (the engine's own search never calls them), from either
+  // player or The Watcher. Moves replayed in one go (joining a game late) make one sound, not forty.
+  let next = null;
+  const soon = (id) => { if (!next) setTimeout(() => { const n = next; next = null; play(n); }, 0); next = id; };
+  const mv = AG.makeMove, cs = AG.castSpell;
+  AG.makeMove = function (s) { const took = mv.apply(this, arguments); if (!s.result) soon(AG.inCheck(s.board, s.turn) ? 'check' : took ? 'capture' : 'move'); return took; };
+  AG.castSpell = function () { const r = cs.apply(this, arguments); soon('spell'); return r; };
+  // The end: a win or a loss for the player at this screen (vs The Watcher you are White; pass-and-play cheers either way).
+  root.addEventListener('arcade:gameend', e => { const p = e.detail || {}, me = p.online ? p.side : p.vsAI ? 'w' : null;
+    next = null; play(p.draw ? 'draw' : !me || p.winner === me ? 'win' : 'lose'); });
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+(function () {
+  'use strict';
+  const { HOUSES, SPELLS, PIECE_NAMES } = AG;
+  const RANKS = ['Seeker', 'Neophyte', 'Acolyte', 'Adept', 'Magus'];
+  const RANK_NOTE = { Seeker: 'no rank yet', Neophyte: '10 pts', Acolyte: '50 pts', Adept: '200 pts', Magus: '600 pts + 3 presentations' };
+  const SIDE = { w: 'Sol', b: 'Luna' };
+  const CLASSIC = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟︎' };
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  const ROLE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+
+  let S = {
+    mode: 'mystical', opp: 'local', lvl: 2, style: 'statue', board: 'night', flipped: false,
+    profile: { w: { rank: 'Adept', home: 'alchemist', house: 'alchemist' }, b: { rank: 'Magus', home: 'seance', house: 'scriptorium' } },
+  };
+  let G, sel = null, cast = null, thinking = false;
+
+  // ---------- online play ----------
+  // The Oracle Chamber's Board Room hosts this page in an iframe (?embed=1) and relays each action between the two
+  // players over the call's table. The engine is deterministic, so every client replays the same action list.
+  // NET = { side: 'w' | 'b' | null (watching), names: { w, b }, n: actions applied }.
+  const EMBED = /[?&]embed=1/.test(location.search);
+  let NET = null;
+  if (EMBED) document.body.classList.add('embed');
+  // Embedded in a pane the player can resize: the board takes the largest square that fits under the controls, with
+  // room for the buttons below it (never smaller than 220px; below that the page scrolls).
+  if (EMBED) {
+    const fit = () => { const f = document.querySelector('.frame'); if (!f) return;
+      const top = f.getBoundingClientRect().top + window.scrollY, room = window.innerHeight - top - 60;
+      document.body.style.setProperty('--fit', Math.max(220, Math.floor(room)) + 'px'); };
+    window.addEventListener('resize', fit); requestAnimationFrame(fit); setTimeout(fit, 300);
+  }
+  const toHost = m => { if (EMBED) try { parent.postMessage(Object.assign({ ag: 1 }, m), location.origin); } catch (e) {} };
+  const myTurn = () => !NET || (!!NET.side && G.turn === NET.side);
+  const sideName = c => NET ? (NET.names[c] || SIDE[c]) : SIDE[c];
+  function emit(a) { if (!NET) return; NET.n++; toHost({ t: 'act', a, n: NET.n, turn: G.turn, over: !!G.result }); }
+  function play(m) { AG.makeMove(G, m); emit({ k: 'mv', from: m.from, to: m.to, promo: m.promo || null }); afterTurn(); }
+  /** Apply an action from the other player. false = it doesn't fit this game (out of sync). */
+  function applyAction(a) {
+    if (!a || G.result) return false;
+    if (a.k === 'mv') {
+      const m = AG.legalMoves(G).find(x => x.from === a.from && x.to === a.to && (x.promo || null) === (a.promo || null));
+      if (!m) return false; AG.makeMove(G, m); return true;
+    }
+    if (a.k === 'sp') {
+      if (!AG.spellsFor(G, G.turn).includes(a.id)) return false;
+      const act = AG.spellActions(G, a.id).find(x => x.path.length === a.path.length && x.path.every((v, j) => v === a.path[j]) && (x.choice || null) === (a.choice || null));
+      if (!act) return false; AG.castSpell(G, a.id, act); return true;
+    }
+    if (a.k === 'rs' && (a.c === 'w' || a.c === 'b')) { G.result = { kind: 'resign', loser: a.c }; return true; }
+    if (!(a.c === 'w' || a.c === 'b')) return false;
+    if (a.k === 'flag') { if (CLK) CLK.left[a.c] = 0; G.result = { kind: 'time', loser: a.c }; return true; }
+    if (a.k === 'tb?') { TB = a.c; return true; }
+    if (a.k === 'tbx') { TB = null; return true; }
+    if (a.k === 'tb') { TB = null; return takeBackFor(a.c); }
+    if (a.k === '+t') { if (CLK) CLK.left[AG.opp(a.c)] += ADD_MS; return true; }
+    return false;
+  }
+  /** Undo the asker's last move, and the reply after it if there was one. */
+  function takeBackFor(c) {
+    const n = G.plies.length; if (!n) return false;
+    const k = G.plies[n - 1].by === c ? 1 : n >= 2 ? 2 : 0;
+    if (!k || G.plies[n - k].by !== c) return false;
+    AG.takeBack(G, k); if (CLK) CLK.seen = G.plies.length;
+    return true;
+  }
+
+  // ---------- chess clock (playtest 2026-11-30) ----------
+  // Online, the host's clock is the referee: the host stamps each action with its time (a.at) and the host's frame calls
+  // the flag. Each side's time = base - time spent + increment per move. A clock starts once Sol has moved.
+  const CLOCKS = { off: null, '3+2': { base: 180000, inc: 2000 }, '5+3': { base: 300000, inc: 3000 }, '10+5': { base: 600000, inc: 5000 }, '15+10': { base: 900000, inc: 10000 } };
+  const ADD_MS = 60000;
+  let CLK = null, TB = null, clockKey = 'off', pendingAt = null;
+  // ---------- looks (playtest P3): unlockable piece sets and boards ----------
+  // The Chamber sends what this member has unlocked ({ t: 'looks' }); opened on its own, everything is open (preview).
+  let LOOKS = null;
+  function applyLooks() {
+    if (!LOOKS) return;
+    const lock = (id, list) => { const sel = document.getElementById(id); for (const o of sel.options) { const x = list.find(y => y.id === o.value); if (!x) continue; o.disabled = !x.open; o.textContent = (x.open ? '' : '🔒 ') + x.name; o.title = x.open ? '' : 'Unlock: ' + x.need; } };
+    lock('style', LOOKS.u.pieces); lock('board-skin', LOOKS.u.boards);
+    const open = (list, id) => list.some(x => x.id === id && x.open);
+    if (!open(LOOKS.u.pieces, S.style)) S.style = 'statue';
+    if (!open(LOOKS.u.boards, S.board)) S.board = 'night';
+  }
+  const HOUSE_COL = { oracle: '#FF3DB8', alchemist: '#7BD88F', observatory: '#22E5FF', seance: '#B48CFF', scriptorium: '#F2B63C' };
+  function applyBoard() {
+    const look = NET && NET.look, b = look ? look.board : S.board, h = look ? look.house : LOOKS && LOOKS.house;
+    document.body.dataset.board = b || 'night';
+    if (HOUSE_COL[h]) document.body.style.setProperty('--house', HOUSE_COL[h]); else document.body.style.removeProperty('--house');
+  }
+  function clockStart(cfg, t0) {
+    CLK = cfg && cfg.base ? { base: cfg.base, inc: cfg.inc || 0, left: { w: cfg.base, b: cfg.base }, last: t0 || Date.now(), local: Date.now(), running: false, seen: 0 } : null;
+  }
+  /** Called after any change: each new ply stops the mover's clock and starts the other's. */
+  function clockSync() {
+    if (!CLK) return;
+    const n = G.plies.length, at = pendingAt || Date.now(); pendingAt = null;
+    if (n < CLK.seen) { CLK.seen = n; CLK.last = at; CLK.local = Date.now(); return; } // a takeback or Rewrite the Page
+    for (let i = CLK.seen; i < n; i++) {
+      const mover = G.plies[i].by || (i % 2 ? 'b' : 'w');
+      // Seal of Silence (playtest P3): the turn it is cast on costs the caster no time; the clock stands still for it.
+      if (CLK.running) CLK.left[mover] = CLK.left[mover] - (G.plies[i].sid === 'silence' ? 0 : Math.max(0, at - CLK.last)) + CLK.inc;
+      CLK.running = true; CLK.last = at; CLK.local = Date.now();
+    }
+    CLK.seen = n;
+  }
+  const timeLeft = c => !CLK ? null : Math.max(0, CLK.left[c] - (CLK.running && !G.result && G.turn === c ? Date.now() - CLK.local : 0));
+  const fmt = ms => { const t = Math.ceil(ms / 1000), m = Math.floor(t / 60), sec = t % 60; return ms < 10000 ? (ms / 1000).toFixed(1) : m + ':' + String(sec).padStart(2, '0'); };
+  function clockTick() {
+    if (!CLK) return;
+    for (const c of ['w', 'b']) { const el = document.querySelector('.clock[data-c="' + c + '"]'); if (!el) continue; const ms = timeLeft(c);
+      el.textContent = fmt(ms); el.classList.toggle('run', CLK.running && !G.result && G.turn === c); el.classList.toggle('low', ms < 20000); }
+    if (G.result || !CLK.running || timeLeft(G.turn) > 0) return;
+    const loser = G.turn; CLK.left[loser] = 0;
+    if (NET) { if (!NET.host) return; G.result = { kind: 'time', loser }; emitAny({ k: 'flag', c: loser }); render(); }
+    else { G.result = { kind: 'time', loser }; render(); }
+  }
+  setInterval(clockTick, 200);
+  function emitAny(a) { if (!NET) return; NET.n++; toHost({ t: 'act', a, n: NET.n, turn: G.turn, over: !!G.result }); }
+  function askTakeback() {
+    if (G.result || !G.plies.length) return;
+    if (!NET) { // one screen: just take it back (against The Watcher, your move and its reply)
+      const k = S.opp === 'ai' ? (G.plies[G.plies.length - 1].by === 'b' && G.plies.length >= 2 ? 2 : 1) : 1;
+      AG.takeBack(G, k); if (CLK) CLK.seen = G.plies.length; afterTurn(); return;
+    }
+    if (!NET.side || TB) return;
+    TB = NET.side; emitAny({ k: 'tb?', c: NET.side }); render();
+  }
+  function answerTakeback(ok) {
+    if (!NET || !NET.side || !TB || TB === NET.side) return;
+    const c = TB; TB = null;
+    if (ok) { takeBackFor(c); emitAny({ k: 'tb', c }); } else emitAny({ k: 'tbx', c });
+    sel = null; cast = null; render();
+  }
+  function addTime() { if (!NET || !NET.side || !CLK || G.result) return; CLK.left[AG.opp(NET.side)] += ADD_MS; emitAny({ k: '+t', c: NET.side }); render(); }
+  function startOnline(d) {
+    const st = d.setup, mystical = st.mode === 'mystical';
+    S.opp = 'online'; S.mode = st.mode; S.flipped = d.side === 'b';
+    G = AG.newGame({ mystical, houseW: mystical ? st.houses.w : null, houseB: mystical ? st.houses.b : null });
+    G.matchId = st.matchId; G.vsAI = false; G.endReported = false;
+    NET = { side: d.side || null, names: st.names || {}, n: 0, host: !!d.host, look: st.look || null };
+    sel = null; cast = null; thinking = false; TB = null;
+    clockStart(CLOCKS[st.clock] || null, st.t0);
+    for (const a of d.acts || []) { pendingAt = a.at || null; if (!applyAction(a)) break; clockSync(); NET.n++; }
+    if (G.result) G.endReported = true; // a finished game joined late is not reported again
+    document.body.classList.add('online');
+    render(); toHost({ t: 'turn', turn: G.turn, over: !!G.result, n: NET.n });
+  }
+  window.addEventListener('message', e => {
+    if (e.source !== parent || e.origin !== location.origin) return;
+    const d = e.data; if (!d || d.ag !== 1) return;
+    if (d.t === 'setup') return startOnline(d);
+    if (d.t === 'looks') { LOOKS = { u: d.u, house: d.house || null }; applyLooks(); render(); renderBook(); return; }
+    if (d.t === 'offline') { NET = null; TB = null; S.opp = 'local'; document.body.classList.remove('online'); return newGame(); }
+    if (d.t === 'act' && NET) {
+      if (d.seq < NET.n) return; // our own action coming back
+      pendingAt = d.a && d.a.at || null;
+      if (!applyAction(d.a)) return toHost({ t: 'desync' });
+      clockSync();
+      NET.n++; sel = null; cast = null; render();
+      toHost({ t: 'turn', turn: G.turn, over: !!G.result, n: NET.n });
+    }
+  });
+
+  // ---------- art ----------
+  function star(cx, cy, R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r : R; d += (i ? 'L' : 'M') + (cx + rr * Math.cos(a)).toFixed(2) + ' ' + (cy + rr * Math.sin(a)).toFixed(2); } return d + 'Z'; }
+  const SYM = {
+    p: '<path d="M18 10V30M13.5 14.5H22.5M18 21C22 17.5 27.5 19.5 26 25C25.2 28 23 29 24.5 32"/>',
+    n: '<path d="M20 10.5L29 27.5H11Z"/>',
+    b: '<path d="M20 10.5L29 27.5H11ZM13.2 21.5H26.8"/>',
+    r: '<path d="M11 12.5H29L20 29.5ZM13.3 19H26.7"/>',
+    q: '<circle cx="20" cy="20" r="9.5"/><path d="' + star(20, 20.6, 6.6, 2.7) + '"/>',
+    k: '<path d="M20 8.5L30.8 28.5H9.2Z"/><path d="M14.3 22.2Q20 17.4 25.7 22.2Q20 27 14.3 22.2Z"/><circle cx="20" cy="22.2" r="1.7" class="fill"/>',
+  };
+  // Sol = a gold sunburst with a corona of rays. Luna = a dark moon with a silver crescent limb and craters.
+  function rays(n, R, r) { let d = ''; for (let i = 0; i < n * 2; i++) { const a = -Math.PI / 2 + i * Math.PI / n, rr = i % 2 ? r : R; d += (i ? 'L' : 'M') + (20 + rr * Math.cos(a)).toFixed(2) + ' ' + (20 + rr * Math.sin(a)).toFixed(2); } return d + 'Z'; }
+  const SOL_RAYS = rays(16, 19.4, 15.6);
+  const SOL_BODY = '<path d="' + SOL_RAYS + '" fill="url(#gSolRay)" stroke="#6A4512" stroke-width=".9" stroke-linejoin="round"/>' +
+    '<circle cx="20" cy="20" r="14.6" fill="url(#gSol)" stroke="#8A5E16" stroke-width=".9"/><circle cx="20" cy="20" r="12.6" fill="none" stroke="#FFF3CF" stroke-opacity=".6" stroke-width=".7"/>';
+  const LUNA_BODY = '<circle cx="20" cy="20" r="17.6" fill="url(#gLuna)" stroke="#9FDFFF" stroke-opacity=".9" stroke-width="1"/>' +
+    '<path d="M20 2.4A17.6 17.6 0 0 0 20 37.6A13.2 17.6 0 0 1 20 2.4Z" fill="url(#gLimb)"/>' +
+    '<circle cx="28.6" cy="11.6" r="2" fill="#0B0820" fill-opacity=".55"/><circle cx="31" cy="25.5" r="1.3" fill="#0B0820" fill-opacity=".55"/><circle cx="25.5" cy="32" r="1" fill="#0B0820" fill-opacity=".5"/>';
+  function tokenSVG(p, cls) {
+    const sol = p.c === 'w';
+    const ink = sol ? '#2A1A4A' : '#E6F8FF';
+    const sym = SYM[p.t].replace('class="fill"', 'fill="' + ink + '"');
+    const g = sol ? '<g transform="translate(20 20) scale(.86) translate(-20 -20)">' : '<g transform="translate(20.8 20) scale(.9) translate(-20 -20)">';
+    return '<svg class="tok ' + (sol ? 'sol ' : 'luna ') + (cls || '') + '" viewBox="0 0 40 40" role="img" aria-label="' + SIDE[p.c] + ' ' + PIECE_NAMES[p.t] + '">' + (sol ? SOL_BODY : LUNA_BODY) +
+      g + '<g fill="none" stroke="' + ink + '" stroke-width="' + (sol ? 2.7 : 2.5) + '" stroke-linecap="round" stroke-linejoin="round"' + (sol ? '' : ' style="filter:drop-shadow(0 0 1.2px #22E5FF)"') + '>' + sym + '</g></g></svg>';
+  }
+  // Sol & Luna set: original drawings of the standard piece forms (100x100), each engraved with its alchemical sign.
+  // Sol is gold with a faint corona of rays; Luna is moon-silver with a faint crescent behind it.
+  const ST_BASE = 'M22 93H78Q81 93 81 90V87Q81 83.5 77 83H23Q19 83.5 19 87V90Q19 93 22 93Z';
+  const ST = {
+    p: { body: 'M50 15A13 13 0 1 1 49.9 15Z M37 43H63Q66 47 63 51H37Q34 47 37 43Z M44 51H56C56 61 60 71 66 83H34C40 71 44 61 44 51Z', glyph: 'M47 60V76M43 64H51M47 69C50 66.5 54 68 53 72C52.5 74 51 75 52 77' },
+    r: { body: 'M27 18H38V27H45V18H55V27H62V18H73V42H27Z M31 42H69L66 50H34Z M35 50H65L69 83H31Z', glyph: 'M41 58H59L50 75ZM43.5 64H56.5' },
+    b: { body: 'M50 4A4.5 4.5 0 1 1 49.9 4Z M50 13C63 23 67 38 60 50H40C33 38 37 23 50 13Z M37 50H63Q66 54 63 57H37Q34 54 37 50Z M44 57H56C56 66 60 74 65 83H35C40 74 44 66 44 57Z', glyph: 'M50 62L58 76H42ZM44.5 71H55.5', extra: 'M55 23L45 38' },
+    n: { body: 'M67 83C67 68 64 58 59 49C66 44 68 35 66 27C63 17 55 10 43 11L39 5L36 12C29 17 25 25 23 33L18 44C16 49 20 53 25 51L33 47C38 47 42 45 45 42C46 51 39 59 35 67C33 72 32 78 32 83Z', glyph: 'M50 59L58 73H42Z', extra: 'M50 15C56 18 60 24 61 32M54 13C61 16 65 24 65 33', eye: [38, 23] },
+    // Queen: Nefertiti-style flat-topped crown with uraeus, broad collar. Engraved star.
+    q: { body: 'M33 9H67L61 38H39Z M41 38H59C60 47 56 53 50 54C44 53 40 47 41 38Z M45 53H55V58H45Z M30 57H70Q73 61 69 65H31Q27 61 30 57Z M39 65H61C60 71 62 77 66 83H34C38 77 40 71 39 65Z', glyph: 'M36 16H64M38 24H62M50 34C47 32 47 28 50 27C53 28 53 32 50 34ZM44 44Q46 42 48 44M52 44Q54 42 56 44M33 61H67M50 67L52.3 72.5L58 73L53.6 76.6L55 82L50 79L45 82L46.4 76.6L42 73L47.7 72.5Z' },
+    // King: pharaoh in nemes headdress with uraeus and false beard, broad collar. Engraved Eye of Horus.
+    k: { body: 'M50 3C46 3 45.5 9 48 11H52C54.5 9 54 3 50 3Z M34 22C36 12 64 12 66 22L68 38L74 56H26L32 38Z M47 45H53L52 54H48Z M29 56H71Q74 60 70 64H30Q26 60 29 56Z M39 64H61C60 70 62 76 66 83H34C38 76 40 70 39 64Z', glyph: 'M43 25Q50 21 57 25V38Q50 45 43 38ZM46 30Q47.5 28.5 49 30M51 30Q52.5 28.5 54 30M36 26L31 50M64 26L69 50M39 30L36 50M61 30L64 50M50 11V16M32 60H68M42 71Q50 65 58 71Q50 76 42 71ZM49 74L47 80M57 72Q61 76 58 80', eye: [50, 70.6] },
+  };
+  const SOL_HALO = '<g opacity=".28" stroke="#F2B63C" stroke-width="2">' + Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return '<line x1="' + (50 + 30 * Math.cos(a)).toFixed(1) + '" y1="' + (46 + 30 * Math.sin(a)).toFixed(1) + '" x2="' + (50 + 42 * Math.cos(a)).toFixed(1) + '" y2="' + (46 + 42 * Math.sin(a)).toFixed(1) + '"/>'; }).join('') + '</g>';
+  const LUNA_HALO = '<path d="M30 14A36 36 0 1 0 82 66A30 30 0 1 1 30 14Z" fill="#BFD6F2" opacity=".18"/>';
+  function statueSVG(p, cls) {
+    const s = ST[p.t], sol = p.c === 'w', ink = sol ? '#5A3A10' : '#1A1F4A';
+    return '<svg class="tok st ' + (cls || '') + '" viewBox="0 0 100 100" role="img" aria-label="' + SIDE[p.c] + ' ' + PIECE_NAMES[p.t] + ' (' + ROLE[p.t] + ')">' + (sol ? SOL_HALO : LUNA_HALO) +
+      '<path d="' + s.body + ' ' + ST_BASE + '" fill="url(#' + (sol ? 'gStS' : 'gStL') + ')" stroke="' + (sol ? '#5A3A10' : '#9FDFFF') + '" stroke-width="2.4" stroke-linejoin="round"' + (sol ? '' : ' style="filter:drop-shadow(0 0 2px #22E5FF)"') + '/>' +
+      '<g fill="none" stroke="' + ink + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity=".85"><path d="' + s.glyph + '"/>' + (s.extra ? '<path d="' + s.extra + '"/>' : '') + '</g>' +
+      (s.eye ? '<circle cx="' + s.eye[0] + '" cy="' + s.eye[1] + '" r="2.6" fill="' + ink + '"/>' : '') + '</svg>';
+  }
+  // Small art for panels, dialogs and the legend (Classic falls back to the Sol & Luna set at small sizes).
+  /** The table's look: online, the host's pick for everyone; otherwise this player's own (playtest P3). */
+  const pieceSet = () => NET && NET.look ? NET.look.pieces : S.style;
+  const art = (p, cls) => pieceSet() === 'alch' ? tokenSVG(p, cls) : statueSVG(p, cls);
+  function pieceHTML(p, cls) {
+    if (pieceSet() === 'classic') return '<span class="glyph ' + p.c + ' ' + (cls || '') + '" role="img" aria-label="' + SIDE[p.c] + ' ' + ROLE[p.t] + '">' + CLASSIC[p.t] + '</span>';
+    return art(p, cls);
+  }
+
+  // ---------- unlocks ----------
+  function unlocked(prof) { if (prof.rank === 'Magus') return Object.keys(HOUSES); return prof.home ? [prof.home] : []; }
+  function effectiveHouse(c) { const pr = S.profile[c]; const u = unlocked(pr); return u.includes(pr.house) ? pr.house : (u[0] || null); }
+
+  // ---------- game flow ----------
+  function newGame() {
+    sel = null; cast = null; thinking = false;
+    const mystical = S.mode === 'mystical';
+    G = AG.newGame({ mystical, houseW: mystical ? effectiveHouse('w') : null, houseB: mystical && S.opp === 'local' ? effectiveHouse('b') : null });
+    G.matchId = 'ag-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    TB = null; clockStart(CLOCKS[clockKey] || null);
+    G.vsAI = S.opp === 'ai'; G.endReported = false;
+    render();
+  }
+  const aiTurn = () => S.opp === 'ai' && G.turn === 'b' && !G.result;
+  function afterTurn() { sel = null; cast = null; render(); if (aiTurn()) { thinking = true; render(); setTimeout(aiMove, 280); } }
+  function aiMove() {
+    const depth = S.lvl, jitter = S.lvl === 1 ? 90 : S.lvl === 2 ? 12 : 0;
+    const m = AG.bestMove(G, depth, jitter);
+    thinking = false;
+    if (m) AG.makeMove(G, m);
+    afterTurn();
+  }
+
+  // Arcade-wide end-of-game contract. vsAI games are reported but must never settle bets.
+  // A host page (Discord Activity) sets window.onGameEnd or listens for the 'arcade:gameend' event.
+  function reportEnd() {
+    G.endReported = true;
+    const R = G.result, draw = !['mate', 'resign', 'time'].includes(R.kind);
+    const winner = draw ? null : (R.kind === 'mate' ? R.winner : AG.opp(R.loser)), loser = winner && AG.opp(winner);
+    const payload = { matchId: G.matchId, game: 'alchemists-gambit', mode: G.mystical ? 'mystical' : 'classical', vsAI: !!G.vsAI,
+      result: R.kind, winner, draw, winnerHouse: winner ? G.house[winner] : null, loserHouse: loser ? G.house[loser] : null, moves: G.log.length,
+      online: !!NET, side: NET ? NET.side : null };
+    toHost({ t: 'end', payload });
+    try { if (typeof window.onGameEnd === 'function') window.onGameEnd(payload); } catch (e) { console.warn('onGameEnd failed', e); }
+    try { window.dispatchEvent(new CustomEvent('arcade:gameend', { detail: payload })); } catch (e) {}
+  }
+
+  // ---------- board ----------
+  const boardEl = document.getElementById('board');
+  if (window.brandGambitBoard) brandGambitBoard(boardEl);
+  function render() {
+    clockSync(); document.body.classList.toggle('clocked', !!CLK);
+    if (G.result && !G.endReported) reportEnd();
+    renderControls(); renderStatus(); renderBoard(); renderPlayers(); renderSpells(); renderLog();
+    if (!NET) try { localStorage.setItem('ag-settings-v2', JSON.stringify({ mode: S.mode, opp: S.opp, lvl: S.lvl, style: S.style, board: S.board, profile: S.profile })); } catch (e) {}
+  }
+  function lastMoveSquares() {
+    const n = G.plies.length; if (!n) return [];
+    const prev = G.plies[n - 1].snap.board, out = [];
+    for (let i = 0; i < 64; i++) { const a = prev[i], b = G.board[i]; if ((a && !b) || (!a && b) || (a && b && (a.t !== b.t || a.c !== b.c))) out.push(i); }
+    return out;
+  }
+  function renderBoard() {
+    const legal = G.result || aiTurn() || !myTurn() ? [] : AG.legalMoves(G);
+    const fromSel = sel != null ? legal.filter(m => m.from === sel) : [];
+    const last = lastMoveSquares();
+    const checkSq = AG.inCheck(G.board, G.turn) ? AG.kingSq(G.board, G.turn) : -1;
+    let targets = new Set(), hc = '';
+    if (cast) { targets = new Set(castCandidates()); hc = cast.color; }
+    let seen = new Set(), hang = new Set();
+    if (G.foresight && G.foresight.by === G.turn) {
+      const me = G.turn, them = AG.opp(me);
+      for (let i = 0; i < 64; i++) {
+        if (AG.attacked(G.board, i, them)) seen.add(i);
+        const p = G.board[i];
+        if (p && p.c === me && p.t !== 'k' && AG.attacked(G.board, i, them) && !AG.attacked(swapOut(i), i, me)) hang.add(i);
+      }
+    }
+    const fxAt = {}; for (const e of G.effects) (fxAt[e.sq] = fxAt[e.sq] || []).push(e.kind);
+    let html = '';
+    for (let dr = 0; dr < 8; dr++) for (let dc = 0; dc < 8; dc++) {
+      const r = S.flipped ? dr : 7 - dr, f = S.flipped ? 7 - dc : dc, i = r * 8 + f, p = G.board[i];
+      const cls = ['sq', (r + f) % 2 ? 'l' : 'd'];
+      if (last.includes(i)) cls.push('last');
+      if (i === sel) cls.push('sel');
+      const mv = fromSel.find(m => m.to === i);
+      if (mv) cls.push(G.board[i] || mv.epc ? 'capt' : 'dot');
+      if (targets.has(i)) cls.push('target');
+      if (cast && cast.picked.includes(i)) cls.push('sel');
+      if (i === checkSq) cls.push('check');
+      if (hang.has(i)) cls.push('hang');
+      const fx = fxAt[i] || [];
+      if (fx.includes('cold')) cls.push('cold');
+      const icons = fx.map(k => ({ ward: '🛡️', eclipse: '🌑', silence: '🔏', cold: '❄️' })[k] || '').join('');
+      let inner = '';
+      if (dc === 0) inner += '<span class="coord r">' + (r + 1) + '</span>';
+      if (dr === 7) inner += '<span class="coord f">' + 'abcdefgh'[f] + '</span>';
+      if (p) inner += pieceHTML(p, fx.includes('eclipse') ? 'eclipsed' : '');
+      if (icons) inner += '<span class="fx" aria-hidden="true">' + icons + '</span>';
+      if (seen.has(i)) inner += '<span class="seen" title="Enemy attacks this square"></span>';
+      const label = AG.sqName(i) + (p ? ' ' + SIDE[p.c] + ' ' + PIECE_NAMES[p.t] : '') + (fx.length ? ' (' + fx.join(', ') + ')' : '');
+      html += '<button class="' + cls.join(' ') + '" data-sq="' + i + '" style="' + (hc ? '--hc:' + hc : '') + '" aria-label="' + label + '">' + inner + '</button>';
+    }
+    boardEl.innerHTML = html;
+    if (window.brandGambitBoard) brandGambitBoard.ranks(boardEl, S.flipped);
+    motion();
+  }
+
+  // ---------- motion (playtest 2026-11-30): pieces slide to their squares; spells flare in their House colour ----------
+  // Runs once per new ply or spell. The click sounds stay as they were. Skipped for reduced motion and in Lite mode.
+  let seenPlies = -1, seenLog = -1, seenGame = null;
+  const calm = () => { try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return true; } catch (e) {}
+    try { return parent !== window && parent.document.documentElement.classList.contains('lite'); } catch (e) { return false; } };
+  const same = (a, b) => a && b && a.t === b.t && a.c === b.c;
+  function motion() {
+    const fresh = seenGame !== G; seenGame = G;
+    const n = G.plies.length, L = G.log.length, newPly = !fresh && n === seenPlies + 1, newLog = !fresh && L > seenLog;
+    seenPlies = n; seenLog = L;
+    if (fresh || calm() || !(newPly || newLog)) return;
+    const sqEl = i => boardEl.querySelector('[data-sq="' + i + '"]');
+    const entry = G.log[L - 1];
+    if (newPly) { // slide every piece that changed square: pair each arrival with a departure of the same piece
+      const prev = G.plies[n - 1].snap.board, B = G.board, used = new Set();
+      const changed = [...Array(64).keys()].filter(i => !same(prev[i], B[i]) && (prev[i] || B[i]));
+      for (const to of changed) {
+        const q = B[to]; if (!q) continue;
+        let from = changed.find(j => j !== to && !used.has(j) && same(prev[j], q));
+        if (from == null) { const gone = changed.filter(j => j !== to && !used.has(j) && prev[j] && prev[j].c === q.c && (!B[j] || B[j].c !== q.c)); if (gone.length === 1) from = gone[0]; }
+        if (from == null) continue;
+        used.add(from);
+        const a = sqEl(from), b = sqEl(to), tok = b && b.querySelector('.tok, .glyph'); if (!a || !tok || !tok.animate) continue;
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        const dist = Math.hypot(ra.left - rb.left, ra.top - rb.top), ms = Math.min(320, 140 + dist * 0.35);
+        b.style.overflow = 'visible'; b.style.zIndex = '5'; // the square clips its piece; let it travel in from its old square
+        const an = tok.animate([{ transform: 'translate(' + (ra.left - rb.left) + 'px,' + (ra.top - rb.top) + 'px)' }, { transform: 'translate(0,0)' }], { duration: ms, easing: 'cubic-bezier(.2,.8,.25,1)' });
+        an.onfinish = an.oncancel = () => { b.style.overflow = ''; b.style.zIndex = ''; };
+      }
+    }
+    if (entry && entry.spell) { // the spell flares on every square it touched, in the caster's House colour
+      const h = G.house[entry.c], col = entry.text.indexOf(SPELLS.transmute.name) >= 0 || !h ? '#F2B63C' : HOUSES[h].color;
+      const hit = new Set();
+      if (newPly) { const prev = G.plies[n - 1].snap.board; for (let i = 0; i < 64; i++) if (!same(prev[i], G.board[i]) && (prev[i] || G.board[i])) hit.add(i); }
+      for (const e of G.effects) if (e.binds !== entry.c) hit.add(e.sq);
+      for (const i of hit) { const el = sqEl(i); if (!el) continue; const f = document.createElement('span'); f.className = 'spellfx'; f.style.setProperty('--hc', col); el.append(f); setTimeout(() => f.remove(), 950); }
+      const name = entry.text.replace(/^✦\s*/, '').split(/\s+(?=[a-h][1-8]|\(|O-O)/)[0];
+      const tag = document.createElement('div'); tag.className = 'spelltag'; tag.style.setProperty('--hc', col); tag.textContent = '✦ ' + name;
+      const frame = boardEl.closest('.frame') || boardEl.parentNode; frame.append(tag); setTimeout(() => tag.remove(), 1500);
+    }
+  }
+  function swapOut(i) { const b = G.board.slice(); b[i] = null; return b; }
+
+  boardEl.addEventListener('click', e => {
+    const btn = e.target.closest('.sq'); if (!btn || G.result || aiTurn() || thinking || !myTurn()) return;
+    const i = +btn.dataset.sq;
+    if (cast) return pickCastTarget(i);
+    const p = G.board[i];
+    if (sel != null) {
+      const ms = AG.legalMoves(G).filter(m => m.from === sel && m.to === i);
+      if (ms.length) {
+        if (ms.length > 1 && ms[0].promo) return choose('Transmute your Lead', ['q', 'r', 'b', 'n'].map(t => ({ t, label: PIECE_NAMES[t] })), G.turn, t => play(ms.find(m => m.promo === t)));
+        return play(ms[0]);
+      }
+    }
+    sel = p && p.c === G.turn && sel !== i ? i : null;
+    renderBoard();
+  });
+
+  // ---------- spells ----------
+  function castCandidates() {
+    const k = cast.picked.length;
+    const acts = cast.acts.filter(a => cast.picked.every((x, j) => a.path[j] === x));
+    return [...new Set(acts.filter(a => a.path.length > k).map(a => a.path[k]))];
+  }
+  function startCast(id) {
+    const acts = AG.spellActions(G, id); if (!acts.length) return;
+    sel = null;
+    const h = G.house[G.turn];
+    cast = { id, acts, picked: [], color: id === 'transmute' ? '#F2B63C' : HOUSES[h].color };
+    if (acts[0].path.length === 0) return finishCast(acts[0]);
+    render();
+  }
+  function pickCastTarget(i) {
+    if (!castCandidates().includes(i)) { if (cast.picked.length && cast.picked[cast.picked.length - 1] === i) { cast.picked.pop(); render(); } return; }
+    cast.picked.push(i);
+    const matches = cast.acts.filter(a => a.path.length === cast.picked.length && cast.picked.every((x, j) => a.path[j] === x));
+    if (matches.length && castCandidates().length === 0) {
+      if (matches.length > 1 && matches[0].choice) return choose('The Great Work: choose the piece', matches.map(m => ({ t: m.choice, label: PIECE_NAMES[m.choice] })), G.turn, t => finishCast(matches.find(m => m.choice === t)));
+      return finishCast(matches[0]);
+    }
+    render();
+  }
+  function finishCast(act) {
+    const free = SPELLS[cast.id].free;
+    AG.castSpell(G, cast.id, act);
+    emit({ k: 'sp', id: cast.id, path: act.path, choice: act.choice || null });
+    cast = null; sel = null;
+    if (free) render(); else afterTurn();
+  }
+  const PROMPT = {
+    transmute: ['Pick an empty square on your back rank'], foresight: [], ward: ['Pick the piece to ward'],
+    twist: ['Pick the first piece', 'Pick the piece to swap with'], fireair: ['Pick a knight or bishop'],
+    quicksilver: ['Pick a pawn', 'Pick the square beside it'], catalyst: ['Pick a pawn to surge'],
+    eclipse: ['Pick the enemy piece to eclipse'], shift: ['Pick a bishop', 'Pick the square to step to'],
+    retrograde: ['Pick a pawn to pull back'], ghost: ['Pick a rook, bishop or Quintessence', 'Pick where it lands'],
+    departed: ['Pick an empty square on your pawn rank'], cold: ['Pick the empty square to chill'], rewrite: [],
+    codex: ['Pick your Magus', 'Pick the castling square'], silence: ['Pick the enemy piece to seal'],
+  };
+
+  function spellState(c, id) {
+    if (G.used[c].includes(id)) return { k: 'used', t: 'Used' };
+    if (G.moveNo[c] + 1 < AG.SPELL_START) return { k: 'sleep', t: 'Wakes move ' + AG.SPELL_START };
+    if (c !== G.turn || G.result) return { k: 'wait', t: 'Ready' };
+    if (id === 'foresight' && G.foresight) return { k: 'wait', t: 'Active' };
+    const n = AG.spellActions(G, id).length;
+    return n ? { k: 'ready', t: SPELLS[id].free ? 'Free · cast' : 'Cast' } : { k: 'none', t: 'No target' };
+  }
+  function renderSpells() {
+    const panel = document.getElementById('spell-panel'), box = document.getElementById('spells');
+    panel.hidden = S.mode !== 'mystical';
+    if (panel.hidden) return;
+    const c = S.opp === 'ai' ? 'w' : NET && NET.side ? NET.side : G.turn;
+    const h = G.house[c];
+    document.getElementById('spell-title').textContent = (NET && NET.side === c ? 'Your' : sideName(c) + "'s") + ' spells' + (h ? ' · ' + HOUSES[h].short : '');
+    let html = '';
+    if (cast) {
+      const step = PROMPT[cast.id][cast.picked.length] || 'Pick a square';
+      html += '<div class="castbar" style="--hc:' + cast.color + '"><span><b>' + SPELLS[cast.id].name + ':</b> ' + step + '</span><button class="btn" id="cancel-cast">Cancel</button></div>';
+    }
+    for (const id of AG.spellsFor(G, c)) {
+      const st = spellState(c, id), col = id === 'transmute' ? '#F2B63C' : HOUSES[h].color;
+      const canClick = st.k === 'ready' && !cast && !thinking && !aiTurn() && myTurn();
+      html += '<button class="spell ' + st.k + (cast && cast.id === id ? ' casting' : '') + '" data-spell="' + id + '" style="--hc:' + col + '"' + (canClick ? '' : ' disabled') + '>' +
+        '<span class="sn"><span>' + SPELLS[id].name + '</span><span class="st">' + st.t + '</span></span>' +
+        '<span class="sd">' + (SPELLS[id].free ? 'Free action. ' : 'Uses your turn. ') + SPELLS[id].text.replace(/^Free action\. /, '') + '</span></button>';
+    }
+    if (!h) html += '<p class="note">No house unlocked for ' + SIDE[c] + ', so only The Great Work is available.</p>';
+    if (S.opp === 'ai') html += '<p class="note">The Watcher plays without spells.</p>';
+    box.innerHTML = html;
+    const cc = document.getElementById('cancel-cast'); if (cc) cc.onclick = () => { cast = null; render(); };
+    box.querySelectorAll('.spell').forEach(b => b.onclick = () => startCast(b.dataset.spell));
+  }
+
+  // ---------- players ----------
+  function renderPlayers() {
+    const box = document.getElementById('players'); let html = '';
+    const started = G.plies.length > 0;
+    for (const c of ['w', 'b']) {
+      const isAI = S.opp === 'ai' && c === 'b', pr = S.profile[c], u = unlocked(pr), h = G.house[c];
+      html += '<div class="player' + (G.turn === c && !G.result ? ' active' : '') + '"><div class="who">' + art({ t: 'k', c }) +
+        '<div><div class="nm">' + SIDE[c] + (isAI ? ' · The Watcher' : NET ? ' · ' + esc(sideName(c)) + (NET.side === c ? ' (you)' : '') : '') + '</div><div class="sub">' + (c === 'w' ? 'Gold · moves first' : 'Silver') +
+        (isAI ? ' · ' + ['', 'Neophyte', 'Adept', 'Magus'][S.lvl] + ' strength' : '') + '</div></div>' + (CLK ? '<span class="clock" data-c="' + c + '">' + fmt(timeLeft(c)) + '</span>' : '') + '</div>';
+      if (S.mode === 'mystical' && !isAI && NET) { if (h) html += '<div><span class="housebadge" style="--hc:' + HOUSES[h].color + '">' + HOUSES[h].emoji + ' ' + HOUSES[h].name + '</span></div>'; }
+      else if (S.mode === 'mystical' && !isAI) {
+        if (h) html += '<div><span class="housebadge" style="--hc:' + HOUSES[h].color + '">' + HOUSES[h].emoji + ' ' + HOUSES[h].name + '</span></div>';
+        html += '<div class="row">' +
+          sel3('rank', c, 'Rank (preview)', RANKS.map(r => [r, r + ' · ' + RANK_NOTE[r]]), pr.rank, started) +
+          sel3('home', c, 'Your house role', [['', 'None']].concat(Object.keys(HOUSES).map(k => [k, HOUSES[k].short])), pr.home || '', started) +
+          sel3('house', c, 'Play as', Object.keys(HOUSES).map(k => [k, HOUSES[k].short + (u.includes(k) ? '' : ' · sealed')]), h || '', started, k => !u.includes(k)) +
+          '</div>';
+        if (started) html += '<div class="note">Houses lock once the first move is made. Start a new game to change.</div>';
+      }
+      const lost = G.lost[c].slice().sort((a, b) => 'qrbnp'.indexOf(a) - 'qrbnp'.indexOf(b));
+      const counts = {}; for (const t of lost) counts[t] = (counts[t] || 0) + 1;
+      html += '<div class="lost" title="Pieces ' + SIDE[c] + ' has lost">' + Object.keys(counts).map(t => '<span class="lp" title="' + PIECE_NAMES[t] + '">' + art({ t, c }) + (counts[t] > 1 ? '×' + counts[t] : '') + '</span>').join('') + '</div></div>';
+    }
+    box.innerHTML = html;
+    box.querySelectorAll('select').forEach(s => s.onchange = () => {
+      const [field, c] = s.dataset.k.split(':'), pr = S.profile[c];
+      pr[field] = s.value || null;
+      if (field !== 'house') { const u = unlocked(pr); if (!u.includes(pr.house)) pr.house = u[0] || null; }
+      newGame();
+    });
+  }
+  function sel3(field, c, label, opts, val, dis, isDisabled) {
+    return '<label>' + label + '<select id="p-' + field + '-' + c + '" data-k="' + field + ':' + c + '"' + (dis ? ' disabled' : '') + '>' +
+      (field === 'house' && !val ? '<option value="">None unlocked</option>' : '') +
+      opts.map(([v, t]) => '<option value="' + v + '"' + (v === val ? ' selected' : '') + (isDisabled && isDisabled(v) ? ' disabled' : '') + '>' + t + '</option>').join('') + '</select></label>';
+  }
+
+  // ---------- status, log ----------
+  function renderStatus() {
+    const el = document.getElementById('status'); let h = '';
+    if (G.result) {
+      const R = G.result;
+      const t = R.kind === 'mate' ? 'Checkmate. ' + SIDE[R.winner] + ' wins.' : R.kind === 'resign' ? SIDE[R.loser] + ' resigns. ' + SIDE[AG.opp(R.loser)] + ' wins.' : R.kind === 'time' ? SIDE[R.loser] + "'s clock ran out. " + SIDE[AG.opp(R.loser)] + ' wins.' :
+        R.kind === 'stalemate' ? 'Stalemate. Draw.' : R.kind === 'fifty' ? 'Draw by the 50-move rule.' : R.kind === 'repetition' ? 'Draw by threefold repetition.' : 'Draw: not enough material to mate.';
+      h = '<span class="pill end">' + t + '</span>';
+    } else {
+      h = '<span class="pill">' + (thinking ? 'The Watcher is thinking…' : NET ? (NET.side === G.turn ? 'Your move' : esc(sideName(G.turn)) + ' to move') : SIDE[G.turn] + ' to move') + '</span>';
+      if (AG.inCheck(G.board, G.turn)) h += '<span class="pill check">Check on the Magus</span>';
+      if (NET && TB) h += TB === NET.side ? '<span class="pill">Takeback asked. Waiting for ' + esc(sideName(AG.opp(TB))) + '…</span>'
+        : NET.side ? '<span class="pill ask">' + esc(sideName(TB)) + ' asks to take back their last move <button class="btn" id="tb-yes">Allow</button><button class="btn" id="tb-no">Decline</button></span>'
+        : '<span class="pill">' + esc(sideName(TB)) + ' asked for a takeback</span>';
+      if (S.mode === 'mystical') {
+        const n = G.moveNo[G.turn] + 1;
+        h += '<span class="pill">Move ' + n + (n < AG.SPELL_START ? ' · spells wake on move ' + AG.SPELL_START : ' · spells awake') + '</span>';
+      }
+      if (G.foresight) h += '<span class="pill" style="border-color:var(--magenta)">Foresight: pink dots mark enemy reach, pink frames mark pieces left hanging</span>';
+    }
+    el.innerHTML = h;
+  }
+  function renderLog() {
+    const el = document.getElementById('log'); let rows = [], cur = null, n = 0;
+    for (const e of G.log) {
+      if (e.c === 'w' || !cur) { cur = { n: ++n, w: '', b: '' }; rows.push(cur); }
+      const t = e.spell ? '<span class="s">' + e.text + '</span>' : e.text;
+      if (e.c === 'w') cur.w = t; else cur.b = t;
+    }
+    el.innerHTML = rows.length ? rows.map(r => '<span class="n">' + r.n + '.</span><span>' + r.w + '</span><span>' + r.b + '</span>').join('') : '<span></span><span class="note" style="grid-column:span 2">No moves yet.</span>';
+    el.scrollTop = el.scrollHeight;
+  }
+
+  // ---------- dialog ----------
+  const dlg = document.getElementById('dlg');
+  function choose(title, items, c, cb) {
+    document.getElementById('dlg-title').textContent = title;
+    const box = document.getElementById('dlg-choices');
+    box.innerHTML = items.map(it => '<button data-t="' + it.t + '">' + art({ t: it.t, c }) + it.label + '</button>').join('');
+    box.querySelectorAll('button').forEach(b => b.onclick = () => { dlg.close(); cb(b.dataset.t); });
+    dlg.showModal();
+  }
+  dlg.addEventListener('cancel', () => { if (cast) { cast.picked.pop(); render(); } });
+
+  // ---------- controls ----------
+  function renderControls() {
+    for (const b of document.querySelectorAll('.seg.mode button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.mode));
+    for (const b of document.querySelectorAll('.seg.opp button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.opp));
+    document.getElementById('lvl-wrap').hidden = S.opp !== 'ai';
+    document.getElementById('lvl').value = String(S.lvl);
+    const look = NET && NET.look;
+    document.getElementById('style').value = look ? look.pieces : S.style; document.getElementById('board-skin').value = look ? look.board : S.board;
+    document.getElementById('style').disabled = document.getElementById('board-skin').disabled = !!look;
+    applyBoard();
+  }
+  document.querySelectorAll('.seg.mode button').forEach(b => b.onclick = () => { if (S.mode !== b.dataset.v) { S.mode = b.dataset.v; newGame(); } });
+  document.querySelectorAll('.seg.opp button').forEach(b => b.onclick = () => { if (S.opp !== b.dataset.v) { S.opp = b.dataset.v; S.flipped = false; newGame(); } });
+  document.getElementById('lvl').onchange = e => { S.lvl = +e.target.value; render(); };
+  document.getElementById('style').onchange = e => { S.style = e.target.value; render(); renderBook(); };
+  document.getElementById('board-skin').onchange = e => { S.board = e.target.value; render(); };
+  if (EMBED) { const sb = document.getElementById('sound'); sb.hidden = false; sb.onclick = () => { try { parent.postMessage({ oracleSound: 1 }, location.origin); } catch (e) {} }; }
+  document.getElementById('newgame').onclick = () => { if (!NET) newGame(); };
+  document.getElementById('flip').onclick = () => { S.flipped = !S.flipped; renderBoard(); };
+  document.getElementById('takeback').onclick = askTakeback;
+  document.getElementById('addtime').onclick = addTime;
+  document.getElementById('status').addEventListener('click', e => { if (e.target.id === 'tb-yes') answerTakeback(true); if (e.target.id === 'tb-no') answerTakeback(false); });
+  document.getElementById('clock').onchange = e => { clockKey = e.target.value; if (!NET) newGame(); };
+  document.getElementById('resign').onclick = () => { if (G.result || (NET && !NET.side)) return; const loser = NET ? NET.side : S.opp === 'ai' ? 'w' : G.turn; G.result = { kind: 'resign', loser }; emit({ k: 'rs', c: loser }); cast = null; sel = null; render(); };
+
+  // ---------- spellbook + legend ----------
+  function renderBook() {
+    let html = '<article class="house" style="--hc:#F2B63C"><h3>Every player</h3><div class="host">Universal rite · Mystical mode</div><dl><dt>' + SPELLS.transmute.name + '<small>Uses your turn</small></dt><dd>' + SPELLS.transmute.text + '</dd></dl></article>';
+    for (const k of Object.keys(HOUSES)) {
+      const H = HOUSES[k];
+      html += '<article class="house" style="--hc:' + H.color + '"><h3>' + H.emoji + ' ' + H.short + '</h3><div class="host">' + (H.host ? 'Host: ' + H.host : H.name) + '</div><dl>' +
+        H.spells.map(id => '<dt>' + SPELLS[id].name + '<small>' + (SPELLS[id].free ? 'Free action' : 'Uses your turn') + '</small></dt><dd>' + SPELLS[id].text.replace(/^Free action\. /, '') + '</dd>').join('') + '</dl></article>';
+    }
+    document.getElementById('book').innerHTML = html;
+    const L = [['k', 'The Magus', 'Moves like a king. Checkmate the enemy Magus to win.'], ['q', 'Quintessence', 'The fifth element. Moves like a queen.'], ['r', 'Earth', 'Moves like a rook.'], ['b', 'Air', 'Moves like a bishop.'], ['n', 'Fire', 'Moves like a knight and leaps over pieces.'], ['p', 'Lead', 'Moves like a pawn. Reach the far rank and it transmutes.']];
+    document.getElementById('legend').innerHTML = L.map(([t, n, d]) => '<div>' + art({ t, c: 'w' }) + '<p style="margin:0"><b>' + n + '</b><br><span>' + d + '</span></p></div>').join('');
+  }
+  const tabs = ['book', 'rules', 'houses'];
+  tabs.forEach(t => document.getElementById('t-' + t).onclick = () => tabs.forEach(x => { document.getElementById('t-' + x).setAttribute('aria-selected', String(x === t)); document.getElementById('p-' + x).hidden = x !== t; }));
+
+  // ---------- boot ----------
+  function start(data) {
+    try { const saved = JSON.parse(localStorage.getItem('ag-settings-v2') || 'null'); if (saved) Object.assign(S, saved); } catch (e) {}
+    if (data && data.S) S = data.S;
+    renderBook();
+    if (data && data.G) { G = data.G; render(); } else newGame();
+  }
+  window.claude?.hot?.snapshot?.(() => ({ S, G }));
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>

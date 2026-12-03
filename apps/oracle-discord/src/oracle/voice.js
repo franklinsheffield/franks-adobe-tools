@@ -11,12 +11,12 @@ export const GREETINGS = [
   "{name}… I felt you on the stairs. Choose your oracle, and we begin.",
 ];
 
-const ASK = {
+export const ASK = {
   cast: ["Hold your question in your mind, {name}, then speak it to me.", "Name what troubles you. The {system} will answer."],
   birth: ["Tell me when and where you first drew breath, {name}.", "Your first breath set the pattern. Give me its hour and place."],
 };
 
-const OPEN = {
+export const OPEN = {
   iching: ["The coins are falling, {name}… sun, moon, sun…", "Six times the coins have turned. The lines are drawn."],
   tarot: ["I shuffle, {name}. Cut the deck in your mind… there. The cards are coming.", "The deck has been shuffled, cut and dealt. Let us turn them."],
   lenormand: ["Thirty-six little pictures, {name}, and they speak in pairs. Listen…", "The cards are down. Read them like words in a sentence."],
@@ -33,14 +33,14 @@ const OPEN = {
   celtic: ["The old grove rustles, {name}. One tree leans toward you…", "Among the thirteen moons, your tree is clear."],
 };
 
-const REVEAL = [
+export const REVEAL = [
   "The mist parts, {name}… **{result}**.",
   "There. Do you see it? **{result}**.",
   "It is written in the glass: **{result}**.",
   "The oracle has spoken, {name}: **{result}**.",
 ];
 
-const CLOSE = [
+export const CLOSE = [
   "Sit with it. The meaning ripens slowly.",
   "Take what serves you and leave the rest on the table.",
   "Return when the question changes.",

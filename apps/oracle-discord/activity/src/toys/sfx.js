@@ -1,12 +1,12 @@
-// Sounds for the House toys, synthesised with Web Audio (no audio files). Follows the Chamber's mute button
+// Sounds for the House toys, synthesised with Web Audio (no audio files). Follows the Chamber's Sound FX switch and volume
 // (voice-sfx.js isMuted); every sound starts from a click or tap.
-import { isMuted } from "../voice-sfx.js";
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ac = null, bus = null;
 function ready() {
   if (isMuted()) return null;
   try {
-    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(ac.destination); }
+    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(fxOut(ac)); }
     if (ac.state === "suspended") ac.resume();
     return ac;
   } catch { return null; }

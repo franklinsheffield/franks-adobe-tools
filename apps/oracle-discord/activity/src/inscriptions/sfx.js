@@ -1,13 +1,13 @@
 // Inscription Tray sound effects, synthesised with Web Audio (no audio files): a drawer sliding open, a stone set in
 // the tray, a quill scratch for a test, a page turn, the wax-seal thump when a script is filed, right and wrong chimes,
-// a tick for the speed round, coins and a finale. Follows the Chamber's mute button (voice-sfx.js isMuted).
-import { isMuted } from "../voice-sfx.js";
+// a tick for the speed round, coins and a finale. Follows the Chamber's Sound FX switch and volume (chamber-sfx.js).
+import { fxMuted as isMuted, fxOut } from "../chamber-sfx.js"; // the Sound FX switch and volume
 
 let ac = null, bus = null;
 function ready() {
   if (isMuted()) return null;
   try {
-    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(ac.destination); }
+    if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ac = new AC(); bus = ac.createGain(); bus.gain.value = 0.22; bus.connect(fxOut(ac)); }
     if (ac.state === "suspended") ac.resume();
     return ac;
   } catch { return null; }

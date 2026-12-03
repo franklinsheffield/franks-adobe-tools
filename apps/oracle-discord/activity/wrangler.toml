@@ -29,5 +29,11 @@ new_sqlite_classes = ["Tables"]
 
 # Secrets (set by the deploy workflow): ORACLE_KEY, DISCORD_CLIENT_SECRET (optional until sign-in is set up)
 
+# Daily at 13:17 UTC (6:17 AM Phoenix): end Essence passes that ran out (worker.mjs scheduled).
+[triggers]
+crons = ["17 13 * * *"]
+
+# Secrets added for the one-Essence wallet: AIRTABLE_TOKEN (read-only, Social data base), WALLET_KEY (Trial runner grants)
+
 [observability]
 enabled = true

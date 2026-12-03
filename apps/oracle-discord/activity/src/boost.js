@@ -9,8 +9,8 @@ export const BOOST_THANKS = [
   "A boost! {name}, the whole Chamber just got brighter, and so did my eye. Take 💎 500 Essence. Thank you, truly.",
   "The spirits are whispering your name, {name}. Something about a boost? Thank you. 💎 500 Essence is yours.",
 ];
-/** A smaller hello when a booster comes back. */
-export const BOOSTER_HELLO = ["Welcome back, {name}. Still boosting the server. I see you, and I'm grateful. 💜", "{name}, our booster! The candles burn a little taller when you walk in. 💜"];
+/** A smaller hello when a booster comes back. It follows her greeting, so it never says "welcome" again. */
+export const BOOSTER_HELLO = ["{name}, still boosting the server. I see you, and I'm grateful. 💜", "{name}, our booster! The candles burn a little taller when you walk in. 💜"];
 
 /** Read a member's boost from their guild member record. Returns ISO time or null. */
 export const boostSince = (member) => (member && typeof member.premium_since === "string" ? member.premium_since : null);

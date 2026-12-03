@@ -3,6 +3,7 @@
 //   node scripts/play-posts.js send   posts each card (or edits the one already there) and pins it. Re-runnable.
 import { HOSTS } from "../activity/src/hosts/index.js";
 import { playPosts, isPlayCard } from "../src/play-posts.js";
+import { BOARD_GAMES } from "../activity/src/boardroom/room.js";
 const mode = process.argv[2], GUILD = process.env.GUILD_ID || "1530029383404884069", token = process.env.DISCORD_BOT_TOKEN;
 if (!["plan", "send"].includes(mode)) { console.error("usage: play-posts.js plan|send"); process.exit(2); }
 if (!token) { console.error("DISCORD_BOT_TOKEN missing"); process.exit(1); }
@@ -20,7 +21,7 @@ const me = await api("/users/@me"), chans = await api(`/guilds/${GUILD}/channels
 for (const w of chans.filter((x) => x.type === 4 && / Wing$/.test(x.name)))
   for (const c of chans.filter((x) => x.parent_id === w.id)) console.log(`wing ${w.name}: #${c.name} (type ${c.type}) = ${c.id}`);
 const link = (c, m) => `https://discord.com/channels/${GUILD}/${c}/${m}`;
-for (const { channelId, label, body } of playPosts(HOSTS)) {
+for (const { channelId, label, body } of playPosts(HOSTS, BOARD_GAMES.filter((g) => g.status === "live"))) {
   const ch = chans.find((c) => c.id === channelId);
   if (!ch) { console.warn(`::warning::${label} (${channelId}) not found; skipped`); continue; }
   const pins = await api(`/channels/${channelId}/pins`).catch(() => []), recent = await api(`/channels/${channelId}/messages?limit=50`).catch(() => []);

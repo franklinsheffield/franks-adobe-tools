@@ -8,13 +8,25 @@
 //   POST /api/boost  Bearer <access_token> { guildId } -> { boosting, fresh, reward }  (server boosts pay Essence once each)
 //   GET/POST /api/party/<star|meteor>  Bearer <access_token> { add } -> the shared Star Party / meteor count (src/starparty/shared.js)
 //   POST /api/level  Bearer <access_token> { guildId } -> { gate, grant, founding, roles }  (House gate + bot role sync, src/levels.js)
+//   GET  /api/wallet  Bearer <access_token> -> { credits }  (Essence earned outside the game: Scholar's Path, Trial prizes; src/wallet.js)
+//   POST /api/wallet/grant  x-wallet-key: WALLET_KEY { userId, key, amount } -> { ok, fresh }  (Trial runner and staff)
+//   POST /api/pass  Bearer <access_token> { item, guildId } -> { ok, until, progress }  (buy a pass, e.g. Pixel Scape, with Essence)
+//   GET  /api/board-want  Bearer <access_token> -> { game }  (the game picked in the forum, opened once in #board-room; then forgotten)
+//   GET  /api/forum-game?channel=<thread id>  Bearer <access_token> -> { game }  (the ♟-board-room-games post the Activity was launched from)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
+import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
 import { Tables, tableRoute } from "./tables.mjs";
 export { Tables };
 import { settleBoost } from "./src/boost.js";
 import { partyKey, addToParty, partyView } from "./src/starparty/shared.js";
 import { grantFor, rolesWanted, rolesDiff } from "./src/levels.js";
+import { liveJob, overCap, monthOf, dayOf, LIVE_MODEL } from "./src/livevoice.js";
+import { castOf } from "./src/voices.js";
+import CAST from "./voice/cast.json" with { type: "json" };
+import { gameOfMessage, BOARD_WANT } from "../src/board-forum.js";
+import { join as wagerJoin, report as wagerReport, settle as wagerSettle, view as wagerView, recOf as wagerRec } from "./src/boardroom/wagers.js";
+import { rankOf } from "./src/game.js";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -120,6 +132,7 @@ export async function levelSync(env, userId, guildId, fetchImpl = fetch) {
   const member = r && r.ok ? await r.json().catch(() => null) : null;
   if (!member) return out;
   const scholar = env.PROFILES ? await env.PROFILES.get("scholar:" + userId, "json").catch(() => null) : null;
+  out.scholar = Number(scholar) || 0; // Scholar's Path points: Magus (MAGUS_POINTS) opens every House in the Board Room
   Object.assign(out, grantFor({ userId, joinedAt: member.joined_at, switchAt: env.SWITCH_AT, scholarPoints: Number(scholar) || 0, grants: parse(env.LEVEL_GRANTS, {}) }));
   const ids = parse(env.ROLE_IDS, null);
   if (!gate || !ids || !env.PROFILES) return out;
@@ -133,6 +146,172 @@ export async function levelSync(env, userId, guildId, fetchImpl = fetch) {
   }
   out.roles = { added: diff.add.length, removed: diff.remove.length, failed };
   return out;
+}
+
+
+/** ---- One Essence (src/wallet.js) ----
+ *  Scholar's Path points come from the bot's Airtable mirror (Members table: Discord id, lifetime points), cached for an
+ *  hour in KV "scholar:all"; each member's total is also kept in "scholar:<id>" for the House gate. Env: AIRTABLE_TOKEN
+ *  (read-only token for the Social data base). Other credits: KV "credits:<id>" = { items: { key: amount } }. */
+const AT = { base: "appvyWc7chBbKdt6P", table: "tblAMCtKSeGzB4L0s", id: "fldesYdggzAXYxxSv", points: "fldREwFg1NDvE2ZiV" };
+export async function scholarPoints(env, userId, fetchImpl = fetch, now = Date.now()) {
+  if (!env.PROFILES) return 0;
+  let all = await env.PROFILES.get("scholar:all", "json").catch(() => null);
+  if ((!all || now - (all.at || 0) > 3600000) && env.AIRTABLE_TOKEN) {
+    const map = {}; let offset = "", ok = true;
+    for (let i = 0; i < 20; i++) {
+      const u = `https://api.airtable.com/v0/${AT.base}/${AT.table}?pageSize=100&returnFieldsByFieldId=true&fields%5B%5D=${AT.id}&fields%5B%5D=${AT.points}${offset ? "&offset=" + encodeURIComponent(offset) : ""}`;
+      const r = await fetchImpl(u, { headers: { authorization: "Bearer " + env.AIRTABLE_TOKEN } }).catch(() => null);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      if (!j) { ok = false; break; }
+      for (const rec of j.records || []) { const f = rec.fields || {}, id = String(f[AT.id] || ""); if (/^\d{5,25}$/.test(id)) map[id] = Math.max(0, Math.floor(Number(f[AT.points]) || 0)); }
+      if (!j.offset) break; offset = j.offset;
+    }
+    if (ok) { all = { at: now, m: map }; await env.PROFILES.put("scholar:all", JSON.stringify(all)); }
+  }
+  const pts = (all && all.m && all.m[userId]) || 0;
+  if (pts) await env.PROFILES.put("scholar:" + userId, JSON.stringify(pts)).catch(() => {});
+  return pts;
+}
+export async function walletCredits(env, userId, fetchImpl = fetch) {
+  const kv = env.PROFILES ? (await env.PROFILES.get("credits:" + userId, "json").catch(() => null)) || {} : {};
+  const items = { ...(kv.items || {}) }, sp = await scholarPoints(env, userId, fetchImpl);
+  if (sp > 0) items["scholars-path"] = sp;
+  return items;
+}
+/** Staff and the Trial runner pay Essence in: each key is paid once (a repeat with the same key changes nothing). */
+export async function grantCredit(env, g) {
+  if (!validGrant(g)) return { ok: false, error: "bad grant" };
+  const k = "credits:" + g.userId, doc = (await env.PROFILES.get(k, "json")) || { items: {} };
+  doc.items = doc.items || {};
+  if (doc.items[g.key] != null) return { ok: true, fresh: false };
+  doc.items[g.key] = g.amount; await env.PROFILES.put(k, JSON.stringify(doc));
+  return { ok: true, fresh: true };
+}
+/** Buy a pass from the member's saved progress (the client saves first), then give the role. */
+export async function buyPassFor(env, userId, id, guildId, fetchImpl = fetch, now = Date.now()) {
+  const it = PASSES[id]; if (!it) return { ok: false, error: "no such pass" };
+  if (!env.DISCORD_BOT_TOKEN || !/^\d{5,25}$/.test(String(guildId || "")) || (env.GUILD_ID && String(guildId) !== String(env.GUILD_ID))) return { ok: false, error: "passes work inside the Science is Magic server" };
+  const key = "progress:" + userId, p = await env.PROFILES.get(key, "json");
+  if (!p || p.v !== 1) return { ok: false, error: "sign in first" };
+  const r = buyPass(p, id, now); if (!r.ok) return r;
+  const x = await fetchImpl(`https://discord.com/api/v10/guilds/${guildId}/members/${userId}/roles/${it.role}`, { method: "PUT", headers: { authorization: "Bot " + env.DISCORD_BOT_TOKEN, "x-audit-log-reason": "Essence pass: " + it.name } }).catch(() => null);
+  if (!x || !x.ok) return { ok: false, error: "the role could not be given, nothing was spent" };
+  await env.PROFILES.put(key, JSON.stringify(p));
+  const ik = "passes:" + id, idx = (await env.PROFILES.get(ik, "json")) || {};
+  idx[userId] = r.until; idx._guild = String(guildId); await env.PROFILES.put(ik, JSON.stringify(idx));
+  return { ok: true, until: r.until, progress: p };
+}
+/** Daily: take the role back from passes that ran out, unless the member is boosting (boosters keep Pixel Scape). */
+export async function expirePasses(env, fetchImpl = fetch, now = Date.now()) {
+  const out = { removed: 0, kept: 0 };
+  if (!env.PROFILES || !env.DISCORD_BOT_TOKEN) return out;
+  for (const [id, it] of Object.entries(PASSES)) {
+    const ik = "passes:" + id, idx = (await env.PROFILES.get(ik, "json")) || {}, guild = idx._guild;
+    if (!guild) continue;
+    const people = { ...idx }; delete people._guild;
+    for (const uid of expired(people, now)) {
+      const base = `https://discord.com/api/v10/guilds/${guild}/members/${uid}`, auth = { authorization: "Bot " + env.DISCORD_BOT_TOKEN };
+      const m = await fetchImpl(base, { headers: auth }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (m && m.premium_since) { out.kept++; } else { await fetchImpl(`${base}/roles/${it.role}`, { method: "DELETE", headers: { ...auth, "x-audit-log-reason": "Essence pass ended: " + it.name } }).catch(() => null); out.removed++; }
+      delete idx[uid];
+    }
+    await env.PROFILES.put(ik, JSON.stringify(idx));
+  }
+  return out;
+}
+
+/** POST /api/voice { role, tpl }: a line with no recording, voiced live and kept in KV (src/livevoice.js). Signed-in
+ *  members only, under a monthly cap for the whole server and a daily cap per member, so it can't outspend the plan. */
+async function liveVoice(req, env, fetchImpl = fetch) {
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  if (!env.ELEVENLABS_KEY || !env.PROFILES) return json({ error: "live voice is off" }, 503);
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+  const job = liveJob(await req.json().catch(() => null));
+  if (job.error) return json({ error: job.error }, 400);
+  // The audio itself is fetched with GET from this origin (Discord's frame allows media only from 'self', not blob:).
+  const done = () => json({ url: `api/voice/${job.role.replace(":", "-")}/${job.key.split(":").pop()}.mp3` });
+  if (await env.PROFILES.get(job.key, "stream").then((b) => (b ? (b.cancel(), true) : false))) return done();
+  const me = await whoIs(token, fetchImpl);
+  if (!me || !me.id) return json({ error: "sign in first" }, 401);
+  const voiceId = CAST[job.role]; if (!voiceId) return json({ error: "no voice cast" }, 404);
+  const mk = "ttsuse:" + monthOf(), dk = `ttsuse:${dayOf()}:${me.id}`;
+  const usage = { month: Number(await env.PROFILES.get(mk)) || 0, day: Number(await env.PROFILES.get(dk)) || 0 };
+  const cap = overCap(job.text.length, usage, { month: Number(env.TTS_MONTH_CHARS) || undefined, day: Number(env.TTS_DAY_CHARS) || undefined });
+  if (cap) return json({ error: "cap", cap }, 429);
+  const r = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`, { method: "POST",
+    headers: { "content-type": "application/json", accept: "audio/mpeg", "xi-api-key": env.ELEVENLABS_KEY },
+    body: JSON.stringify({ text: job.text, model_id: LIVE_MODEL, voice_settings: castOf(job.role).settings }) });
+  if (!r.ok) { console.error("live voice", r.status, (await r.text()).slice(0, 200)); return json({ error: "voice failed" }, 502); }
+  const buf = await r.arrayBuffer();
+  await Promise.all([env.PROFILES.put(job.key, buf), env.PROFILES.put(mk, String(usage.month + job.text.length), { expirationTtl: 60 * 60 * 24 * 40 }),
+    env.PROFILES.put(dk, String(usage.day + job.text.length), { expirationTtl: 60 * 60 * 48 })]);
+  return done();
+}
+/** GET /api/voice/<role>/<key>.mp3: a live line already voiced and kept. Free to read; nothing is generated here. */
+async function keptVoice(path, env) {
+  const m = path.match(/^\/api\/voice\/([a-z]+)-([a-z0-9-]+)\/([a-z0-9]{1,13})\.mp3$/);
+  if (!m || !env.PROFILES) return json({ error: "not found" }, 404);
+  const b = await env.PROFILES.get(`tts:${m[1]}:${m[2]}:${m[3]}`, "arrayBuffer");
+  return b ? new Response(b, { headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=31536000, immutable" } }) : json({ error: "not found" }, 404);
+}
+
+/** Which Board Room game a ♟-board-room-games post is for. A forum post's thread id is also its first message's id, and that
+ * message (posted by our bot, scripts/board-forum.js) carries a button "house:play:<game>". Cached in KV for a day. */
+export async function forumGame(env, channelId, fetchImpl = fetch) {
+  if (!env.DISCORD_BOT_TOKEN || !/^\d{5,25}$/.test(String(channelId || ""))) return null;
+  const key = "forumgame:" + channelId;
+  if (env.PROFILES) { const hit = await env.PROFILES.get(key, "json"); if (hit) return hit.game; }
+  const r = await fetchImpl(`https://discord.com/api/v10/channels/${channelId}/messages/${channelId}`, { headers: { authorization: "Bot " + env.DISCORD_BOT_TOKEN } }).catch(() => null);
+  const m = r && r.ok ? await r.json().catch(() => null) : null;
+  const game = m && m.author && String(m.author.id) === String(env.DISCORD_APP_ID) ? gameOfMessage(m) : null;
+  if (env.PROFILES) await env.PROFILES.put(key, JSON.stringify({ game }), { expirationTtl: game ? 86400 : 3600 });
+  return game;
+}
+
+/** The game a member picked with a forum post's Enter button (worker/index.js stores it for 15 minutes). Read once, then cleared. */
+export async function boardWant(env, userId) {
+  if (!env.PROFILES || !userId) return null;
+  const w = await env.PROFILES.get(BOARD_WANT + userId, "json");
+  if (w) await env.PROFILES.delete(BOARD_WANT + userId);
+  return (w && w.game) || null;
+}
+
+/** Battle Grounds House wagers (src/boardroom/wagers.js): earned House points only, never bought or turned into Essence.
+ *  GET /api/wager: your points (settles any match whose results are in). POST /api/wager/join { matchId, game, amount, house, opp }
+ *  when a ranked game starts; POST /api/wager/result { matchId, result } when it ends. Each member writes only their own record. */
+export async function wagerRoute(req, env, path, me, now = Date.now()) {
+  const K = env.PROFILES, rk = "hp:" + me.id;
+  const prog = await K.get("progress:" + me.id, "json"), rank = rankOf((prog && prog.xp) || 0).name;
+  const settleMine = async (rec) => {
+    const ids = Object.keys(wagerRec(rec, now).held), matches = {};
+    for (const id of ids) matches[id] = await K.get("wm:" + id, "json");
+    const out = wagerSettle(rec, matches, me.id, now);
+    for (const st of out.settled) if (st.house && st.houseDelta) { const hk = "hp:house:" + st.house, cur = (await K.get(hk, "json")) || { points: 0 }; cur.points += st.houseDelta; await K.put(hk, JSON.stringify(cur)); }
+    if (out.settled.length) await K.put(rk, JSON.stringify(out.rec));
+    return out;
+  };
+  if (path === "/api/wager") { const out = await settleMine(await K.get(rk, "json")); return { ...wagerView(out.rec, rank), rank, settled: out.settled }; }
+  if (req.method !== "POST") return { error: "POST only", status: 405 };
+  const b = await req.json().catch(() => ({})), matchId = String(b.matchId || "");
+  if (!/^[\w-]{4,60}$/.test(matchId)) return { error: "bad match", status: 400 };
+  if (path === "/api/wager/join") {
+    const r = wagerJoin(await K.get(rk, "json"), await K.get("wm:" + matchId, "json"), { me: me.id, matchId, amount: b.amount, house: b.house, opp: String(b.opp || ""), rank, game: b.game }, now);
+    if (r.error) return { error: r.error, status: 400 };
+    await K.put("wm:" + matchId, JSON.stringify(r.match), { expirationTtl: 60 * 60 * 24 * 14 }); await K.put(rk, JSON.stringify(r.rec));
+    return { ok: true, ...wagerView(r.rec, rank) };
+  }
+  if (path === "/api/wager/result") {
+    const r = wagerReport(await K.get("wm:" + matchId, "json"), me.id, String(b.result || ""));
+    if (r.error) return { error: r.error, status: 400 };
+    await K.put("wm:" + matchId, JSON.stringify(r.match), { expirationTtl: 60 * 60 * 24 * 14 });
+    const rec = await K.get(rk, "json"), out = wagerSettle(rec, { [matchId]: r.match }, me.id, now);
+    const mine = out.settled.find((x) => x.matchId === matchId);
+    if (mine) { await K.put(rk, JSON.stringify(out.rec)); if (mine.houseDelta) { const hk = "hp:house:" + mine.house, cur = (await K.get(hk, "json")) || { points: 0 }; cur.points += mine.houseDelta; await K.put(hk, JSON.stringify(cur)); } }
+    return { ok: true, settled: mine || null, ...wagerView(out.rec, rank) };
+  }
+  return { error: "not found", status: 404 };
 }
 
 export default {
@@ -171,8 +350,28 @@ export default {
       await env.PROFILES.put(key, JSON.stringify(p));
       return json({ ok: true });
     }
+    if (path === "/api/voice") return liveVoice(req, env);
+    if (path.startsWith("/api/voice/")) return keptVoice(path, env);
     if (path.startsWith("/api/daily/")) return daily(req, env, path.slice(11), url);
     if (path.startsWith("/api/party/")) return party(req, env, path.slice(11));
+    if (path === "/api/wallet/grant") {
+      if (req.method !== "POST") return json({ error: "POST only" }, 405);
+      if (!env.WALLET_KEY || req.headers.get("x-wallet-key") !== env.WALLET_KEY) return json({ error: "not allowed" }, 403);
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      const g = await req.json().catch(() => null);
+      const r = await grantCredit(env, g); return json(r, r.ok ? 200 : 400);
+    }
+    if (path === "/api/wallet" || path === "/api/pass") {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      if (path === "/api/wallet") return json({ credits: await walletCredits(env, me.id) });
+      if (req.method !== "POST") return json({ error: "POST only" }, 405);
+      const { item, guildId } = await req.json().catch(() => ({}));
+      const r = await buyPassFor(env, me.id, String(item || ""), guildId); return json(r, r.ok ? 200 : 400);
+    }
     if (path === "/api/boost") {
       if (req.method !== "POST") return json({ error: "POST only" }, 405);
       const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -182,6 +381,28 @@ export default {
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       const { guildId } = await req.json().catch(() => ({}));
       return json(await boostCheck(env, me.id, guildId));
+    }
+    if (path === "/api/wager" || path.startsWith("/api/wager/")) {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      const r = await wagerRoute(req, env, path, me); return json(r, r.status || 200);
+    }
+    if (path === "/api/board-want") {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      return json({ game: await boardWant(env, me.id) });
+    }
+    if (path === "/api/forum-game") {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      return json({ game: await forumGame(env, url.searchParams.get("channel")) });
     }
     if (path === "/api/level") {
       if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -204,4 +425,6 @@ export default {
     if (path === "/api/health") return json({ ok: true, signIn: !!env.DISCORD_CLIENT_SECRET, profiles: !!env.PROFILES, tables: !!env.TABLES });
     return env.ASSETS.fetch(req);
   },
+  // Daily (wrangler.toml [triggers]): end Essence passes that ran out.
+  async scheduled(_ev, env, ctx) { ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o)))); },
 };

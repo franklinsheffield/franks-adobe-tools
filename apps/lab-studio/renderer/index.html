@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lab Studio</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="mark"><span class="code">LS-11</span><span class="word">LAB STUDIO</span></div>
+  <nav class="tabs row" id="tabs">
+    <button data-mode="effects" class="on">Effects</button>
+    <button data-mode="print">Print Lab</button>
+  </nav>
+  <div class="row file-actions">
+    <button id="openBtn">Open</button>
+    <button id="exportBtn">Export</button>
+    <button id="layersBtn">Export layers</button>
+  </div>
+</header>
+
+<main class="main">
+  <aside class="side" id="side">
+    <!-- Effects mode -->
+    <section id="effectsPanel">
+      <div class="card">
+        <h2>Tool</h2>
+        <div class="tools" id="tools"></div>
+      </div>
+      <div class="card">
+        <h2>Look</h2>
+        <select id="look"></select>
+        <label class="field">Mix <input type="range" id="mix" min="0" max="100" value="100"><output id="mixOut">100</output></label>
+        <div class="row"><button id="resetBtn">Reset look</button><button id="compareBtn" title="Hold to see the original">Hold: original</button></div>
+      </div>
+      <div id="settings"></div>
+    </section>
+
+    <!-- Print mode -->
+    <section id="printPanel" hidden>
+      <div class="card">
+        <h2>Ink set</h2>
+        <select id="inkSet"></select>
+        <div id="inks"></div>
+        <div class="row"><button id="addInk">Add ink</button><button id="removeInk">Remove ink</button></div>
+      </div>
+      <div class="card">
+        <h2>Paper</h2>
+        <select id="paper"></select>
+      </div>
+      <div class="card">
+        <h2>Screen</h2>
+        <select id="screen"></select>
+        <label class="field">LPI <input type="range" id="lpi" min="10" max="120" value="45"><output id="lpiOut">45</output></label>
+        <label class="field">DPI <select id="dpi"><option>300</option><option selected>600</option><option>1200</option></select></label>
+        <label class="field">Print width (in) <input type="number" id="widthIn" min="0" max="40" step="0.25" value="0"><span class="hint">0 = pixel size</span></label>
+      </div>
+      <div class="card">
+        <h2>Checks</h2>
+        <ul id="warnings" class="warnings"></ul>
+      </div>
+      <div class="card">
+        <h2>Proof</h2>
+        <div class="row"><button data-view="proof" class="on">Overprint proof</button><button data-view="plates">Plates</button></div>
+      </div>
+    </section>
+  </aside>
+
+  <section class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="drop" id="drop"><div>Drop an image here<br><span>PNG, JPEG or WebP</span></div></div>
+    <div class="plates" id="plates" hidden></div>
+  </section>
+</main>
+
+<footer class="bottom">
+  <div class="row batch">
+    <button id="batchBtn">Batch folder</button>
+    <button id="watchBtn">Watch folder</button>
+  </div>
+  <div class="status"><span class="led" id="led"></span><span id="status">Open or drop an image to start.</span></div>
+</footer>
+
+<script>require(require("path").join(__dirname, "app.js"));</script>
+</body>
+</html>
