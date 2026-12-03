@@ -16,7 +16,8 @@ import { playCue } from "../chamber-sfx.js";
 import { reportResult } from "../rivals.js";
 import { gambitHouses } from "../gambit/room.js";
 import { hearFrame } from "./arcade-voice.js";
-import { isRanked, wagerView, wagerJoin, wagerResult, stakeHtml, settledLine } from "./wager-client.js";
+import { isRanked, wagerView, wagerJoin, wagerResult, dealHtml, settledLine } from "./wager-client.js";
+import { freshDeal, offer as dealOffer, accept as dealAccept, clearSeat, agreed, agreedStake, waitingOn } from "./deal.js";
 
 export const HN = { oracle: "🔮 Oracle Chamber", alchemist: "⚗️ Alchemist's House", observatory: "🔭 Observatory", seance: "🕯️ Séance Parlour", scriptorium: "🪶 Scriptorium" };
 export const SIDE = { w: "☀️ Sol", b: "🌙 Luna" };
@@ -155,7 +156,7 @@ ${FOLD_CSS}
       async function callLobby() {
         if (!table) {
           say("Setting out the board…"); ui(`<div class="note">Joining the call's table…</div>`);
-          try { table = await joinTable(cfg.game, state); net = { seats: { w: null, b: null }, houses: { w: null, b: null }, mode, opts, stake: 0, setup: null, acts: [], known: new Set(), turn: "w", over: false }; wire(); }
+          try { table = await joinTable(cfg.game, state); net = { seats: { w: null, b: null }, houses: { w: null, b: null }, mode, opts, stake: 0, deal: freshDeal(), setup: null, acts: [], known: new Set(), turn: "w", over: false }; wire(); }
           catch (e) { table = null; return practice(e.message || "Head-to-head games need a Discord voice call."); }
           if (ranked) wagerView(state).then((v) => { wv = v; if (alive() && net && !net.setup) seatScreen(); });
           net.known = new Set(table.members.map((m) => m.id));
@@ -168,6 +169,8 @@ ${FOLD_CSS}
         if (!table || !alive()) return;
         const isHost = table.isHost(), me = table.me.id, mine = ["w", "b"].find((s) => net.seats[s] === me), hs = houses();
         if (!hs.includes(myHouse)) myHouse = hs[0];
+        if (ranked) music("battle"); // Ranked on: the Battle Grounds plays inside the Board Room (Frank 03/12/2026)
+        const seatNames = { w: net.seats.w ? table.nameOf(net.seats.w) : SEAT.w, b: net.seats.b ? table.nameOf(net.seats.b) : SEAT.b }, ready = net.seats.w && net.seats.b && (!ranked || agreed(net.deal));
         say(isHost ? `You're hosting, ${state.name}. Two seats: ${SEAT.w} moves first. Start when both are taken.` : `Take a seat or watch. ${table.nameOf(table.host)} starts the game.`);
         const seat = (s) => { const who = net.seats[s]; return `<button class="c${who === me ? " main" : ""}" type="button" data-seat="${s}"><b>${SEAT[s]}</b> <span class="note">${who ? esc(table.nameOf(who)) + (net.mode === "mystical" && net.houses[s] ? " · " + HN[net.houses[s]] : "") : "empty"}</span></button>`; };
         const optsUi = isHost ? (cfg.options || []).map((o) => `<div class="choices">${o.choices.map(([v, l]) => `<button class="c${net.opts[o.key] === v ? " main" : ""}" type="button" data-opt="${o.key}" data-v="${esc(JSON.stringify(v))}">${esc(l)}</button>`).join("")}</div>`).join("")
@@ -177,19 +180,28 @@ ${FOLD_CSS}
           ${hs.length < 5 ? `<div class="note">You play as a House you have joined. Join all five and every House opens.</div>` : ""}
           ${isHost ? `<div class="choices"><button class="c${net.mode === "classical" ? " main" : ""}" type="button" data-mode="classical">Classic</button><button class="c${net.mode === "mystical" ? " main" : ""}" type="button" data-mode="mystical">Mystical</button></div>` : `<div class="note">Mode: ${net.mode === "mystical" ? "Mystical (House powers)" : "Classic (standard rules)"}</div>`}
           ${optsUi}
-          ${ranked ? stakeHtml({ isHost, stake: net.stake, view: wv, esc, sameHouse: !!(net.houses.w && net.houses.w === net.houses.b) }) : ""}
-          <div class="choices">${isHost ? `<button class="c main" type="button" id="fr-start" ${net.seats.w && net.seats.b ? "" : "disabled"}>${cfg.emoji} Start</button>` : ""}${mine ? `<button class="c" type="button" id="fr-stand">Stand up</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div>
+          ${ranked ? dealHtml({ deal: net.deal, mine, view: wv, esc, names: seatNames, sameHouse: !!(net.houses.w && net.houses.w === net.houses.b) }) : ""}
+          <div class="choices">${isHost ? `<button class="c main" type="button" id="fr-start" ${ready ? "" : "disabled"}>${cfg.emoji} Start</button>` : ""}${mine ? `<button class="c" type="button" id="fr-stand">Stand up</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div>
           ${inviteHtml(ctx, table, esc)}`);
         wireInvites(ctx, table, $, say, { room: cfg.id, label: `${cfg.emoji} ${cfg.label}` });
         $("fr-house").onchange = (e) => { myHouse = e.target.value; if (mine) sit(mine); };
         $("ui").querySelectorAll("[data-seat]").forEach((b) => (b.onclick = () => sit(b.dataset.seat)));
         $("ui").querySelectorAll("[data-mode]").forEach((b) => (b.onclick = () => { net.mode = mode = b.dataset.mode; pushLobby(); seatScreen(); }));
         $("ui").querySelectorAll("[data-opt]").forEach((b) => (b.onclick = () => { net.opts = opts = cleanOpts(cfg.options, { ...net.opts, [b.dataset.opt]: JSON.parse(b.dataset.v) }); pushLobby(); seatScreen(); }));
-        $("ui").querySelectorAll("[data-stake]").forEach((b) => (b.onclick = () => { net.stake = +b.dataset.stake || 0; pushLobby(); seatScreen(); }));
+        $("ui").querySelectorAll("[data-offer]").forEach((b) => (b.onclick = () => wager({ k: "offer", amount: +b.dataset.offer || 0 })));
+        if ($("fr-accept")) $("fr-accept").onclick = () => wager({ k: "accept" });
         if ($("fr-start")) $("fr-start").onclick = hostStart;
         if ($("fr-stand")) $("fr-stand").onclick = () => sit(null);
         $("fr-leave").onclick = () => practice();
         toFrame({ t: "lobby", you: mine ? youLabel(mine, net.mode, net.houses[mine] || myHouse) : null }); // the frame puts its practice board away (playtest 03/12/2026)
+      }
+      /** Your side of the wager: the host applies it, everyone else sends it to the host. */
+      function wager(m) {
+        if (table.isHost()) { hostWager(table.me.id, m); pushLobby(); seatScreen(); } else table.up(m);
+      }
+      function hostWager(from, m) {
+        const s = ["w", "b"].find((x) => net.seats[x] === from); if (!s || (net.setup && !net.over)) return;
+        net.deal = m.k === "offer" ? dealOffer(net.deal, s, m.amount) : m.k === "accept" ? dealAccept(net.deal, s) : net.deal;
       }
       function sit(side) {
         if (table.isHost()) { seatMember(table.me.id, side, myHouse); pushLobby(); seatScreen(); }
@@ -198,16 +210,17 @@ ${FOLD_CSS}
       function seatMember(id, side, house) {
         if (net.setup && !net.over) return;
         if (side && net.seats[side] && net.seats[side] !== id) return; // taken
-        for (const s of ["w", "b"]) if (net.seats[s] === id) { net.seats[s] = null; net.houses[s] = null; }
-        if (side === "w" || side === "b") { net.seats[side] = id; net.houses[side] = HN[house] ? house : "oracle"; }
+        for (const s of ["w", "b"]) if (net.seats[s] === id) { net.seats[s] = null; net.houses[s] = null; net.deal = clearSeat(net.deal, s); }
+        if (side === "w" || side === "b") { net.seats[side] = id; net.houses[side] = HN[house] ? house : "oracle"; net.deal = clearSeat(net.deal, side); }
       }
-      const pushLobby = () => { if (table && table.isHost()) table.to("*", { k: "lobby", seats: net.seats, houses: net.houses, mode: net.mode, opts: net.opts, stake: net.stake }); };
+      const pushLobby = () => { if (table && table.isHost()) table.to("*", { k: "lobby", seats: net.seats, houses: net.houses, mode: net.mode, opts: net.opts, deal: net.deal }); };
       const snap = () => table.snap({ seats: net.seats, houses: net.houses, mode: net.mode, opts: net.opts, setup: net.setup, acts: net.acts });
       function hostStart() {
         if (!net.seats.w || !net.seats.b) return say("Two players first.");
+        if (ranked && !agreed(net.deal)) return say(waitingOn(net.deal, { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }));
         if (ranked && net.houses.w === net.houses.b) return say("Ranked games are House against House: the two seats need different Houses. Turn Ranked off in the Board Room to play anyone.");
         net.setup = { mode: net.mode, houses: { ...net.houses }, opts: cleanOpts(cfg.options, net.opts), seed: Math.floor(Math.random() * 2 ** 31),
-          names: { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }, matchId: `${cfg.prefix}-` + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), ...(ranked ? { ranked: true, stake: net.stake || 0 } : {}) };
+          names: { w: table.nameOf(net.seats.w), b: table.nameOf(net.seats.b) }, matchId: `${cfg.prefix}-` + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8), ...(ranked ? { ranked: true, stake: agreedStake(net.deal) || 0 } : {}) };
         net.acts = []; net.turn = "w"; net.over = false;
         if (cfg.referee) { const { seed, ...setup } = net.setup; net.setup = null; return table.ref({ start: { game: cfg.game, setup, seats: net.seats } }); } // the server deals
         table.to("*", { k: "start", setup: net.setup, seats: net.seats }); snap(); syncFrame(); playing();
@@ -235,14 +248,14 @@ ${FOLD_CSS}
         ui(`<details class="fr-fold"><summary>⚔️ ${esc(cfg.label)} · ${SEAT.w} ${esc(st.names.w)} vs ${SEAT.b} ${esc(st.names.b)} <span class="note">· tap for the table</span></summary>${top()}<div class="note">${SEAT.w} ${esc(st.names.w)}${myst ? " · " + HN[st.houses.w] : ""} vs ${SEAT.b} ${esc(st.names.b)}${myst ? " · " + HN[st.houses.b] : ""}</div>
           ${(cfg.options || []).length ? `<div class="note">${esc(optLine())}</div>` : ""}
           <div class="choices">${table.isHost() ? `<button class="c" type="button" id="fr-new">New game, same table</button>` : ""}<button class="c" type="button" id="fr-leave">Leave the table</button></div></details>`);
-        if ($("fr-new")) $("fr-new").onclick = () => { if (cfg.referee) table.ref({ reset: true }); net.setup = null; net.acts = []; net.over = false; pushLobby(); table.to("*", { k: "reset" }); toFrame({ t: "offline" }); seatScreen(); };
+        if ($("fr-new")) $("fr-new").onclick = () => { if (cfg.referee) table.ref({ reset: true }); net.setup = null; net.acts = []; net.over = false; net.deal = freshDeal(); pushLobby(); table.to("*", { k: "reset" }); toFrame({ t: "offline" }); seatScreen(); };
         $("fr-leave").onclick = () => practice();
       }
       function wire() {
         table.on("members", ({ members }) => {
           if (!table.isHost()) return;
           const ids = new Set(members.map((m) => m.id));
-          if (!net.setup || net.over) for (const s of ["w", "b"]) if (net.seats[s] && !ids.has(net.seats[s])) { net.seats[s] = null; net.houses[s] = null; }
+          if (!net.setup || net.over) for (const s of ["w", "b"]) if (net.seats[s] && !ids.has(net.seats[s])) { net.seats[s] = null; net.houses[s] = null; net.deal = clearSeat(net.deal, s); }
           const fresh = members.filter((m) => !net.known.has(m.id)).map((m) => m.id); net.known = ids;
           pushLobby();
           if (net.setup && fresh.length && !cfg.referee) table.to(fresh, { k: "sync", setup: net.setup, seats: net.seats, acts: net.acts });
@@ -259,14 +272,15 @@ ${FOLD_CSS}
           if (table.isHost()) {
             if (m.k === "sit") { seatMember(from, m.side === "w" || m.side === "b" ? m.side : null, String(m.house || "")); pushLobby(); if (!net.setup) seatScreen(); }
             else if (m.k === "act") hostAct(from, m.a, false);
+            else if (m.k === "offer" || m.k === "accept") { hostWager(from, m); pushLobby(); if (!net.setup) seatScreen(); }
             else if (m.k === "sync?" && net.setup) table.to(from, { k: "sync", setup: net.setup, seats: net.seats, acts: net.acts });
             return;
           }
           if (from !== table.host) return;
-          if (m.k === "lobby") { net.seats = m.seats || net.seats; net.houses = m.houses || net.houses; net.mode = m.mode || net.mode; net.opts = m.opts || net.opts; net.stake = m.stake || 0; if (!net.setup) seatScreen(); }
+          if (m.k === "lobby") { net.seats = m.seats || net.seats; net.houses = m.houses || net.houses; net.mode = m.mode || net.mode; net.opts = m.opts || net.opts; net.deal = m.deal || freshDeal(); if (!net.setup) seatScreen(); }
           else if (m.k === "start" || m.k === "sync") { net.setup = m.setup; net.seats = m.seats || net.seats; net.acts = m.acts || []; net.over = false; syncFrame(); playing(); }
           else if (m.k === "act") { if (net.setup) { if (m.seq === net.acts.length) net.acts.push(m.a); toFrame({ t: "act", a: m.a, seq: m.seq }); } }
-          else if (m.k === "reset") { net.setup = null; net.acts = []; toFrame({ t: "offline" }); seatScreen(); }
+          else if (m.k === "reset") { net.setup = null; net.acts = []; net.deal = freshDeal(); toFrame({ t: "offline" }); seatScreen(); }
         });
         if (cfg.referee) table.on("ref", (x) => {
           if (!alive() || !x) return;
