@@ -1,0 +1,187 @@
+// Lab Live guest relay.
+//
+//  POST /api/room                 {room, guestKey, hostKey, name}  register a guest slot (first time only)
+//  POST /api/room/<id>/tally      {on}     X-Host-Key   guest sees LIVE / standby
+//  POST /api/room/<id>/talkback   {text}   X-Host-Key   message shown on the guest's screen
+//  GET  /api/room/<id>/status              X-Host-Key   {guest, receiver, guestName}
+//  GET  /g/<id>                   guest page (key in the #hash)
+//  GET  /r/<id>                   receiver page for the Lab Live browser source (host key in the #hash)
+//  GET  /ws/<id>?role=guest|receiver&key=...   signaling WebSocket
+import { GUEST_HTML, RECEIVER_HTML, COMMON_JS } from "./pages.mjs";
+
+const ROOM_RE = /^[A-Za-z0-9_-]{8,40}$/;
+const KEY_RE = /^[A-Za-z0-9_-]{16,80}$/;
+const MAX_MSG = 64 * 1024;
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+
+const html = (body) =>
+  new Response(body, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "permissions-policy": "camera=(self), microphone=(self)",
+      "referrer-policy": "no-referrer",
+    },
+  });
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const parts = url.pathname.split("/").filter(Boolean);
+
+    if (url.pathname === "/" || url.pathname === "")
+      return new Response("Lab Live guest relay", { headers: { "content-type": "text/plain" } });
+    if (url.pathname === "/common.js")
+      return new Response(COMMON_JS, { headers: { "content-type": "text/javascript", "cache-control": "no-store" } });
+
+    if (parts[0] === "g" && ROOM_RE.test(parts[1] || "")) return html(GUEST_HTML);
+    if (parts[0] === "r" && ROOM_RE.test(parts[1] || "")) return html(RECEIVER_HTML);
+
+    if (parts[0] === "api" && parts[1] === "room") {
+      if (parts.length === 2 && request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+        if (!ROOM_RE.test(body.room || "") || !KEY_RE.test(body.guestKey || "") || !KEY_RE.test(body.hostKey || ""))
+          return json({ error: "bad room or keys" }, 400);
+        return roomStub(env, body.room).fetch("https://room/register", {
+          method: "POST",
+          body: JSON.stringify({ guestKey: body.guestKey, hostKey: body.hostKey, name: String(body.name || "").slice(0, 60) }),
+        });
+      }
+      const id = parts[2];
+      if (!ROOM_RE.test(id || "")) return json({ error: "bad room" }, 400);
+      const action = parts[3];
+      if (!["tally", "talkback", "status"].includes(action)) return json({ error: "not found" }, 404);
+      const init = { method: request.method, headers: { "x-host-key": request.headers.get("x-host-key") || "" } };
+      if (request.method === "POST") init.body = await request.text();
+      return roomStub(env, id).fetch(`https://room/${action}`, init);
+    }
+
+    if (parts[0] === "ws" && ROOM_RE.test(parts[1] || "")) {
+      if (request.headers.get("upgrade") !== "websocket") return json({ error: "websocket only" }, 426);
+      return roomStub(env, parts[1]).fetch(`https://room/ws${url.search}`, request);
+    }
+
+    return json({ error: "not found" }, 404);
+  },
+};
+
+function roomStub(env, room) {
+  return env.ROOMS.get(env.ROOMS.idFromName(room));
+}
+
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export class GuestRoom {
+  constructor(state) {
+    this.state = state;
+  }
+
+  async keys() {
+    return (await this.state.storage.get("keys")) || null;
+  }
+
+  sockets(role) {
+    return this.state.getWebSockets(role);
+  }
+
+  send(role, msg) {
+    const text = JSON.stringify(msg);
+    for (const ws of this.sockets(role)) {
+      try { ws.send(text); } catch { /* closed */ }
+    }
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (path === "/register") {
+      const body = await request.json();
+      const existing = await this.keys();
+      if (existing) {
+        // Re-registering with the same keys is fine (Lab Live does it on every start).
+        if (safeEqual(existing.guestKey, body.guestKey) && safeEqual(existing.hostKey, body.hostKey)) {
+          if (body.name) await this.state.storage.put("keys", { ...existing, name: body.name });
+          return json({ ok: true });
+        }
+        return json({ error: "room taken" }, 409);
+      }
+      await this.state.storage.put("keys", { guestKey: body.guestKey, hostKey: body.hostKey, name: body.name || "" });
+      return json({ ok: true });
+    }
+
+    const keys = await this.keys();
+    if (!keys) return json({ error: "unknown room" }, 404);
+
+    if (path === "/ws") {
+      const role = url.searchParams.get("role");
+      const key = url.searchParams.get("key") || "";
+      const ok = (role === "guest" && safeEqual(key, keys.guestKey)) || (role === "receiver" && safeEqual(key, keys.hostKey));
+      if (!ok) return json({ error: "forbidden" }, 403);
+
+      // One guest and one receiver per room: a new connection replaces the old one.
+      for (const old of this.sockets(role)) {
+        try { old.close(4000, "replaced"); } catch { /* closed */ }
+      }
+      const pair = new WebSocketPair();
+      this.state.acceptWebSocket(pair[1], [role]);
+      const other = role === "guest" ? "receiver" : "guest";
+      pair[1].send(JSON.stringify({ type: "welcome", role, name: keys.name, tally: !!keys.tally, peer: this.sockets(other).length > 0 }));
+      this.send(other, { type: "peer-joined", role });
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+
+    if (!safeEqual(request.headers.get("x-host-key") || "", keys.hostKey)) return json({ error: "forbidden" }, 403);
+
+    if (path === "/status") {
+      return json({ guest: this.sockets("guest").length > 0, receiver: this.sockets("receiver").length > 0, name: keys.name, guestName: keys.guestName || "" });
+    }
+    if (path === "/tally") {
+      const { on } = await request.json().catch(() => ({}));
+      await this.state.storage.put("keys", { ...keys, tally: !!on });
+      this.send("guest", { type: "tally", on: !!on });
+      return json({ ok: true });
+    }
+    if (path === "/talkback") {
+      const { text } = await request.json().catch(() => ({}));
+      this.send("guest", { type: "talkback", text: String(text || "").slice(0, 280) });
+      return json({ ok: true });
+    }
+    return json({ error: "not found" }, 404);
+  }
+
+  async webSocketMessage(ws, message) {
+    if (typeof message !== "string" || message.length > MAX_MSG) return;
+    let msg;
+    try { msg = JSON.parse(message); } catch { return; }
+    const [role] = this.state.getTags(ws);
+    const other = role === "guest" ? "receiver" : "guest";
+    if (msg.type === "hello" && role === "guest" && typeof msg.name === "string") {
+      const keys = await this.keys();
+      await this.state.storage.put("keys", { ...keys, guestName: msg.name.slice(0, 60) });
+    }
+    // Relay signaling only; never anything else.
+    if (["offer", "answer", "ice", "hello", "bye", "restart"].includes(msg.type)) this.send(other, msg);
+  }
+
+  async webSocketClose(ws) {
+    const [role] = this.state.getTags(ws);
+    const other = role === "guest" ? "receiver" : "guest";
+    if (this.sockets(role).filter((s) => s !== ws).length === 0) this.send(other, { type: "peer-left", role });
+  }
+
+  async webSocketError(ws) {
+    await this.webSocketClose(ws);
+  }
+}
