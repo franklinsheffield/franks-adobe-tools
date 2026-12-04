@@ -27,7 +27,7 @@ Eight Photoshop panels for branding, print and merch work. They all share one lo
 | **Adobe Photoshop 2023 (v24.4) or newer** | [Download](https://www.adobe.com/products/photoshop.html) | [Download](https://www.adobe.com/products/photoshop.html) | Needs a Creative Cloud plan that includes Photoshop. Tested on Photoshop 2027 (v28). |
 | **Adobe Creative Cloud desktop app** | [Download](https://creativecloud.adobe.com/apps/download/creative-cloud) | [Download](https://creativecloud.adobe.com/apps/download/creative-cloud) | Installs Photoshop and installs the plugins when you double-click a `.ccx` file. |
 | **UXP Developer Tool** (only if double-click install fails) | Creative Cloud app > **Apps** > **All apps** > **Developer tools** | Same | Free Adobe app that loads plugins straight from a folder. [Adobe's guide](https://developer.adobe.com/photoshop/uxp/2022/guides/devtool/installation/) |
-| **Night Machine font** (recommended) | Get the `.otf` file from Frank | Same | The panels use it for titles and labels. Without it they still work and show your system font. Mac: double-click the file > **Install Font**. PC: right-click > **Install for all users**. Then restart Photoshop. |
+| **Orbitron font** (recommended) | In the download's `fonts` folder (`Orbitron-Regular.ttf`, `Orbitron-Bold.ttf`) | Same | Free font under the SIL Open Font License (`OFL-Orbitron.txt`). The panels use it for titles and labels. Without it they still work and show your system font. Mac: double-click the file > **Install Font**. PC: right-click > **Install for all users**. Then restart Photoshop. |
 
 Nothing else is needed. Batch Mock Brew's MP4 export uses Photoshop's built-in video renderer.
 
@@ -181,7 +181,7 @@ Settings are remembered. A log file is written to the Export folder. MP4 needs a
 
 - **Panel missing:** check **Plugins** > **Frank's … Brew**. If it isn't there, reinstall it (Option A, B or C).
 - **"Plugin can't be installed" on double-click:** use Option B or C. Our plugins aren't signed by the Adobe marketplace, and some setups block unsigned ones.
-- **Titles look plain:** install the Night Machine font (ask Frank for the file) and restart Photoshop.
+- **Titles look plain:** install the Orbitron font from the `fonts` folder and restart Photoshop.
 - **Apply is slow:** big images (6000 px or more) and heavy looks can take up to a minute. Work on a smaller copy while you experiment.
 - Anything else: send Frank a screenshot of the panel and of what you expected.
 
@@ -203,4 +203,4 @@ npm test
 npm run build      # writes dist/<tool>-<version>.ccx
 ```
 
-Style rules (black panels, thin white strokes, one neon per tool, Night Machine type, vertical scrolling) are enforced by the tests.
+Style rules (black panels, thin white strokes, one neon per tool, Orbitron type, vertical scrolling) are enforced by the tests.

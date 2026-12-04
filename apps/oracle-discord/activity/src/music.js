@@ -78,12 +78,12 @@ export function moveInPlaylist(p, id, d) {
 /** Battle music for a room: the hero tracks you own, or null (keep your playlist). */
 export const battleList = (p, roomId) => (BATTLE_ROOMS.includes(roomId) ? TRACKS.filter((t) => t.hero && hasTrack(p, t)).map((t) => t.id) : null);
 
-/** The Proving Hall's games (Frank 2026-11-30): dedicated music, like the battle rooms. The Board Room (the hub,
+/** The Board Room and Battle Grounds games (Frank 2026-11-30): dedicated music, like the battle rooms. The Board Room (the hub,
  *  practice, pass-and-play and games against The Watcher) plays thinking music; the Battle Grounds (a House against
  *  House game in a call) plays battle music, plus any hero tracks you own. These play whether or not you own the
  *  records, the way a House's opening song does; they are not added to your playlist. */
 export const BOARD_ROOMS = ["boardroom", "gambit", "codexclash"];
-/** Themes made for the Proving Hall (ElevenLabs Music, 2026-11-30, 90 s each). Not records: they are never sold,
+/** Themes made for Common Grounds (ElevenLabs Music, 2026-11-30, 90 s each). Not records: they are never sold,
  *  unlocked or put on a shelf, they just play in their rooms. */
 export const GAME_TRACKS = [
   { id: "board-room-theme", title: "The Board Room", icon: "♟️", label: "#2E1E68", ink: "#E2B04A", how: "game" },

@@ -9,7 +9,7 @@ import { maskShop } from "./masks.js";
 import { openImpostor } from "./impostor-room.js";
 import * as sfx from "./sfx.js";
 import { CANDLES, LEVELS, ALL, keyOf, perCandle, fieldPts, room as seanceOf, solvedCount, titleOf, nextTitle, ghostById, nextGhost, start, guessField, moreClue, usePick, whoIs, choices, guessName, settle, optionById, answersOf, PICK_COST, guessMethod, hintsFor, buyHint, HINT_COST, related, dailyPick, shareLine } from "./logic.js";
-import { canJoin, joinTable } from "../net.js";
+import { canJoin, soloWhy, joinTable } from "../net.js";
 import { GROUP_LEVELS, groupStart, groupGhost, groupAct, groupReward } from "./group.js";
 import { dailySeed, dailyState, finishDaily, postDaily, boardOf, boardHtml, dayNumber } from "../daily.js";
 
@@ -255,7 +255,7 @@ export const seance = {
     const gone = () => state.inRoom !== "seance" || !T;
     function leaveGroup() { if (T) { const t = T; T = null; G = null; t.leave(); } }
     async function group() {
-      if (!canJoin(state)) return say("Group séances need friends: open the Chamber inside a Discord voice call, and everyone who opens the Séance joins the same table.");
+      if (!canJoin(state)) return say(soloWhy("Group séances need friends: open the Chamber inside a Discord voice call, and everyone who opens the Séance joins the same table."));
       say("Joining the circle…");
       try { T = await joinTable("seance", state); } catch (e) { T = null; return say(`The circle won't form: ${e.message}`); }
       const t = T;

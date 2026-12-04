@@ -370,7 +370,7 @@
     "display": {
       "$type": "fontFamily",
       "$value": [
-        "Night Machine",
+        "Orbitron",
         "-apple-system",
         "Helvetica Neue",
         "sans-serif"

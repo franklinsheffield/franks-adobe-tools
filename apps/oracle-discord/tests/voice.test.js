@@ -30,7 +30,8 @@ test("the Voices shelf sells only human voices, each with a casting brief; nothi
 test("every personality and House host has its own human voice and spoken address", () => {
   for (const k of Object.keys(PERSONAS).filter((k) => PERSONAS[k])) { const c = PERSONA_VOICES[k]; assert.ok(c && c.brief && c.address && c.settings, k); }
   const hosts = Object.entries(HOST_VOICES).filter(([, v]) => v);
-  assert.equal(hosts.length, 4); for (const [id, h] of hosts) { assert.ok(h.brief && h.alts.length === 2 && h.address && h.archetype, id); }
+  assert.equal(hosts.length, 8); // four House hosts, the Morrow Twins, Juno Morrow and The Watcher
+  for (const [id, h] of hosts) { assert.ok(h.brief && h.alts.length === 2 && h.address && h.archetype, id); }
   const briefs = [...Object.values(PERSONA_VOICES), ...Object.values(HOST_VOICES), ...ORACLE_VOICES].filter(Boolean).map((v) => v.brief);
   assert.equal(new Set(briefs).size, briefs.length, "no two roles share a casting brief");
   assert.match(HOST_VOICES.alchemist.who, /she/); assert.match(HOST_VOICES.scriptorium.brief, /Gender-neutral/);
@@ -38,7 +39,7 @@ test("every personality and House host has its own human voice and spoken addres
   const all = [...briefs, ...Object.values(HOST_VOICES).filter(Boolean).flatMap((h) => h.alts)];
   for (const b of all) { assert.match(b, /^Native English, .+\. .+\. Studio quality\. Persona: .+\. Emotion: .+\. .{20,}/, b); assert.doesNotMatch(b, /reverb|echo|phone|tape|radio/i, b); }
   for (const r of ROLES) { const c = castOf(r); assert.ok(c.guidance >= 20 && c.guidance <= 45, r); assert.ok((c.preview || "").length >= 150, r + " preview is long enough to be stable"); }
-  assert.equal(ROLES.length, ORACLE_VOICES.length + 9 + 4);
+  assert.equal(ROLES.length, ORACLE_VOICES.length + 9 + 4 + 3 + 1); // + the Morrow Twins, Juno and The Watcher
 });
 
 test("roles: a personality's own lines first, then the House host, then the Oracle's voice", () => {

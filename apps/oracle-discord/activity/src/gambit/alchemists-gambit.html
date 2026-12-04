@@ -146,6 +146,19 @@ dialog h3 { font-family: var(--f-display); font-weight: 400; margin: 0 0 12px; c
 /* Sol's home ranks (1-2) warm, Luna's home ranks (7-8) cool: set by gb-sol / gb-luna classes from brandGambitBoard */
 .gb-wrap .sq.gb-sol { box-shadow: inset 0 -10px 18px -12px rgba(242,182,60,.35); }
 .gb-wrap .sq.gb-luna { box-shadow: inset 0 10px 18px -12px rgba(159,223,255,.35); }
+/* Unlockable boards (playtest P3): body[data-board]. Night Arcade is the default above. */
+body[data-board="marble"] { --sq-light: #E9E0CC; --sq-dark: #8C7A5B; }
+body[data-board="marble"] .gb-wrap { background: linear-gradient(145deg, #2A2116, #15100A); }
+body[data-board="marble"] .gb-wrap .sq.l { background: radial-gradient(140% 80% at 20% 10%, rgba(255,255,255,.5), transparent 55%), linear-gradient(120deg, transparent 46%, rgba(178,140,60,.28) 48%, transparent 51%), var(--sq-light); }
+body[data-board="marble"] .gb-wrap .sq.d { background: linear-gradient(60deg, transparent 40%, rgba(242,182,60,.25) 43%, transparent 47%), var(--sq-dark); }
+body[data-board="marble"] .sq .coord { color: rgba(40,28,10,.55); }
+body[data-board="star"] { --sq-light: #1E3566; --sq-dark: #0B1430; }
+body[data-board="star"] .gb-wrap { background: radial-gradient(circle at 30% 20%, #1B2B55, #05081A 70%); }
+body[data-board="star"] .gb-wrap .sq.l { background: radial-gradient(1.5px 1.5px at 30% 35%, rgba(255,255,255,.8), transparent 60%), radial-gradient(1px 1px at 70% 65%, rgba(191,214,242,.7), transparent 60%), var(--sq-light); }
+body[data-board="star"] .gb-wrap .sq.d { background: radial-gradient(1px 1px at 60% 25%, rgba(255,255,255,.7), transparent 60%), radial-gradient(circle at 50% 50%, transparent 38%, rgba(34,229,255,.08) 39%, transparent 42%), var(--sq-dark); }
+body[data-board="house"] { --sq-light: color-mix(in srgb, var(--house, #F2B63C) 38%, #20163C); --sq-dark: color-mix(in srgb, var(--house, #F2B63C) 14%, #0E0A1C); }
+body[data-board="house"] .gb-wrap > .board { box-shadow: 0 0 0 1px var(--house, #F2B63C), 0 0 26px color-mix(in srgb, var(--house, #F2B63C) 40%, transparent); }
+select option:disabled { color: #8a84a6; }
 
 .frame { padding: 0; background: none; box-shadow: none; }
 body.embed header.top { display: none; }
@@ -164,6 +177,26 @@ body.embed .board-col { display: grid; justify-items: center; }
 body.embed .board-col > * { width: 100%; }
 @media (max-width: 900px) { body.embed #spell-panel { order: 0; } }
 @media (min-width: 640px) { body.embed .stage { grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; } }
+/* Chess clock and takeback (playtest 2026-11-30). */
+.player .who { position: relative; }
+.clock { margin-left: auto; font: 600 18px var(--f-mono); padding: 3px 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d0920; color: var(--mute); min-width: 74px; text-align: center; }
+.clock.run { color: var(--star); border-color: var(--cyan); box-shadow: 0 0 12px rgba(34,229,255,.3); }
+.clock.low.run { color: var(--magenta); border-color: var(--magenta); box-shadow: 0 0 12px rgba(255,61,184,.4); }
+.status .pill.ask { display: inline-flex; gap: 8px; align-items: center; border-color: var(--gold); }
+.status .pill.ask .btn { padding: 2px 10px; font-size: 12px; }
+#addtime { display: none; }
+body.online.clocked #addtime { display: inline-flex; }
+body.online #clock-wrap { display: none; }
+/* Spell effects: a flare on each square the spell touched and the spell's name over the board, in the House colour. */
+.spellfx { position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: 4px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--hc) 70%, transparent) 0, transparent 70%);
+  box-shadow: inset 0 0 0 2px var(--hc), 0 0 18px var(--hc); animation: spellfx .9s ease-out both; }
+@keyframes spellfx { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; transform: scale(1.08); } 100% { opacity: 0; transform: scale(1); } }
+.spelltag { position: absolute; left: 50%; top: 50%; z-index: 6; pointer-events: none; white-space: nowrap;
+  font: 400 clamp(18px, 4vw, 30px) var(--f-display); color: var(--hc); text-shadow: 0 0 14px var(--hc), 0 2px 0 #000;
+  padding: 6px 16px; border-radius: 999px; background: rgba(14,11,26,.72); border: 1px solid var(--hc);
+  animation: spelltag 1.5s ease-out both; }
+@keyframes spelltag { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.8); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70%); } }
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -199,6 +232,10 @@ body.embed .board-col > * { width: 100%; }
       <select id="lvl"><option value="1">Neophyte</option><option value="2" selected>Adept</option><option value="3">Magus</option></select></label>
     <label><span class="ctl-label">Pieces</span>
       <select id="style"><option value="statue">Sol &amp; Luna</option><option value="alch">Seals</option><option value="classic">Classic</option></select></label>
+    <label><span class="ctl-label">Board</span>
+      <select id="board-skin"><option value="night">Night Arcade</option><option value="marble">Alchemist's Marble</option><option value="star">Star Chart</option><option value="house">House board</option></select></label>
+    <label id="clock-wrap"><span class="ctl-label">Clock</span>
+      <select id="clock"><option value="off">Off</option><option value="3+2">3 + 2</option><option value="5+3">5 + 3</option><option value="10+5">10 + 5</option><option value="15+10">15 + 10</option></select></label>
     <button class="btn primary" id="newgame">New game</button>
   </div>
 
@@ -208,7 +245,10 @@ body.embed .board-col > * { width: 100%; }
       <div class="frame"><div class="board" id="board" role="grid" aria-label="Chess board"></div></div>
       <div class="board-actions">
         <button class="btn" id="flip">Flip board</button>
+        <button class="btn" id="takeback" title="Online, your opponent is asked first">Take back</button>
+        <button class="btn" id="addtime" title="Give your opponent one more minute">+1 min to opponent</button>
         <button class="btn" id="resign">Resign</button>
+        <button class="btn" id="sound" hidden title="Sound and speech settings for the whole Chamber">🔊 Sound</button>
       </div>
     </div>
 
@@ -444,7 +484,17 @@ body.embed .board-col > * { width: 100%; }
     else if (!sufficient(s)) s.result = { kind: 'material' };
   }
 
-  function snapshot(s) { const { plies, log, ...rest } = s; const t = clone(rest); t.plies = []; t.log = []; return t; }
+  function snapshot(s) { const { plies, log, ...rest } = s; const t = clone(rest); t.plies = []; t.log = []; t.logLen = log ? log.length : 0; return t; }
+  /** Take back the last k plies (a takeback both players agreed to): the position, spells and record go back with them. */
+  function takeBack(s, k) {
+    const n = s.plies.length; if (!(k >= 1 && k <= n)) return false;
+    const at = s.plies[n - k], plies = s.plies.slice(0, n - k), log = s.log.slice(0, at.snap.logLen == null ? s.log.length : at.snap.logLen);
+    const keep = { matchId: s.matchId, vsAI: s.vsAI, endReported: s.endReported };
+    const restored = clone(at.snap);
+    Object.keys(s).forEach(x => delete s[x]); Object.assign(s, restored, keep);
+    s.plies = plies; s.log = log; s.result = null;
+    return true;
+  }
   function lite(s) { return { board: s.board.map(p => p && { t: p.t, c: p.c }), turn: s.turn, ep: s.ep, half: s.half, kingMoved: { w: s.kingMoved.w, b: s.kingMoved.b }, rookMoved: { w: s.rookMoved.w.slice(), b: s.rookMoved.b.slice() }, lost: { w: s.lost.w.slice(), b: s.lost.b.slice() } }; }
 
   function makeMove(s, m) {
@@ -492,7 +542,7 @@ body.embed .board-col > * { width: 100%; }
     cold: { name: 'Cold Spot', free: true, text: 'Free action. Chill one empty square. On their next turn, no enemy piece may move onto it. Then make your move.' },
     rewrite: { name: 'Rewrite the Page', free: false, text: 'Undo your last move and your opponent’s reply, then move again. Only works if neither move involved a spell.' },
     codex: { name: 'Codex Castling', free: false, text: 'Castle even if that rook has already moved. The rook must be back on its corner, your Magus must never have moved, and the usual check rules apply.' },
-    silence: { name: 'Seal of Silence', free: false, text: 'Pick an enemy piece (not the Magus). It cannot capture on their next turn, though it can still move.' },
+    silence: { name: 'Seal of Silence', free: false, text: 'Pick an enemy piece (not the Magus). It cannot capture on their next turn, though it can still move. With a clock on, the turn you cast it costs you no time.' },
   };
 
   function spellsFor(s, c) {
@@ -618,7 +668,7 @@ body.embed .board-col > * { width: 100%; }
     updateRights(s);
     s._freeThisTurn = false;
     note(txt);
-    endTurn(s, c, { snap, spell: true, by: c });
+    endTurn(s, c, { snap, spell: true, sid: spellId, by: c });
     if (!s.result && inCheck(s.board, s.turn)) s.log[s.log.length - 1].text += '+';
   }
 
@@ -677,7 +727,7 @@ body.embed .board-col > * { width: 100%; }
     return best || moves[0];
   }
 
-  root.AG = { newGame, legalMoves, legalUnrestricted, makeMove, spellActions, castSpell, spellsFor, attacked, inCheck, kingSq, bestMove, HOUSES, SPELLS, PIECE_NAMES, SPELL_START, sqName, opp, FILE, RANK, clone };
+  root.AG = { takeBack, newGame, legalMoves, legalUnrestricted, makeMove, spellActions, castSpell, spellsFor, attacked, inCheck, kingSq, bestMove, HOUSES, SPELLS, PIECE_NAMES, SPELL_START, sqName, opp, FILE, RANK, clone };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -786,7 +836,7 @@ body.embed .board-col > * { width: 100%; }
   const ROLE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 
   let S = {
-    mode: 'mystical', opp: 'local', lvl: 2, style: 'statue', flipped: false,
+    mode: 'mystical', opp: 'local', lvl: 2, style: 'statue', board: 'night', flipped: false,
     profile: { w: { rank: 'Adept', home: 'alchemist', house: 'alchemist' }, b: { rank: 'Magus', home: 'seance', house: 'scriptorium' } },
   };
   let G, sel = null, cast = null, thinking = false;
@@ -824,16 +874,100 @@ body.embed .board-col > * { width: 100%; }
       if (!act) return false; AG.castSpell(G, a.id, act); return true;
     }
     if (a.k === 'rs' && (a.c === 'w' || a.c === 'b')) { G.result = { kind: 'resign', loser: a.c }; return true; }
+    if (!(a.c === 'w' || a.c === 'b')) return false;
+    if (a.k === 'flag') { if (CLK) CLK.left[a.c] = 0; G.result = { kind: 'time', loser: a.c }; return true; }
+    if (a.k === 'tb?') { TB = a.c; return true; }
+    if (a.k === 'tbx') { TB = null; return true; }
+    if (a.k === 'tb') { TB = null; return takeBackFor(a.c); }
+    if (a.k === '+t') { if (CLK) CLK.left[AG.opp(a.c)] += ADD_MS; return true; }
     return false;
   }
+  /** Undo the asker's last move, and the reply after it if there was one. */
+  function takeBackFor(c) {
+    const n = G.plies.length; if (!n) return false;
+    const k = G.plies[n - 1].by === c ? 1 : n >= 2 ? 2 : 0;
+    if (!k || G.plies[n - k].by !== c) return false;
+    AG.takeBack(G, k); if (CLK) CLK.seen = G.plies.length;
+    return true;
+  }
+
+  // ---------- chess clock (playtest 2026-11-30) ----------
+  // Online, the host's clock is the referee: the host stamps each action with its time (a.at) and the host's frame calls
+  // the flag. Each side's time = base - time spent + increment per move. A clock starts once Sol has moved.
+  const CLOCKS = { off: null, '3+2': { base: 180000, inc: 2000 }, '5+3': { base: 300000, inc: 3000 }, '10+5': { base: 600000, inc: 5000 }, '15+10': { base: 900000, inc: 10000 } };
+  const ADD_MS = 60000;
+  let CLK = null, TB = null, clockKey = 'off', pendingAt = null;
+  // ---------- looks (playtest P3): unlockable piece sets and boards ----------
+  // The Chamber sends what this member has unlocked ({ t: 'looks' }); opened on its own, everything is open (preview).
+  let LOOKS = null;
+  function applyLooks() {
+    if (!LOOKS) return;
+    const lock = (id, list) => { const sel = document.getElementById(id); for (const o of sel.options) { const x = list.find(y => y.id === o.value); if (!x) continue; o.disabled = !x.open; o.textContent = (x.open ? '' : '🔒 ') + x.name; o.title = x.open ? '' : 'Unlock: ' + x.need; } };
+    lock('style', LOOKS.u.pieces); lock('board-skin', LOOKS.u.boards);
+    const open = (list, id) => list.some(x => x.id === id && x.open);
+    if (!open(LOOKS.u.pieces, S.style)) S.style = 'statue';
+    if (!open(LOOKS.u.boards, S.board)) S.board = 'night';
+  }
+  const HOUSE_COL = { oracle: '#FF3DB8', alchemist: '#7BD88F', observatory: '#22E5FF', seance: '#B48CFF', scriptorium: '#F2B63C' };
+  function applyBoard() {
+    const look = NET && NET.look, b = look ? look.board : S.board, h = look ? look.house : LOOKS && LOOKS.house;
+    document.body.dataset.board = b || 'night';
+    if (HOUSE_COL[h]) document.body.style.setProperty('--house', HOUSE_COL[h]); else document.body.style.removeProperty('--house');
+  }
+  function clockStart(cfg, t0) {
+    CLK = cfg && cfg.base ? { base: cfg.base, inc: cfg.inc || 0, left: { w: cfg.base, b: cfg.base }, last: t0 || Date.now(), local: Date.now(), running: false, seen: 0 } : null;
+  }
+  /** Called after any change: each new ply stops the mover's clock and starts the other's. */
+  function clockSync() {
+    if (!CLK) return;
+    const n = G.plies.length, at = pendingAt || Date.now(); pendingAt = null;
+    if (n < CLK.seen) { CLK.seen = n; CLK.last = at; CLK.local = Date.now(); return; } // a takeback or Rewrite the Page
+    for (let i = CLK.seen; i < n; i++) {
+      const mover = G.plies[i].by || (i % 2 ? 'b' : 'w');
+      // Seal of Silence (playtest P3): the turn it is cast on costs the caster no time; the clock stands still for it.
+      if (CLK.running) CLK.left[mover] = CLK.left[mover] - (G.plies[i].sid === 'silence' ? 0 : Math.max(0, at - CLK.last)) + CLK.inc;
+      CLK.running = true; CLK.last = at; CLK.local = Date.now();
+    }
+    CLK.seen = n;
+  }
+  const timeLeft = c => !CLK ? null : Math.max(0, CLK.left[c] - (CLK.running && !G.result && G.turn === c ? Date.now() - CLK.local : 0));
+  const fmt = ms => { const t = Math.ceil(ms / 1000), m = Math.floor(t / 60), sec = t % 60; return ms < 10000 ? (ms / 1000).toFixed(1) : m + ':' + String(sec).padStart(2, '0'); };
+  function clockTick() {
+    if (!CLK) return;
+    for (const c of ['w', 'b']) { const el = document.querySelector('.clock[data-c="' + c + '"]'); if (!el) continue; const ms = timeLeft(c);
+      el.textContent = fmt(ms); el.classList.toggle('run', CLK.running && !G.result && G.turn === c); el.classList.toggle('low', ms < 20000); }
+    if (G.result || !CLK.running || timeLeft(G.turn) > 0) return;
+    const loser = G.turn; CLK.left[loser] = 0;
+    if (NET) { if (!NET.host) return; G.result = { kind: 'time', loser }; emitAny({ k: 'flag', c: loser }); render(); }
+    else { G.result = { kind: 'time', loser }; render(); }
+  }
+  setInterval(clockTick, 200);
+  function emitAny(a) { if (!NET) return; NET.n++; toHost({ t: 'act', a, n: NET.n, turn: G.turn, over: !!G.result }); }
+  function askTakeback() {
+    if (G.result || !G.plies.length) return;
+    if (!NET) { // one screen: just take it back (against The Watcher, your move and its reply)
+      const k = S.opp === 'ai' ? (G.plies[G.plies.length - 1].by === 'b' && G.plies.length >= 2 ? 2 : 1) : 1;
+      AG.takeBack(G, k); if (CLK) CLK.seen = G.plies.length; afterTurn(); return;
+    }
+    if (!NET.side || TB) return;
+    TB = NET.side; emitAny({ k: 'tb?', c: NET.side }); render();
+  }
+  function answerTakeback(ok) {
+    if (!NET || !NET.side || !TB || TB === NET.side) return;
+    const c = TB; TB = null;
+    if (ok) { takeBackFor(c); emitAny({ k: 'tb', c }); } else emitAny({ k: 'tbx', c });
+    sel = null; cast = null; render();
+  }
+  function addTime() { if (!NET || !NET.side || !CLK || G.result) return; CLK.left[AG.opp(NET.side)] += ADD_MS; emitAny({ k: '+t', c: NET.side }); render(); }
   function startOnline(d) {
     const st = d.setup, mystical = st.mode === 'mystical';
     S.opp = 'online'; S.mode = st.mode; S.flipped = d.side === 'b';
     G = AG.newGame({ mystical, houseW: mystical ? st.houses.w : null, houseB: mystical ? st.houses.b : null });
     G.matchId = st.matchId; G.vsAI = false; G.endReported = false;
-    NET = { side: d.side || null, names: st.names || {}, n: 0 };
-    sel = null; cast = null; thinking = false;
-    for (const a of d.acts || []) { if (!applyAction(a)) break; NET.n++; }
+    NET = { side: d.side || null, names: st.names || {}, n: 0, host: !!d.host, look: st.look || null };
+    sel = null; cast = null; thinking = false; TB = null;
+    clockStart(CLOCKS[st.clock] || null, st.t0);
+    for (const a of d.acts || []) { pendingAt = a.at || null; if (!applyAction(a)) break; clockSync(); NET.n++; }
     if (G.result) G.endReported = true; // a finished game joined late is not reported again
     document.body.classList.add('online');
     render(); toHost({ t: 'turn', turn: G.turn, over: !!G.result, n: NET.n });
@@ -842,10 +976,13 @@ body.embed .board-col > * { width: 100%; }
     if (e.source !== parent || e.origin !== location.origin) return;
     const d = e.data; if (!d || d.ag !== 1) return;
     if (d.t === 'setup') return startOnline(d);
-    if (d.t === 'offline') { NET = null; S.opp = 'local'; document.body.classList.remove('online'); return newGame(); }
+    if (d.t === 'looks') { LOOKS = { u: d.u, house: d.house || null }; applyLooks(); render(); renderBook(); return; }
+    if (d.t === 'offline') { NET = null; TB = null; S.opp = 'local'; document.body.classList.remove('online'); return newGame(); }
     if (d.t === 'act' && NET) {
       if (d.seq < NET.n) return; // our own action coming back
+      pendingAt = d.a && d.a.at || null;
       if (!applyAction(d.a)) return toHost({ t: 'desync' });
+      clockSync();
       NET.n++; sel = null; cast = null; render();
       toHost({ t: 'turn', turn: G.turn, over: !!G.result, n: NET.n });
     }
@@ -900,9 +1037,11 @@ body.embed .board-col > * { width: 100%; }
       (s.eye ? '<circle cx="' + s.eye[0] + '" cy="' + s.eye[1] + '" r="2.6" fill="' + ink + '"/>' : '') + '</svg>';
   }
   // Small art for panels, dialogs and the legend (Classic falls back to the Sol & Luna set at small sizes).
-  const art = (p, cls) => S.style === 'alch' ? tokenSVG(p, cls) : statueSVG(p, cls);
+  /** The table's look: online, the host's pick for everyone; otherwise this player's own (playtest P3). */
+  const pieceSet = () => NET && NET.look ? NET.look.pieces : S.style;
+  const art = (p, cls) => pieceSet() === 'alch' ? tokenSVG(p, cls) : statueSVG(p, cls);
   function pieceHTML(p, cls) {
-    if (S.style === 'classic') return '<span class="glyph ' + p.c + ' ' + (cls || '') + '" role="img" aria-label="' + SIDE[p.c] + ' ' + ROLE[p.t] + '">' + CLASSIC[p.t] + '</span>';
+    if (pieceSet() === 'classic') return '<span class="glyph ' + p.c + ' ' + (cls || '') + '" role="img" aria-label="' + SIDE[p.c] + ' ' + ROLE[p.t] + '">' + CLASSIC[p.t] + '</span>';
     return art(p, cls);
   }
 
@@ -916,6 +1055,7 @@ body.embed .board-col > * { width: 100%; }
     const mystical = S.mode === 'mystical';
     G = AG.newGame({ mystical, houseW: mystical ? effectiveHouse('w') : null, houseB: mystical && S.opp === 'local' ? effectiveHouse('b') : null });
     G.matchId = 'ag-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    TB = null; clockStart(CLOCKS[clockKey] || null);
     G.vsAI = S.opp === 'ai'; G.endReported = false;
     render();
   }
@@ -933,7 +1073,7 @@ body.embed .board-col > * { width: 100%; }
   // A host page (Discord Activity) sets window.onGameEnd or listens for the 'arcade:gameend' event.
   function reportEnd() {
     G.endReported = true;
-    const R = G.result, draw = !['mate', 'resign'].includes(R.kind);
+    const R = G.result, draw = !['mate', 'resign', 'time'].includes(R.kind);
     const winner = draw ? null : (R.kind === 'mate' ? R.winner : AG.opp(R.loser)), loser = winner && AG.opp(winner);
     const payload = { matchId: G.matchId, game: 'alchemists-gambit', mode: G.mystical ? 'mystical' : 'classical', vsAI: !!G.vsAI,
       result: R.kind, winner, draw, winnerHouse: winner ? G.house[winner] : null, loserHouse: loser ? G.house[loser] : null, moves: G.log.length,
@@ -947,9 +1087,10 @@ body.embed .board-col > * { width: 100%; }
   const boardEl = document.getElementById('board');
   if (window.brandGambitBoard) brandGambitBoard(boardEl);
   function render() {
+    clockSync(); document.body.classList.toggle('clocked', !!CLK);
     if (G.result && !G.endReported) reportEnd();
     renderControls(); renderStatus(); renderBoard(); renderPlayers(); renderSpells(); renderLog();
-    if (!NET) try { localStorage.setItem('ag-settings-v2', JSON.stringify({ mode: S.mode, opp: S.opp, lvl: S.lvl, style: S.style, profile: S.profile })); } catch (e) {}
+    if (!NET) try { localStorage.setItem('ag-settings-v2', JSON.stringify({ mode: S.mode, opp: S.opp, lvl: S.lvl, style: S.style, board: S.board, profile: S.profile })); } catch (e) {}
   }
   function lastMoveSquares() {
     const n = G.plies.length; if (!n) return [];
@@ -1000,6 +1141,49 @@ body.embed .board-col > * { width: 100%; }
     }
     boardEl.innerHTML = html;
     if (window.brandGambitBoard) brandGambitBoard.ranks(boardEl, S.flipped);
+    motion();
+  }
+
+  // ---------- motion (playtest 2026-11-30): pieces slide to their squares; spells flare in their House colour ----------
+  // Runs once per new ply or spell. The click sounds stay as they were. Skipped for reduced motion and in Lite mode.
+  let seenPlies = -1, seenLog = -1, seenGame = null;
+  const calm = () => { try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return true; } catch (e) {}
+    try { return parent !== window && parent.document.documentElement.classList.contains('lite'); } catch (e) { return false; } };
+  const same = (a, b) => a && b && a.t === b.t && a.c === b.c;
+  function motion() {
+    const fresh = seenGame !== G; seenGame = G;
+    const n = G.plies.length, L = G.log.length, newPly = !fresh && n === seenPlies + 1, newLog = !fresh && L > seenLog;
+    seenPlies = n; seenLog = L;
+    if (fresh || calm() || !(newPly || newLog)) return;
+    const sqEl = i => boardEl.querySelector('[data-sq="' + i + '"]');
+    const entry = G.log[L - 1];
+    if (newPly) { // slide every piece that changed square: pair each arrival with a departure of the same piece
+      const prev = G.plies[n - 1].snap.board, B = G.board, used = new Set();
+      const changed = [...Array(64).keys()].filter(i => !same(prev[i], B[i]) && (prev[i] || B[i]));
+      for (const to of changed) {
+        const q = B[to]; if (!q) continue;
+        let from = changed.find(j => j !== to && !used.has(j) && same(prev[j], q));
+        if (from == null) { const gone = changed.filter(j => j !== to && !used.has(j) && prev[j] && prev[j].c === q.c && (!B[j] || B[j].c !== q.c)); if (gone.length === 1) from = gone[0]; }
+        if (from == null) continue;
+        used.add(from);
+        const a = sqEl(from), b = sqEl(to), tok = b && b.querySelector('.tok, .glyph'); if (!a || !tok || !tok.animate) continue;
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        const dist = Math.hypot(ra.left - rb.left, ra.top - rb.top), ms = Math.min(320, 140 + dist * 0.35);
+        b.style.overflow = 'visible'; b.style.zIndex = '5'; // the square clips its piece; let it travel in from its old square
+        const an = tok.animate([{ transform: 'translate(' + (ra.left - rb.left) + 'px,' + (ra.top - rb.top) + 'px)' }, { transform: 'translate(0,0)' }], { duration: ms, easing: 'cubic-bezier(.2,.8,.25,1)' });
+        an.onfinish = an.oncancel = () => { b.style.overflow = ''; b.style.zIndex = ''; };
+      }
+    }
+    if (entry && entry.spell) { // the spell flares on every square it touched, in the caster's House colour
+      const h = G.house[entry.c], col = entry.text.indexOf(SPELLS.transmute.name) >= 0 || !h ? '#F2B63C' : HOUSES[h].color;
+      const hit = new Set();
+      if (newPly) { const prev = G.plies[n - 1].snap.board; for (let i = 0; i < 64; i++) if (!same(prev[i], G.board[i]) && (prev[i] || G.board[i])) hit.add(i); }
+      for (const e of G.effects) if (e.binds !== entry.c) hit.add(e.sq);
+      for (const i of hit) { const el = sqEl(i); if (!el) continue; const f = document.createElement('span'); f.className = 'spellfx'; f.style.setProperty('--hc', col); el.append(f); setTimeout(() => f.remove(), 950); }
+      const name = entry.text.replace(/^✦\s*/, '').split(/\s+(?=[a-h][1-8]|\(|O-O)/)[0];
+      const tag = document.createElement('div'); tag.className = 'spelltag'; tag.style.setProperty('--hc', col); tag.textContent = '✦ ' + name;
+      const frame = boardEl.closest('.frame') || boardEl.parentNode; frame.append(tag); setTimeout(() => tag.remove(), 1500);
+    }
   }
   function swapOut(i) { const b = G.board.slice(); b[i] = null; return b; }
 
@@ -1102,7 +1286,7 @@ body.embed .board-col > * { width: 100%; }
       const isAI = S.opp === 'ai' && c === 'b', pr = S.profile[c], u = unlocked(pr), h = G.house[c];
       html += '<div class="player' + (G.turn === c && !G.result ? ' active' : '') + '"><div class="who">' + art({ t: 'k', c }) +
         '<div><div class="nm">' + SIDE[c] + (isAI ? ' · The Watcher' : NET ? ' · ' + esc(sideName(c)) + (NET.side === c ? ' (you)' : '') : '') + '</div><div class="sub">' + (c === 'w' ? 'Gold · moves first' : 'Silver') +
-        (isAI ? ' · ' + ['', 'Neophyte', 'Adept', 'Magus'][S.lvl] + ' strength' : '') + '</div></div></div>';
+        (isAI ? ' · ' + ['', 'Neophyte', 'Adept', 'Magus'][S.lvl] + ' strength' : '') + '</div></div>' + (CLK ? '<span class="clock" data-c="' + c + '">' + fmt(timeLeft(c)) + '</span>' : '') + '</div>';
       if (S.mode === 'mystical' && !isAI && NET) { if (h) html += '<div><span class="housebadge" style="--hc:' + HOUSES[h].color + '">' + HOUSES[h].emoji + ' ' + HOUSES[h].name + '</span></div>'; }
       else if (S.mode === 'mystical' && !isAI) {
         if (h) html += '<div><span class="housebadge" style="--hc:' + HOUSES[h].color + '">' + HOUSES[h].emoji + ' ' + HOUSES[h].name + '</span></div>';
@@ -1136,12 +1320,15 @@ body.embed .board-col > * { width: 100%; }
     const el = document.getElementById('status'); let h = '';
     if (G.result) {
       const R = G.result;
-      const t = R.kind === 'mate' ? 'Checkmate. ' + SIDE[R.winner] + ' wins.' : R.kind === 'resign' ? SIDE[R.loser] + ' resigns. ' + SIDE[AG.opp(R.loser)] + ' wins.' :
+      const t = R.kind === 'mate' ? 'Checkmate. ' + SIDE[R.winner] + ' wins.' : R.kind === 'resign' ? SIDE[R.loser] + ' resigns. ' + SIDE[AG.opp(R.loser)] + ' wins.' : R.kind === 'time' ? SIDE[R.loser] + "'s clock ran out. " + SIDE[AG.opp(R.loser)] + ' wins.' :
         R.kind === 'stalemate' ? 'Stalemate. Draw.' : R.kind === 'fifty' ? 'Draw by the 50-move rule.' : R.kind === 'repetition' ? 'Draw by threefold repetition.' : 'Draw: not enough material to mate.';
       h = '<span class="pill end">' + t + '</span>';
     } else {
       h = '<span class="pill">' + (thinking ? 'The Watcher is thinking…' : NET ? (NET.side === G.turn ? 'Your move' : esc(sideName(G.turn)) + ' to move') : SIDE[G.turn] + ' to move') + '</span>';
       if (AG.inCheck(G.board, G.turn)) h += '<span class="pill check">Check on the Magus</span>';
+      if (NET && TB) h += TB === NET.side ? '<span class="pill">Takeback asked. Waiting for ' + esc(sideName(AG.opp(TB))) + '…</span>'
+        : NET.side ? '<span class="pill ask">' + esc(sideName(TB)) + ' asks to take back their last move <button class="btn" id="tb-yes">Allow</button><button class="btn" id="tb-no">Decline</button></span>'
+        : '<span class="pill">' + esc(sideName(TB)) + ' asked for a takeback</span>';
       if (S.mode === 'mystical') {
         const n = G.moveNo[G.turn] + 1;
         h += '<span class="pill">Move ' + n + (n < AG.SPELL_START ? ' · spells wake on move ' + AG.SPELL_START : ' · spells awake') + '</span>';
@@ -1178,14 +1365,23 @@ body.embed .board-col > * { width: 100%; }
     for (const b of document.querySelectorAll('.seg.opp button')) b.setAttribute('aria-pressed', String(b.dataset.v === S.opp));
     document.getElementById('lvl-wrap').hidden = S.opp !== 'ai';
     document.getElementById('lvl').value = String(S.lvl);
-    document.getElementById('style').value = S.style;
+    const look = NET && NET.look;
+    document.getElementById('style').value = look ? look.pieces : S.style; document.getElementById('board-skin').value = look ? look.board : S.board;
+    document.getElementById('style').disabled = document.getElementById('board-skin').disabled = !!look;
+    applyBoard();
   }
   document.querySelectorAll('.seg.mode button').forEach(b => b.onclick = () => { if (S.mode !== b.dataset.v) { S.mode = b.dataset.v; newGame(); } });
   document.querySelectorAll('.seg.opp button').forEach(b => b.onclick = () => { if (S.opp !== b.dataset.v) { S.opp = b.dataset.v; S.flipped = false; newGame(); } });
   document.getElementById('lvl').onchange = e => { S.lvl = +e.target.value; render(); };
   document.getElementById('style').onchange = e => { S.style = e.target.value; render(); renderBook(); };
+  document.getElementById('board-skin').onchange = e => { S.board = e.target.value; render(); };
+  if (EMBED) { const sb = document.getElementById('sound'); sb.hidden = false; sb.onclick = () => { try { parent.postMessage({ oracleSound: 1 }, location.origin); } catch (e) {} }; }
   document.getElementById('newgame').onclick = () => { if (!NET) newGame(); };
   document.getElementById('flip').onclick = () => { S.flipped = !S.flipped; renderBoard(); };
+  document.getElementById('takeback').onclick = askTakeback;
+  document.getElementById('addtime').onclick = addTime;
+  document.getElementById('status').addEventListener('click', e => { if (e.target.id === 'tb-yes') answerTakeback(true); if (e.target.id === 'tb-no') answerTakeback(false); });
+  document.getElementById('clock').onchange = e => { clockKey = e.target.value; if (!NET) newGame(); };
   document.getElementById('resign').onclick = () => { if (G.result || (NET && !NET.side)) return; const loser = NET ? NET.side : S.opp === 'ai' ? 'w' : G.turn; G.result = { kind: 'resign', loser }; emit({ k: 'rs', c: loser }); cast = null; sel = null; render(); };
 
   // ---------- spellbook + legend ----------

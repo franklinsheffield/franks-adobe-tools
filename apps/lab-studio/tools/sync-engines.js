@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+"use strict";
+// Copies the Lab plugin engines (plugins/<tool>/js) into engines/<tool>/ and the shared maths they need
+// (shared/imgmath.js etc.) into engines/core/, so Lab Studio renders with exactly the same code as Photoshop.
+// Host-only files (Photoshop calls) are left out.
+//   node tools/sync-engines.js          copy
+//   node tools/sync-engines.js --check  list stale files, exit 1 if any
+const fs = require("fs"), path = require("path");
+const APP = path.resolve(__dirname, ".."), REPO = path.resolve(APP, "../.."), OUT = path.join(APP, "engines");
+const TOOLS = ["dithers-brew", "chrometone", "depthtone", "mobglow", "crt-phaser", "decompressor", "paint-brew"];
+const CORE = ["imgmath.js", "depth.js", "modal.js", "png.js", "pixfont.js"];
+const HOST_ONLY = /^(ps-|paintps|picker)/;   // these call Photoshop
+function files() {
+  const list = [];
+  for (const t of TOOLS) {
+    const dir = path.join(REPO, "plugins", t, "js");
+    for (const f of fs.readdirSync(dir)) if (f.endsWith(".js") && !HOST_ONLY.test(f)) list.push([path.join(dir, f), path.join(OUT, t, f)]);
+  }
+  for (const f of CORE) list.push([path.join(REPO, "shared", f), path.join(OUT, "core", f)]);
+  return list;
+}
+function sync(check) {
+  const stale = [];
+  for (const [a, b] of files()) {
+    const src = fs.readFileSync(a), same = fs.existsSync(b) && Buffer.compare(src, fs.readFileSync(b)) === 0;
+    if (!same) { stale.push(path.relative(OUT, b)); if (!check) { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.writeFileSync(b, src); } }
+  }
+  return stale;
+}
+if (require.main === module) {
+  const check = process.argv.includes("--check"), s = sync(check);
+  console.log(check ? (s.length ? "stale: " + s.join(", ") : "engines up to date") : "synced " + s.length + " file(s) into engines/");
+  if (check && s.length) process.exit(1);
+}
+module.exports = { sync, TOOLS };

@@ -1467,6 +1467,9 @@ body[data-mood="love"] .familiar::after{content:"💗";position:absolute;top:-18
 .emote-wheel button:hover{background:rgba(80,50,150,.95)}
 @keyframes em-in{from{transform:rotate(var(--a)) translateX(0) rotate(calc(var(--a) * -1)) scale(.3);opacity:0}}
 .emote-wheel{clip-path:none}
+/* the wheel opens as two quarter-rings inside the pane (main.js sets --x/--y per emote; playtest 2026-11-30) */
+.emote-wheel button{transform:translate(var(--x,0px),var(--y,0px))}
+@keyframes em-in{from{transform:translate(0,0) scale(.3);opacity:0}}
 .teller.em-wave .o-handR{animation:em-wave .4s ease-in-out 5;transform-origin:50% 100%}
 .teller.em-dance svg{animation:em-dance .6s ease-in-out 4}
 .teller.em-spook svg{animation:em-spook .1s linear 12}
@@ -2035,6 +2038,8 @@ body.box-full .dock{position:fixed;left:18px;bottom:18px;margin:0;z-index:41}
 #ui.has-mbg .hm-quick>.c{position:relative;z-index:1}
 /* The hall of doors holds the menu (Frank 2026-11-28): on the home screen the ☰ bar steps aside and "Your things" holds Store, Trophies, Grimoire and the sound. */
 body.at-hall #menu-btn,body.at-hall #doors-btn,body.at-hall .box-head .head-btns{display:none!important}
+.book-quick{display:inline-flex} /* the Grimoire is one tap away on every screen (Frank 2026-12-03) */
+.voice-kill{position:absolute;top:8px;left:50px;z-index:9;font-size:16px}.voice-kill[aria-pressed="true"]{border-color:#FF3DB8;box-shadow:0 0 12px #FF3DB866}
 /* 🚪 Doors: one tap back to the Hall of Doors from any room, reading or shop (Frank 2026-11-28) */
 .doors-btn{white-space:nowrap}
 .hm-sound{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:10px 12px;border:1px solid rgba(255,255,255,.18);border-radius:12px;background:rgba(0,0,0,.25)}

@@ -153,6 +153,7 @@ body.online #seatList .chip { display: none; }
 
   // ---------- End-of-game contract (matches Alchemist's Gambit reportEnd) ----------
   function reportEnd(payload) {
+    if (root.agDemoOn) return payload; // a Show me demo is never reported
     if (typeof root.onGameEnd === 'function') root.onGameEnd(payload);
     if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent('arcade:gameend', { detail: payload }));
     return payload;
@@ -262,11 +263,78 @@ body.online #seatList .chip { display: none; }
   // turn() -> 'w'|'b', over() -> bool, state(move, s) (refereed games) }. Returns NET: { on, online, ref, side, names, mine(turn), sent(move) }.
   // Refereed games (Board Room games with hidden information): the table server holds the real game and sends this page
   // only its own view ('rstate'); a move is sent up and NOT applied here, then comes back as the server's new state.
+  const AG_KIT_CSS = `#ag-ribbon{grid-column:1/-1;position:sticky;top:0;z-index:50;margin:0;padding:7px 12px;border-radius:10px;font:600 13px/1.3 'Space Grotesk',system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;text-align:center;border:1px solid #ffffff33;background:#140d2ce6;color:#E8E2FF}
+#ag-ribbon:empty{display:none}
+#ag-ribbon.mine{border-color:#F2B63C;background:#3a2a08f0;color:#FFE7A8;box-shadow:0 0 18px #F2B63C66;animation:agPulse 1.4s ease-in-out 3}
+#ag-ribbon.practice{border-style:dashed;border-color:#22E5FF88;color:#9FEFFF}
+#ag-ribbon.lobby{border-color:#FF3DB8;color:#FFC2EA}
+@keyframes agPulse{50%{box-shadow:0 0 34px #F2B63Ccc}}
+body.ag-wait aside .btn:not(#resignBtn):not(#muteBtn):not([data-free]),body.ag-wait aside .seg button,body.ag-wait aside .pw{opacity:.38;filter:grayscale(.7);pointer-events:none}
+body.ag-lobby .local-only,body.ag-lobby [data-local],body.ag-lobby .mystic-only,body.ag-lobby #resignBtn{display:none!important}
+body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
+.btn.ag-resign{font-size:12px;padding:4px 10px;opacity:.7;margin-top:10px}
+.btn.ag-resign.ag-arm{opacity:1;border-color:#FF5A6E;color:#FFB3BD}
+.ag-toast{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:90;max-width:min(92vw,520px);padding:12px 18px;border-radius:12px;border:1px solid #F2B63C;background:#1d1236f2;color:#FFE7A8;font:600 15px/1.35 'Space Grotesk',system-ui,sans-serif;text-align:center;box-shadow:0 10px 40px #000a,0 0 24px #F2B63C55;animation:agIn .35s ease-out;pointer-events:none}
+.ag-toast.out{opacity:0;transition:opacity .5s}
+@keyframes agIn{from{opacity:0;transform:translate(-50%,-10px)}}
+.ag-end{position:fixed;inset:0;z-index:95;display:grid;place-items:center;background:#07050fb3;animation:agFade .3s ease-out}
+.ag-card{min-width:min(86vw,300px);max-width:min(92vw,440px);padding:22px 24px;border-radius:16px;border:1px solid #ffffff40;background:#170f30;text-align:center;color:#E8E2FF;box-shadow:0 20px 60px #000c;animation:agPop .35s cubic-bezier(.3,1.4,.5,1)}
+.ag-card b{display:block;font:700 28px/1.2 'Space Grotesk',system-ui,sans-serif;color:#F2B63C;margin-bottom:6px}
+.ag-end.won .ag-card{border-color:#F2B63C;box-shadow:0 20px 60px #000c,0 0 40px #F2B63C66}
+.ag-card p{margin:0 0 16px;font-size:14px;line-height:1.45;color:#CFC6EE}
+.ag-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+@keyframes agFade{from{opacity:0}}
+@keyframes agPop{from{opacity:0;transform:scale(.85)}}
+@media (prefers-reduced-motion: reduce){.ag-toast,.ag-end,.ag-card{animation:none}}#ag-demo{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:70;width:min(560px,94vw);display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;border:1px solid #E2B04A99;background:#140d2cf2;color:#E8E2FF;font:14px/1.4 'Space Grotesk',system-ui,sans-serif;box-shadow:0 8px 30px #0009;animation:agUp .3s ease-out}#ag-demo b{color:#E2B04A;white-space:nowrap}#ag-demo p{margin:0;flex:1}#ag-demo p.new{animation:agFade .4s ease-out}body.ag-demo #planes,body.ag-demo svg{cursor:default}@keyframes agFade{from{opacity:0}to{opacity:1}}@keyframes agUp{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}`;
   function embed(cfg) {
     const on = typeof location !== 'undefined' && /[?&]embed=1/.test(location.search);
     const N = { on, online: false, ref: false, side: null, names: {}, n: 0, setup: null, quietEnd: null };
     N.mine = turn => !N.online || (N.side != null && turn === N.side && !N.pending); // pending: a refereed move is on its way
     N.sent = () => {};
+    // Playtest fixes, Batch B (03/12/2026): a card over the board when a game ends, and short banners when a game
+    // changes phase (root.agToast(text)). Both work in practice and at a table.
+    (function cards(d) {
+      if (!d || !d.body || !d.createElement) return;
+      if (!d.getElementById('ag-kit-css')) { const st = d.createElement('style'); st.id = 'ag-kit-css'; st.textContent = AG_KIT_CSS; d.head.appendChild(st); }
+      root.agToast = (text, ms) => {
+        const t = d.createElement('div'); t.className = 'ag-toast'; t.setAttribute('role', 'status'); t.textContent = text; d.body.appendChild(t);
+        setTimeout(() => t.classList.add('out'), ms || 2800); setTimeout(() => t.remove(), (ms || 2800) + 600);
+      };
+      if (!root.addEventListener) return;
+      root.addEventListener('arcade:gameend', e => {
+        const p = (e && e.detail) || {};
+        setTimeout(() => {
+          const old = d.getElementById('ag-end'); if (old) old.remove();
+          const st = d.getElementById('status'), how = st ? st.textContent.replace(/\s+/g, ' ').trim() : '';
+          let mine = null; try { mine = N.online ? N.side : p.vsAI && cfg.you ? cfg.you() : null; } catch (err) { mine = null; }
+          const won = !p.draw && mine != null && p.winner != null && String(p.winner) === String(mine);
+          const title = p.draw ? 'A draw' : mine != null && p.winner != null ? (won ? 'You win!' : 'You lose') : 'Game over';
+          const card = d.createElement('div'); card.id = 'ag-end'; card.className = 'ag-end' + (won ? ' won' : '');
+          card.innerHTML = '<div class="ag-card"><b></b><p></p><div class="ag-row"><button class="btn cast" type="button" data-ag="again">Play again</button><button class="btn" type="button" data-ag="look">See the board</button></div></div>';
+          card.querySelector('b').textContent = title; card.querySelector('p').textContent = how;
+          const again = card.querySelector('[data-ag="again"]'), nb = d.getElementById('newBtn');
+          if (N.online || !nb) again.remove(); else again.onclick = () => { card.remove(); nb.click(); };
+          card.querySelector('[data-ag="look"]').onclick = () => card.remove();
+          card.addEventListener('click', ev => { if (ev.target === card) card.remove(); });
+          d.body.appendChild(card);
+        }, 700);
+      });
+    })(root.document);
+    // Playtest fixes (03/12/2026): Resign takes two taps and sits at the foot of its panel, away from the move buttons.
+    (function guardResign(d) {
+      if (!d || !d.getElementById) return;
+      const rb = d.getElementById('resignBtn');
+      if (rb) { rb.classList.add('ag-resign'); const row = rb.parentElement, panel = rb.closest('.panel'); if (panel && row && row !== panel) panel.appendChild(row); }
+      let armed = 0, t = null;
+      const reset = b => { armed = 0; clearTimeout(t); if (b.dataset.agLabel) b.textContent = b.dataset.agLabel; b.classList.remove('ag-arm'); };
+      d.addEventListener('click', e => {
+        const b = e.target && e.target.closest ? e.target.closest('#resignBtn') : null; if (!b || b.disabled) return;
+        if (Date.now() - armed < 3000) return reset(b);
+        e.stopImmediatePropagation(); e.preventDefault();
+        armed = Date.now(); b.dataset.agLabel = b.dataset.agLabel || b.textContent; b.textContent = 'Tap again to resign'; b.classList.add('ag-arm');
+        clearTimeout(t); t = setTimeout(() => reset(b), 3000);
+      }, true);
+    })(root.document);
     if (!on) return N;
     // cfg.sides maps the room's two seats (w = first seat, moves first; b = second) to this game's sides, e.g. { w: 'c', b: 'v' }.
     // Games with more seats (Star Pilgrimage) pass cfg.sideOf(seat key) and cfg.seatOf(side) instead.
@@ -278,15 +346,39 @@ body.online #seatList .chip { display: none; }
     const seatTurn = () => seatOf(cfg.turn()) || cfg.turn();
     const doc = root.document, up = m => { try { root.parent.postMessage(Object.assign({ ag: 1 }, m), root.location.origin); } catch (e) { /* no host */ } };
     doc.body.classList.add('embed');
-    const status = () => up({ t: 'turn', turn: seatTurn(), over: !!cfg.over(), n: N.n });
+    // Playtest fixes (03/12/2026): a ribbon over the board says what you are in (practice, the table's lobby, your turn,
+    // waiting, watching), and the move buttons dim while it is not your turn. The room sends { t: 'lobby', you } while
+    // you sit at a table before the host starts; the local setup and board are then put away, so no one plays a private
+    // game by mistake or picks Houses twice.
+    if (!doc.getElementById('ag-kit-css')) { const st = doc.createElement('style'); st.id = 'ag-kit-css'; st.textContent = AG_KIT_CSS; doc.head.appendChild(st); }
+    const ribbon = doc.createElement('div'); ribbon.id = 'ag-ribbon'; ribbon.setAttribute('aria-live', 'polite');
+    { const w = doc.querySelector('.wrap') || doc.body, h = w.querySelector(':scope > header'); w.insertBefore(ribbon, h ? h.nextSibling : w.firstChild); }
+    N.lobby = null; N.you = null;
+    const safe = f => { try { return f(); } catch (e) { return null; } };
+    const paint = () => {
+      let cls = '', txt = '';
+      if (N.lobby) { cls = 'lobby'; txt = N.lobby.you ? `At the table · you sit as ${N.lobby.you} · the host starts the game` : 'At the table · the host starts the game'; }
+      else if (!N.online) { cls = 'practice'; txt = 'Practice · only you see this game'; }
+      else if (safe(() => cfg.over())) txt = 'Game over' + (N.you ? ` · you played ${N.you}` : '');
+      else if (!N.seat) { cls = 'wait'; txt = 'Watching'; }
+      else { const t = safe(seatTurn);
+        if (t === N.seat && !N.pending) { cls = 'mine'; txt = 'Your turn' + (N.you ? ` · ${N.you}` : ''); }
+        else { cls = 'wait'; txt = `Waiting for ${N.names[t] || 'the other player'}` + (N.you ? ` · you are ${N.you}` : ''); } }
+      if (ribbon.textContent !== txt || ribbon.className !== cls) { ribbon.className = cls; ribbon.textContent = txt; }
+      doc.body.classList.toggle('ag-wait', cls === 'wait'); doc.body.classList.toggle('ag-lobby', !!N.lobby);
+    };
+    N.paint = paint;
+    const status = () => { up({ t: 'turn', turn: seatTurn(), over: !!cfg.over(), n: N.n }); paint(); };
     N.sent = a => { if (!N.online) return; if (N.ref) { N.pending = true; return up({ t: 'act', a: toSeat(a) }); } N.n++; up({ t: 'act', a: toSeat(a), n: N.n, turn: seatTurn(), over: !!cfg.over() }); };
+    { const sent0 = N.sent; N.sent = a => { sent0(a); paint(); }; }
     const prev = root.onGameEnd;
     root.onGameEnd = p => { if (!(N.online && p && p.matchId === N.quietEnd)) up({ t: 'end', payload: Object.assign({}, p, N.online ? { online: true, side: N.seat, winner: p.winnerSeat != null ? seatOf(p.winnerSeat) : seatOf(p.winner) || p.winner, you: null } : { online: false, side: null, you: cfg.you ? cfg.you() : null }) }); if (typeof prev === 'function') prev(p); };
     root.addEventListener('message', e => {
       if (e.source !== root.parent || e.origin !== root.location.origin) return;
       const d = e.data; if (!d || d.ag !== 1) return;
+      if (root.agDemoStop) root.agDemoStop(false); // the table takes over the board
       if (d.t === 'setup' && d.setup) {
-        N.online = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup; N.n = 0; N.quietEnd = null;
+        N.lobby = null; N.you = d.you || null; N.online = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup; N.n = 0; N.quietEnd = null;
         doc.body.classList.add('online'); cfg.setup(d.setup, N.side);
         for (const a of d.acts || []) { let ok = false; try { ok = cfg.act(toGame(a), true); } catch (err) { ok = false; } if (!ok) break; N.n++; }
         if (cfg.over()) N.quietEnd = d.setup.matchId; // a finished game joined late is not reported again
@@ -294,12 +386,14 @@ body.online #seatList .chip { display: none; }
       }
       if (d.t === 'rstate' && d.setup && d.s && cfg.state) {
         const fresh = !N.online || !N.ref || !N.setup || N.setup.matchId !== d.setup.matchId;
-        N.pending = false; N.online = true; N.ref = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup;
+        N.lobby = null; N.you = d.you || null; N.pending = false; N.online = true; N.ref = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup;
         if (fresh) { N.quietEnd = null; doc.body.classList.add('online'); cfg.setup(d.setup, N.side); if (d.seq > 0 && d.s.result) N.quietEnd = d.setup.matchId; cfg.state(null, d.s); }
         else cfg.state(d.seq === N.n + 1 ? d.m : null, d.s);
         N.n = d.seq; return status();
       }
-      if (d.t === 'offline') { N.online = false; N.ref = false; N.side = null; N.seat = null; N.setup = null; doc.body.classList.remove('online'); return cfg.offline(); }
+      if (d.t === 'offline') { N.online = false; N.ref = false; N.side = null; N.seat = null; N.setup = null; doc.body.classList.remove('online'); N.lobby = null; cfg.offline(); return paint(); }
+      if (d.t === 'lobby') { N.lobby = { you: d.you || null }; return paint(); }
+      if (d.t === 'vsai') { const b = doc.getElementById('oAI'); if (b && !N.online) b.click(); return; } // the Board Room's Quick game
       if (d.t === 'act' && N.online) {
         if (d.seq < N.n) return; // our own move coming back
         let ok = false; try { ok = cfg.act(toGame(d.a), false); } catch (err) { ok = false; }
@@ -307,10 +401,50 @@ body.online #seatList .chip { display: none; }
         N.n++; status();
       }
     });
+    paint();
     return N;
   }
 
-  const Arcade = { ledgerAdd, greatBoard, houseBoard, quarterOf, trialPayout, TRIAL_PRIZE, HOUSES, HOUSE_IDS, RANKS, playableHouses, canReswear, rng, powers, reportEnd, WAGER, stakeAllowed, settle, spectatorAllowed, fairPlayFlags, embed };
+
+  // "Show me" (playtest 03/12/2026: "how do you even play this one?"): The Watcher plays both sides of a short opening
+  // while captions explain the rules. Practice only: a demo game never reports an end, so it never pays.
+  // cfg: { moves, lines: [[moveNo, caption]], reset(), move() -> true while the demo can go on, done }
+  function demo(cfg) {
+    const d = root.document; if (!d || !d.getElementById || !cfg) return;
+    const nb = d.getElementById('newBtn'); if (!nb || d.getElementById('agDemoBtn')) return;
+    const btn = d.createElement('button'); btn.className = 'btn'; btn.id = 'agDemoBtn'; btn.type = 'button'; btn.setAttribute('data-local', ''); btn.textContent = '▶ Show me';
+    nb.parentNode.insertBefore(btn, nb.nextSibling);
+    let on = false, t = null, n = 0, bar = null;
+    const block = e => { if (on && !(e.target.closest && e.target.closest('#ag-demo'))) { e.stopPropagation(); e.preventDefault(); } };
+    const say = text => { const p = bar && bar.querySelector('p'); if (!p) return; p.textContent = text; p.classList.remove('new'); void p.offsetWidth; p.classList.add('new'); };
+    function finish(text) { say(text || cfg.done || 'That is the idea. Tap Play for your own game, or choose The Watcher beside the board.'); const x = bar && bar.querySelector('[data-x]'); if (x) x.textContent = 'Play'; root.agDemoOn = false; }
+    function stop(reset) {
+      if (!bar) return; on = false; root.agDemoOn = false; clearTimeout(t); d.removeEventListener('click', block, true);
+      d.body.classList.remove('ag-demo'); bar.remove(); bar = null; if (reset !== false) cfg.reset();
+    }
+    function tick() {
+      if (!on) return;
+      const line = (cfg.lines || []).find(l => l[0] === n); if (line) say(line[1]);
+      if (n >= (cfg.moves || 12)) return finish();
+      t = setTimeout(() => {
+        if (!on) return; let ok = false; try { ok = cfg.move(); } catch (err) { ok = false; }
+        if (!ok) return finish(); n++; tick();
+      }, line ? 2200 : 950);
+    }
+    btn.onclick = () => {
+      if (bar) return stop();
+      cfg.reset(); on = true; root.agDemoOn = true; n = 0; d.body.classList.add('ag-demo');
+      bar = d.createElement('div'); bar.id = 'ag-demo'; bar.setAttribute('role', 'status');
+      bar.innerHTML = '<b>▶ Show me</b><p></p><button class="btn" type="button" data-x>Stop</button>';
+      bar.querySelector('[data-x]').onclick = () => stop(); d.body.appendChild(bar); d.addEventListener('click', block, true);
+      if (root.Pieces && root.Pieces.play) try { root.Pieces.play('place'); } catch (err) { /* no sound */ }
+      t = setTimeout(tick, 300);
+    };
+    root.agDemoStop = stop;
+  }
+  /** Why a tapped piece can't move (playtest 03/12/2026): a short toast, practice and online alike. */
+  const why = text => { if (text && root.agToast) root.agToast(text, 3200); };
+  const Arcade = { ledgerAdd, greatBoard, houseBoard, quarterOf, trialPayout, TRIAL_PRIZE, HOUSES, HOUSE_IDS, RANKS, playableHouses, canReswear, rng, powers, reportEnd, WAGER, stakeAllowed, settle, spectatorAllowed, fairPlayFlags, embed, demo, why };
   if (typeof module !== 'undefined' && module.exports) module.exports = Arcade; else root.Arcade = Arcade;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -402,6 +536,19 @@ body.online #seatList .chip { display: none; }
     const frames = pts.map(([x, y], k) => ({ transform: `translate(${(x - ex).toFixed(1)}px, ${(y - ey).toFixed(1)}px)`, offset: k / (pts.length - 1) }));
     g.animate(frames, { duration: ms || 170 * (pts.length - 1) + 80, easing: 'cubic-bezier(.3,.7,.3,1)' });
   }
+  // A hop: the marble lifts in an arc over each marble it jumps and clicks down on every landing (playtest 03/12/2026).
+  function hop(g, pts, per) {
+    if (!g || pts.length < 2) return; per = per || 240;
+    const n = pts.length - 1;
+    for (let k = 1; k <= n; k++) setTimeout(() => play(k === n ? 'place' : 'move'), reduced() ? 0 : per * k - 30);
+    if (!g.animate || reduced()) return;
+    const [ex, ey] = pts[n], frames = [];
+    const at = (x, y, lift, sc, off) => ({ transform: `translate(${(x - ex).toFixed(1)}px, ${(y - ey - lift).toFixed(1)}px) scale(${sc})`, offset: off });
+    for (let k = 0; k <= n; k++) { const [x, y] = pts[k]; frames.push(at(x, y, 0, 1, k / n));
+      if (k < n) { const [x2, y2] = pts[k + 1]; frames.push(at((x + x2) / 2, (y + y2) / 2, 16, 1.25, (k + 0.5) / n)); } }
+    g.style.transformOrigin = `${ex}px ${ey}px`;
+    g.animate(frames, { duration: per * n, easing: 'ease-in-out' });
+  }
   function pop(g, cx, cy) { if (g) g.style.transformOrigin = `${cx}px ${cy}px`; if (g && g.animate && !reduced()) g.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' }); }
   // Fading ghost at a captured square.
   function vanish(svg, cx, cy, r, look, side) {
@@ -439,12 +586,13 @@ body.online #seatList .chip { display: none; }
     power: () => { tone(200, 0, .5, 'sawtooth', .05, 1200); tone(1600, .15, .4, 'sine', .06, 600); },
     win: () => { [392, 523, 659, 784, 1047].forEach((f, k) => tone(f, k * .1, .5, 'triangle', .1)); },
     lose: () => { [440, 392, 330, 262].forEach((f, k) => tone(f, k * .14, .45, 'sine', .08)); },
+    grind: () => { tone(72, 0, .6, 'sawtooth', .07, 52); tone(118, .04, .5, 'square', .025, 84); tone(1500, .56, .07, 'triangle', .05); }, // a stone ring turning
   };
   function play(name) { if (!muted && SOUNDS[name]) try { SOUNDS[name](); } catch (e) { /* audio unavailable */ } }
   function setMuted(m) { muted = !!m; try { root.localStorage && root.localStorage.setItem('arcade-muted', muted ? '1' : '0'); } catch (e) { /* storage blocked */ } }
   const isMuted = () => muted;
 
-  root.Pieces = { LOOKS, RIM, defs, draw, lookFor, LOOK_CHOICE_RANK, slide, pop, vanish, flare, play, setMuted, isMuted };
+  root.Pieces = { LOOKS, RIM, defs, draw, lookFor, LOOK_CHOICE_RANK, slide, hop, pop, vanish, flare, play, setMuted, isMuted };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>// The Board Room: shared board art (original, drawn in code). Each game composes these into its own branded board.
@@ -682,7 +830,8 @@ body.online #seatList .chip { display: none; }
 // a seat starting in tip t aims for tip (t + 3) % 6.
 // Move: step to an adjacent empty hole, or a chain of jumps over any single marble into the empty hole beyond.
 // Win: every hole of your target tip is filled and at least one of them is yours (stops spoiling by squatters).
-// Shifting Rings (toggle): every 3 full rounds one random ring turns one step, carrying its marbles; once per game
+// Shifting Rings (toggle): once per game each seat may turn any ring one step instead of moving. In Five-House Chaos
+// The Watcher also turns a random ring every 3 full rounds (Chaos only since the 03/12/2026 playtest); once per game
 // each seat may turn any ring one step instead of moving.
 // Five-House Chaos: 5 seats (one per house) plus The Watcher, whose 10 marbles start scattered in the central
 // hexagon and re-scatter every 3 rounds when a ring shifts. 3 wormhole mouths sit on rings 1-4; each exit hides on
@@ -725,7 +874,7 @@ body.online #seatList .chip { display: none; }
       rng: (opts.seed != null ? opts.seed : Math.floor(Math.random() * 2 ** 31)) >>> 0, last: {}, log: [], fx: null, result: null };
     if (chaos) { const w = opts.watcherTip != null ? opts.watcherTip : 3; s.watcherTip = w; s.seats = [0, 1, 2, 3, 4, 5].filter(t => t !== w); }
     else s.seats = SEATS[players].slice();
-    for (const t of s.seats) { for (const i of TIPS[t]) s.board[i] = t; s.shiftUsed[t] = false; }
+    for (const t of s.seats) { for (const i of TIPS[t]) s.board[i] = t; s.shiftUsed[t] = 0; }
     if (chaos) {
       // wormholes: 3 mouths on different rings (1..4); each exit on a different ring from its mouth
       const used = new Set(), ringsFree = [1, 2, 3, 4];
@@ -747,6 +896,15 @@ body.online #seatList .chip { display: none; }
     const free = []; for (let k = 0; k <= 4; k++) for (const i of RINGS[k]) if (s.board[i] == null && !isWormCell(s, i)) free.push(i);
     for (let k = 0; k < 10 && free.length; k++) { const i = free.splice(rint(s, free.length), 1)[0]; s.board[i] = 'W'; }
   }
+  // Ring turns per seat (playtest 03/12/2026): 2 players 3 each, 3 players 2, 4 to 6 players 1. In a 2-player game
+  // nobody turns a ring straight after the other player did (no back-to-back shifts).
+  const shiftLimit = s => (s.seats.length <= 2 ? 3 : s.seats.length === 3 ? 2 : 1);
+  const shiftsLeft = (s, c) => (s.rings ? Math.max(0, shiftLimit(s) - (+s.shiftUsed[c] || 0)) : 0);
+  function canShift(s, c) {
+    if (!shiftsLeft(s, c)) return false;
+    const L = s.log[s.log.length - 1];
+    return !(s.seats.length === 2 && L && L.shift && L.c !== c);
+  }
   function shiftRing(s, k, dir) {
     const ids = RINGS[k], L = ids.length, vals = ids.map(i => s.board[i]);
     for (let p = 0; p < L; p++) s.board[ids[(p + dir + L) % L]] = vals[p];
@@ -767,7 +925,7 @@ body.online #seatList .chip { display: none; }
       for (const j of NB[i]) if (j != null && s.board[j] == null) out.push({ type: 'move', path: [i, j] });
       for (const p of jumpsFrom(s, i)) out.push({ type: 'move', path: p });
     }
-    if (s.rings && !s.shiftUsed[c]) for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) out.push({ type: 'shift', ring: k, dir });
+    if (canShift(s, c)) for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) out.push({ type: 'shift', ring: k, dir });
     return out;
   }
   function targetOf(t) { return (t + 3) % 6; }
@@ -777,7 +935,7 @@ body.online #seatList .chip { display: none; }
     s.turn = (s.turn + 1) % s.seats.length; s.ply++;
     if (s.turn === 0) {
       s.round++;
-      if (s.rings && (s.round - 1) % 3 === 0) { const k = 1 + rint(s, 4), dir = rngNext(s) < 0.5 ? 1 : -1; shiftRing(s, k, dir); s.fx = Object.assign(s.fx || {}, { watcherShift: { ring: k, dir } }); if (s.chaos) { scatterWatcher(s); s.fx.scatter = true; } }
+      if (s.chaos && (s.round - 1) % 3 === 0) { const k = 1 + rint(s, 4), dir = rngNext(s) < 0.5 ? 1 : -1; shiftRing(s, k, dir); s.fx = Object.assign(s.fx || {}, { watcherShift: { ring: k, dir } }); if (s.chaos) { scatterWatcher(s); s.fx.scatter = true; } }
     }
     if (s.ply >= 300 * s.seats.length) { const best = s.seats.slice().sort((a, b) => inTarget(s, b) - inTarget(s, a)); s.result = { winner: best[0], reason: 'the night ended: most marbles home' }; }
   }
@@ -792,8 +950,8 @@ body.online #seatList .chip { display: none; }
       return s;
     }
     if (m.type === 'shift') {
-      if (!s.rings || s.shiftUsed[c] || !(m.ring >= 1 && m.ring <= 4) || Math.abs(m.dir) !== 1) throw new Error('illegal');
-      shiftRing(s, m.ring, m.dir); s.shiftUsed[c] = true; s.log.push({ c, shift: m.ring, dir: m.dir }); s.fx = { shift: { ring: m.ring, dir: m.dir } };
+      if (!canShift(s, c) || !(m.ring >= 1 && m.ring <= 4) || Math.abs(m.dir) !== 1) throw new Error('illegal');
+      shiftRing(s, m.ring, m.dir); s.shiftUsed[c] = (+s.shiftUsed[c] || 0) + 1; s.log.push({ c, shift: m.ring, dir: m.dir }); s.fx = { shift: { ring: m.ring, dir: m.dir } };
       for (const t of s.seats) if (won(s, t)) { s.result = { winner: t, reason: 'filled the far tip' }; return s; }
       advance(s); return s;
     }
@@ -834,7 +992,7 @@ body.online #seatList .chip { display: none; }
       v += rngNext({ rng: (s.ply * 7919 + f * 31 + t) >>> 0 }) * 0.01;
       if (v > bv) { bv = v; best = m; }
     }
-    if (s.rings && !s.shiftUsed[c] && s.ply > s.seats.length * 4) {
+    if (canShift(s, c) && s.ply > s.seats.length * 4) {
       for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) { const t = clone({ board: s.board, wormholes: s.wormholes }); shiftRing(t, k, dir); const v = evalSeat(t.board, c) - base; let hurt = 0; for (const o of s.seats) if (o !== c) hurt += evalSeat(s.board, o) - evalSeat(t.board, o); if (v + hurt * 0.3 > bv + 2) { bv = v + hurt * 0.3; best = { type: 'shift', ring: k, dir }; } }
     }
     return best || lm[0];
@@ -842,7 +1000,7 @@ body.online #seatList .chip { display: none; }
   // shortest path (as a hole list) for a given from/to, used by the UI to animate
   function pathFor(s, from, to) { const m = legalMoves(s).filter(x => x.type === 'move' && x.path[0] === from && x.path[x.path.length - 1] === to).sort((a, b) => a.path.length - b.path.length)[0]; return m ? m.path : null; }
 
-  const SP = { HOLES, KEY, NB, TIPS, APEX, RINGS, SEATS, N, px, newGame, legalMoves, apply, result, view, actor, aiMove, targetOf, won, inTarget, wormHole, pathFor, hexDist };
+  const SP = { HOLES, KEY, NB, TIPS, APEX, RINGS, SEATS, N, px, newGame, legalMoves, apply, result, view, actor, aiMove, targetOf, won, inTarget, wormHole, pathFor, hexDist, canShift, shiftLimit, shiftsLeft };
   if (typeof module !== 'undefined' && module.exports) module.exports = SP; else root.SP = SP;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -863,7 +1021,7 @@ body.online #seatList .chip { display: none; }
   // Watcher's dice stay on the server); seats are star tips, and empty seats are played by The Watcher on the server ----
   let NET = { online: false, side: null, mine: () => true, sent: () => {} }, SEED = null;
   const canon = o => JSON.stringify(o, Object.keys(o).sort());
-  const netLegal = m => m.type === 'resign' || (m.type === 'shift' ? G.rings && !G.shiftUsed[SP.actor(G)] : SP.legalMoves(G).some(x => x.type === 'move' && x.path[0] === m.path[0] && x.path[x.path.length - 1] === m.path[m.path.length - 1]));
+  const netLegal = m => m.type === 'resign' || (m.type === 'shift' ? SP.canShift(G, SP.actor(G)) : SP.legalMoves(G).some(x => x.type === 'move' && x.path[0] === m.path[0] && x.path[x.path.length - 1] === m.path[m.path.length - 1]));
   const netLocked = () => NET.online && !NET.mine(SP.actor(G));
   document.addEventListener('click', e => { if (G && !G.result && netLocked() && !e.target.closest('#resignBtn, #muteBtn, [data-free]')) { e.stopPropagation(); e.preventDefault(); } }, true);
   const el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
@@ -913,7 +1071,7 @@ body.online #seatList .chip { display: none; }
       for (const i of SP.TIPS[t]) { const [x, y] = P(i); el('circle', { cx: x, cy: y, r: S * .86, fill: col, opacity: .1 }, svg); }
     }
     // rings (shown when they can move)
-    if (G.rings) for (let k = 1; k <= 4; k++) { const ids = SP.RINGS[k]; el('path', { d: 'M' + ids.map(i => P(i).map(v => v.toFixed(1)).join(' ')).join('L') + 'Z', fill: 'none', stroke: k === ringPick && !G.result && !G.shiftUsed[c] && !aiTurn() ? '#22E5FF' : '#E0B25A', 'stroke-width': k === ringPick ? 1.6 : 1, opacity: k === ringPick ? .55 : .25, 'stroke-dasharray': '3 6' }, svg); }
+    if (G.rings) for (let k = 1; k <= 4; k++) { const ids = SP.RINGS[k]; el('path', { d: 'M' + ids.map(i => P(i).map(v => v.toFixed(1)).join(' ')).join('L') + 'Z', fill: 'none', stroke: k === ringPick && !G.result && SP.canShift(G, c) && !aiTurn() ? '#22E5FF' : '#E0B25A', 'stroke-width': k === ringPick ? 1.6 : 1, opacity: k === ringPick ? .55 : .25, 'stroke-dasharray': '3 6', 'data-ring': k }, svg); }
     // last move trail
     const L = G.log.length ? G.log[G.log.length - 1] : null;
     if (G.fx && G.fx.path && G.fx.path.length > 1) el('path', { d: 'M' + G.fx.path.map(i => P(i).map(v => v.toFixed(1)).join(' ')).join('L'), fill: 'none', stroke: '#F4F1FF', 'stroke-width': 2, 'stroke-dasharray': '2 6', 'stroke-linecap': 'round', opacity: .6 }, svg);
@@ -947,12 +1105,12 @@ body.online #seatList .chip { display: none; }
       if (!reported) { reported = true;
         Arcade.reportEnd({ matchId, game: 'star-pilgrimage', mode: G.chaos ? 'chaos' : 'classical', rings: G.rings, players: G.seats.length, vsAI: Object.keys(SEAT).some(t => G.seats.includes(+t) && isAI(+t)), result: 'home', winner: nameOf(r.winner), winnerSeat: r.winner, draw: false,
           winnerHouse: G.chaos && !isAI(r.winner) ? house(r.winner) : null, loserHouse: null, standings: G.seats.map(t => ({ seat: nameOf(t), house: house(t), home: SP.inTarget(G, t) })), moves: G.log.length }); }
-    } else s.innerHTML = `<span class="side">${dot(c)} ${nameOf(c)} to move${aiTurn() ? ' · The Watcher plays this seat' : ''}</span><br><small style="color:var(--dim)">Round ${G.round}${G.rings ? ` · the rings turn in ${3 - ((G.round - 1) % 3)} round${3 - ((G.round - 1) % 3) === 1 ? '' : 's'}` : ''}${!aiTurn() ? '. Tap a glowing marble, then a pink hole.' : ''}</small>`;
+    } else s.innerHTML = `<span class="side">${dot(c)} ${nameOf(c)} to move${aiTurn() ? ' · The Watcher plays this seat' : ''}</span><br><small style="color:var(--dim)">Round ${G.round}${G.chaos ? ` · The Watcher turns a ring in ${3 - ((G.round - 1) % 3)} round${3 - ((G.round - 1) % 3) === 1 ? '' : 's'}` : ''}${!aiTurn() ? '. Tap a glowing marble, then a pink hole.' : ''}</small>`;
     $('event').innerHTML = lastEvent;
     const R = ['Each pilgrim has 10 marbles in one star tip. Race them all into the tip straight across.',
       'On your turn move one marble: a step to a next-door empty hole, or a chain of hops over single marbles (any colour) into the empty hole beyond. You may stop the chain anywhere.',
       'You win when the far tip is full and at least one marble there is yours, so a squatter cannot block you forever.'];
-    if (G.rings) R.push('Shifting Rings: the centre is a hub plus 4 rings. Every 3 full rounds a random ring turns one step, carrying its marbles. Once per game, instead of moving, you may turn any ring one step yourself. The star tips never move.');
+    if (G.rings) R.push(`Shifting Rings: the centre is a hub plus 4 rings. Instead of moving, you may turn any ring one step, carrying its marbles: 3 turns each with 2 pilgrims, 2 each with 3, 1 each with 4 to 6. With 2 pilgrims, nobody turns a ring straight after the other did. ${G.chaos ? 'In Chaos, The Watcher also turns a random ring every 3 full rounds, announced beside the board. ' : ''}The star tips never move.`);
     if (G.chaos) R.push('Five-House Chaos: one seat per house, and The Watcher takes the sixth tip. Its 10 dark marbles can be hopped but never move on their own; every 3 rounds they scatter to new holes in the centre as a ring turns.', 'Wormholes: 3 mouths sit on the rings. End a move on one and its hidden exit (on another ring) is revealed and you jump there, if it is empty. Revealed wormholes work both ways and ride with their rings.');
     $('rules').innerHTML = R.map(t => `<li>${t}</li>`).join('');
   }
@@ -961,9 +1119,9 @@ body.online #seatList .chip { display: none; }
     $('classicOpts').hidden = mode === 'chaos'; $('classicOpts').style.display = mode === 'chaos' ? 'none' : 'flex';
     document.querySelectorAll('#playersSeg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === players));
     $('ringsBox').checked = rings;
-    const c = SP.actor(G), can = G.rings && !G.result && !aiTurn() && !G.shiftUsed[c];
+    const c = SP.actor(G), can = !G.result && !aiTurn() && SP.canShift(G, c), left = SP.shiftsLeft(G, c);
     $('shiftPanel').hidden = !G.rings;
-    $('shiftInfo').textContent = G.result ? '' : G.shiftUsed[c] ? `${nameOf(c)} has used its turn of the rings.` : aiTurn() ? '' : `${nameOf(c)} may turn one ring instead of moving.`;
+    $('shiftInfo').textContent = (G.result ? '' : !left ? `${nameOf(c)} has used all its ring turns.` : aiTurn() ? '' : !can ? `${nameOf(c)} can't turn a ring straight after the other pilgrim did (${left} left).` : `${nameOf(c)} may turn one ring instead of moving: ${left} of ${SP.shiftLimit(G)} turns left.`) + watcherWarning();
     document.querySelectorAll('#ringSeg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.k === ringPick));
     $('shiftL').disabled = !can; $('shiftR').disabled = !can;
     $('resignBtn').disabled = !!G.result || (NET.online ? NET.side == null || !G.seats.includes(NET.side) : aiTurn());
@@ -981,17 +1139,34 @@ body.online #seatList .chip { display: none; }
 
   function step(m, next) {
     const mover = m.type === 'resign' && m.c != null ? m.c : SP.actor(G); G = next || SP.apply(G, m); const fx = G.fx || {};
-    if (m.type === 'move') { const hops = m.path.length - 1, jump = SP.hexDist(m.path[0], m.path[1]) === 2; Pieces.play(jump ? 'capture' : 'move');
+    if (m.type === 'move') { const hops = m.path.length - 1, jump = SP.hexDist(m.path[0], m.path[1]) === 2; if (!jump) Pieces.play('move');
       lastEvent = `${nameOf(mover)} ${jump ? `hopped ${hops} time${hops === 1 ? '' : 's'}` : 'stepped'}.`;
       if (fx.worm) { lastEvent += fx.worm.blocked ? ' A wormhole stirs, but its far end is taken.' : `<br><b style="color:var(--magenta)">🌀 Wormhole${fx.worm.first ? ' revealed' : ''}!</b> The marble falls through to another ring.`; Pieces.play('power'); if (house(mover)) talk(house(mover), 'power'); } }
     if (m.type === 'shift') { Pieces.play('power'); lastEvent = `${nameOf(mover)} turned ring ${m.ring} ${m.dir > 0 ? 'right' : 'left'}.`; }
     if (m.type === 'resign') lastEvent = `${nameOf(mover)} left the pilgrimage.`;
     if (fx.watcherShift) { lastEvent += `<br><b style="color:var(--cyan)">👁️ The Watcher turns ring ${fx.watcherShift.ring}${fx.scatter ? ' and its dark marbles drift to new holes' : ''}.</b>`; Pieces.play('crown'); talk('watcher', 'think'); }
     sel = null; render();
+    if (m.type === 'shift') ringTurn(m.ring, m.dir);
+    if (fx.watcherShift) ringTurn(fx.watcherShift.ring, fx.watcherShift.dir);
     if (m.type === 'move') { const end = fx.worm && !fx.worm.blocked ? fx.worm.to : m.path[m.path.length - 1], g = svg.querySelector(`[data-m="${end}"]`);
-      Pieces.slide(g, m.path.map(P).concat(end !== m.path[m.path.length - 1] ? [P(end)] : [])); }
+      const pts = m.path.map(P).concat(end !== m.path[m.path.length - 1] ? [P(end)] : []);
+      if (SP.hexDist(m.path[0], m.path[1]) === 2) Pieces.hop(g, pts); else Pieces.slide(g, pts); }
     if (fx.worm && !fx.worm.blocked) { const [x, y] = P(fx.worm.to); Pieces.flare(svg, x, y, S, '#B48CFF'); }
     if (G.result) { Pieces.play(isAI(G.result.winner) ? 'lose' : 'win'); if (isAI(G.result.winner)) talk('watcher', 'win'); else if (house(G.result.winner)) talk(house(G.result.winner), 'win'); }
+  }
+  // The Watcher's ring turns are announced ahead (Chaos only): "in 2 rounds", then "at the end of this round" (playtest 03/12/2026).
+  function watcherWarning() {
+    if (!G || !G.chaos || G.result) return '';
+    const left = 3 - ((G.round - 1) % 3);
+    return left === 1 ? ' 👁️ The Watcher turns a ring at the end of this round.' : ` 👁️ The Watcher turns a ring in ${left} rounds.`;
+  }
+  // A turned ring: its marbles glide one hole round together, the ring glows, and the stone grinds.
+  function ringTurn(k, dir) {
+    const ids = SP.RINGS[k], L = ids.length;
+    for (let p = 0; p < L; p++) { const g = svg.querySelector(`[data-m="${ids[p]}"]`); if (g) Pieces.slide(g, [P(ids[(p - dir + L) % L]), P(ids[p])], 650); }
+    const ring = svg.querySelector(`[data-ring="${k}"]`);
+    if (ring && ring.animate) ring.animate([{ opacity: 1, strokeWidth: 6, stroke: '#22E5FF' }, { opacity: .25, strokeWidth: 1 }], { duration: 900, easing: 'ease-out' });
+    Pieces.play('grind');
   }
   function play(m) { if (NET.ref) { if (!netLegal(m)) return; render(); return NET.sent(m); } step(m); maybeAI(); }
   const netStep = (m, next) => step(m, next);
@@ -1018,6 +1193,9 @@ body.online #seatList .chip { display: none; }
   $('shiftR').onclick = () => play({ type: 'shift', ring: ringPick, dir: 1 });
   const muteLabel = () => { $('muteBtn').textContent = Pieces.isMuted() ? 'Sound off' : 'Sound on'; $('muteBtn').setAttribute('aria-pressed', !Pieces.isMuted()); };
   $('muteBtn').onclick = () => { Pieces.setMuted(!Pieces.isMuted()); muteLabel(); if (!Pieces.isMuted()) Pieces.play('place'); };
+  Arcade.demo({ moves: 14, lines: [[0, "Star Pilgrimage: race your 10 marbles into the star tip straight across."], [3, "Step to an empty hole next door, or hop over single marbles into the empty hole beyond."], [7, "Hops chain, so one marble can cross half the board in a turn."], [11, "Fill the far tip, with at least one marble of your own there, to win."]],
+    reset: () => { const p = $('oPass'); if (p) p.click(); else start(); },
+    move: () => { if (G.result) return false; if (typeof aiTurn === 'function' && aiTurn()) return true; step(SP.aiMove(G)); return !G.result; } });
   NET = Arcade.embed({
     sideOf: k => (/^[0-5]$/.test(k) ? +k : null), seatOf: t => (t == null ? null : String(t)),
     setup(st) { SEED = st.seed >>> 0; const o = st.opts || {}; mode = o.chaos ? 'chaos' : 'classic'; if ([2, 3, 4, 6].includes(+o.players)) players = +o.players; rings = !!o.rings; start(); },

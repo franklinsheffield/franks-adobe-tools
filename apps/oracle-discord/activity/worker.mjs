@@ -11,19 +11,25 @@
 //   GET  /api/wallet  Bearer <access_token> -> { credits }  (Essence earned outside the game: Scholar's Path, Trial prizes; src/wallet.js)
 //   POST /api/wallet/grant  x-wallet-key: WALLET_KEY { userId, key, amount } -> { ok, fresh }  (Trial runner and staff)
 //   POST /api/pass  Bearer <access_token> { item, guildId } -> { ok, until, progress }  (buy a pass, e.g. Pixel Scape, with Essence)
+//   GET  /api/board-want  Bearer <access_token> -> { game }  (the game picked in the forum, opened once in #board-room; then forgotten)
 //   GET  /api/forum-game?channel=<thread id>  Bearer <access_token> -> { game }  (the ♟-board-room-games post the Activity was launched from)
+//   GET  /api/gateway  -> { connected, ready, messageContent }  (wakes the bot's Gateway listener: Essence gifts by text, gateway.mjs)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
 import { Tables, tableRoute } from "./tables.mjs";
 export { Tables };
+import { Gateway, useCredit } from "./gateway.mjs";
+export { Gateway };
 import { settleBoost } from "./src/boost.js";
 import { partyKey, addToParty, partyView } from "./src/starparty/shared.js";
 import { grantFor, rolesWanted, rolesDiff } from "./src/levels.js";
 import { liveJob, overCap, monthOf, dayOf, LIVE_MODEL } from "./src/livevoice.js";
 import { castOf } from "./src/voices.js";
 import CAST from "./voice/cast.json" with { type: "json" };
-import { gameOfMessage } from "../src/board-forum.js";
+import { gameOfMessage, BOARD_WANT } from "../src/board-forum.js";
+import { join as wagerJoin, report as wagerReport, settle as wagerSettle, view as wagerView, recOf as wagerRec } from "./src/boardroom/wagers.js";
+import { rankOf } from "./src/game.js";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -177,6 +183,7 @@ export async function walletCredits(env, userId, fetchImpl = fetch) {
   return items;
 }
 /** Staff and the Trial runner pay Essence in: each key is paid once (a repeat with the same key changes nothing). */
+useCredit(grantCredit);   // the Gateway listener pays typed gifts through the same wallet
 export async function grantCredit(env, g) {
   if (!validGrant(g)) return { ok: false, error: "bad grant" };
   const k = "credits:" + g.userId, doc = (await env.PROFILES.get(k, "json")) || { items: {} };
@@ -267,6 +274,50 @@ export async function forumGame(env, channelId, fetchImpl = fetch) {
   return game;
 }
 
+/** The game a member picked with a forum post's Enter button (worker/index.js stores it for 15 minutes). Read once, then cleared. */
+export async function boardWant(env, userId) {
+  if (!env.PROFILES || !userId) return null;
+  const w = await env.PROFILES.get(BOARD_WANT + userId, "json");
+  if (w) await env.PROFILES.delete(BOARD_WANT + userId);
+  return (w && w.game) || null;
+}
+
+/** Battle Grounds House wagers (src/boardroom/wagers.js): earned House points only, never bought or turned into Essence.
+ *  GET /api/wager: your points (settles any match whose results are in). POST /api/wager/join { matchId, game, amount, house, opp }
+ *  when a ranked game starts; POST /api/wager/result { matchId, result } when it ends. Each member writes only their own record. */
+export async function wagerRoute(req, env, path, me, now = Date.now()) {
+  const K = env.PROFILES, rk = "hp:" + me.id;
+  const prog = await K.get("progress:" + me.id, "json"), rank = rankOf((prog && prog.xp) || 0).name;
+  const settleMine = async (rec) => {
+    const ids = Object.keys(wagerRec(rec, now).held), matches = {};
+    for (const id of ids) matches[id] = await K.get("wm:" + id, "json");
+    const out = wagerSettle(rec, matches, me.id, now);
+    for (const st of out.settled) if (st.house && st.houseDelta) { const hk = "hp:house:" + st.house, cur = (await K.get(hk, "json")) || { points: 0 }; cur.points += st.houseDelta; await K.put(hk, JSON.stringify(cur)); }
+    if (out.settled.length) await K.put(rk, JSON.stringify(out.rec));
+    return out;
+  };
+  if (path === "/api/wager") { const out = await settleMine(await K.get(rk, "json")); return { ...wagerView(out.rec, rank), rank, settled: out.settled }; }
+  if (req.method !== "POST") return { error: "POST only", status: 405 };
+  const b = await req.json().catch(() => ({})), matchId = String(b.matchId || "");
+  if (!/^[\w-]{4,60}$/.test(matchId)) return { error: "bad match", status: 400 };
+  if (path === "/api/wager/join") {
+    const r = wagerJoin(await K.get(rk, "json"), await K.get("wm:" + matchId, "json"), { me: me.id, matchId, amount: b.amount, house: b.house, opp: String(b.opp || ""), rank, game: b.game }, now);
+    if (r.error) return { error: r.error, status: 400 };
+    await K.put("wm:" + matchId, JSON.stringify(r.match), { expirationTtl: 60 * 60 * 24 * 14 }); await K.put(rk, JSON.stringify(r.rec));
+    return { ok: true, ...wagerView(r.rec, rank) };
+  }
+  if (path === "/api/wager/result") {
+    const r = wagerReport(await K.get("wm:" + matchId, "json"), me.id, String(b.result || ""));
+    if (r.error) return { error: r.error, status: 400 };
+    await K.put("wm:" + matchId, JSON.stringify(r.match), { expirationTtl: 60 * 60 * 24 * 14 });
+    const rec = await K.get(rk, "json"), out = wagerSettle(rec, { [matchId]: r.match }, me.id, now);
+    const mine = out.settled.find((x) => x.matchId === matchId);
+    if (mine) { await K.put(rk, JSON.stringify(out.rec)); if (mine.houseDelta) { const hk = "hp:house:" + mine.house, cur = (await K.get(hk, "json")) || { points: 0 }; cur.points += mine.houseDelta; await K.put(hk, JSON.stringify(cur)); } }
+    return { ok: true, settled: mine || null, ...wagerView(out.rec, rank) };
+  }
+  return { error: "not found", status: 404 };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname.replace(/^\/\.proxy/, "");
@@ -335,6 +386,21 @@ export default {
       const { guildId } = await req.json().catch(() => ({}));
       return json(await boostCheck(env, me.id, guildId));
     }
+    if (path === "/api/wager" || path.startsWith("/api/wager/")) {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      const r = await wagerRoute(req, env, path, me); return json(r, r.status || 200);
+    }
+    if (path === "/api/board-want") {
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      return json({ game: await boardWant(env, me.id) });
+    }
     if (path === "/api/forum-game") {
       const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
       if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
@@ -359,10 +425,14 @@ export default {
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       return json(await sharePage(env, me, await req.json().catch(() => ({}))));
     }
+    if (path === "/api/gateway") return env.GATEWAY ? env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status") : json({ error: "no gateway" }, 503);
     if (path === "/api/tables") return tableRoute(req, env, url);
     if (path === "/api/health") return json({ ok: true, signIn: !!env.DISCORD_CLIENT_SECRET, profiles: !!env.PROFILES, tables: !!env.TABLES });
     return env.ASSETS.fetch(req);
   },
-  // Daily (wrangler.toml [triggers]): end Essence passes that ran out.
-  async scheduled(_ev, env, ctx) { ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o)))); },
+  // Crons (wrangler.toml [triggers]): daily, end Essence passes that ran out; every 10 minutes, make sure the Gateway listener is up.
+  async scheduled(ev, env, ctx) {
+    if (env.GATEWAY) ctx.waitUntil(env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status").catch(() => null));
+    if (!ev || !ev.cron || ev.cron === "17 13 * * *") ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o))));
+  },
 };

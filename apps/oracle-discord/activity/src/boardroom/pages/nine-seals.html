@@ -44,6 +44,14 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--cyan); out
 .side { display: inline-flex; align-items: center; gap: 6px; }
 .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .power-text { font-size: 13px; color: var(--dim); line-height: 1.45; }
+.ns-meter { display: flex; gap: 4px; margin: 6px 0; }
+.ns-meter i { flex: 1; height: 8px; border-radius: 4px; background: #ffffff1f; }
+.ns-meter i.on { background: linear-gradient(90deg, #F2B63C, #FF3DB8); box-shadow: 0 0 8px #F2B63C88; }
+.ns-meter.full i.on { animation: nsFull 1.2s ease-in-out infinite alternate; }
+@keyframes nsFull { to { box-shadow: 0 0 16px #FF3DB8; } }
+.btn.pw { text-align: left; display: flex; flex-direction: column; gap: 2px; }
+.btn.pw small { font-size: 12px; color: var(--dim); font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .ns-meter.full i.on { animation: none; } }
 .rules { font-size: 13px; color: var(--dim); line-height: 1.5; margin: 0; padding-left: 18px; }
 .mystic-only[hidden], #youSeg[hidden] { display: none !important; }
 @media (max-width: 820px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
@@ -83,10 +91,11 @@ body.online .local-only, body.online [data-local] { display: none !important; }
       <label class="house-only" style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--dim)"><input type="checkbox" id="canChoose"> Preview as a level 6+ member (can choose any look)</label>
     </div>
     <div class="panel mystic-only" hidden>
-      <span class="label">House power</span>
+      <span class="label">Powers</span>
       <div id="powerName" style="font-weight:700"></div>
+      <div class="ns-meter" id="powerMeter" role="meter" aria-valuemin="0" aria-valuemax="6"></div>
       <div class="power-text" id="powerText"></div>
-      <button class="btn cast" id="castBtn">Cast</button>
+      <div id="powerList" style="display:flex;flex-direction:column;gap:8px"></div>
     </div>
     <div class="panel">
       <span class="label">Rules</span>
@@ -145,6 +154,7 @@ body.online .local-only, body.online [data-local] { display: none !important; }
 
   // ---------- End-of-game contract (matches Alchemist's Gambit reportEnd) ----------
   function reportEnd(payload) {
+    if (root.agDemoOn) return payload; // a Show me demo is never reported
     if (typeof root.onGameEnd === 'function') root.onGameEnd(payload);
     if (root.dispatchEvent && root.CustomEvent) root.dispatchEvent(new root.CustomEvent('arcade:gameend', { detail: payload }));
     return payload;
@@ -254,11 +264,78 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   // turn() -> 'w'|'b', over() -> bool, state(move, s) (refereed games) }. Returns NET: { on, online, ref, side, names, mine(turn), sent(move) }.
   // Refereed games (Board Room games with hidden information): the table server holds the real game and sends this page
   // only its own view ('rstate'); a move is sent up and NOT applied here, then comes back as the server's new state.
+  const AG_KIT_CSS = `#ag-ribbon{grid-column:1/-1;position:sticky;top:0;z-index:50;margin:0;padding:7px 12px;border-radius:10px;font:600 13px/1.3 'Space Grotesk',system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;text-align:center;border:1px solid #ffffff33;background:#140d2ce6;color:#E8E2FF}
+#ag-ribbon:empty{display:none}
+#ag-ribbon.mine{border-color:#F2B63C;background:#3a2a08f0;color:#FFE7A8;box-shadow:0 0 18px #F2B63C66;animation:agPulse 1.4s ease-in-out 3}
+#ag-ribbon.practice{border-style:dashed;border-color:#22E5FF88;color:#9FEFFF}
+#ag-ribbon.lobby{border-color:#FF3DB8;color:#FFC2EA}
+@keyframes agPulse{50%{box-shadow:0 0 34px #F2B63Ccc}}
+body.ag-wait aside .btn:not(#resignBtn):not(#muteBtn):not([data-free]),body.ag-wait aside .seg button,body.ag-wait aside .pw{opacity:.38;filter:grayscale(.7);pointer-events:none}
+body.ag-lobby .local-only,body.ag-lobby [data-local],body.ag-lobby .mystic-only,body.ag-lobby #resignBtn{display:none!important}
+body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
+.btn.ag-resign{font-size:12px;padding:4px 10px;opacity:.7;margin-top:10px}
+.btn.ag-resign.ag-arm{opacity:1;border-color:#FF5A6E;color:#FFB3BD}
+.ag-toast{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:90;max-width:min(92vw,520px);padding:12px 18px;border-radius:12px;border:1px solid #F2B63C;background:#1d1236f2;color:#FFE7A8;font:600 15px/1.35 'Space Grotesk',system-ui,sans-serif;text-align:center;box-shadow:0 10px 40px #000a,0 0 24px #F2B63C55;animation:agIn .35s ease-out;pointer-events:none}
+.ag-toast.out{opacity:0;transition:opacity .5s}
+@keyframes agIn{from{opacity:0;transform:translate(-50%,-10px)}}
+.ag-end{position:fixed;inset:0;z-index:95;display:grid;place-items:center;background:#07050fb3;animation:agFade .3s ease-out}
+.ag-card{min-width:min(86vw,300px);max-width:min(92vw,440px);padding:22px 24px;border-radius:16px;border:1px solid #ffffff40;background:#170f30;text-align:center;color:#E8E2FF;box-shadow:0 20px 60px #000c;animation:agPop .35s cubic-bezier(.3,1.4,.5,1)}
+.ag-card b{display:block;font:700 28px/1.2 'Space Grotesk',system-ui,sans-serif;color:#F2B63C;margin-bottom:6px}
+.ag-end.won .ag-card{border-color:#F2B63C;box-shadow:0 20px 60px #000c,0 0 40px #F2B63C66}
+.ag-card p{margin:0 0 16px;font-size:14px;line-height:1.45;color:#CFC6EE}
+.ag-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+@keyframes agFade{from{opacity:0}}
+@keyframes agPop{from{opacity:0;transform:scale(.85)}}
+@media (prefers-reduced-motion: reduce){.ag-toast,.ag-end,.ag-card{animation:none}}#ag-demo{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:70;width:min(560px,94vw);display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;border:1px solid #E2B04A99;background:#140d2cf2;color:#E8E2FF;font:14px/1.4 'Space Grotesk',system-ui,sans-serif;box-shadow:0 8px 30px #0009;animation:agUp .3s ease-out}#ag-demo b{color:#E2B04A;white-space:nowrap}#ag-demo p{margin:0;flex:1}#ag-demo p.new{animation:agFade .4s ease-out}body.ag-demo #planes,body.ag-demo svg{cursor:default}@keyframes agFade{from{opacity:0}to{opacity:1}}@keyframes agUp{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}`;
   function embed(cfg) {
     const on = typeof location !== 'undefined' && /[?&]embed=1/.test(location.search);
     const N = { on, online: false, ref: false, side: null, names: {}, n: 0, setup: null, quietEnd: null };
     N.mine = turn => !N.online || (N.side != null && turn === N.side && !N.pending); // pending: a refereed move is on its way
     N.sent = () => {};
+    // Playtest fixes, Batch B (03/12/2026): a card over the board when a game ends, and short banners when a game
+    // changes phase (root.agToast(text)). Both work in practice and at a table.
+    (function cards(d) {
+      if (!d || !d.body || !d.createElement) return;
+      if (!d.getElementById('ag-kit-css')) { const st = d.createElement('style'); st.id = 'ag-kit-css'; st.textContent = AG_KIT_CSS; d.head.appendChild(st); }
+      root.agToast = (text, ms) => {
+        const t = d.createElement('div'); t.className = 'ag-toast'; t.setAttribute('role', 'status'); t.textContent = text; d.body.appendChild(t);
+        setTimeout(() => t.classList.add('out'), ms || 2800); setTimeout(() => t.remove(), (ms || 2800) + 600);
+      };
+      if (!root.addEventListener) return;
+      root.addEventListener('arcade:gameend', e => {
+        const p = (e && e.detail) || {};
+        setTimeout(() => {
+          const old = d.getElementById('ag-end'); if (old) old.remove();
+          const st = d.getElementById('status'), how = st ? st.textContent.replace(/\s+/g, ' ').trim() : '';
+          let mine = null; try { mine = N.online ? N.side : p.vsAI && cfg.you ? cfg.you() : null; } catch (err) { mine = null; }
+          const won = !p.draw && mine != null && p.winner != null && String(p.winner) === String(mine);
+          const title = p.draw ? 'A draw' : mine != null && p.winner != null ? (won ? 'You win!' : 'You lose') : 'Game over';
+          const card = d.createElement('div'); card.id = 'ag-end'; card.className = 'ag-end' + (won ? ' won' : '');
+          card.innerHTML = '<div class="ag-card"><b></b><p></p><div class="ag-row"><button class="btn cast" type="button" data-ag="again">Play again</button><button class="btn" type="button" data-ag="look">See the board</button></div></div>';
+          card.querySelector('b').textContent = title; card.querySelector('p').textContent = how;
+          const again = card.querySelector('[data-ag="again"]'), nb = d.getElementById('newBtn');
+          if (N.online || !nb) again.remove(); else again.onclick = () => { card.remove(); nb.click(); };
+          card.querySelector('[data-ag="look"]').onclick = () => card.remove();
+          card.addEventListener('click', ev => { if (ev.target === card) card.remove(); });
+          d.body.appendChild(card);
+        }, 700);
+      });
+    })(root.document);
+    // Playtest fixes (03/12/2026): Resign takes two taps and sits at the foot of its panel, away from the move buttons.
+    (function guardResign(d) {
+      if (!d || !d.getElementById) return;
+      const rb = d.getElementById('resignBtn');
+      if (rb) { rb.classList.add('ag-resign'); const row = rb.parentElement, panel = rb.closest('.panel'); if (panel && row && row !== panel) panel.appendChild(row); }
+      let armed = 0, t = null;
+      const reset = b => { armed = 0; clearTimeout(t); if (b.dataset.agLabel) b.textContent = b.dataset.agLabel; b.classList.remove('ag-arm'); };
+      d.addEventListener('click', e => {
+        const b = e.target && e.target.closest ? e.target.closest('#resignBtn') : null; if (!b || b.disabled) return;
+        if (Date.now() - armed < 3000) return reset(b);
+        e.stopImmediatePropagation(); e.preventDefault();
+        armed = Date.now(); b.dataset.agLabel = b.dataset.agLabel || b.textContent; b.textContent = 'Tap again to resign'; b.classList.add('ag-arm');
+        clearTimeout(t); t = setTimeout(() => reset(b), 3000);
+      }, true);
+    })(root.document);
     if (!on) return N;
     // cfg.sides maps the room's two seats (w = first seat, moves first; b = second) to this game's sides, e.g. { w: 'c', b: 'v' }.
     // Games with more seats (Star Pilgrimage) pass cfg.sideOf(seat key) and cfg.seatOf(side) instead.
@@ -270,15 +347,39 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     const seatTurn = () => seatOf(cfg.turn()) || cfg.turn();
     const doc = root.document, up = m => { try { root.parent.postMessage(Object.assign({ ag: 1 }, m), root.location.origin); } catch (e) { /* no host */ } };
     doc.body.classList.add('embed');
-    const status = () => up({ t: 'turn', turn: seatTurn(), over: !!cfg.over(), n: N.n });
+    // Playtest fixes (03/12/2026): a ribbon over the board says what you are in (practice, the table's lobby, your turn,
+    // waiting, watching), and the move buttons dim while it is not your turn. The room sends { t: 'lobby', you } while
+    // you sit at a table before the host starts; the local setup and board are then put away, so no one plays a private
+    // game by mistake or picks Houses twice.
+    if (!doc.getElementById('ag-kit-css')) { const st = doc.createElement('style'); st.id = 'ag-kit-css'; st.textContent = AG_KIT_CSS; doc.head.appendChild(st); }
+    const ribbon = doc.createElement('div'); ribbon.id = 'ag-ribbon'; ribbon.setAttribute('aria-live', 'polite');
+    { const w = doc.querySelector('.wrap') || doc.body, h = w.querySelector(':scope > header'); w.insertBefore(ribbon, h ? h.nextSibling : w.firstChild); }
+    N.lobby = null; N.you = null;
+    const safe = f => { try { return f(); } catch (e) { return null; } };
+    const paint = () => {
+      let cls = '', txt = '';
+      if (N.lobby) { cls = 'lobby'; txt = N.lobby.you ? `At the table · you sit as ${N.lobby.you} · the host starts the game` : 'At the table · the host starts the game'; }
+      else if (!N.online) { cls = 'practice'; txt = 'Practice · only you see this game'; }
+      else if (safe(() => cfg.over())) txt = 'Game over' + (N.you ? ` · you played ${N.you}` : '');
+      else if (!N.seat) { cls = 'wait'; txt = 'Watching'; }
+      else { const t = safe(seatTurn);
+        if (t === N.seat && !N.pending) { cls = 'mine'; txt = 'Your turn' + (N.you ? ` · ${N.you}` : ''); }
+        else { cls = 'wait'; txt = `Waiting for ${N.names[t] || 'the other player'}` + (N.you ? ` · you are ${N.you}` : ''); } }
+      if (ribbon.textContent !== txt || ribbon.className !== cls) { ribbon.className = cls; ribbon.textContent = txt; }
+      doc.body.classList.toggle('ag-wait', cls === 'wait'); doc.body.classList.toggle('ag-lobby', !!N.lobby);
+    };
+    N.paint = paint;
+    const status = () => { up({ t: 'turn', turn: seatTurn(), over: !!cfg.over(), n: N.n }); paint(); };
     N.sent = a => { if (!N.online) return; if (N.ref) { N.pending = true; return up({ t: 'act', a: toSeat(a) }); } N.n++; up({ t: 'act', a: toSeat(a), n: N.n, turn: seatTurn(), over: !!cfg.over() }); };
+    { const sent0 = N.sent; N.sent = a => { sent0(a); paint(); }; }
     const prev = root.onGameEnd;
     root.onGameEnd = p => { if (!(N.online && p && p.matchId === N.quietEnd)) up({ t: 'end', payload: Object.assign({}, p, N.online ? { online: true, side: N.seat, winner: p.winnerSeat != null ? seatOf(p.winnerSeat) : seatOf(p.winner) || p.winner, you: null } : { online: false, side: null, you: cfg.you ? cfg.you() : null }) }); if (typeof prev === 'function') prev(p); };
     root.addEventListener('message', e => {
       if (e.source !== root.parent || e.origin !== root.location.origin) return;
       const d = e.data; if (!d || d.ag !== 1) return;
+      if (root.agDemoStop) root.agDemoStop(false); // the table takes over the board
       if (d.t === 'setup' && d.setup) {
-        N.online = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup; N.n = 0; N.quietEnd = null;
+        N.lobby = null; N.you = d.you || null; N.online = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup; N.n = 0; N.quietEnd = null;
         doc.body.classList.add('online'); cfg.setup(d.setup, N.side);
         for (const a of d.acts || []) { let ok = false; try { ok = cfg.act(toGame(a), true); } catch (err) { ok = false; } if (!ok) break; N.n++; }
         if (cfg.over()) N.quietEnd = d.setup.matchId; // a finished game joined late is not reported again
@@ -286,12 +387,14 @@ body.online .local-only, body.online [data-local] { display: none !important; }
       }
       if (d.t === 'rstate' && d.setup && d.s && cfg.state) {
         const fresh = !N.online || !N.ref || !N.setup || N.setup.matchId !== d.setup.matchId;
-        N.pending = false; N.online = true; N.ref = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup;
+        N.lobby = null; N.you = d.you || null; N.pending = false; N.online = true; N.ref = true; N.seat = seatKey(d.side); N.side = N.seat ? sideOf(N.seat) : null; N.names = d.setup.names || {}; N.setup = d.setup;
         if (fresh) { N.quietEnd = null; doc.body.classList.add('online'); cfg.setup(d.setup, N.side); if (d.seq > 0 && d.s.result) N.quietEnd = d.setup.matchId; cfg.state(null, d.s); }
         else cfg.state(d.seq === N.n + 1 ? d.m : null, d.s);
         N.n = d.seq; return status();
       }
-      if (d.t === 'offline') { N.online = false; N.ref = false; N.side = null; N.seat = null; N.setup = null; doc.body.classList.remove('online'); return cfg.offline(); }
+      if (d.t === 'offline') { N.online = false; N.ref = false; N.side = null; N.seat = null; N.setup = null; doc.body.classList.remove('online'); N.lobby = null; cfg.offline(); return paint(); }
+      if (d.t === 'lobby') { N.lobby = { you: d.you || null }; return paint(); }
+      if (d.t === 'vsai') { const b = doc.getElementById('oAI'); if (b && !N.online) b.click(); return; } // the Board Room's Quick game
       if (d.t === 'act' && N.online) {
         if (d.seq < N.n) return; // our own move coming back
         let ok = false; try { ok = cfg.act(toGame(d.a), false); } catch (err) { ok = false; }
@@ -299,10 +402,50 @@ body.online .local-only, body.online [data-local] { display: none !important; }
         N.n++; status();
       }
     });
+    paint();
     return N;
   }
 
-  const Arcade = { ledgerAdd, greatBoard, houseBoard, quarterOf, trialPayout, TRIAL_PRIZE, HOUSES, HOUSE_IDS, RANKS, playableHouses, canReswear, rng, powers, reportEnd, WAGER, stakeAllowed, settle, spectatorAllowed, fairPlayFlags, embed };
+
+  // "Show me" (playtest 03/12/2026: "how do you even play this one?"): The Watcher plays both sides of a short opening
+  // while captions explain the rules. Practice only: a demo game never reports an end, so it never pays.
+  // cfg: { moves, lines: [[moveNo, caption]], reset(), move() -> true while the demo can go on, done }
+  function demo(cfg) {
+    const d = root.document; if (!d || !d.getElementById || !cfg) return;
+    const nb = d.getElementById('newBtn'); if (!nb || d.getElementById('agDemoBtn')) return;
+    const btn = d.createElement('button'); btn.className = 'btn'; btn.id = 'agDemoBtn'; btn.type = 'button'; btn.setAttribute('data-local', ''); btn.textContent = '▶ Show me';
+    nb.parentNode.insertBefore(btn, nb.nextSibling);
+    let on = false, t = null, n = 0, bar = null;
+    const block = e => { if (on && !(e.target.closest && e.target.closest('#ag-demo'))) { e.stopPropagation(); e.preventDefault(); } };
+    const say = text => { const p = bar && bar.querySelector('p'); if (!p) return; p.textContent = text; p.classList.remove('new'); void p.offsetWidth; p.classList.add('new'); };
+    function finish(text) { say(text || cfg.done || 'That is the idea. Tap Play for your own game, or choose The Watcher beside the board.'); const x = bar && bar.querySelector('[data-x]'); if (x) x.textContent = 'Play'; root.agDemoOn = false; }
+    function stop(reset) {
+      if (!bar) return; on = false; root.agDemoOn = false; clearTimeout(t); d.removeEventListener('click', block, true);
+      d.body.classList.remove('ag-demo'); bar.remove(); bar = null; if (reset !== false) cfg.reset();
+    }
+    function tick() {
+      if (!on) return;
+      const line = (cfg.lines || []).find(l => l[0] === n); if (line) say(line[1]);
+      if (n >= (cfg.moves || 12)) return finish();
+      t = setTimeout(() => {
+        if (!on) return; let ok = false; try { ok = cfg.move(); } catch (err) { ok = false; }
+        if (!ok) return finish(); n++; tick();
+      }, line ? 2200 : 950);
+    }
+    btn.onclick = () => {
+      if (bar) return stop();
+      cfg.reset(); on = true; root.agDemoOn = true; n = 0; d.body.classList.add('ag-demo');
+      bar = d.createElement('div'); bar.id = 'ag-demo'; bar.setAttribute('role', 'status');
+      bar.innerHTML = '<b>▶ Show me</b><p></p><button class="btn" type="button" data-x>Stop</button>';
+      bar.querySelector('[data-x]').onclick = () => stop(); d.body.appendChild(bar); d.addEventListener('click', block, true);
+      if (root.Pieces && root.Pieces.play) try { root.Pieces.play('place'); } catch (err) { /* no sound */ }
+      t = setTimeout(tick, 300);
+    };
+    root.agDemoStop = stop;
+  }
+  /** Why a tapped piece can't move (playtest 03/12/2026): a short toast, practice and online alike. */
+  const why = text => { if (text && root.agToast) root.agToast(text, 3200); };
+  const Arcade = { ledgerAdd, greatBoard, houseBoard, quarterOf, trialPayout, TRIAL_PRIZE, HOUSES, HOUSE_IDS, RANKS, playableHouses, canReswear, rng, powers, reportEnd, WAGER, stakeAllowed, settle, spectatorAllowed, fairPlayFlags, embed, demo, why };
   if (typeof module !== 'undefined' && module.exports) module.exports = Arcade; else root.Arcade = Arcade;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -676,14 +819,27 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   'use strict';
   const opp = c => (c === 'w' ? 'b' : 'w');
   const POWER_WAKE = 6; // your 6th turn
+  const RECHARGE = 6;   // playtest 03/12/2026: powers recharge 6 of your turns after a cast, instead of once per game
   const QUIET = 100;    // 50 moves each with no seal broken (moving phase) = draw
   const POWERS = {
-    oracle:      { id: 'foresight', name: 'Foresight', free: true,  text: 'Free action: reveal every point where your opponent could close a mill on their next turn.' },
-    alchemist:   { id: 'transmute', name: 'Transmute', free: false, text: 'Swap one of your seals with an enemy seal next to it. A mill made this way breaks nothing.' },
-    observatory: { id: 'eclipse',   name: 'Eclipse',   free: false, text: 'Darken one empty point. Your opponent cannot place or move there for their next 3 turns.' },
-    seance:      { id: 'banish',    name: 'Banish',    free: false, text: 'Break one enemy seal that is not in a mill.' },
+    oracle:      { id: 'foresight', name: 'Foresight', free: true,  text: 'Free action: reveal every point where your opponent could close a mill on their next turn, and ward all your seals for their next 2 turns.' },
+    alchemist:   { id: 'transmute', name: 'Transmute', free: false, text: 'Swap one of your seals that is not in a mill with an enemy seal next to it that is not in a mill either. A mill made this way breaks nothing.' },
+    observatory: { id: 'eclipse',   name: 'Eclipse',   free: false, text: 'Darken one empty point. Your opponent cannot place or move there for their next 5 turns.' },
+    seance:      { id: 'banish',    name: 'Banish',    free: false, once: true, text: 'Once a game, while you have fewer seals than your opponent: break one enemy seal that is not in a mill.' },
     scriptorium: { id: 'rewrite',   name: 'Rewrite',   free: false, text: 'Move one of your seals to any empty point. A mill made this way breaks nothing.' },
   };
+  // A second power per House and one common power for everyone (playtest 03/12/2026: a bad-fit House power left a
+  // player with nothing). All of a player's powers share one charge: casting any of them empties the meter.
+  const POWERS2 = {
+    oracle:      { id: 'bind',    name: 'Bind',     free: true,  text: 'Free action: bind one enemy seal and every enemy seal next to it: they cannot move on your opponent\'s next 2 turns.' },
+    alchemist:   { id: 'reforge', name: 'Reforge',  free: false, once: true, text: 'Once a game, while you have at least 2 fewer seals than your opponent: return one of your broken seals to any empty point. A mill made this way breaks nothing.' },
+    observatory: { id: 'comet',   name: 'Comet',    free: false, text: 'Push one enemy seal, even one in a mill, to an empty point next to it. It cannot move on their next turn.' },
+    seance:      { id: 'wail',    name: 'Wail',     free: false, text: 'In place of your move: the next mill your opponent closes in their next 2 turns breaks nothing.' },
+    scriptorium: { id: 'wax',     name: 'Wax Seal', free: false, text: 'Seal one of your seals in wax: it cannot be broken until it moves.' },
+  };
+  const COMMON = { id: 'ward', name: 'Ward', free: true, common: true, text: 'Free action: one of your seals cannot be broken during your opponent\'s next 2 turns.' };
+  const powersFor = (s, c) => (s.mystical && s.house[c] && POWERS[s.house[c]] ? [POWERS[s.house[c]], POWERS2[s.house[c]], COMMON] : []);
+  const powerById = (s, c, id) => powersFor(s, c).find(P => P.id === (id || (POWERS[s.house[c]] || {}).id)) || null;
 
   // geometry
   const ADJ = [], MILLS = [];
@@ -699,7 +855,7 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   function newGame(opts) {
     opts = opts || {};
     return { board: new Array(24).fill(null), turn: 'w', hand: { w: 9, b: 9 }, pending: null, mystical: !!opts.mystical,
-      house: { w: opts.houseW || null, b: opts.houseB || null }, used: { w: false, b: false }, moved: { w: 0, b: 0 },
+      house: { w: opts.houseW || null, b: opts.houseB || null }, cast: { w: null, b: null }, spent: { w: [], b: [] }, moved: { w: 0, b: 0 }, wards: [], bind: null, wail: null,
       eclipse: null, reveal: null, quiet: 0, hist: {}, last: null, log: [], result: null };
   }
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -711,14 +867,15 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   const blocked = (s, i, c) => s.eclipse && s.eclipse.i === i && s.eclipse.by !== c;
   function removable(s, victim) {
     const theirs = []; s.board.forEach((p, i) => { if (p === victim) theirs.push(i); });
-    const free = theirs.filter(i => !inMill(s.board, i));
-    return free.length ? free : theirs;
+    const open = theirs.filter(i => !warded(s, i)), free = open.filter(i => !inMill(s.board, i));
+    return free.length ? free : open;
   }
+  const warded = (s, i) => !!(s.wards && s.wards.some(w => w.i === i));
   function moveList(s, c) {
     const out = [];
     if (s.hand[c] > 0) { for (let i = 0; i < 24; i++) if (!s.board[i] && !blocked(s, i, c)) out.push({ type: 'place', to: i }); return out; }
     const fly = flying(s, c);
-    for (let f = 0; f < 24; f++) if (s.board[f] === c) for (const t of fly ? [...Array(24).keys()] : ADJ[f]) if (!s.board[t] && !blocked(s, t, c)) out.push({ type: 'move', from: f, to: t });
+    for (let f = 0; f < 24; f++) if (s.board[f] === c) if (!(s.bind && s.bind.by !== c && (s.bind.all || [s.bind.i]).includes(f))) for (const t of fly ? [...Array(24).keys()] : ADJ[f]) if (!s.board[t] && !blocked(s, t, c)) out.push({ type: 'move', from: f, to: t });
     return out;
   }
   function legalMoves(s) {
@@ -733,6 +890,9 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     s.moved[c]++; s.pending = null; s.turn = o;
     if (s.eclipse && s.eclipse.by !== c) { s.eclipse.turns--; if (s.eclipse.turns <= 0) s.eclipse = null; }
     if (s.reveal && s.reveal.by !== c) s.reveal = null;
+    if (s.bind && s.bind.by !== c) { s.bind.turns--; if (s.bind.turns <= 0) s.bind = null; }
+    if (s.wail && s.wail.vs === c && --s.wail.turns <= 0) s.wail = null;
+    if (s.wards) s.wards = s.wards.filter(w => w.by === c || --w.turns > 0);
     if (total(s, o) < 3) { s.result = { kind: 'broken', winner: c, draw: false }; return; }
     if (!moveList(s, o).length) { s.result = { kind: 'blocked', winner: c, draw: false }; return; }
     if (s.hand.w === 0 && s.hand.b === 0) {
@@ -751,14 +911,25 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   }
   const withMove = (b, from) => { const t = b.slice(); t[from] = null; return t; };
 
-  function powerReady(s, c) { return s.mystical && !!s.house[c] && !s.used[c] && s.moved[c] >= POWER_WAKE - 1 && !s.result && !s.pending; }
-  function powerTargets(s) {
-    const c = s.turn; if (!powerReady(s, c)) return [];
-    const id = POWERS[s.house[c]].id, o = opp(c), B = s.board, T = [];
-    if (id === 'foresight') return [{}];
+  /** 0..RECHARGE: how full c's power meter is. Full = a power can be cast. */
+  function charge(s, c) {
+    if (!s.mystical || !s.house[c]) return 0;
+    const n = s.cast && s.cast[c] != null ? s.moved[c] - s.cast[c] : s.moved[c] + 1 + (RECHARGE - POWER_WAKE);
+    return Math.max(0, Math.min(RECHARGE, n));
+  }
+  function powerReady(s, c, id) { return s.mystical && !!s.house[c] && charge(s, c) >= RECHARGE && !s.result && !s.pending && (id == null || (!!powerById(s, c, id) && !(powerById(s, c, id).once && s.spent && s.spent[c].includes(powerById(s, c, id).id)))); }
+  function powerTargets(s, pid) {
+    const c = s.turn; if (!powerReady(s, c, pid)) return [];
+    const P = powerById(s, c, pid); if (!P) return [];
+    const id = P.id, o = opp(c), B = s.board, T = [], lost = 9 - total(s, c);
+    if (id === 'foresight' || id === 'wail') return [{}];
+    if (id === 'ward' || id === 'wax') { for (let i = 0; i < 24; i++) if (B[i] === c && !warded(s, i)) T.push({ i }); }
+    if (id === 'bind') { for (let i = 0; i < 24; i++) if (B[i] === o) T.push({ i }); }
+    if (id === 'reforge' && lost > 0 && total(s, c) <= total(s, o) - 2) { for (let i = 0; i < 24; i++) if (!B[i] && !blocked(s, i, c)) T.push({ i }); }
+    if (id === 'comet') { for (let f = 0; f < 24; f++) if (B[f] === o && !warded(s, f)) for (const t of ADJ[f]) if (!B[t]) T.push({ from: f, to: t }); }
     if (id === 'eclipse') { for (let i = 0; i < 24; i++) if (!B[i]) T.push({ i }); }
-    if (id === 'banish') { for (let i = 0; i < 24; i++) if (B[i] === o && !inMill(B, i)) T.push({ i }); }
-    if (id === 'transmute') { for (let f = 0; f < 24; f++) if (B[f] === c) for (const t of ADJ[f]) if (B[t] === o) T.push({ from: f, to: t }); }
+    if (id === 'banish' && total(s, c) < total(s, o)) { for (let i = 0; i < 24; i++) if (B[i] === o && !inMill(B, i) && !warded(s, i)) T.push({ i }); }
+    if (id === 'transmute') { for (let f = 0; f < 24; f++) if (B[f] === c && !inMill(B, f)) for (const t of ADJ[f]) if (B[t] === o && !inMill(B, t) && !warded(s, t)) T.push({ from: f, to: t }); }
     if (id === 'rewrite') { for (let f = 0; f < 24; f++) if (B[f] === c) for (let t = 0; t < 24; t++) if (!B[t]) T.push({ from: f, to: t }); }
     return T;
   }
@@ -768,23 +939,31 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     if (s.result) throw new Error('game over');
     if (m.type === 'resign') { const rc = (m.c === 'w' || m.c === 'b' ? m.c : c); s.result = { kind: 'resign', winner: opp(rc), draw: false }; s.log.push({ c: rc, resign: true }); return s; }
     if (m.type === 'power') {
-      const id = POWERS[s.house[c]] && POWERS[s.house[c]].id;
-      if (!powerTargets(s).some(t => JSON.stringify(t) === JSON.stringify(m.target || {}))) throw new Error('illegal power');
-      s.used[c] = true; const t = m.target || {}; let broke = false;
-      if (id === 'foresight') { s.reveal = { by: c, at: threats(s, o) }; s.log.push({ c, power: id, target: t }); return s; }
-      if (id === 'eclipse') s.eclipse = { i: t.i, by: c, turns: 3 };
+      const P = powerById(s, c, m.id), id = P && P.id;
+      if (!P || !powerTargets(s, id).some(t => JSON.stringify(t) === JSON.stringify(m.target || {}))) throw new Error('illegal power');
+      const B0 = s.board.slice(); s.cast[c] = s.moved[c]; if (P.once && s.spent) s.spent[c].push(id); const t = m.target || {}; let broke = false;
+      if (id === 'foresight') { s.reveal = { by: c, at: threats(s, o) }; for (let i = 0; i < 24; i++) if (s.board[i] === c && !warded(s, i)) s.wards.push({ i, by: c, turns: 2 }); s.log.push({ c, power: id, target: t }); return s; }
+      if (id === 'ward') { s.wards.push({ i: t.i, by: c, turns: 2 }); s.log.push({ c, power: id, target: t }); return s; }
+      if (id === 'wax') s.wards.push({ i: t.i, by: c, turns: 1e9, wax: true });
+      if (id === 'bind') { s.bind = { i: t.i, all: [t.i, ...ADJ[t.i].filter(j => B0[j] === o)], by: c, turns: 2 }; s.log.push({ c, power: id, target: t }); return s; }
+      if (id === 'wail') s.wail = { vs: o, turns: 2 };
+      if (id === 'reforge') s.board[t.i] = c;
+      if (id === 'comet') { s.board[t.from] = null; s.board[t.to] = o; s.wards = s.wards.filter(w => w.i !== t.from); s.bind = { i: t.to, all: [t.to], by: c, turns: 1 }; }
+      if (id === 'eclipse') s.eclipse = { i: t.i, by: c, turns: 5 };
       if (id === 'banish') { s.board[t.i] = null; broke = true; }
-      if (id === 'transmute') { s.board[t.from] = o; s.board[t.to] = c; }
-      if (id === 'rewrite') { s.board[t.from] = null; s.board[t.to] = c; }
+      if (id === 'transmute') { s.board[t.from] = o; s.board[t.to] = c; s.wards = s.wards.filter(w => w.i !== t.from && w.i !== t.to); }
+      if (id === 'rewrite') { s.board[t.from] = null; s.board[t.to] = c; s.wards = s.wards.filter(w => w.i !== t.from); }
       s.last = t.to != null ? t.to : t.i; s.log.push({ c, power: id, target: t });
       endTurn(s, broke); return s;
     }
     if (!legalMoves(s).some(x => x.type === m.type && x.to === m.to && x.from === m.from && x.at === m.at)) throw new Error('illegal');
     if (m.type === 'remove') { s.board[m.at] = null; s.log.push({ c, remove: m.at }); endTurn(s, true); return s; }
     if (m.type === 'place') { s.board[m.to] = c; s.hand[c]--; }
-    if (m.type === 'move') { s.board[m.from] = null; s.board[m.to] = c; }
+    if (m.type === 'move') { s.board[m.from] = null; s.board[m.to] = c; if (s.wards) s.wards = s.wards.filter(w => w.i !== m.from); }
     s.last = m.to;
-    const mill = MILLS_AT[m.to].some(q => q.every(p => s.board[p] === c));
+    let mill = MILLS_AT[m.to].some(q => q.every(p => s.board[p] === c));
+    if (mill && s.wail && s.wail.vs === c) { s.wail = null; mill = false; s.log.push({ c, wailed: true }); } // the Wail swallows this mill
+    if (mill && !removable(s, opp(c)).length) mill = false; // every enemy seal is warded: the mill breaks nothing
     s.log.push({ c, type: m.type, from: m.from, to: m.to, mill });
     if (mill) { s.pending = 'remove'; return s; }
     endTurn(s, false); return s;
@@ -818,14 +997,17 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     const c = s.turn;
     return mv.map(m => ({ m, k: m.type === 'remove' ? (MILLS_AT[m.at].some(q => q.filter(p => s.board[p] === opp(c)).length === 2) ? 2 : 0) : formsMill(m.type === 'move' ? withMove(s.board, m.from) : s.board, m.to, c) ? 3 : formsMill(s.board, m.to, opp(c)) ? 2 : 0 })).sort((x, y) => y.k - x.k).map(x => x.m);
   }
+  /** Every power c could cast now, as moves. */
+  function powerMoves(s) { const c = s.turn, out = []; for (const P of powersFor(s, c)) for (const t of powerTargets(s, P.id)) out.push({ type: 'power', id: P.id, target: t }); return out; }
+  // opts.powers: The Watcher also weighs casting (balance sims, scripts/nine-seals-sim.mjs). In the game it never casts.
   function aiMove(s, opts) {
-    const me = s.turn, mv = order(s, legalMoves(s)), depth = (opts && opts.depth) || (s.hand.w + s.hand.b > 0 ? 3 : 4), deadline = Date.now() + ((opts && opts.ms) || 900);
+    const me = s.turn, mv = order(s, legalMoves(s)).concat(opts && opts.powers && !s.pending ? powerMoves(s) : []), depth = (opts && opts.depth) || (s.hand.w + s.hand.b > 0 ? 3 : 4), deadline = Date.now() + ((opts && opts.ms) || 900);
     let best = mv[0], bv = -Infinity;
     for (const m of mv) { const v = search(apply(s, m), depth - 1, -Infinity, Infinity, me, deadline) + Math.random() * 3; if (v > bv) { bv = v; best = m; } }
     return best;
   }
 
-  const NS9 = { ADJ, MILLS, POWERS, POWER_WAKE, newGame, legalMoves, apply, result, view, powerReady, powerTargets, threats, inMill, count, total, flying, aiMove };
+  const NS9 = { ADJ, MILLS, POWERS, POWERS2, COMMON, POWER_WAKE, RECHARGE, powersFor, powerById, charge, powerMoves, newGame, legalMoves, apply, result, view, powerReady, powerTargets, threats, inMill, count, total, flying, aiMove };
   if (typeof module !== 'undefined' && module.exports) module.exports = NS9; else root.NS9 = NS9;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -885,10 +1067,10 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 
   function hotSets() {
-    const hot = new Set(), from = new Set(), id = G.mystical && G.house[G.turn] ? NS9.POWERS[G.house[G.turn]].id : null;
+    const hot = new Set(), from = new Set();
     if (G.result || aiTurn()) return { hot, from };
     if (casting) {
-      for (const t of NS9.powerTargets(G)) {
+      for (const t of NS9.powerTargets(G, casting)) {
         if (t.i != null) hot.add(t.i);
         else if (pFrom == null) hot.add(t.from);
         else if (t.from === pFrom) hot.add(t.to);
@@ -946,6 +1128,8 @@ body.online .local-only, body.online [data-local] { display: none !important; }
       const p = G.board[i], [x, y] = pt(i);
       if (p) pieceEls[i] = Pieces.draw(svg, x, y, PR, lookOf(p), RIM[p]);
       if (G.last === i && !casting) el('circle', { cx: x, cy: y, r: PR + 5, fill: 'none', stroke: '#22E5FF', 'stroke-width': 2, 'stroke-opacity': .7 }, svg);
+      if (G.wards && G.wards.some(w => w.i === i)) { const wx = G.wards.find(w => w.i === i).wax; el('circle', { cx: x, cy: y, r: PR + 7, fill: 'none', stroke: wx ? '#C0392B' : '#F2B63C', 'stroke-width': wx ? 4 : 2.5, 'stroke-dasharray': wx ? '' : '2 4', opacity: .9 }, svg); if (wx) el('circle', { cx: x + PR * .7, cy: y - PR * .7, r: 6, fill: '#A93226', stroke: '#E74C3C' }, svg); }
+      if (G.bind && (G.bind.all || [G.bind.i]).includes(i)) el('path', { d: `M${x - PR} ${y - PR}L${x + PR} ${y + PR}M${x + PR} ${y - PR}L${x - PR} ${y + PR}`, stroke: '#22E5FF', 'stroke-width': 3, opacity: .8 }, svg);
       if (G.reveal && G.reveal.at.includes(i)) el('circle', { cx: x, cy: y, r: PR + 6, fill: 'none', stroke: '#FF3DB8', 'stroke-width': 3, 'stroke-dasharray': '5 4', class: 'hint' }, svg);
       if (sel === i || pFrom === i) el('circle', { cx: x, cy: y, r: PR + 5, fill: 'none', stroke: '#F4F1FF', 'stroke-width': 3 }, svg);
       else if (sel == null && from.has(i)) el('circle', { cx: x, cy: y, r: PR + 3, fill: 'none', stroke: '#22E5FF', 'stroke-opacity': .5, 'stroke-width': 1.5 }, svg);
@@ -975,14 +1159,14 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     } else if (casting) s.innerHTML = pFrom != null ? 'Pick where it goes.' : 'Pick a glowing point. Tap Cancel to stop.';
     else {
       const c = G.turn, what = G.pending ? 'closed a mill: break one enemy seal' : G.hand[c] ? `to place (${G.hand[c]} left)` : NS9.flying(G, c) ? 'to fly (3 seals left: move to any point)' : 'to move';
-      s.innerHTML = `<span class="side">${dot(c)} ${sideName(c)} ${what}${aiTurn() ? ' · The Watcher is thinking' : ''}</span>`;
+      s.innerHTML = `<span class="side">${dot(c)} ${sideName(c)} ${what}${aiTurn() ? ' · The Watcher is thinking' : ''}</span>` + (G.wail && G.wail.vs === c ? '<br><small style="color:var(--magenta)">A Wail hangs over this turn: a mill closed now breaks nothing.</small>' : '');
     }
     const R = ['Sol goes first. Take turns placing your 9 seals on empty points.',
       'Three of your seals in a row along a line is a mill. Closing a mill lets you break one enemy seal, but not one inside a mill unless every enemy seal is in one.',
       'Once all seals are placed, move one seal per turn to an empty neighbouring point. You may open and close the same mill again.',
       'With only 3 seals left you may fly to any empty point.',
       'You lose with fewer than 3 seals, or with no legal move. 50 moves each with no seal broken, or a position seen three times, is a draw.'];
-    if (G.mystical) R.push(`Each house power can be cast once, from your ${NS9.POWER_WAKE}th turn, in place of your move.`);
+    if (G.mystical) R.push(`Each player has three powers: two from their House and Ward, which everyone has. They share one meter: it fills on your ${NS9.POWER_WAKE}th turn, and ${NS9.RECHARGE} turns after each cast. Free actions don't use up your move; the others replace it.`);
     $('rules').innerHTML = R.map(t => `<li>${t}</li>`).join('');
   }
 
@@ -993,17 +1177,30 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     $('oPass').setAttribute('aria-pressed', !vsAI); $('oAI').setAttribute('aria-pressed', vsAI);
     $('youW').setAttribute('aria-pressed', you === 'w'); $('youB').setAttribute('aria-pressed', you === 'b');
     if (mode === 'mystic') {
-      const c = G.turn, h = G.house[c], Pw = NS9.POWERS[h];
-      $('powerName').textContent = `${Arcade.HOUSES[h].emoji} ${Pw.name} · ${sideName(c)}`; $('powerText').textContent = Pw.text;
-      const ready = NS9.powerReady(G, c) && NS9.powerTargets(G).length > 0 && !aiTurn();
-      $('castBtn').disabled = !ready && !casting;
-      $('castBtn').textContent = casting ? 'Cancel' : G.used[c] ? 'Already cast' : G.moved[c] < NS9.POWER_WAKE - 1 ? `Wakes on turn ${NS9.POWER_WAKE}` : G.pending ? 'Break a seal first' : ready ? 'Cast' : 'No target yet';
+      const c = NET.online && NET.side ? NET.side : G.turn, h = G.house[c]; // your own power online (playtest 03/12/2026)
+      const fill = NS9.charge(G, c), full = fill >= NS9.RECHARGE, meter = $('powerMeter');
+      $('powerName').textContent = `${Arcade.HOUSES[h].emoji} ${sideName(c)}`;
+      meter.innerHTML = Array.from({ length: NS9.RECHARGE }, (_, k) => `<i class="${k < fill ? 'on' : ''}"></i>`).join(''); meter.classList.toggle('full', full); meter.setAttribute('aria-valuenow', fill);
+      $('powerText').textContent = full ? (G.pending ? 'Charged. Break a seal first.' : 'Charged: cast one power.') : `Charging: ${NS9.RECHARGE - fill} more turn${NS9.RECHARGE - fill === 1 ? '' : 's'}.`;
+      const box = $('powerList'); box.textContent = '';
+      for (const P of NS9.powersFor(G, c)) {
+        const ready = c === G.turn && NS9.powerTargets(G, P.id).length > 0 && !aiTurn() && !netLocked();
+        const b = document.createElement('button'); b.className = 'btn cast pw'; b.type = 'button';
+        b.innerHTML = `<span>${casting === P.id ? 'Cancel ' : ''}${P.common ? '✦' : Arcade.HOUSES[h].emoji} ${P.name}${full && c === G.turn && !ready && !G.pending ? ' (no target)' : ''}</span><small>${P.text}</small>`;
+        b.disabled = casting ? casting !== P.id : !ready;
+        b.onclick = () => castPower(P);
+        box.appendChild(b);
+      }
     }
     $('resignBtn').disabled = !!G.result || aiTurn();
   }
 
   function step(m) {
     const before = G, mover = G.turn; G = NS9.apply(G, m);
+    if (!G.result && window.agToast) { // phase banners (playtest 03/12/2026: "I don't know who won" when placing ended)
+      if (before.hand.w + before.hand.b > 0 && G.hand.w + G.hand.b === 0) agToast('All 18 seals are down. Now each turn, slide one seal along a line to an empty point.');
+      for (const c of ['w', 'b']) if (!NS9.flying(before, c) && NS9.flying(G, c)) agToast(`${sideName(c)} has 3 seals left and may now fly to any empty point.`);
+    }
     let anim = null;
     if (m.type === 'place') { anim = { to: m.to }; Pieces.play('place'); }
     if (m.type === 'move') { anim = { from: m.from, to: m.to, slide: true }; Pieces.play('move'); }
@@ -1033,10 +1230,10 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     const t = e.target.closest('[data-i]'); if (!t || G.result || aiTurn()) return;
     const i = +t.getAttribute('data-i');
     if (casting) {
-      const T = NS9.powerTargets(G);
-      if (pFrom == null && T.some(x => x.i === i)) return play({ type: 'power', target: { i } });
+      const T = NS9.powerTargets(G, casting), id = casting;
+      if (pFrom == null && T.some(x => x.i === i)) return play({ type: 'power', id, target: { i } });
       if (pFrom == null && T.some(x => x.from === i)) { pFrom = i; return render(); }
-      if (pFrom != null) { if (i === pFrom) { pFrom = null; return render(); } if (T.some(x => x.from === pFrom && x.to === i)) return play({ type: 'power', target: { from: pFrom, to: i } }); }
+      if (pFrom != null) { if (i === pFrom) { pFrom = null; return render(); } if (T.some(x => x.from === pFrom && x.to === i)) return play({ type: 'power', id, target: { from: pFrom, to: i } }); }
       return;
     }
     const mv = NS9.legalMoves(G);
@@ -1044,13 +1241,16 @@ body.online .local-only, body.online [data-local] { display: none !important; }
     if (mv.some(m => m.type === 'place' && m.to === i)) return play({ type: 'place', to: i });
     if (sel != null && mv.some(m => m.from === sel && m.to === i)) return play({ type: 'move', from: sel, to: i });
     if (mv.some(m => m.from === i)) { sel = sel === i ? null : i; return render(); }
+    if (G.board[i] === G.turn && G.bind && (G.bind.all || [G.bind.i]).includes(i)) Arcade.why('This seal is bound by a spell and cannot move this turn.');
+    else if (G.board[i] === G.turn) Arcade.why(G.pending ? 'You closed a mill: break an enemy seal first.' : G.hand[G.turn] ? `Place all your seals first (${G.hand[G.turn]} left). Seals on the board move after that.` : 'This seal is boxed in: every point next to it along a line is taken.');
     sel = null; render();
   }
-  $('castBtn').onclick = () => {
-    if (casting) { casting = false; pFrom = null; return render(); }
-    if (NS9.POWERS[G.house[G.turn]].id === 'foresight') { Pieces.play('power'); G = NS9.apply(G, { type: 'power', target: {} }); if (branded(G.turn)) talk(branded(G.turn), 'power'); return render(); }
-    casting = true; sel = null; render();
-  };
+  function castPower(P) {
+    if (casting) { const same = casting === P.id; casting = false; pFrom = null; if (same) return render(); }
+    const T = NS9.powerTargets(G, P.id); if (!T.length) return render();
+    if (T.length === 1 && !T[0].i && T[0].i !== 0 && T[0].from == null) return play({ type: 'power', id: P.id, target: {} }); // Foresight, Wail: no target to pick
+    casting = P.id; sel = null; render();
+  }
   $('newBtn').onclick = start;
   $('resignBtn').onclick = () => { if (G.result) return; if (NET.online) { if (NET.side) play({ type: 'resign', c: NET.side }); return; } if (!G.result && !aiTurn()) play({ type: 'resign' }); };
   $('mClassic').onclick = () => { mode = 'classic'; start(); };
@@ -1067,6 +1267,9 @@ body.online .local-only, body.online [data-local] { display: none !important; }
   const muteLabel = () => { $('muteBtn').textContent = Pieces.isMuted() ? 'Sound off' : 'Sound on'; $('muteBtn').setAttribute('aria-pressed', !Pieces.isMuted()); };
   $('muteBtn').onclick = () => { Pieces.setMuted(!Pieces.isMuted()); muteLabel(); if (!Pieces.isMuted()) Pieces.play('place'); };
   muteLabel(); syncLooks();
+  Arcade.demo({ moves: 14, lines: [[0, "The Nine Seals: Sol and Luna take turns placing 9 seals each on the empty points."], [4, "Three of your seals in a row along one line is a mill. Close one and you break an enemy seal."], [9, "A seal inside a mill is safe, unless every enemy seal is in one."], [13, "Once all 18 are down, you slide one seal a turn to a free point next door. With only 3 left, you fly anywhere."]],
+    reset: () => { const p = $('oPass'); if (p) p.click(); else start(); },
+    move: () => { if (G.result) return false; if (typeof aiTurn === 'function' && aiTurn()) return true; step(NS9.aiMove(G)); return !G.result; } });
   NET = Arcade.embed({
     sides: { w: 'w', b: 'b' },
     setup(st, side) { SEED = st.seed >>> 0; st.opts = st.opts || {}; if (side) you = side; mode = st.mode === 'mystical' ? 'mystic' : 'classic'; vsAI = false; houseW = chosen.w = st.houses.w; houseB = chosen.b = st.houses.b; syncLooks(); start(); },

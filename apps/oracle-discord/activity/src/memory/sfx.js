@@ -37,6 +37,14 @@ export const SFX = {
   miss() { const c = ctx(); if (!c) return; const t = c.currentTime; tone(c, 170, t, 0.18, { type: "triangle", vol: 0.4, to: 120 }); tone(c, 150, t + 0.12, 0.2, { type: "triangle", vol: 0.32, to: 100 }); },
   /** A candle snuffed: a soft breath and a falling hiss of smoke. */
   snuff() { const c = ctx(); if (!c) return; const t = c.currentTime; swish(c, t, 0.35, { from: 900, to: 300, vol: 0.3, q: 0.7 }); tone(c, 420, t, 0.3, { type: "sine", vol: 0.06, to: 180 }); },
+  /** A chance lost, in the House's own voice (playtest 03/12/2026, fix 22): candle snuff, moon wane, flask glug, comet fall, wax crack. */
+  lose(kind = "candle") { const c = ctx(); if (!c) return; const t = c.currentTime;
+    if (kind === "moon") { tone(c, 880, t, 0.6, { vol: 0.12, to: 440 }); tone(c, 1320, t + 0.05, 0.5, { vol: 0.05, to: 660 }); return; }
+    if (kind === "flask") { for (let i = 0; i < 3; i++) tone(c, 260 - i * 50, t + i * 0.11, 0.1, { type: "sine", vol: 0.22, to: 420 - i * 60 }); return; }
+    if (kind === "comet") { swish(c, t, 0.5, { from: 4200, to: 600, vol: 0.22, q: 1.2 }); tone(c, 700, t, 0.45, { type: "triangle", vol: 0.06, to: 140 }); return; }
+    if (kind === "seal") { swish(c, t, 0.06, { from: 3000, to: 1800, vol: 0.35, q: 3 }); swish(c, t + 0.07, 0.05, { from: 2600, to: 1200, vol: 0.28, q: 3 }); tone(c, 140, t, 0.12, { type: "triangle", vol: 0.25, to: 90 }); return; }
+    this.snuff();
+  },
   /** The peek: a shimmer as every card lifts, then falls. */
   peek() { const c = ctx(); if (!c) return; const t = c.currentTime; for (let i = 0; i < 6; i++) tone(c, 900 + i * 180, t + i * 0.04, 0.5, { vol: 0.07 }); swish(c, t, 0.4, { from: 800, to: 3000, vol: 0.15 }); },
   /** The board cleared: a rising arpeggio with a sparkle on top. */

@@ -193,7 +193,10 @@ export function buy(p, id) {
  *  ids carry the room's prefix (e.g. "tab-"), the kind is also the progress key (prog[kind] = the equipped id, read only by the room),
  *  talk = { open, tryon, buy } line pools ({item} = item name), preview draws a try-on on the table. Price 0 items are owned free. */
 export const SHELVES = [];
-export function registerShelf(shop) {
+/** Which game room (or House host) each shelf came from, so the store can file it under its House: kind -> { room?, host? }. */
+export const SHELF_FROM = {};
+export function registerShelf(shop, from = null) {
+  if (shop && shop.kind && from && !SHELF_FROM[shop.kind]) SHELF_FROM[shop.kind] = from;
   if (!shop || !shop.kind || SHELVES.some((x) => x.kind === shop.kind)) return;
   if (shop.kind === "cardback" || shop.kind === "rummyback") return; // card backs are one set for every deck (cardbacks.js)
   SHELVES.push(shop); for (const it of shop.items || []) STORE.push({ ...it, kind: shop.kind });
@@ -222,3 +225,38 @@ export const deptOf = (kind) => departments().find((d) => d.kinds.includes(kind)
 export const kindLabel = (kind) => (SPECIAL[kind] ? SPECIAL[kind] : kind === "haunted" ? "👻 Haunted picks" : (KINDS.find(([k]) => k === kind) || [kind, kind])[1]);
 /** Items on a shelf. "haunted" gathers the ghost-themed items from every other shelf, each keeping its own kind. */
 export const goodsOf = (kind) => (kind === "haunted" ? STORE.filter((s) => s.ghost && !s.rare && !s.season) : STORE.filter((s) => s.kind === kind && !s.rare && !s.season));
+
+/** The store by House (Frank 2026-11-30: "the game rooms shop should be better compartmentalized by house").
+ *  Top row: ✦ Shared, then one tab per House. Inside a House, sections of shelves: the host's own looks, then the
+ *  House's game rooms (a room that several Houses hold shows in each of them). The Oracle Chamber also keeps the
+ *  Oracle's looks and the Chamber, and every game room no other House holds. Nothing is dropped: any shelf with no
+ *  House lands in the Chamber section. hosts = hosts/index.js HOSTS ({ id, name, house, emoji, accent, rooms, shelves }). */
+const SHARED_ACC = "#E2B04A";
+export function houseStore(hosts = []) {
+  const known = new Set(KINDS.map(([k]) => k)), has = (k) => SPECIAL[k] || known.has(k);
+  const D = Object.fromEntries(DEPTS.map((d) => [d.id, d.kinds.filter(has)]));
+  const taken = new Set(), take = (ks) => ks.filter((k) => has(k) && (taken.add(k), true));
+  const roomOf = (k) => SHELF_FROM[k] && SHELF_FROM[k].room, hostOf = (k) => SHELF_FROM[k] && SHELF_FROM[k].host;
+  const holds = (h, room) => h.rooms !== "all" && (h.rooms || []).includes(room);
+  const shared = { id: "shared", label: "✦ Shared", house: "Shared", accent: SHARED_ACC, blurb: "For every House: this week's picks, full sets, mystery boxes and the card backs every deck uses",
+    groups: [{ label: "✨ Featured", kinds: take(D.featured) }, { label: "🃏 Cards", kinds: take(D.cards) }] };
+  const roomKinds = (h) => KINDS.map(([k]) => k).filter((k) => roomOf(k) && holds(h, roomOf(k)))
+    .sort((a, b) => h.rooms.indexOf(roomOf(a)) - h.rooms.indexOf(roomOf(b)));
+  const houses = hosts.filter((h) => h.rooms !== "all" && (h.shelves || []).length).map((h) => { // a House sells its host's looks; hosts without shelves (hall hosts) get no tab
+    const own = KINDS.map(([k]) => k).filter((k) => hostOf(k) === h.id || (h.shelves || []).some((s) => s.kind === k)), rooms = roomKinds(h);
+    own.forEach((k) => taken.add(k)); rooms.forEach((k) => taken.add(k));
+    return { id: h.id, label: `${h.emoji} ${h.house.replace(/^The /, "")}`, house: h.house, accent: h.accent, blurb: `${h.name}'s looks and the ${h.house.replace(/^The /, "")}'s game rooms`,
+      groups: [{ label: `${h.emoji} ${h.name}`, kinds: own }, { label: "🎲 Game rooms", kinds: rooms }].filter((g) => g.kinds.length) };
+  });
+  const o = hosts.find((h) => h.rooms === "all") || { id: "oracle", house: "The Oracle Chamber", emoji: "🔮", accent: "#FF4FB3", name: "The Oracle" };
+  const oracleLooks = take(D.oracle), chamberKinds = take([...D.chamber, "familiar", ...D.moon]);
+  const loose = KINDS.map(([k]) => k).filter((k) => !taken.has(k));
+  const oRooms = loose.filter((k) => roomOf(k)), rest = loose.filter((k) => !roomOf(k));
+  const oracle = { id: o.id, label: `${o.emoji} ${o.house.replace(/^The /, "")}`, house: o.house, accent: o.accent, blurb: "The Oracle's looks, voice and jokes, the Chamber itself, and the Chamber's own game rooms",
+    groups: [{ label: "🔮 The Oracle", kinds: oracleLooks }, { label: "🏛️ The Chamber", kinds: [...chamberKinds, ...rest] }, { label: "🎲 Game rooms", kinds: oRooms }].filter((g) => g.kinds.length) };
+  return [shared, oracle, ...houses].map((x) => ({ ...x, kinds: x.groups.flatMap((g) => g.kinds) }));
+}
+/** The House a shelf sits in: the House that's open (or the member's own) when the shelf is there too, else the first one. */
+export function houseOf(kind, hs, prefer = null) {
+  return (prefer && hs.find((x) => x.id === prefer && x.kinds.includes(kind))) || hs.find((x) => x.kinds.includes(kind)) || hs[0];
+}

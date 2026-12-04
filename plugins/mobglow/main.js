@@ -1,5 +1,5 @@
 "use strict";
-// Mobglow 2.0 - panel UI: one-click realistic, dreamy glow (Frank's spec, 2026-11-22).
+// Glow 4.0 - panel UI (was Mobglow / Halo Lab). Glow styles from Frank's references, 2026-12-04.
 // Glow card follows Frank's reference: Render, three icon keys (source image,
 // eyedropper, brush mask), Radius / Strength / Threshold / Gamma / Saturation
 // and a Color switch with its swatch.
@@ -50,7 +50,7 @@ async function maskGlowAndBrush() {
   if (!doc) throw new Error("Open a document first.");
   const group = Array.from(doc.layers || []).find((L) => String(L.name).indexOf(GROUP) === 0 && L.layers);
   const glow = group && Array.from(group.layers).find((L) => L.name === "Glow");
-  if (!glow) throw new Error("Render first: no Mobglow group in this document.");
+  if (!glow) throw new Error("Render first: no " + GROUP + " group in this document.");
   await runModal(GROUP + " - mask", async () => {
     const bp = ps.action.batchPlay;
     await bp([{ _obj: "select", _target: [{ _ref: "layer", _id: glow.id }], makeVisible: false }], {});
@@ -64,12 +64,12 @@ async function maskGlowAndBrush() {
 }
 
 const panel = createToolPanel({
-  code: "MG-04", glow: "#ff2fd6", ui3: true, help: HELP, version: "3.0",
+  code: "MG-04", glow: "#ff2fd6", ui3: true, help: HELP, version: "4.0",
   autoTone: { on: false },
-  appName: GROUP, title: GROUP, storeKey: BRAND.LEGACY, sub: "one-click realistic, dreamy glow", panelId: "mobglowPanel",
+  appName: GROUP, title: GROUP, storeKey: BRAND.LEGACY, sub: "glow, neon, shine, glitch and chromatic light", panelId: "mobglowPanel",
   presetFile: "presets.json", exportName: "mobglow-looks.json",
   applyLabel: "Render", split: true,
-  footer: GROUP + " 3.0  -  " + SUITE,
+  footer: GROUP + " 4.0  -  " + SUITE,
   Engine, DEFAULTS, PRESETS, merge, clone,
   cards: (ui, kit) => {
     const { card, sliderRow, checkRow, segGroup, el, showIf, bind } = ui;   // 3.0: knobs for character, Render key on the Glow card
@@ -118,35 +118,64 @@ const panel = createToolPanel({
     const colourOn = checkRow("Color", "color.on");
     const colourHex = kit.colourRow("Glow colour", "color.hex");
     showIf(colourHex, () => kit.state.color.on);
+    const on = (k) => () => kit.state[k].on;
     return [
       card("Glow", [
         render,
         el("div", { class: "row mgkeys" }, [el("span", { class: "mgk" }, [srcKey, srcLbl]), dropKey, brushKey]),
         sliderRow("Radius", "glow.radius", 1, 1000, 1, " px"),
-        sliderRow("Strength", "glow.strength", 0, 500, 1, ""),
-        sliderRow("Threshold", "glow.threshold", 0, 3, 0.01, ""),
-        sliderRow("Gamma", "glow.gamma", 0.1, 3, 0.01, ""),
+        sliderRow("Strength", "glow.strength", 0, 1000, 1, ""),
+        sliderRow("Threshold", "glow.threshold", 0, 1, 0.01, ""),
+        segGroup("glow.edge", [{ v: "soft", l: "Soft" }, { v: "medium", l: "Medium" }, { v: "hard", l: "Hard" }]),
+        sliderRow("Cutoff", "glow.cutoff", 0, 100, 1, ""),
+        sliderRow("Hi Fade", "glow.fade", 0, 100, 1, ""),
         sliderRow("Saturation", "glow.sat", 0, 100, 1, ""),
-        sliderRow("Falloff", "glow.falloff", 0, 100, 1, ""),
         colourOn, colourHex
-      ], { section: "controls" }),
-      // 3.0 (approved 2026-11-24): Light Key, key colour, streaks
+      ], { section: "controls", advanced: [
+        sliderRow("Hot Core", "glow.core", 0, 100, 1, ""),
+        sliderRow("Gamma", "glow.gamma", 0.1, 3, 0.01, ""),
+        sliderRow("Spread", "glow.falloff", 0, 100, 1, "")
+      ] }),
       card("Light Key", [
         segGroup("glow.key", [{ v: "bright", l: "Brightness", t: "Bright areas glow (skin, white shirts, lamps)" }, { v: "light", l: "Light colour", t: "Coloured lights glow in their own colour (LED strips, neon), even when they are not the brightest thing" }]),
         checkRow("Key colour", "keycol.on"),
         when(kit.colourRow("Key colour", "keycol.hex"), () => kit.state.keycol.on),
         when(sliderRow("Hue range", "keycol.range", 5, 180, 1, "\u00b0"), () => kit.state.keycol.on)
       ], { section: "controls", bypass: { "glow.key": "bright", "keycol.on": false } }),
-      card("Streaks", [
-        checkRow("Streaks", "streak.on"),
-        when(sliderRow("Length", "streak.length", 1, 100, 1, "%"), () => kit.state.streak.on),
-        when(sliderRow("Strength", "streak.strength", 0, 100, 1, "%"), () => kit.state.streak.on),
-        when(segGroup("streak.dir", [{ v: "h", l: "Across" }, { v: "v", l: "Up and down" }, { v: "x", l: "Cross" }]), () => kit.state.streak.on),
-        when(segGroup("streak.color", [{ v: "blue", l: "Anamorphic blue" }, { v: "own", l: "Light colour" }]), () => kit.state.streak.on)
-      ], { section: "controls", bypass: { "streak.on": false } }),
+      // 4.0 (Frank's references, 2026-12-04): Shine, Chromatic, Glitch
+      card("Shine", [
+        checkRow("Shine", "shine.on"),
+        when(segGroup("shine.type", [{ v: "star", l: "Star" }, { v: "streak", l: "Streak" }, { v: "rays", l: "Rays" }]), on("shine")),
+        when(sliderRow("Strength", "shine.strength", 0, 100, 1, "%"), on("shine")),
+        when(sliderRow("Length", "shine.length", 1, 100, 1, "%"), on("shine")),
+        when(sliderRow("Lights", "shine.lights", 0, 100, 1, "%"), on("shine")),
+        when(segGroup("shine.points", [{ v: 4, l: "4" }, { v: 6, l: "6" }, { v: 8, l: "8" }]), () => kit.state.shine.on && kit.state.shine.type === "star"),
+        when(sliderRow("Angle", "shine.angle", -90, 90, 1, "\u00b0"), () => kit.state.shine.on && kit.state.shine.type !== "rays"),
+        when(sliderRow("Centre X", "shine.cx", 0, 100, 1, "%"), () => kit.state.shine.on && kit.state.shine.type === "rays"),
+        when(sliderRow("Centre Y", "shine.cy", 0, 100, 1, "%"), () => kit.state.shine.on && kit.state.shine.type === "rays"),
+        when(segGroup("shine.color", [{ v: "own", l: "Light colour" }, { v: "blue", l: "Anamorphic blue" }, { v: "tint", l: "Glow tint" }]), on("shine"))
+      ], { section: "controls", bypass: { "shine.on": false } }),
+      card("Chromatic", [
+        checkRow("Chromatic", "chroma.on"),
+        when(sliderRow("Amount", "chroma.amount", 0, 200, 1, " px"), on("chroma")),
+        when(segGroup("chroma.pair", [{ v: "rb", l: "R-B" }, { v: "rg", l: "R-G" }, { v: "gb", l: "G-B" }, { v: "spectrum", l: "Spectrum" }]), on("chroma")),
+        when(segGroup("chroma.mode", [{ v: "linear", l: "Line" }, { v: "radial", l: "From centre" }]), on("chroma")),
+        when(sliderRow("Angle", "chroma.angle", -180, 180, 1, "\u00b0"), () => kit.state.chroma.on && kit.state.chroma.mode === "linear"),
+        when(sliderRow("Blur", "chroma.blur", 0, 100, 1, " px"), on("chroma"))
+      ], { section: "controls", bypass: { "chroma.on": false } }),
+      card("Glitch", [
+        checkRow("Glitch", "glitch.on"),
+        when(sliderRow("Amount", "glitch.amount", 0, 100, 1, "%"), on("glitch")),
+        when(sliderRow("RGB Split", "glitch.split", 0, 200, 1, " px"), on("glitch")),
+        when(sliderRow("Pixel Blocks", "glitch.blocks", 0, 100, 1, "%"), on("glitch")),
+        when(sliderRow("Flare Bars", "glitch.bars", 0, 100, 1, "%"), on("glitch")),
+        when(sliderRow("Scan Lines", "glitch.scan", 0, 100, 1, "%"), on("glitch")),
+        when(sliderRow("Seed", "glitch.seed", 1, 99, 1, ""), on("glitch"))
+      ], { section: "controls", bypass: { "glitch.on": false } }),
       card("Finish", [
         sliderRow("Grain", "finish.grain", 0, 100, 1, "%"),
-        sliderRow("Darken background", "finish.darken", 0, 100, 1, "%")
+        sliderRow("Darken background", "finish.darken", 0, 100, 1, "%"),
+        segGroup("out.glow", [{ v: "screen", l: "Over image", t: "Glow layer in Screen over the picture" }, { v: "alone", l: "Glow alone", t: "Glow only, on a transparent layer set to Linear Dodge (Add)" }])
       ], { section: "controls", bypass: { "finish.grain": 0, "finish.darken": 0 } })
     ];
   }

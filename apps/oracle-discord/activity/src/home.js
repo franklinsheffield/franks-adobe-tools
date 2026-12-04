@@ -44,7 +44,7 @@ export function homeHtml(items, tab, esc) {
   const tabs = HOME_TABS.filter((t) => items[t.id]?.length);
   const on = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
   return `<div class="home">
-  <div class="hm-quick"><button class="c main hm-magnet" type="button" id="hm-daily">✦ Draw today's card</button><button class="c" type="button" id="hm-surprise">🎲 Surprise me</button></div>
+  <div class="hm-quick"><button class="c main hm-magnet" type="button" id="hm-daily">✦ Draw today's card</button><button class="c" type="button" id="hm-surprise">🎲 Surprise me</button><button class="c" type="button" id="hm-map">🏰 Map</button></div>
   <div class="hm-tabs" role="tablist" aria-label="What would you like to do?">${tabs.map((t) => `<button class="hm-tab${t.id === on ? " on" : ""}" type="button" role="tab" aria-selected="${t.id === on}" aria-controls="hm-p-${t.id}" data-hm="${t.id}"><i class="hm-knob" aria-hidden="true"></i><span class="hm-de" aria-hidden="true">${t.emoji}</span> ${esc(t.label)}<em>${items[t.id].length}</em></button>`).join("")}</div>
   ${tabs.map((t) => `<div class="hm-panel" id="hm-p-${t.id}" role="tabpanel" data-panel="${t.id}"${t.id === on ? "" : " hidden"}><p class="hm-blurb">${esc(t.blurb)}</p><div class="hm-grid">${items[t.id].map(card).join("")}</div>${t.id === "things" ? `<div class="hm-sound" id="hm-sound" role="group" aria-label="Sound"><span class="hm-sound-l">🔊 Sound</span></div>` : ""}</div>`).join("")}
 </div>`;

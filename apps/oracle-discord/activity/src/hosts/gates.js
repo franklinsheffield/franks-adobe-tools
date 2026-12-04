@@ -73,10 +73,26 @@ function scriptBg(rnd) {
   <div class="gs-corner tl"></div><div class="gs-corner tr"></div><div class="gs-corner bl"></div><div class="gs-corner br"></div><div class="gb-vig"></div></div>`;
 }
 
+/** The Board Room and Battle Grounds (the Morrow Twins, hosts/hall.js): a lit board floor running into the dark under the octagonal
+ *  Morrow seal. Ilsa's Board Room glows cyan with pieces drifting up; Kael's Battle Grounds glows magenta with
+ *  the five House pennants. Same frame, mirrored marks: the rooms read as a pair. */
+const hallBg = (kind) => (rnd) => {
+  const board = kind === "board", glyphs = board ? ["♟", "♞", "♜", "♝", "♛", "⛀", "⬢"] : kind === "party" ? ["✦", "♪", "♫", "☆", "✧", "⁂"] : ["⚔", "⚑", "⚔", "⚑", "✦"];
+  const drift = Array.from({ length: 16 }, () => `<b style="left:${f(4 + rnd() * 92)}%;--d:${f(rnd() * 14)}s;--t:${f(12 + rnd() * 10)}s;--r:${Math.round(rnd() * 50 - 25)}deg">${glyphs[Math.floor(rnd() * glyphs.length)]}︎</b>`).join("");
+  const oct = Array.from({ length: 8 }, (_, i) => { const a = Math.PI / 8 + i * Math.PI / 4; return `${f(Math.cos(a) * 118)},${f(Math.sin(a) * 118)}`; }).join(" ");
+  const pennants = board ? "" : ["#FF4FB3", "#E89A55", "#8FB8FF", "#C3A6FF", "#E8483B"].map((c, i) => `<path class="gh-pen" style="--d:${i * 0.4}s" d="M${-96 + i * 48} -112v-54l26 9l-26 9" fill="${c}" stroke="#F2B63C" stroke-width="2"/>`).join("");
+  return `<div class="gate-bg gh-hall gh-${kind}" aria-hidden="true"><div class="gh-floor"></div><div class="gh-glow"></div>
+  <svg class="gh-seal" viewBox="-300 -300 600 600"><g class="gh-turn"><polygon points="${oct}"/><polygon points="${oct}" transform="scale(.84)" stroke-dasharray="4 10"/></g>${pennants}
+    </svg><div class="gh-drift">${drift}</div><div class="gb-vig"></div></div>`;
+};
+
 export const GATES = {
   alchemist: { eye: "Science is Magic · House I", title: "The Alchemist's House", sub: "Real chemistry and the strange history of alchemy, with a magister who measures everything", cta: "⚗ Enter the Lab", note: "🔊 Sound on: Magister Vell speaks. You can mute the voice any time.", bg: labBg },
   observatory: { eye: "Science is Magic · House II", title: "The Observatory", sub: "The real sky tonight, star lore from every culture, and a keeper who shows you where to look", cta: "🔭 Open the Dome", note: "🔊 Sound on: Keeper Altair speaks. You can mute the voice any time.", bg: domeBg },
   parlour: { eye: "Science is Magic · House III", title: "The Séance Parlour", sub: "Ghosts, conjurors and the real history of magic, with a medium who shows you the trick", cta: "🕯 Take your seat", note: "🔊 Sound on: Madame Rook speaks. You can mute the voice any time.", bg: stageBg },
+  board: { eye: "Science is Magic · Common Grounds", title: "The Board Room", sub: "Casual tables for every board game: practise against The Watcher or play someone in the call, with a host who teaches the rules", cta: "♟ Take a seat", note: "🔊 Sound on: Ilsa Morrow speaks. You can mute the voice any time.", bg: hallBg("board") },
+  battle: { eye: "Science is Magic · Common Grounds", title: "The Battle Grounds", sub: "Ranked House against House. Every result counts for your House, and the arbiter favours no one", cta: "⚔ Take the field", note: "🔊 Sound on: Kael Morrow speaks. You can mute the voice any time.", bg: hallBg("battle") },
+  party: { eye: "Science is Magic · Common Grounds", title: "The Party Room", sub: "Every House's games, played together in a call. Your House picks decide which tables you can sit at", cta: "🎭 Join the party", note: "🔊 Sound on: Juno Morrow speaks. You can mute the voice any time.", bg: hallBg("party") },
   scriptorium: { eye: "Science is Magic · House IV", title: "The Scriptorium", sub: "Runes, ciphers and old scripts, with an archivist who reads every mark", cta: "🪶 Open the Book", note: "🔊 Sound on: Archivist Wren speaks. You can mute the voice any time.", bg: scriptBg },
 };
 /** This House's door, or null for the Oracle's own. */
@@ -179,4 +195,20 @@ export const GATES_CSS = `
 .gs-corner.bl{left:14px;bottom:14px;border-right:0;border-top:0}.gs-corner.bl::after{left:-9px;bottom:-9px}
 .gs-corner.br{right:14px;bottom:14px;border-left:0;border-top:0}.gs-corner.br::after{right:-9px;bottom:-9px}
 @media (prefers-reduced-motion:reduce){.gh-lab *,.gh-dome *,.gh-stage *,.gh-script *{animation:none!important}.gl-bubbles,.gl-steam,.gp-suits,.gp-smoke,.gs-letters,.gh-dome u{display:none}.gs-b1,.gs-frame path{stroke-dashoffset:0}}
+.gate[data-house=board]{background:radial-gradient(60% 55% at 50% 38%,rgba(46,30,104,.95),rgba(7,5,15,.98) 75%);--gg1:#7FF2FF;--gg2:#22A9C4;--ggt:#06121a;--ha:#22E5FF}
+.gate[data-house=party]{background:radial-gradient(60% 55% at 50% 38%,rgba(90,20,70,.95),rgba(14,4,12,.98) 75%);--gg1:#FFD27A;--gg2:#FF3DB8;--ggt:#1a0410;--ha:#F2B63C}
+.gate[data-house=battle]{background:radial-gradient(60% 55% at 50% 38%,rgba(122,31,43,.95),rgba(14,4,8,.98) 75%);--gg1:#FF9AD8;--gg2:#D0287F;--ggt:#1a0410;--ha:#FF3DB8}
+.gh-hall{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.gh-floor{position:absolute;left:-40%;right:-40%;bottom:-10%;height:60%;transform:perspective(500px) rotateX(62deg);transform-origin:50% 100%;
+  background:repeating-conic-gradient(color-mix(in srgb,var(--ha) 22%,transparent) 0 25%,transparent 0 50%) 0 0/80px 80px;-webkit-mask:linear-gradient(to top,#000 20%,transparent 95%);mask:linear-gradient(to top,#000 20%,transparent 95%);
+  animation:gh-roll 18s linear infinite}@keyframes gh-roll{to{background-position:0 160px}}
+.gh-glow{position:absolute;left:50%;top:36%;width:60vmin;height:60vmin;translate:-50% -50%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--ha) 30%,transparent),transparent 65%);animation:gh-pulse 6s ease-in-out infinite}
+@keyframes gh-pulse{50%{opacity:.6;scale:1.08}}
+.gh-seal{position:absolute;left:50%;top:36%;width:min(62vmin,520px);translate:-50% -50%;fill:none;stroke:#F2B63C;stroke-width:3;transform:translate(calc(var(--px,0)*-14px),calc(var(--py,0)*-10px))}
+.gh-seal text{fill:#F2B63C;stroke:none;font:120px/1 serif;opacity:.85;filter:drop-shadow(0 0 18px var(--ha))}
+.gh-turn{animation:gh-spin 60s linear infinite}@keyframes gh-spin{to{transform:rotate(360deg)}}
+.gh-pen{animation:gh-wave 3s ease-in-out infinite;animation-delay:var(--d);transform-box:fill-box;transform-origin:0 50%}@keyframes gh-wave{50%{transform:skewY(6deg)}}
+.gh-drift b{position:absolute;bottom:-10%;font-size:clamp(18px,3vw,34px);color:var(--ha);opacity:0;text-shadow:0 0 12px var(--ha);animation:gh-up var(--t) linear infinite;animation-delay:calc(var(--d)*-1)}
+@keyframes gh-up{0%{opacity:0;transform:translateY(0) rotate(0)}15%{opacity:.55}85%{opacity:.4}100%{opacity:0;transform:translateY(-110vh) rotate(var(--r))}}
+@media (prefers-reduced-motion:reduce){.gh-hall *{animation:none!important}.gh-drift{display:none}}
 `;

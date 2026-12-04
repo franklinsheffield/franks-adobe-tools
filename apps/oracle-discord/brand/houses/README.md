@@ -66,7 +66,7 @@ Pixel Scape (`apps/pixel-scape-discord`, `apps/worlds-brew-app`) is branded the 
 - **Tagline:** Any place on Earth. Built together.
 - **Voice:** a field instrument. Numbers first ("10.0 × 10.0 km, 1,135 to 3,753 m, built in 14 s"), always credit the data, invite people in ("Three builders in the room. Tap a name to follow."), one dry joke per finished build ("Survey complete. No mountains were harmed."), never a joke on a failure.
 - **Colours (Night Arcade, already in the Lab Suite):** Void `#05040C`, Panel `#0B0A18`, accent Press Cyan `#5CF2FF`, Glow Ice `#8FD8FF`, success and points Ready Green `#3DFF8B`, in progress Busy Amber `#FFC23D`, error and sealed Alert Rose `#FF3D6E`.
-- **Type:** Night Machine for display and labels (installed, not bundled); web and Discord fallback VT323. System sans for body, monospace for stats.
+- **Type:** Orbitron for display and labels (SIL OFL, installed); web and Discord fallback VT323. System sans for body, monospace for stats.
 - **Visual:** pixel grid over contour lines, satellite tiles, scanlines, LED status lights, before/after renders. Emoji 🌍 (🗺️ for builds).
 - **Sound:** chiptune. Sonar ping for pings and "survey started", LED click on buttons, four-note rising arpeggio on build done, short fanfare on a badge.
 

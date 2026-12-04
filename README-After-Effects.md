@@ -25,7 +25,7 @@ Seven native After Effects effects, each with the same looks and controls as its
 |---|---|---|---|
 | **Adobe After Effects 2024 or newer** | [Download](https://www.adobe.com/products/aftereffects.html) | [Download](https://www.adobe.com/products/aftereffects.html) | Tested on After Effects 2027 (v27.0). |
 | **Computer** | macOS 11 or newer, Apple Silicon or Intel | Windows 10 or 11, 64-bit | |
-| **Night Machine font** (recommended) | Get the `.otf` file from Frank | Same | Used by the Brew Console for titles. The effects work without it. |
+| **Orbitron font** (recommended) | In the download's `fonts` folder | Same | Free font (SIL Open Font License). Used by the Brew Console for titles. The effects work without it. |
 
 Everything is free to install. No Apple Developer account, licence key or extra software is needed.
 

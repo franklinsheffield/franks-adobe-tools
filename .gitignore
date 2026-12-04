@@ -5,3 +5,5 @@ apps/worlds-brew-app/engine/
 apps/worlds-brew-app/renderer/vendor/
 apps/worlds-brew-app/tests/out/
 apps/pixel-scape-discord/activity/.wrangler/
+apps/lab-studio/engines/
+apps/lab-studio/tests/out/

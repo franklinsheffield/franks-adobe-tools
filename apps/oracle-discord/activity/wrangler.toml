@@ -27,12 +27,23 @@ class_name = "Tables"
 tag = "v1"
 new_sqlite_classes = ["Tables"]
 
+# The bot's Gateway listener (gateway.mjs): reads typed Essence gifts from the server owner (src/gifts.js).
+[[durable_objects.bindings]]
+name = "GATEWAY"
+class_name = "Gateway"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Gateway"]
+
 # Secrets (set by the deploy workflow): ORACLE_KEY, DISCORD_CLIENT_SECRET (optional until sign-in is set up)
 
 # Daily at 13:17 UTC (6:17 AM Phoenix): end Essence passes that ran out (worker.mjs scheduled).
+# Every 10 minutes: wake the Gateway listener if it dropped (its own alarm normally keeps it up).
 [triggers]
-crons = ["17 13 * * *"]
+crons = ["17 13 * * *", "*/10 * * * *"]
 
+# Optional var ESSENCE_GRANTERS: extra Discord ids (comma list) who may give Essence by text; the server owner always can.
 # Secrets added for the one-Essence wallet: AIRTABLE_TOKEN (read-only, Social data base), WALLET_KEY (Trial runner grants)
 
 [observability]

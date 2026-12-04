@@ -2,14 +2,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HOSTS } from "../activity/src/hosts/index.js";
-import { playPosts, housePost, doorsPost, hallPost, isPlayCard, PLAY_ID, CHOOSE_CHANNEL, PROVING_HALL } from "../src/play-posts.js";
-import { BOARD_GAMES, PROVING_HALL as HALL_IN_APP, hallOf, hallLine } from "../activity/src/boardroom/room.js";
+import { playPosts, housePost, doorsPost, hallPost, isPlayCard, PLAY_ID, CHOOSE_CHANNEL, GAME_CHANNELS } from "../src/play-posts.js";
+import { BOARD_GAMES, GAME_CHANNELS as HALL_IN_APP, hallOf, hallLine } from "../activity/src/boardroom/room.js";
+import { hostFor } from "../activity/src/hosts/index.js";
 const LIVE = BOARD_GAMES.filter((g) => g.status === "live");
 import { readFileSync } from "node:fs";
 
 test("one card per House game channel plus the Five Doors card", () => {
   const posts = playPosts(HOSTS, LIVE);
-  assert.equal(posts.length, HOSTS.length + 1 + 3);
+  assert.equal(posts.length, HOSTS.length + 1 + 4); // + Board Room, Battle Grounds, Game Night voice, Party Room
   assert.equal(posts[0].channelId, CHOOSE_CHANNEL);
   HOSTS.forEach((h, i) => assert.equal(posts[i + 1].channelId, h.channelIds[0]));
 });
@@ -46,24 +47,27 @@ test("a 🚪 Doors button in the header goes back to the Hall of Doors, hidden o
   assert.match(css, /body\.at-hall #doors-btn/);
   assert.match(js, /\$\("doors-btn"\)\.onclick = \(\) => \{[^}]*greet\(\)/);
 });
-test("the Proving Hall gets an Enter card in #board-room, #battle-grounds and its voice room", () => {
+test("Common Grounds gets an Enter card in #board-room, #battle-grounds and its voice room", () => {
   const posts = playPosts(HOSTS, LIVE).slice(HOSTS.length + 1);
-  assert.deepEqual(posts.map((p) => p.channelId), [PROVING_HALL.board, PROVING_HALL.battle, PROVING_HALL.voice]);
-  assert.deepEqual(PROVING_HALL, HALL_IN_APP); // the bot and the Activity agree on the channels
-  for (const { body } of posts) {
+  assert.deepEqual(posts.map((p) => p.channelId), [GAME_CHANNELS.board, GAME_CHANNELS.battle, GAME_CHANNELS.voice, GAME_CHANNELS.party]);
+  assert.deepEqual(GAME_CHANNELS, HALL_IN_APP); // the bot and the Activity agree on the channels
+  for (const { body } of posts.filter((p) => p.channelId !== GAME_CHANNELS.party)) { // the Party Room card lists House tables, not board games
     const d = body.embeds[0].description;
     for (const g of LIVE) assert.ok(d.includes(g.name), g.name); // every live game is listed
     assert.ok(!/soon/i.test(LIVE.map((g) => g.name).join()));
   }
   assert.match(hallPost("battle", LIVE).embeds[0].description, /two different Houses/);
-  assert.ok(posts.every((p) => !p.body.embeds[0].description.includes("${")) && hallPost("voice", LIVE).embeds[0].description.includes(`<#${PROVING_HALL.battle}>`));
+  assert.ok(posts.every((p) => !p.body.embeds[0].description.includes("${")) && hallPost("voice", LIVE).embeds[0].description.includes(`<#${GAME_CHANNELS.battle}>`));
   assert.match(hallPost("board", LIVE).components[0].components[0].label, /Board Room/);
+  const party = hallPost("party", LIVE).embeds[0].description;
+  assert.match(hallPost("party", LIVE).components[0].components[0].label, /Party Room/); assert.match(party, /No wagers/); assert.ok(party.includes(`<#${GAME_CHANNELS.battle}>`));
+  assert.equal(hostFor({ channelId: GAME_CHANNELS.party }).id, "party"); assert.equal(hallOf(GAME_CHANNELS.party), "party");
 });
-test("launching from a Proving Hall channel opens the Board Room with a hall line", () => {
-  assert.equal(hallOf(PROVING_HALL.board), "board"); assert.equal(hallOf(PROVING_HALL.battle), "battle");
+test("launching from a Board Room / Battle Grounds channel opens the Board Room with a hall line", () => {
+  assert.equal(hallOf(GAME_CHANNELS.board), "board"); assert.equal(hallOf(GAME_CHANNELS.battle), "battle");
   assert.equal(hallOf("1575683489712439467"), null); assert.equal(hallOf(null), null);
-  assert.match(hallLine("battle", "Ada"), /House against House/);
+  assert.match(hallLine("battle", "Ada"), /Ranked is on here/);
   const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
   assert.match(js, /greet\(\); hallStart\(\);/);
-  assert.match(js, /openRoom\("boardroom", \{ hall \}\)/);
+  assert.match(js, /openRoom\("boardroom", \{ \.\.\.hallArg\(\), hall \}\)/);
 });

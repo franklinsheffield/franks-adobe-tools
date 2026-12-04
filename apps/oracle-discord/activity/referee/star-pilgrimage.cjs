@@ -5,7 +5,8 @@
 // a seat starting in tip t aims for tip (t + 3) % 6.
 // Move: step to an adjacent empty hole, or a chain of jumps over any single marble into the empty hole beyond.
 // Win: every hole of your target tip is filled and at least one of them is yours (stops spoiling by squatters).
-// Shifting Rings (toggle): every 3 full rounds one random ring turns one step, carrying its marbles; once per game
+// Shifting Rings (toggle): once per game each seat may turn any ring one step instead of moving. In Five-House Chaos
+// The Watcher also turns a random ring every 3 full rounds (Chaos only since the 03/12/2026 playtest); once per game
 // each seat may turn any ring one step instead of moving.
 // Five-House Chaos: 5 seats (one per house) plus The Watcher, whose 10 marbles start scattered in the central
 // hexagon and re-scatter every 3 rounds when a ring shifts. 3 wormhole mouths sit on rings 1-4; each exit hides on
@@ -48,7 +49,7 @@
       rng: (opts.seed != null ? opts.seed : Math.floor(Math.random() * 2 ** 31)) >>> 0, last: {}, log: [], fx: null, result: null };
     if (chaos) { const w = opts.watcherTip != null ? opts.watcherTip : 3; s.watcherTip = w; s.seats = [0, 1, 2, 3, 4, 5].filter(t => t !== w); }
     else s.seats = SEATS[players].slice();
-    for (const t of s.seats) { for (const i of TIPS[t]) s.board[i] = t; s.shiftUsed[t] = false; }
+    for (const t of s.seats) { for (const i of TIPS[t]) s.board[i] = t; s.shiftUsed[t] = 0; }
     if (chaos) {
       // wormholes: 3 mouths on different rings (1..4); each exit on a different ring from its mouth
       const used = new Set(), ringsFree = [1, 2, 3, 4];
@@ -70,6 +71,15 @@
     const free = []; for (let k = 0; k <= 4; k++) for (const i of RINGS[k]) if (s.board[i] == null && !isWormCell(s, i)) free.push(i);
     for (let k = 0; k < 10 && free.length; k++) { const i = free.splice(rint(s, free.length), 1)[0]; s.board[i] = 'W'; }
   }
+  // Ring turns per seat (playtest 03/12/2026): 2 players 3 each, 3 players 2, 4 to 6 players 1. In a 2-player game
+  // nobody turns a ring straight after the other player did (no back-to-back shifts).
+  const shiftLimit = s => (s.seats.length <= 2 ? 3 : s.seats.length === 3 ? 2 : 1);
+  const shiftsLeft = (s, c) => (s.rings ? Math.max(0, shiftLimit(s) - (+s.shiftUsed[c] || 0)) : 0);
+  function canShift(s, c) {
+    if (!shiftsLeft(s, c)) return false;
+    const L = s.log[s.log.length - 1];
+    return !(s.seats.length === 2 && L && L.shift && L.c !== c);
+  }
   function shiftRing(s, k, dir) {
     const ids = RINGS[k], L = ids.length, vals = ids.map(i => s.board[i]);
     for (let p = 0; p < L; p++) s.board[ids[(p + dir + L) % L]] = vals[p];
@@ -90,7 +100,7 @@
       for (const j of NB[i]) if (j != null && s.board[j] == null) out.push({ type: 'move', path: [i, j] });
       for (const p of jumpsFrom(s, i)) out.push({ type: 'move', path: p });
     }
-    if (s.rings && !s.shiftUsed[c]) for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) out.push({ type: 'shift', ring: k, dir });
+    if (canShift(s, c)) for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) out.push({ type: 'shift', ring: k, dir });
     return out;
   }
   function targetOf(t) { return (t + 3) % 6; }
@@ -100,7 +110,7 @@
     s.turn = (s.turn + 1) % s.seats.length; s.ply++;
     if (s.turn === 0) {
       s.round++;
-      if (s.rings && (s.round - 1) % 3 === 0) { const k = 1 + rint(s, 4), dir = rngNext(s) < 0.5 ? 1 : -1; shiftRing(s, k, dir); s.fx = Object.assign(s.fx || {}, { watcherShift: { ring: k, dir } }); if (s.chaos) { scatterWatcher(s); s.fx.scatter = true; } }
+      if (s.chaos && (s.round - 1) % 3 === 0) { const k = 1 + rint(s, 4), dir = rngNext(s) < 0.5 ? 1 : -1; shiftRing(s, k, dir); s.fx = Object.assign(s.fx || {}, { watcherShift: { ring: k, dir } }); if (s.chaos) { scatterWatcher(s); s.fx.scatter = true; } }
     }
     if (s.ply >= 300 * s.seats.length) { const best = s.seats.slice().sort((a, b) => inTarget(s, b) - inTarget(s, a)); s.result = { winner: best[0], reason: 'the night ended: most marbles home' }; }
   }
@@ -115,8 +125,8 @@
       return s;
     }
     if (m.type === 'shift') {
-      if (!s.rings || s.shiftUsed[c] || !(m.ring >= 1 && m.ring <= 4) || Math.abs(m.dir) !== 1) throw new Error('illegal');
-      shiftRing(s, m.ring, m.dir); s.shiftUsed[c] = true; s.log.push({ c, shift: m.ring, dir: m.dir }); s.fx = { shift: { ring: m.ring, dir: m.dir } };
+      if (!canShift(s, c) || !(m.ring >= 1 && m.ring <= 4) || Math.abs(m.dir) !== 1) throw new Error('illegal');
+      shiftRing(s, m.ring, m.dir); s.shiftUsed[c] = (+s.shiftUsed[c] || 0) + 1; s.log.push({ c, shift: m.ring, dir: m.dir }); s.fx = { shift: { ring: m.ring, dir: m.dir } };
       for (const t of s.seats) if (won(s, t)) { s.result = { winner: t, reason: 'filled the far tip' }; return s; }
       advance(s); return s;
     }
@@ -157,7 +167,7 @@
       v += rngNext({ rng: (s.ply * 7919 + f * 31 + t) >>> 0 }) * 0.01;
       if (v > bv) { bv = v; best = m; }
     }
-    if (s.rings && !s.shiftUsed[c] && s.ply > s.seats.length * 4) {
+    if (canShift(s, c) && s.ply > s.seats.length * 4) {
       for (let k = 1; k <= 4; k++) for (const dir of [1, -1]) { const t = clone({ board: s.board, wormholes: s.wormholes }); shiftRing(t, k, dir); const v = evalSeat(t.board, c) - base; let hurt = 0; for (const o of s.seats) if (o !== c) hurt += evalSeat(s.board, o) - evalSeat(t.board, o); if (v + hurt * 0.3 > bv + 2) { bv = v + hurt * 0.3; best = { type: 'shift', ring: k, dir }; } }
     }
     return best || lm[0];
@@ -165,6 +175,6 @@
   // shortest path (as a hole list) for a given from/to, used by the UI to animate
   function pathFor(s, from, to) { const m = legalMoves(s).filter(x => x.type === 'move' && x.path[0] === from && x.path[x.path.length - 1] === to).sort((a, b) => a.path.length - b.path.length)[0]; return m ? m.path : null; }
 
-  const SP = { HOLES, KEY, NB, TIPS, APEX, RINGS, SEATS, N, px, newGame, legalMoves, apply, result, view, actor, aiMove, targetOf, won, inTarget, wormHole, pathFor, hexDist };
+  const SP = { HOLES, KEY, NB, TIPS, APEX, RINGS, SEATS, N, px, newGame, legalMoves, apply, result, view, actor, aiMove, targetOf, won, inTarget, wormHole, pathFor, hexDist, canShift, shiftLimit, shiftsLeft };
   if (typeof module !== 'undefined' && module.exports) module.exports = SP; else root.SP = SP;
 })(typeof window !== 'undefined' ? window : globalThis);

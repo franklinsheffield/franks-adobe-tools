@@ -2,6 +2,7 @@
 // Readings run here in the browser with the same modules the /oracle bot uses (src/modules), so results match.
 import { LITE, chamberHidden, onShow } from "./perf.js";
 import "./polish.js"; // one button size per row, the Grimoire tabs in one row, Full dive and Lite (Frank 2026-11-30)
+import "./glyphs.js"; // emoji the device cannot draw (the Scriptorium quill) swap for an older stand-in (playtest 2026-11-30)
 import "./panes.js"; // drag the gaps to resize the panes, full screen per pane (playtest 2026-11-30)
 import { gateOf } from "./hosts/gates.js";
 import { bookPoke } from "./library.js";
@@ -9,7 +10,7 @@ import { recordShop, checkUnlocks, trackOf, musicOf, togglePlaylist, BATTLE_ROOM
 import { createPlayer, recordPlayerHtml, musicSwitchHtml, wireMusic, vinylSvg, crateHtml } from "./player.js";
 import { OPENER, crateOf, musicEvent, buyRecord } from "./hosts/house-music.js";
 import { homeItems, homeHtml, wireHome, savedTab, gateHtml } from "./home.js";
-import { levelOf, levelInfo, levelName, pathLabel, pathOf, homeOf, picksOwed, pickHouse, canEnter, needsDoors, starterPacks } from "./levels.js";
+import { levelOf, levelInfo, levelName, pathLabel, pathOf, homeOf, picksOwed, pickHouse, canEnter, needsDoors, starterPacks, unlockHint } from "./levels.js";
 import { doorsHtml, wireDoors, visitorHtml, channelUrl, DOORS_CSS } from "./doors.js";
 import { ghostBody } from "./seance/ghostlooks.js";
 import { figureSvg, sigilRingSvg } from "../../src/oracle/figure.js";
@@ -26,7 +27,7 @@ import { chime, trance, deepen } from "./voice-sfx.js";
 import { answer, quip, deeperPages, bottomLine } from "./answer.js";
 import { themeOf } from "./codexthemes.js";
 import { CARD_BACK, cardBackSvg } from "./cardbacks.js";
-import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, departments, deptOf, kindLabel, goodsOf, ensureFree, item, buy, voiceLocked, voiceRoleOf, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
+import { STORE, KINDS, SHOP_TALK, registerShelf, shelf, houseStore, houseOf, kindLabel, goodsOf, ensureFree, item, buy, voiceLocked, voiceRoleOf, readsLeft, useRead, buyDayPass, DAY_PASS, DAILY, dailyLimit } from "./store.js";
 import { setVoiceStyle, sampleVoice, checkout, rimshot, cardDeal, sting } from "./voice-sfx.js";
 import { playClip, stopClip, playSample, clipsFor, setLiveVoice } from "./voicebank.js";
 import { rolesFor } from "./voices.js";
@@ -90,7 +91,9 @@ import { CODES, BOOK_CODES, broken as cdBroken, tryCode, spot as cdSpot, codesOn
 import { SECRETS, secretOf, found as gsFound, findSecret, INK, inkLit, CIPHER, toRunes, cipherSolved, diary, calendarPage, CREED, monthGrid, weekRecap, recapLine, searchLog } from "./secrets.js";
 import { ALL as HERBS, keyOf as herbKey } from "./grimoire/logic.js";
 import { thumbSvg as herbSvg } from "./grimoire/sketch.js";
-import { joinTable, canJoin } from "./net.js";
+import { joinTable, inCall, setMultiHere } from "./net.js";
+import { partyRoom, partyroomCodex, partyCanPlay, PARTY_ROOMS } from "./party/hub.js";
+import { placesFor, castleSvg, CASTLE_CSS, travelUrl, keepName } from "./castle.js";
 import { gemShop, gemSvg } from "./gems.js";
 import { giftState, claimGift, giftHtml, eventNow, eventBanner, boost as eventBoost, profileOf, profileHtml, profileLines, inviteSent, INVITE_REWARD } from "./pullin.js";
 import { sceneHtml, CINE, cineHtml, readingCardHtml, orbsFor, orbHtml, markCard, markStore } from "./scene.js";
@@ -105,6 +108,9 @@ import { BOOKS, bookOf, coverSvg, emblemSvg, bookShop, bookPreviewHtml, emblemIn
 import { EXPLAIN } from "../../src/modules/magicdeck/explain.js";
 import { DECK as MAGIC_DECK, SUITS as MAGIC_SUITS } from "../../src/modules/magicdeck/data.js";
 import { BOOST_THANKS, BOOSTER_HELLO } from "./boost.js";
+import { helloLine } from "./welcome.js";
+import { lineLog, threadEntry, upsertJournal } from "./thread.js";
+import { startSoundMenu } from "./soundmenu.js";
 import { settle, sourceName, PASSES } from "./wallet.js";
 import { CREDITS_SONG, creditSections, creditsTitle, SPECIAL_THANKS, END_LINE, checkMastery, hasCrown, masteryCount, GAMES } from "./credits.js";
 import { initMood, moodForOutcome, moodForTone, flickFor, MOOD_EMOJI } from "./mood.js";
@@ -117,7 +123,8 @@ import { dmy } from "../../src/birthplace.js";
 import { chartData, chartsHtml, storedRows } from "./mycharts.js"; // "My charts": the member's personal data, storage and delete
 import { findSecret as findHouseSecret, secretsPanelHtml, secretCount, secretsOf, tapCount, payLabel } from "./hosts/secrets.js";
 import { clueEvent, clueCount, dossierHtml, leftBehindHtml, CLUES, PAYOFF } from "./hosts/disguise.js";
-import { HOSTS, host as HOST, hostFor, setHost, hasRoom, rename, hostLine, hostBanter, hostShelves, dressHouse, paintHost, houseChip, hostScene, hostReact, hostEmote, tokenIcon, hostStreak, personaHouseLine } from "./hosts/index.js";
+import { PREFS_AT, stampPrefs, applyPrefs } from "./prefs.js";
+import { HOSTS, host as HOST, hostFor, setHost, hasRoom, rename, hostLine, hostBanter, dressHouse, paintHost, houseChip, hostScene, hostReact, hostEmote, tokenIcon, hostStreak, personaHouseLine } from "./hosts/index.js";
 import { houseLevelTokens, dailyVisit, strayFind, strayLine, relicPanelHtml, buyHouseRelic, tokensLeft, walletOf } from "./hosts/tokens.js"; // each House's luxury token + strays sent home // the Houses engine: one host per channel
 
 const $ = (id) => document.getElementById(id);
@@ -308,13 +315,15 @@ function keepLine() { const t = (say.full || $("say").textContent).trim(); say.f
 /** Speak a line. With keep, earlier lines of the same reading stay above it; without, the box starts clean. */
 /** Who is speaking, for the human voice recordings (voices.js): a bought personality, else the House host, else the Oracle's voice. */
 const voiceRole = () => rolesFor({ host: HOST().id, persona: (state.prog && state.prog.persona) || "mystic", voice: (state.prog && state.prog.voice) || "oracle-warm" });
+/** Everything she says, numbered: a reading thread is the lines since it began (thread.js). */
+const SAID = lineLog();
 function say(text, done, { keep = false, role = null, sample = null } = {}) {
   text = rename(text);
   clearTimeout(typing); const el = $("say"), box = $("feed"), teller = $("teller");
   keepLine(); const said = $("said"); while (said.children.length > 40) said.firstElementChild.remove(); // the conversation stays readable: earlier lines scroll up
   /** The feed keeps up with what is being said; scroll up to read back (that pauses the follow until the next line). */
   FEED.pinned = true; const follow = () => { if (FEED.pinned) feedToEnd(); };
-  const plain = text.replace(/\*\*/g, ""); $("sr").textContent = plain; say.full = plain;
+  const plain = text.replace(/\*\*/g, ""); $("sr").textContent = plain; say.full = plain; SAID.add(plain);
   if (mood.mood() === "sleepy") mood.clear();
   /** Now and then a few words move with the feeling: shake, wave, bounce or pop (textfx.js). */
   const plan = reduced ? null : textFxPlan(text, mood.mood() || "");
@@ -344,10 +353,11 @@ const heard = () => (state.prog.heard ||= []);
 const ui = (html) => { soundHome(); $("ctl").innerHTML = ""; $("dock").innerHTML = ""; $("ui").classList.remove("has-mbg"); $("ui").innerHTML = rename(html); };
 /** The hall of doors (the home tabs) holds the menu; anywhere else the ☰ bar does. The sound controls move into the "Your things" door and back. */
 /** Put the sound controls back in the ☰ bar (before the hall's panel is replaced, so they are never thrown away). */
-function soundHome() { const bar = $("head-btns"); for (const id of ["speech-ctl", "mic-btn", "music-bar"]) { const el = $(id); if (el && bar && el.parentElement !== bar) bar.appendChild(el); } }
+function soundHome() { if (document.body.classList.contains("snd-open")) return; const bar = $("head-btns"); for (const id of ["speech-ctl", "mic-btn", "music-bar"]) { const el = $(id); if (el && bar && el.parentElement !== bar) bar.appendChild(el); } }
 function hallMode() {
   const on = !!$("ui").querySelector(".home"), slot = on && $("hm-sound"), bar = $("head-btns");
   document.body.classList.toggle("at-hall", on); if (on) document.querySelector(".box-head")?.classList.remove("menu-open");
+  if (document.body.classList.contains("snd-open")) return; // the Sound & Speech menu holds them until it closes
   for (const id of ["speech-ctl", "mic-btn", "music-bar"]) { const el = $(id), to = slot || bar; if (el && to && el.parentElement !== to) to.appendChild(el); }
 }
 new MutationObserver(() => hallMode()).observe($("ui"), { childList: true });
@@ -367,6 +377,13 @@ const clearReading = () => { $("reading-body").innerHTML = ""; $("box").scrollTo
 // ---- pull-in (pullin.js): the daily gift ladder, the profile card, invite a friend ----
 function modal(id, html) { $(id)?.remove(); const el = document.createElement("div"); el.id = id; el.className = "pull-modal"; el.innerHTML = html; document.body.append(el);
   const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), reduced ? 0 : 300); }; el.onclick = (e) => { if (e.target === el) close(); }; return { el, close }; }
+/** The daily gift: after the first finished game when launched in a game channel (playtest 03/12/2026: it popped over the board), else soon after the door. */
+function giftLater() {
+  if (!hallOf(state.channelId)) return setTimeout(showGift, reduced ? 300 : 1400);
+  let done = false; const go = () => { if (done) return; done = true; removeEventListener("chamber:gameover", onOver); setTimeout(showGift, reduced ? 300 : 2600); };
+  const onOver = () => go(); addEventListener("chamber:gameover", onOver);
+  setTimeout(() => { if (!state.inRoom || state.inRoom === "boardroom") go(); else setTimeout(go, 5 * 60 * 1000); }, 15 * 60 * 1000); // fallback: 15 minutes with no game on
+}
 function showGift() {
   if (!giftState(state.prog).ready || $("gift")) return;
   const m = modal("gift", giftHtml(state.prog, esc)); $("gift-take").focus();
@@ -433,15 +450,22 @@ function idleTick() {
 ["pointerdown", "keydown", "wheel", "input"].forEach((ev) => addEventListener(ev, idleReset, { capture: true, passive: true }));
 
 function greet() {
+  const hush = state.hushHello; state.hushHello = false; document.body.classList.remove("oracle-quiet");
   if (needsDoors(state.prog, state.gate)) return showDoors();
   if (!houseOpen()) return visitor();
+  // The Morrow Twins (hosts/hall.js) show only the multiplayer board games: their home IS the Board Room hub (Frank 2026-11-30).
+  // At launch from a hall channel hallStart() opens it (or the game a forum post picked), so greet stays out of its way.
+  if (HOST().hall === "party") return openRoom("partyroom"); // Juno's Party Room: its hub IS the home screen
+  if (HOST().hall) { if (!state.inRoom && !cine.mid && hallOf(state.channelId) && !state.hallReady) return; return openRoom("boardroom", hallArg()); }
   if (!cine.mid && (state.inRoom || $("ui").querySelector(".depts"))) return cine(CINE.home, greet);
   state.inRoom = null; delete document.body.dataset.room; player.room(null); idle.on = true; idleReset();
   clearReading(); table.idle(); cap("");
   const roomBtn = (r) => `<button class="c room" type="button" data-room="${r.id}" title="${esc(r.blurb || "")}">${r.emoji} ${esc(r.label)}</button>`; // a room with row: "cards" sits in the By the cards row
   const sys = HOST().readings ? available(MODULES) : [], btn = (s) => `<button class="c" type="button" data-k="${s.key}">${s.emoji} ${esc(s.label)}</button>`;
   const st = liveStreak(state.prog), rk = rankOf(state.prog.xp).name;
-  say((personaHouseLine(pid(), "greet", state.name) || hostLine("greet", state.name) || line(P(), "greet", { name: state.name }) || greeting(state.name)) + (state.prog.readings ? ` Welcome back, ${rk}.` + (st > 1 ? ` ${hostStreak(st) || `${st} days in a row now… the stars notice.`}` : "") : ""));
+  // Launched from a Board Room / Battle Grounds channel, the Board Room's own welcome follows at once: the hall stays quiet so she welcomes once.
+  if (!hush) say(helloLine(personaHouseLine(pid(), "greet", state.name) || hostLine("greet", state.name) || line(P(), "greet", { name: state.name }) || greeting(state.name),
+    { back: !!state.prog.readings, rank: rk, streak: st > 1 ? hostStreak(st) || `${st} days in a row now… the stars notice.` : "" }));
   showStats();
   // The hall of doors holds the menu too (Frank 2026-11-28): Store, Trophies, Grimoire, sound and the House's collections sit behind "Your things"; the ☰ bar only shows off this screen.
   const H = HOST(), C = crateOf(H.id), things = [
@@ -458,7 +482,7 @@ function greet() {
     { id: "card", emoji: "🪪", label: "My card", hint: "Your rank, streak and Houses" },
     { id: "invite", emoji: "💌", label: "Invite a friend", hint: "Bring someone to the server", badge: state.prog.invited ? "" : `+💎${INVITE_REWARD}` },
   ];
-  const items = homeItems(sys, ROOMS.filter((r) => (r.house ? r.house === H.id : r.row === "board" || hasRoom(H, r.id))), STUDY, { title: (HOUSE_BOOKS[H.id] || HOUSE_BOOKS.oracle).title, name: H.house }, things);
+  const items = homeItems(sys, ROOMS.filter((r) => (r.house ? r.house === H.id : ownsRoom(H, r.id))), STUDY, { title: (HOUSE_BOOKS[H.id] || HOUSE_BOOKS.oracle).title, name: H.house }, things);
   ui(homeHtml(items, savedTab(), esc)); wireHome($("ui"), { reduced });
   $("ui").querySelector(".hm-quick")?.insertAdjacentHTML("beforebegin", eventBanner(esc));
   const ACT = { store: () => $("store-btn").click(), trophies: () => $("trophy-btn").click(), grimoire: () => $("grimoire-btn").click(), library: () => openLibrary(),
@@ -469,6 +493,7 @@ function greet() {
   if (HOST().menuBg) { $("ui").classList.add("has-mbg"); $("ui").insertAdjacentHTML("afterbegin", HOST().menuBg.html(Date.now(), { prog: state.prog })); }
   secretEvent("home", { at: Date.now() });
   $("hm-daily").onclick = () => (HOST().daily ? openRoom(HOST().daily) : choose(systemByKey("tarot")));
+  if ($("hm-map")) $("hm-map").onclick = () => openMap();
   $("hm-surprise").onclick = () => { const all = [...items.question, ...items.cards, ...items.birth, ...items.play], it = all[Math.floor(Math.random() * all.length)];
     mood.emote("wink", { quiet: true }); it.kind === "sys" ? choose(systemByKey(it.id)) : openRoom(it.id); };
   $("ui").querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => choose(systemByKey(b.dataset.k))));
@@ -529,7 +554,7 @@ function openLibrary() {
 // ---- Study: every game's study guides, one tap from the main menu (study.js). Rooms can send players here with ctx.study(id). ----
 function openStudy(roomId, back) {
   const H = HOST(), house = roomId === "house";
-  const x = house ? houseStudy(H, STUDY.filter((g) => hasRoom(H, g.room) && ROOMS.some((r) => r.id === g.room))) : studyFor(roomId); if (!x) return greet();
+  const x = house ? houseStudy(H, STUDY.filter((g) => ownsRoom(H, g.room) && ROOMS.some((r) => r.id === g.room))) : studyFor(roomId); if (!x) return greet();
   if (!document.getElementById("study-style")) { const st = document.createElement("style"); st.id = "study-style"; st.textContent = STUDY_CSS; document.head.appendChild(st); }
   state.inRoom = null; delete document.body.dataset.room; clearReading(); table.idle(); cap(`📖 Study: ${x.name}`);
   let first = true;
@@ -550,10 +575,10 @@ function openStudy(roomId, back) {
 
 // ---- rooms: games inside the Chamber (src/<room>/). Each exports { id, label, emoji, blurb, open(ctx), codexHtml? }
 // and keeps its progress in state.prog.rooms[id] (with a plays counter, so merge() counts it). ----
-const ROOMS = [{ ...seance, codexHtml: seanceCodex }, { ...decoder, codexHtml: decoderCodex }, { ...timeline, codexHtml: timelineCodex }, { ...alchemy, codexHtml: alchemyCodex }, { ...calendar, codexHtml: calendarCodex }, { ...grimoire, codexHtml: grimoireCodex }, { ...starLore, codexHtml: starsCodex }, { ...duel, codexHtml: duelCodex }, { ...memory, codexHtml: memoryCodex }, { ...rummy, codexHtml: rummyCodex }, { ...flametest, codexHtml: flametestCodex }, { ...minerals, codexHtml: mineralsCodex }, { ...watch, codexHtml: watchCodex }, { ...inscriptions, codexHtml: inscriptionsCodex }, { ...bench, codexHtml: benchCodex }, { ...casefiles, codexHtml: casefilesCodex }, { ...comet, codexHtml: cometCodex }, { ...commissions, codexHtml: commissionsCodex }, { ...fireworks, codexHtml: fireworksCodex }, { ...leadgold, codexHtml: leadgoldCodex }, { ...cipherdesk, codexHtml: cipherdeskCodex }, { ...workshop, codexHtml: workshopCodex }, { ...bookings, codexHtml: bookingsCodex }, { ...darkseance, codexHtml: darkseanceCodex }, { ...mentalist, codexHtml: mentalistCodex }, { ...phantasmagoria, codexHtml: phantasmagoriaCodex }, { ...possession, codexHtml: possessionCodex }, { ...roguesgallery, codexHtml: galleryCodex }, { ...eclipse, codexHtml: eclipseCodex }, { ...celestialNavigator, codexHtml: navigatorCodex }, { ...messier, codexHtml: messierCodex }, { ...starParty, codexHtml: starPartyCodex }, { ...blackchamber, codexHtml: blackchamberCodex }, { ...illuminator, codexHtml: illuminatorCodex }, { ...bombe, codexHtml: bombeCodex }, { ...forgery, codexHtml: forgeryCodex }, { ...boardroom, codexHtml: boardroomCodex }, { ...codexclash, codexHtml: codexclashCodex }, { ...gambit, codexHtml: gambitCodex }, ...FRAMED.map((r) => ({ ...r, codexHtml: framedCodex(r) })), ...SCRIPTORIUM_TOYS, ...ALCHEMIST_TOYS];
-for (const r of ROOMS) [r.shop, ...(r.shops || [])].forEach(registerShelf);
+const ROOMS = [{ ...seance, codexHtml: seanceCodex }, { ...decoder, codexHtml: decoderCodex }, { ...timeline, codexHtml: timelineCodex }, { ...alchemy, codexHtml: alchemyCodex }, { ...calendar, codexHtml: calendarCodex }, { ...grimoire, codexHtml: grimoireCodex }, { ...starLore, codexHtml: starsCodex }, { ...duel, codexHtml: duelCodex }, { ...memory, codexHtml: memoryCodex }, { ...rummy, codexHtml: rummyCodex }, { ...flametest, codexHtml: flametestCodex }, { ...minerals, codexHtml: mineralsCodex }, { ...watch, codexHtml: watchCodex }, { ...inscriptions, codexHtml: inscriptionsCodex }, { ...bench, codexHtml: benchCodex }, { ...casefiles, codexHtml: casefilesCodex }, { ...comet, codexHtml: cometCodex }, { ...commissions, codexHtml: commissionsCodex }, { ...fireworks, codexHtml: fireworksCodex }, { ...leadgold, codexHtml: leadgoldCodex }, { ...cipherdesk, codexHtml: cipherdeskCodex }, { ...workshop, codexHtml: workshopCodex }, { ...bookings, codexHtml: bookingsCodex }, { ...darkseance, codexHtml: darkseanceCodex }, { ...mentalist, codexHtml: mentalistCodex }, { ...phantasmagoria, codexHtml: phantasmagoriaCodex }, { ...possession, codexHtml: possessionCodex }, { ...roguesgallery, codexHtml: galleryCodex }, { ...eclipse, codexHtml: eclipseCodex }, { ...celestialNavigator, codexHtml: navigatorCodex }, { ...messier, codexHtml: messierCodex }, { ...starParty, codexHtml: starPartyCodex }, { ...blackchamber, codexHtml: blackchamberCodex }, { ...illuminator, codexHtml: illuminatorCodex }, { ...bombe, codexHtml: bombeCodex }, { ...forgery, codexHtml: forgeryCodex }, { ...boardroom, codexHtml: boardroomCodex }, { ...partyRoom(HOSTS), codexHtml: partyroomCodex }, { ...codexclash, codexHtml: codexclashCodex }, { ...gambit, codexHtml: gambitCodex }, ...FRAMED.map((r) => ({ ...r, codexHtml: framedCodex(r) })), ...SCRIPTORIUM_TOYS, ...ALCHEMIST_TOYS];
+for (const r of ROOMS) [r.shop, ...(r.shops || [])].forEach((sh) => registerShelf(sh, { room: r.id })); // tagged with the room so the store files it under its House
 bookShop.preview = (id, ctx) => { const b = BOOKS.find((x) => x.id === id); if (!b) return; ctx.tableEl.className = "table bkp-show"; ctx.tableEl.innerHTML = bookPreviewHtml(b); ctx.cap("📖 " + b.name); bookSfx("cover"); setTimeout(() => bookSfx("page"), 1300); };
-hostShelves().forEach(registerShelf); registerShelf(recordShop); registerShelf(bookShop); registerShelf(familiarShop); registerShelf(gemShop); // the 🎵 Records shelf (music.js) // each room may export shop = { kind, label, items, talk, preview } (see store.js)
+HOSTS.forEach((h) => (h.shelves || []).forEach((sh) => registerShelf(sh, { host: h.id }))); registerShelf(recordShop); registerShelf(bookShop); registerShelf(familiarShop); registerShelf(gemShop); // the 🎵 Records shelf (music.js) // each room may export shop = { kind, label, items, talk, preview } (see store.js)
 /** Add ✦ and 💎 from a room, keeping ranks in step. Returns { rankUp } (the new rank's name or null). */
 function award(xp = 0, essence = 0) {
   const p = state.prog, before = rankOf(p.xp).name;
@@ -564,14 +589,45 @@ function award(xp = 0, essence = 0) {
   if (levelUp) levelNews(levelUp);
   return { rankUp, levelUp };
 }
+/** The games on a House's own menu (Frank 2026-12-01: compartments). The Oracle no longer shows every game: she keeps her
+ *  readings and the rooms in ORACLE_OWN. Board games live only in the Common Grounds rooms, never on a House menu. */
+const ORACLE_OWN = ["possession"];
+function ownsRoom(h, id) { if (h.hall) return hasRoom(h, id); return h.rooms === "all" ? ORACLE_OWN.includes(id) : hasRoom(h, id); }
+
+/** 🏰 The castle map: every place in the Chamber, lit where this member can go. Travelling reloads at that place. */
+function openMap() {
+  if (!document.getElementById("castle-css")) { const st = document.createElement("style"); st.id = "castle-css"; st.textContent = CASTLE_CSS; document.head.appendChild(st); }
+  state.inRoom = null; delete document.body.dataset.room; clearReading(); cap(""); // the drawing names itself; a caption would sit on the courtyard label
+  const places = placesFor({ here: HOST().id, canEnter: (id) => canEnter(state.prog, id, state.gate),
+    hint: (id) => { const u = unlockHint(state.prog, id); return u.now ? "Pick it at the Five Doors" : u.level ? `Opens with your House pick at Level ${u.level}` : "Opens with a later House pick"; } });
+  const kesc = (t) => keepName(esc(t)), tb = $("table"); tb.className = "table castle"; tb.innerHTML = castleSvg(places, kesc);
+  say(`The whole castle, ${state.name}. Lit doors are open to you. Each wing has its own host, games, rewards and study; playing together happens in the Common Grounds.`);
+  const btn = (p) => `<button class="c${p.here ? " main" : ""}" type="button" data-go="${p.id}"${p.open && !p.here ? "" : ' aria-disabled="true"'}><b>${p.emoji} ${kesc(p.name)}</b>${p.here ? " · you are here" : ""}<br><small>${kesc(p.open ? p.what : "🔒 " + p.hint)}</small></button>`;
+  ui(`<div class="cx-top"><b>🏰 The castle</b> · ${places.filter((p) => p.open).length} of ${places.length} places open</div>
+    <div class="group">The wings</div><div class="choices col">${places.filter((p) => !p.hall).map(btn).join("")}</div>
+    <div class="group">⛲ The Common Grounds</div><div class="choices col">${places.filter((p) => p.hall).map(btn).join("")}</div>
+    <div class="choices"><button class="c" type="button" id="back">✦ Back</button></div>`);
+  const go = (id) => { const p = places.find((x) => x.id === id); if (!p) return;
+    if (p.here) return say("You're already here.");
+    if (!p.open) return say(`${p.name} is locked for now. ${p.hint}.`);
+    say(`To ${p.name}…`); setTimeout(() => location.replace(travelUrl(location.href, id)), reduced ? 0 : 500); };
+  $("ui").querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  tb.querySelectorAll("[data-place]").forEach((g) => { g.onclick = () => go(g.dataset.place); g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(g.dataset.place); } }; });
+  $("back").onclick = greet;
+}
+
 function openRoom(id, arg = null) {
+  if (id === "boardroom" && HOST().hall && !(arg && arg.host)) arg = { ...hallArg(), ...(arg || {}) }; // a game's "♟️ The Board Room" button keeps the twin's room
   const r = ROOMS.find((x) => x.id === id); if (!r) return greet();
   if (!houseOpen() && id !== tasterOf(HOST()).id) return visitor(); // visitor mode: only the House's taster game
+  if (HOST().hall === "party" && PARTY_ROOMS.includes(id) && !partyCanPlay(id, state.prog, state.gate)) { say("That table belongs to a House you haven't opened yet. Pick it at the Five Doors when your level allows, and it opens here."); return; }
   if (state.inRoom !== id && !cine.mid) return cine(CINE.room, () => openRoom(id, arg));
   state.inRoom = id; document.body.dataset.room = id; chat.n = 0; chat.next = 3; chat.at = Date.now() - 12000; player.room(id);
+  // Quiet Oracle in game rooms (playtest 03/12/2026, a saved setting): in the Board Room's games the host keeps still: no voice, no bubbles, no banter.
+  const quiet = r.row === "board" && id !== "boardroom" && quietGames(); // the hub still talks; the games keep quiet document.body.classList.toggle("oracle-quiet", quiet);
   const roomAward = (xp, es) => { const eb = eventBoost(id, xp, es); xp = eb.xp; es = eb.es; const r = award(xp, es); if (!mood.mood() && (xp || es)) mood.emote(r.rankUp ? "cheer" : "joy", { quiet: true }); if (xp || es) strayCheck(); return r; };
-  r.open({ $, esc, say, ui, talkThrough, cap, clearReading, table, tableEl: $("table"), state, saveProgress, showStats, chime, applyLook, greet, wait, reduced, award: roomAward, trophy, logEvent, emote: mood.emote, bubble: mood.bubble, banter: roomBanter, study: (rid = id, back) => openStudy(rid, back),
-    arg, go: (rid, a) => openRoom(rid, a), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
+  r.open({ $, esc, say, ui, talkThrough, cap, clearReading, table, tableEl: $("table"), state, saveProgress, showStats, chime, applyLook, greet, wait, reduced, award: roomAward, trophy, logEvent, emote: quiet ? () => {} : mood.emote, bubble: quiet ? () => {} : mood.bubble, banter: quiet ? () => {} : roomBanter, quiet: { on: quietGames, set: setQuietGames }, invite: roomInvite, study: (rid = id, back) => openStudy(rid, back),
+    arg, go: (rid, a) => openRoom(rid, a), map: () => openMap(), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
 }
 
 function choose(sys) {
@@ -620,6 +676,7 @@ function loadMods() { return (loadMods.p ||= import("./modules.gen.js").catch((e
 setTimeout(() => { const go = () => loadMods().catch(() => {}); "requestIdleCallback" in window ? requestIdleCallback(go, { timeout: 4000 }) : go(); }, 6000);
 async function reveal(sys, options, question = "") {
   if (readsLeft(state.prog, rankOf(state.prog.xp).name) <= 0) return outOfReadings(sys);
+  const prevT = state.followUp && state.last && state.last.T; state.followUp = false;
   ui(""); clearReading(); state.q = question; markCard(state.prog);
   { const mw = CU.event("ask", question); if (mw) setTimeout(() => mood.bubble(mw, 4600, "🪄"), 300); }
   // The trance: the Oracle closes her eye and raises her hands for 3 seconds, humming, while the table casts.
@@ -655,7 +712,9 @@ async function reveal(sys, options, question = "") {
   const firstSys = !(state.prog.systems || {})[sys.key], freshI = items.find((i) => !seenB[i]), againI = items.find((i) => seenB[i]);
   const remark = firstSys ? personaSays(pid(), "first", { system: sys.label, name: state.name }) : freshI && Math.random() < 0.6 ? personaSays(pid(), "fresh", { item: freshI, name: state.name })
     : againI && Math.random() < 0.6 ? personaSays(pid(), "again", { item: againI, name: state.name }) : null;
-  state.last = { sys, r, words, files, text, items, result: headline(r.embeds[0], r.headline), deeper: deeperPages(r, question, lore), di: 0, quips: 0 };
+  state.last = { sys, r, words, files, text, items, result: headline(r.embeds[0], r.headline), deeper: deeperPages(r, question, lore), di: 0, quips: 0,
+    // the thread this reading belongs to: a follow-up question carries on the one before it
+    T: prevT || { at: 0, seq: SAID.n, sys: { key: sys.key, label: sys.label, emoji: sys.emoji }, title: r.embeds[0].title || sys.label, embeds: r.embeds, files: (r.files || []).map(svgOf).filter(Boolean) } };
   logEvent("reading", sys.emoji, `${sys.label}${question ? ` · “${question.slice(0, 80)}”` : ""}: ${headline(r.embeds[0], r.headline)}`, null,
     [["System", sys.label], ["Your question", question || ""], ["Headline", headline(r.embeds[0], r.headline)], ["The Oracle said", words], ...r.embeds.flatMap((e) => [[e.title || "Reading", e.description || ""], ...(e.fields || []).map((f) => [f.name, f.value])])]);
   useRead(state.prog); const gain = record(state.prog, sys.key, r); musicNews(); setTimeout(collectNews, reduced ? 0 : 4200); saveProgress(); showStats(); trophyNews(recordReading(state.prog, available(MODULES).length));
@@ -681,11 +740,11 @@ function outOfReadings(sys) {
 function afterReading() {
   const L = state.last, more = L.di < L.deeper.length;
   ui(`<details class="written"><summary>📜 The full written reading</summary><div id="written"></div></details>`);
-  ctl(`<div class="choices"><button class="c main" type="button" id="deeper" ${more ? "" : "disabled"}>🔮 ${more ? "Go deeper" : "That's the bottom of the well"}</button>${SPECIALS[pid()] ? `<button class="c" type="button" id="special" title="${esc(SPECIALS[pid()].pitch)}">${SPECIALS[pid()].button}</button>` : ""}<button class="c" type="button" id="askq">❓ Ask another question</button><button class="c" type="button" id="save">📖 Save to journal</button><button class="c" type="button" id="back">✦ Another reading</button>${L.files.length ? `<button class="c" type="button" id="big">🔍 Enlarge the art</button>` : ""}</div>`);
+  ctl(`<div class="choices"><button class="c main" type="button" id="deeper" ${more ? "" : "disabled"}>🔮 ${more ? "Go deeper" : "That's the bottom of the well"}</button>${SPECIALS[pid()] ? `<button class="c" type="button" id="special" title="${esc(SPECIALS[pid()].pitch)}">${SPECIALS[pid()].button}</button>` : ""}<button class="c" type="button" id="askq">❓ Ask another question</button><button class="c" type="button" id="save" title="Save the whole reading thread to your Journal: the reading, every Go deeper and each question you asked">${L.T && L.T.at ? (SAID.n > L.T.savedN ? "📖 Update saved thread" : "✓ Thread saved") : "📖 Save this reading thread"}</button><button class="c" type="button" id="back">✦ Another reading</button>${L.files.length ? `<button class="c" type="button" id="big">🔍 Enlarge the art</button>` : ""}</div>`);
   $("deeper").onclick = goDeeper;
   $("askq").onclick = askAgain;
   if ($("special")) $("special").onclick = () => talkThrough(special(pid(), { name: state.name, sys: L.sys, result: L.result, items: L.items || [], prog: state.prog, themeOf }), afterReading, { keep: true });
-  $("save").onclick = (e) => { saveJournal(L); e.target.textContent = "✓ Saved"; e.target.disabled = true; };
+  $("save").onclick = (e) => { if (saveThread(L)) e.target.textContent = "✓ Thread saved"; };
   $("back").onclick = greet;
   if ($("big")) $("big").onclick = () => zoom(L.files[0]);
   showReading(L, $("written"));
@@ -710,7 +769,8 @@ function askAgain() {
   setTimeout(() => $("q2").focus(), 50);
   $("cancel").onclick = afterReading;
   $("qf").onsubmit = (e) => { e.preventDefault(); const q = $("q2").value.trim(); if (!q) return;
-    if (L.sys.kind === "cast") { reveal(L.sys, optionsFor(L.sys, { [L.sys.ask || "question"]: q }), q); return; }
+    SAID.add(q, "you");
+    if (L.sys.kind === "cast") { state.followUp = true; reveal(L.sys, optionsFor(L.sys, { [L.sys.ask || "question"]: q }), q); return; }
     clearTimeout(typing); state.q = q; document.body.classList.add("trance"); trance(2); keepLine(); $("say").textContent = "…"; ui("");
     setTimeout(() => { document.body.classList.remove("trance");
       talkThrough([deliver(pid(), answer(q, L.text, state.name, L.r.analysis).line, { name: state.name }), joke(L.sys.key)], afterReading, { keep: true }); }, reduced ? 0 : 2000);
@@ -852,18 +912,22 @@ function thumb(it) {
   return `<span class="th">${emojiOf(k)}</span>`;
 }
 const ACTIVE_KINDS = ["voice", "vibe", "persona"]; // "Active" reads better than "Wearing" for these
-/** The store: five departments, each with its shelves; `tab` is the open shelf (a kind, or "haunted"). */
-function showStore(tab = "outfit", opener = null) {
+/** The store, by House: ✦ Shared plus one tab per House, each with sections of shelves; `tab` is the open shelf (a kind,
+ *  or "haunted"). With no tab it opens on the House last browsed, else the House this channel belongs to. */
+function showStore(tab = null, opener = null) {
   if (!$("ui").querySelector(".depts") && !cine.mid) return cine(CINE.store, () => showStore(tab, opener));
   markStore(state.prog); $("store-btn").querySelector(".orb")?.remove();
   clearReading(); cap(trying ? "👁 Trying on: " + (trying.set ? `the ${LOOK_SETS.find((x) => x.id === trying.set).name} set` : lookItem(trying.id)?.name || "") : "💎 The Essence store"); table.idle();
-  const p = state.prog, depts = departments(), dept = deptOf(tab);
+  const p = state.prog, hs = houseStore(HOSTS).filter((h) => h.kinds.length && (h.id === "shared" || h.id === HOST().id)); // Frank 2026-12-01: a House's rewards are sold only in that House
+  if (!tab) { const h0 = hs.find((h) => h.id === (showStore.house || HOST().id)) || hs.find((h) => h.id === "oracle") || hs[0]; tab = h0.kinds[0]; showStore.house = h0.id; }
+  const dept = houseOf(tab, hs, showStore.house || HOST().id); showStore.house = dept.id;
   say(opener || (p.essence ? `Ah, a customer. You have ${p.essence} Essence, ${state.name}. Everything here is cosmetic. Destiny is not for sale. Lip gloss for the crystal ball, however…` : "Essence comes from readings, traveller. Every ✦ you earn is a drop of 💎 Essence. Come back with a full pocket."));
   const earnedOf = (k) => (k === "cloth" || k === "orb" ? UNLOCKS.filter((u) => u.kind === k).map((u) => ({ ...u, earned: true })) : []);
   const goodsFor = (k) => (k === "creator" ? [] : k === "seasonal" ? SEASONAL : k === "featured" ? [...featured(), rareOf()].filter(Boolean) : k === "sets" ? STORE.filter((x) => x.set) : k === "boxes" || k === "moon" ? [] : [...earnedOf(k), ...goodsOf(k)]);
-  const deptBtns = depts.filter((d) => d.kinds.length).map((d) => { const all = d.kinds.filter((k) => k !== "haunted").flatMap(goodsFor), have = all.filter((it) => owns(it.id)).length;
-    return `<button class="dept${d.id === dept.id ? " on" : ""}" type="button" data-tab="${d.kinds[0]}" title="${esc(d.blurb)}"><b>${d.label}</b><small>${have} / ${all.length} owned</small></button>`; }).join("");
-  const tabs = dept.kinds.length > 1 ? `<div class="choices tabs">${dept.kinds.map((k) => `<button class="c small${k === tab ? " on" : ""}" type="button" data-tab="${k}">${kindLabel(k)}</button>`).join("")}</div>` : "";
+  const keep = (t) => esc(t).replace(/Oracle/g, "Ora\u2060cle").replace(/Chamber/g, "Cham\u2060ber"); // House names stay put when a House host renames the Oracle in its lines
+  const deptBtns = hs.map((d) => { const all = d.kinds.filter((k) => k !== "haunted").flatMap(goodsFor), have = all.filter((it) => owns(it.id)).length;
+    return `<button class="dept${d.id === dept.id ? " on" : ""}" type="button" data-house="${d.id}" style="--acc:${d.accent}" title="${keep(d.house)}: ${keep(d.blurb)}" aria-pressed="${d.id === dept.id}"><b>${keep(d.label)}</b><small>${have} / ${all.length} owned</small></button>`; }).join("");
+  const tabs = `<div class="sh-groups" style="--acc:${dept.accent}">${dept.groups.map((g) => `<div class="sh-group"><span class="sh-lab">${keep(g.label)}</span><div class="choices tabs">${g.kinds.map((k) => `<button class="c small${k === tab ? " on" : ""}" type="button" data-tab="${k}" title="${esc(kindLabel(k))}">${kindLabel(k)}</button>`).join("")}</div></div>`).join("")}</div>`;
   const cardOf = (it, i) => { const k = it.kind, own = owns(it.id), on = p[k] === it.id, tri = trying && trying.id === it.id;
     const act = on ? `<button class="c small" type="button" disabled>✓ ${ACTIVE_KINDS.includes(k) ? "Active" : "Wearing"}</button>`
       : own ? `<button class="c small" type="button" data-w="${it.id}">${k === "record" ? "▶ Play" : "Use"}</button>`
@@ -903,7 +967,7 @@ function showStore(tab = "outfit", opener = null) {
       ${left === Infinity ? "" : `<button class="c small" type="button" id="pass" ${p.essence >= DAY_PASS ? "" : "disabled"}>🎟️ Day pass: +1 reading today (💎 ${DAY_PASS})</button>`}
       ${Object.entries(PASSES).map(([id, it]) => { const until = (p.passes || {})[id]; return `<button class="c small" type="button" data-passbuy="${id}" ${p.essence >= it.cost && state.token ? "" : "disabled"} title="Gives the ${esc(it.name)} role in Discord">🧪 ${esc(it.name)} (💎 ${it.cost})${until > Date.now() ? ` · yours until ${new Date(until).toLocaleDateString()}` : ""}</button>`; }).join("")}</div>
     <div class="note">Daily readings by rank: ${DAILY.filter((d, i) => i < 4).map((d) => `${d.rank} ${d.n === Infinity ? "unlimited" : d.n}`).join(" · ")}. The /oracle commands in chat are always unlimited.</div>
-    <div class="depts">${deptBtns}</div><div class="dept-blurb">${dept.label}: ${esc(dept.blurb)}.${tab === "cardback" ? " The back you pick is dealt in tarot, Lenormand, the Science is Magic deck, Grimoire Memory, Constellation Rummy and Element Duel." : ""}</div>
+    <div class="depts by-house">${deptBtns}</div><div class="dept-blurb" style="--acc:${dept.accent}"><b>${keep(dept.house)}</b>: ${keep(dept.blurb)}.${tab === "cardback" ? " The back you pick is dealt in tarot, Lenormand, the Science is Magic deck, Grimoire Memory, Constellation Rummy and Element Duel." : ""}</div>
     ${tabs}<div class="shop grid">${cards}</div>`);
   const talk = (kind, act, it) => pickLine(((SHOP_TALK[kind] || SHOP_TALK.outfit)[act]) || SHOP_TALK.outfit[act], { item: it ? it.name : "" });
   $("back").onclick = () => { trying = null; $("teller").parentElement.classList.remove("showroom"); applyLook(); greet(); };
@@ -920,6 +984,7 @@ function showStore(tab = "outfit", opener = null) {
   $("ui").querySelectorAll("[data-passbuy]").forEach((b) => (b.onclick = async () => { b.disabled = true; const r = await buyPassNow(b.dataset.passbuy);
     if (r.ok) { checkout(); showStore(tab, `Done. ${PASSES[b.dataset.passbuy].name} is yours until ${new Date(r.until).toLocaleDateString()}. Look for the new channel in Discord.`); } else showStore(tab, r.error || "That didn't work. Nothing was spent."); }));
   $("ui").querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { trying = null; showStore.deck = null; showStore(b.dataset.tab, talk(b.dataset.tab, "open")); }));
+  $("ui").querySelectorAll("[data-house]").forEach((b) => (b.onclick = () => { const h = hs.find((x) => x.id === b.dataset.house); trying = null; showStore.deck = null; showStore.house = h.id; showStore(h.kinds[0], talk(h.kinds[0], "open")); }));
   $("ui").querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { trying = null; wear(b.dataset.w); const it = lookItem(b.dataset.w); showStore(tab, talk(it.kind, "tryon", it)); }));
   $("ui").querySelectorAll("[data-listen]").forEach((b) => (b.onclick = () => { const it = item(b.dataset.listen); player.preview(b.dataset.listen); say(talk("record", "tryon", it)); }));
   const hearSample = (id) => { const it = item(id); say(`A sample of ${it.name}. The full recording is on its way.`, null, { sample: voiceRoleOf(it) }); };
@@ -976,7 +1041,7 @@ function explainCard(name) {
 const logKey = () => "oracle-log:" + state.userId;
 const loadLog = () => { try { const L = JSON.parse(localStorage.getItem(logKey()) || "null"); if (Array.isArray(L)) return L; } catch { /* none */ }
   // first open: bring in the readings saved before the Journal kept a log
-  return loadJournal().map((e) => ({ at: e.at, k: "save", e: "📖", t: `Saved a ${e.label} reading: ${String(e.title).replace(/^\P{L}+/u, "")}`, ref: e.at })); };
+  return loadJournal().map((e) => ({ at: e.at, k: "save", e: e.thread ? "🧵" : "📖", t: `Saved a ${e.label} reading${e.thread ? " thread" : ""}: ${String(e.title).replace(/^\P{L}+/u, "")}`, ref: e.at })); };
 function logEvent(k, e, t, ref = null, d = null) { try { localStorage.setItem(logKey(), JSON.stringify(addLog(loadLog(), k, e, t, ref, Date.now(), d))); } catch { /* storage full or blocked */ } }
 const BK = { sec: "codex", sys: null, entry: null, day: null, busy: false, nb: "table" };
 const BOOK_TABS = [["codex", "📜 Codex"], ["journal", "🗓️ Journal"], ["patterns", "📊 Patterns"], ["charts", "🔭 My charts"], ["notebook", "🧪 Lab Notebook"], ["secrets", "🗝️ Secrets"]];
@@ -1325,7 +1390,13 @@ function sendEmote(id) {
   wheel.id = "emote-wheel"; wheel.className = "emote-wheel"; wheel.hidden = true; wheel.setAttribute("role", "menu");
   // the ring: your 7 most-used emotes, plus the emote book with all of them
   const ring = () => { const p = state.prog, mine = emoteSlots(p).map(emoteAny).map(hostEmote), all = [...mine, { id: "_book", e: "🔁", name: `Swap emotes (${emotesOwned(p).length} of ${ALL_EMOTES.length} collected)` }];
-    wheel.innerHTML = all.map((e, i) => `<button type="button" role="menuitem" style="--a:${(i / all.length) * 360 - 90}deg" data-emote="${e.id}" title="${e.name}" aria-label="${e.name}">${e.e}</button>`).join("");
+    // Two quarter-rings that open up and to the left of the button, sized to the pane, so every emote stays inside the
+    // Oracle's pane and can be tapped (playtest 2026-11-30: the full circle hung off the pane and only one or two worked).
+    const pr = pane.getBoundingClientRect(), R2 = Math.max(96, Math.min(128, Math.min(pr.width, pr.height) - 70)), R1 = Math.round(R2 * 0.56);
+    const inner = Math.min(3, all.length), outer = all.length - inner;
+    const at = (i) => { const ring2 = i >= inner, k = ring2 ? i - inner : i, n = ring2 ? outer : inner, r = ring2 ? R2 : R1;
+      const th = (Math.PI / 180) * (n > 1 ? 180 + (k * 90) / (n - 1) : 225); return [Math.round(r * Math.cos(th)), Math.round(r * Math.sin(th))]; };
+    wheel.innerHTML = all.map((e, i) => { const [x, y] = at(i); return `<button type="button" role="menuitem" style="--x:${x}px;--y:${y}px" data-emote="${e.id}" title="${e.name}" aria-label="${e.name}">${e.e}</button>`; }).join("");
     wheel.querySelectorAll("[data-emote]").forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); close(); if (b.dataset.emote === "_book") showStore("creator"); else sendEmote(b.dataset.emote); })); };
   pane.append(wheel, btn);
   const close = () => { wheel.hidden = true; btn.setAttribute("aria-expanded", "false"); };
@@ -1342,11 +1413,32 @@ function slotTap(id) {
   if (r === "last") return mood.bubble("Keep at least one emote. I need to express myself.", 2600, "😶");
   saveProgress(); if (r === "on") doEmote(id); const y = $("box").scrollTop; showStore("creator"); $("box").scrollTop = y;
 }
+// ---- invites to a game table (playtest 03/12/2026: "a list of people in the room I could click to invite to a battle") ----
+// The call's lobby table (below) knows everyone with the Chamber open in this call. A room asks ctx.invite.people() for
+// them and ctx.invite.send(id, { room, label }) to ask one of them over; the host forwards it to that member only.
+function lobbyPeople() { const L = EMO.lobby; return L && L.me ? L.members.filter((m) => m.id !== L.me.id).map((m) => ({ id: m.id, name: m.name })) : []; }
+function sendInvite(to, game) {
+  const L = EMO.lobby; if (!L || !L.me || !game || !game.room) return false;
+  const m = { invite: { to: String(to), room: String(game.room), label: String(game.label || "a game").slice(0, 60), by: String(state.name || "Someone").slice(0, 32), byId: L.me.id } };
+  if (L.isHost()) L.to([String(to)], m); else L.up(m);
+  return true;
+}
+function gotInvite(L, from, m) {
+  const v = m.invite || {};
+  if (L.isHost() && from !== L.me.id && !m.fwd) { if (v.to && v.to !== L.me.id) return L.to([v.to], { ...m, fwd: true }); } // pass it on to the one invited
+  if (!L.me || v.to !== L.me.id || !ROOMS.some((r) => r.id === v.room)) return;
+  const md = modal("invite", `<div class="gift-in" role="dialog" aria-label="Game invite"><p class="gift-eye">An invitation</p><h2>⚔️ ${esc(v.by)} invites you</h2><p class="gift-note">to a table of ${esc(v.label)}.</p><div class="choices"><button class="c main" type="button" id="inv-yes">Take a seat</button><button class="c" type="button" id="inv-no">Not now</button></div></div>`);
+  chime(2); $("inv-yes").focus();
+  $("inv-yes").onclick = () => { md.close(); openRoom(v.room, { mode: "call" }); };
+  $("inv-no").onclick = md.close;
+}
+const roomInvite = { people: lobbyPeople, send: sendInvite, discord: () => inviteFriend() };
 /** The Chamber lobby: one shared table per call, used only to pass emotes around. Quietly off when it can't start. */
 function joinLobby() {
-  if (EMO.lobby || !canJoin(state)) return;
+  if (EMO.lobby || !inCall(state)) return;
   joinTable("lobby", state).then((L) => { EMO.lobby = L;
-    L.on("msg", ({ from, m }) => { if (!m || !emoteAny(m.emote)) return;
+    L.on("msg", ({ from, m }) => { if (m && m.invite) return gotInvite(L, from, m);
+      if (!m || !emoteAny(m.emote)) return;
       if (L.isHost() && from !== L.me.id && !m.fwd) L.to("*", { ...m, fwd: true });
       if (m.byId && L.me && m.byId === L.me.id) return; CU.event("emote-in", m.emote); doEmote(m.emote, String(m.by || L.nameOf(from)).slice(0, 32)); });
     L.on("close", () => { EMO.lobby = null; }); }).catch(() => { /* not in a call */ });
@@ -1362,16 +1454,21 @@ function joinLobby() {
   next();
 })();
 $("grimoire-btn").onclick = () => openBook("codex");
+$("book-quick").onclick = () => openBook("codex"); // the Grimoire stays one tap away even where the ☰ menu is hidden (playtest 03/12/2026)
+$("look-btn").onclick = () => showStore("creator");
 if (PREVIEW) window.__relicTest = (ids) => { state.prog.relics = ids || RELICS.map((r) => r.id); paintScene(); };
 if (PREVIEW) window.__bookTest = (sec, book) => { if (book) { const p = state.prog; p.owned = [...new Set([...(p.owned || []), book])]; p.book = book; } openBook(sec); };
 
 // Progress: this device always; the member's Discord account too when signed in (newest by reading count wins).
 let pushT = null;
+const lsRaw = { get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) };
 function saveProgress() {
+  if (stampPrefs(state.prog, lsRaw.get)) try { localStorage.setItem(PREFS_AT, String(state.prog.prefs.at)); } catch { /* blocked */ }
   saveLocal(state.userId, state.prog);
   if (!state.token) return;
   clearTimeout(pushT);
-  pushT = setTimeout(() => fetch(api("/api/progress"), { method: "PUT", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify(state.prog) }).catch(() => {}), 400);
+  pushT = setTimeout(() => { let body = JSON.stringify(state.prog); if (body.length > 31000 && state.prog.prefs) { const { prefs, ...rest } = state.prog; body = JSON.stringify(rest); } // never let settings push progress past the Worker's cap
+    fetch(api("/api/progress"), { method: "PUT", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body }).catch(() => {}); }, 400);
 }
 async function loadProgress() {
   let p = loadLocal(state.userId);
@@ -1379,7 +1476,10 @@ async function loadProgress() {
     const j = await fetch(api("/api/progress"), { headers: { authorization: "Bearer " + state.token } }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
     if (j && j.progress && j.progress.v === 1) p = merge(p, { ...fresh(), ...j.progress });
   }
-  state.prog = p || fresh(); ensureFree(state.prog); applyLook(); showStats();
+  state.prog = p || fresh(); ensureFree(state.prog);
+  { let at = 0; try { at = +localStorage.getItem(PREFS_AT) || 0; } catch { /* blocked */ } // settings saved to the account (prefs.js)
+    if (applyPrefs(state.prog, lsRaw.set, at)) { try { localStorage.setItem(PREFS_AT, String(state.prog.prefs.at)); } catch { /* blocked */ } setFeedMini(localStorage.getItem("oracle-feed-mini") !== "0", false); showSpeech(); } }
+  applyLook(); showStats();
 }
 
 function layArt(files) {
@@ -1410,10 +1510,22 @@ function saveJournal({ sys, r, words }) {
   try { localStorage.setItem(jKey(), JSON.stringify([entry, ...loadJournal()].slice(0, 60))); } catch {}
   logEvent("save", "📖", `Saved a ${sys.label} reading: ${String(entry.title).replace(/^\P{L}+/u, "")}`, entry.at, [["System", sys.label], ["Title", String(entry.title).replace(/^\P{L}+/u, "")], ["The Oracle said", words]]);
 }
+/** One tap: the whole reading thread goes into the Journal; tapping again after more was said updates that entry. */
+function saveThread(L) {
+  const T = L.T; if (!T) { saveJournal(L); return true; }
+  const lines = SAID.since(T.seq); if (!lines.length) return false;
+  const first = !T.at; if (first) T.at = Date.now();
+  const entry = threadEntry(T, lines);
+  try { localStorage.setItem(jKey(), JSON.stringify(upsertJournal(loadJournal(), entry))); } catch { mood.bubble("This device would not let me save that.", 2600); T.at = first ? 0 : T.at; return false; }
+  T.savedN = SAID.n;
+  if (first) logEvent("save", "🧵", `Saved a ${T.sys.label} reading thread: ${String(T.title).replace(/^\P{L}+/u, "")}`, T.at, [["System", T.sys.label], ["Lines", String(entry.lines)], ["Questions", String(entry.asks)]]);
+  chime(1); mood.bubble(first ? `Saved to your Journal: the whole thread, ${entry.lines} line${entry.lines === 1 ? "" : "s"}.` : `Updated in your Journal: ${entry.lines} lines now.`, 2600, "🧵");
+  return true;
+}
 /** Open a saved reading (from the Grimoire's Journal) in the reading pane. */
 function openSaved(at) {
   const e = loadJournal().find((x) => x.at === at); if (!e) return; closeBook();
-  cap(e.emoji + " " + e.label); layArt(e.files || []); say(e.words); ui(`<div class="choices"><button class="c" type="button" id="back">✦ Another reading</button><button class="c" type="button" id="bk-again">📖 Back to Your Grimoire</button></div>`);
+  cap(e.emoji + " " + e.label); layArt(e.files || []); say(e.thread ? `${e.words.split("\n\n")[0]} (The whole thread, ${e.lines} lines, is written out below.)` : e.words); ui(`<div class="choices"><button class="c" type="button" id="back">✦ Another reading</button><button class="c" type="button" id="bk-again">📖 Back to Your Grimoire</button></div>`);
   $("back").onclick = greet; $("bk-again").onclick = () => openBook("journal"); showReading({ r: { embeds: e.embeds } });
 }
 // ---- voice: unlock on the first click; mute toggle ----
@@ -1422,10 +1534,23 @@ addEventListener("keydown", unlockVoice, { capture: true });
 startSfx(); // branded sound effects for every button, the door, the store and the games; the Sound FX control in the menu
 // ---- speech: three speeds, or off (the words appear at once, no voice) ----
 const SPEECH = [["slow", "🐢", "Slow speech"], ["normal", "🗣️", "Normal speech"], ["fast", "🐇", "Fast speech"], ["off", "🔇", "Speech off: words appear at once, no voice"]];
-function speechMode() { try { const v = localStorage.getItem("oracle-speech"); if (SPEECH.some(([k]) => k === v)) return v; } catch { /* blocked */ } return isMuted() ? "off" : "normal"; }
+/** Quiet Oracle in game rooms (a setting that follows the account, prefs.js). */
+function quietGames() { try { return localStorage.getItem("oracle-quiet-games") === "1"; } catch { return false; } }
+function setQuietGames(on) { try { localStorage.setItem("oracle-quiet-games", on ? "1" : "0"); } catch { /* blocked */ } saveProgress(); }
+function speechMode() { if (document.body.classList.contains("oracle-quiet")) return "off"; try { const v = localStorage.getItem("oracle-speech"); if (SPEECH.some(([k]) => k === v)) return v; } catch { /* blocked */ } return isMuted() ? "off" : "normal"; }
 function showSpeech() { const m = speechMode(); $("speech-ctl").innerHTML = SPEECH.map(([k, e, l]) => `<button type="button" class="${k === m ? "on" : ""}" data-sp="${k}" aria-pressed="${k === m}" title="${l}" aria-label="${l}">${e}</button>`).join("");
-  $("speech-ctl").querySelectorAll("[data-sp]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("oracle-speech", b.dataset.sp); } catch { /* blocked */ } setMuted(b.dataset.sp === "off"); if (b.dataset.sp === "off") CU.event("mute"); showSpeech(); if (say.finish && b.dataset.sp === "off") say.finish(); })); }
+  $("speech-ctl").querySelectorAll("[data-sp]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("oracle-speech", b.dataset.sp); } catch { /* blocked */ } setMuted(b.dataset.sp === "off"); if (b.dataset.sp === "off") CU.event("mute"); showSpeech(); if (say.finish && b.dataset.sp === "off") say.finish(); })); paintVoiceKill(); }
+/** The voice kill switch in the avatar box (Frank 2026-12-03): one tap silences every voice (the host, the game chatter,
+ *  live voice); another tap brings back the speech speed you had. It is the same setting as Speech off in the menu. */
+function paintVoiceKill() { const off = speechMode() === "off", b = $("voice-kill"); b.textContent = off ? "🔇" : "🔊"; b.setAttribute("aria-pressed", String(off)); b.title = off ? "Voices are off. Tap to hear them again" : "Silence every voice"; }
+$("voice-kill").onclick = () => {
+  const off = speechMode() === "off";
+  try { if (!off) localStorage.setItem("oracle-speech-prev", speechMode()); localStorage.setItem("oracle-speech", off ? (localStorage.getItem("oracle-speech-prev") || "normal") : "off"); } catch { /* blocked */ }
+  setMuted(!off); if (!off) { CU.event("mute"); if (say.finish) say.finish(); }
+  showSpeech(); paintVoiceKill(); saveProgress();
+};
 showSpeech();
+startSoundMenu({ home: () => hallMode() }); // 🔊 one Sound & Speech menu on every screen (playtest P3)
 
 // ---- start ----
 /** Live voice (livevoice.js): lines with no recording are voiced by the Worker and kept for everyone. Signed-in only.
@@ -1462,6 +1587,8 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   if (state.token) wireLiveVoice();
   loadStep("Finding your seat…", 35);
   setHost(hostFor({ channelId: state.channelId, search: location.search })); dressHouse();
+  setMultiHere(!!HOST().hall); // Frank 2026-12-01: House wings are solo; playing together happens in the Common Grounds rooms (Party Room, Board Room, Battle Grounds)
+  if (HOST().hall) { const d = $("doors-btn"); d.textContent = HOST().hall === "party" ? "🎭 Tables" : "♟️ Tables"; d.title = d.ariaLabel = `Back to ${HOST().house}'s tables`; }
   await loadProgress(); loadStep("Counting your Essence…", 55);
   await checkBoost();
   await checkWallet();
@@ -1474,17 +1601,27 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   // Ready = fonts loaded, the greeting recordings cached and the scene painted behind the door. Then the button wakes up.
   await Promise.all([document.fonts ? document.fonts.ready.catch(() => {}) : null, warmGreeting(), new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))]);
   { const b = $("enter"); b.disabled = false; b.removeAttribute("aria-busy"); b.textContent = b.dataset.cta; b.classList.add("ready"); gate.classList.remove("loading"); }
-  const enter = () => { unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); setTimeout(showGift, reduced ? 300 : 1400); };
+  let entered = false; // a double tap on the door must not open it (and greet) twice
+  const enter = () => { if (entered) return; entered = true; state.hushHello = !!hallOf(state.channelId); unlockVoice(); sting(HOST().voice && HOST().voice.sting); paintScene(); CU.enter(); musicNews(true); player.start(HOST().opener || OPENER[HOST().id]); gate.classList.add("open"); setTimeout(() => { gate.hidden = true; }, reduced ? 0 : 650); greet(); hallStart(); boostThanks(); walletNews(); giftLater(); };
   $("enter").onclick = enter; $("enter").focus();
   if (!reduced && !LITE) gate.onpointermove = (e) => { gate.style.setProperty("--px", ((e.clientX / innerWidth) - 0.5).toFixed(3)); gate.style.setProperty("--py", ((e.clientY / innerHeight) - 0.5).toFixed(3)); };
 })();
 
-/** Launched from a Proving Hall channel (Enter button or /play in #♟️-board-room, #⚔️-battle-grounds or its voice room): go straight to the Board Room. */
-function hallStart() {
-  const hall = hallOf(state.channelId);
-  if (hall && !needsDoors(state.prog, state.gate) && houseOpen()) return openRoom("boardroom", { hall });
-  if (!hall) forumStart();
+/** Launched from a Board Room / Battle Grounds channel (Enter button or /play in #♟️-board-room, #⚔️-battle-grounds or its voice room): go straight to the Board Room. */
+async function hallStart() {
+  const hall = hallOf(state.channelId); state.hallReady = true; // from now on greet() opens the hub itself
+  if (!hall) return forumStart();
+  if (hall === "party") { if (!needsDoors(state.prog, state.gate) && !state.inRoom) openRoom("partyroom"); return; }
+  if (needsDoors(state.prog, state.gate) || !houseOpen()) return;
+  // Sent here by a ♟-board-room-games post's Enter button (Discord can't launch in forum posts): open the game picked there.
+  const j = state.token ? await fetch(api("/api/board-want"), { headers: { authorization: "Bearer " + state.token } }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;
+  const g = j && j.game && BOARD_GAMES.find((x) => x.id === j.game);
+  if (state.inRoom) return;
+  if (g && g.status === "live" && g.room && ROOMS.some((r) => r.id === g.room)) return openRoom(g.room);
+  openRoom("boardroom", { ...hallArg(), hall });
 }
+/** Where the Board Room hub opens from: the hall channel's welcome line and which twin hosts it (null under a House host). */
+function hallArg() { return { hall: hallOf(state.channelId) || HOST().hall || "board", host: HOST().hall || null }; }
 /** Launched from a ♟-board-room-games post (src/board-forum.js): open that post's game, or the Board Room if it isn't live yet. */
 async function forumStart() {
   if (!state.token || !state.channelId || needsDoors(state.prog, state.gate) || !houseOpen()) return;
@@ -1492,7 +1629,7 @@ async function forumStart() {
   if (!j || !j.game || state.inRoom) return; // not a forum post, or the member already walked into a room
   const g = BOARD_GAMES.find((x) => x.id === j.game);
   if (g && g.status === "live" && g.room && ROOMS.some((r) => r.id === g.room)) return openRoom(g.room);
-  openRoom("boardroom", { hall: "board" });
+  openRoom("boardroom", { hall: "board", host: HOST().hall || null });
 }
 
 // ---- one Essence (wallet.js): Essence earned outside the game (Scholar's Path, Trial prizes) is paid in here ----
@@ -1533,7 +1670,7 @@ async function checkBoost() {
 // ---- the House gate (levels.js, doors.js): Server level, the Five Doors, visitor mode, bot role sync ----
 // Off unless the Worker's HOUSE_GATE is "on": then picks lock Houses and the bot keeps the member's roles in step.
 { const st = document.createElement("style"); st.id = "doors-css"; st.textContent = DOORS_CSS; document.head.appendChild(st); }
-const houseOpen = () => canEnter(state.prog, HOST().id, state.gate);
+const houseOpen = () => !!HOST().hall || canEnter(state.prog, HOST().id, state.gate); // the Board Room and Battle Grounds are open to every member
 /** The one game a visitor may play here: the House's daily game, or the Oracle's card of the day. */
 function tasterOf(h) { const r = h.daily && ROOMS.find((x) => x.id === h.daily); return r ? { id: r.id, emoji: r.emoji, label: r.label } : { id: "", emoji: "🃏", label: "today's card", sys: "tarot" }; }
 function gamesOf(h) {
@@ -1685,7 +1822,8 @@ function wireCaseTabs() { $("tcase").querySelectorAll("[data-cv]").forEach((b) =
 
 // ---- music (music.js data, player.js audio + record player): always-there 🎵 button, the record player in the Trophy Case ----
 const player = createPlayer({ getProg: () => state.prog, save: saveProgress, onChange: () => musicUi() });
-// A Proving Hall game switches between Board Room music and Battle Grounds music (a House vs House game in a call).
+// A Common Grounds game switches between Board Room music and Battle Grounds music (a House vs House game in a call).
+addEventListener("chamber:arcade-say", (e) => { const d = e.detail || {}; if (state.inRoom && !isMuted()) playClip(d.role, d.text, state.name); }); // a board game's chatter (boardroom/arcade-voice.js)
 addEventListener("chamber:music", (e) => { if (state.inRoom) player.room(state.inRoom, e.detail && e.detail.mode); });
 const musicDeps = () => ({ getProg: () => state.prog, save: saveProgress, onOpenStore: () => { $("tcase").hidden = true; $("tcase").innerHTML = ""; showStore("record"); }, redraw: musicUi });
 /** The record player view of the Trophy Case. */
