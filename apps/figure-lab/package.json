@@ -1,0 +1,58 @@
+{
+  "name": "figure-lab",
+  "productName": "Figure Lab",
+  "version": "0.1.0",
+  "description": "Figure Lab (FL-12): hand-drawn 2D characters to rigged 3D figures, with wireframe motion",
+  "type": "module",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "npm run vendor && electron .",
+    "test": "node --test tests/*.test.mjs",
+    "dist:mac": "npm run vendor && electron-builder --mac --publish never",
+    "dist:win": "npm run vendor && electron-builder --win zip --x64 --publish never",
+    "vendor": "node scripts/vendor.mjs",
+    "postinstall": "node scripts/vendor.mjs"
+  },
+  "dependencies": {
+    "@gradio/client": "^2.7.2",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "electron": "38.2.0",
+    "electron-builder": "26.0.12",
+    "gltf-validator": "2.0.0-dev.3.10"
+  },
+  "build": {
+    "appId": "com.franks.figurelab.app",
+    "productName": "Figure Lab",
+    "files": [
+      "main.cjs",
+      "package.json",
+      "renderer/**",
+      "src/**",
+      "build/icon.png"
+    ],
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "icon": "build/icon.png",
+      "identity": null,
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "publish": []
+  }
+}

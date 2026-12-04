@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Figure Lab</title>
+<link rel="stylesheet" href="app.css">
+<script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "./vendor/three-addons/" } }</script>
+</head>
+<body>
+<header class="top">
+  <div class="mark"><span class="code">FL-12</span><span class="word">FIGURE LAB</span></div>
+  <nav class="tabs row" id="tabs">
+    <button data-tab="draw" class="on">1 Draw</button>
+    <button data-tab="build">2 Build 3D</button>
+    <button data-tab="motion">3 Rig + Motion</button>
+    <button data-tab="camera" disabled title="Cameras arrive in the next phase">4 Camera</button>
+  </nav>
+  <div class="row file-actions">
+    <button id="newBtn">New</button>
+    <button id="openBtn">Open</button>
+    <button id="saveBtn">Save</button>
+    <button id="glbBtn">Export GLB</button>
+    <button id="vrmBtn">Export VRM</button>
+  </div>
+</header>
+
+<main class="main">
+  <aside class="side" id="side">
+    <!-- DRAW -->
+    <section data-panel="draw">
+      <div class="card">
+        <h2>View</h2>
+        <div class="row" id="views"><button data-view="front" class="on">Front</button><button data-view="side">Side</button><button data-view="top">Top</button></div>
+        <p class="hint" id="viewHint"></p>
+      </div>
+      <div class="card">
+        <h2>Tool</h2>
+        <div class="row" id="drawTools"><button data-tool="part" class="on" title="Draw one closed outline per body part">Part</button><button data-tool="detail" title="Lines on top: eyes, belts, patterns">Detail</button><button data-tool="erase" title="Erase detail lines">Erase</button><button data-tool="fill" title="Click a part to paint it">Fill</button></div>
+        <label class="field"><span>Line</span><input type="range" id="lineW" min="1" max="24" value="5"><output id="lineWOut">5</output></label>
+        <div class="swatches" id="swatches"></div>
+        <div class="row"><button id="undoBtn">Undo</button><button id="redoBtn">Redo</button><button id="clearBtn">Clear view</button></div>
+      </div>
+      <div class="card">
+        <h2>Photo of a drawing</h2>
+        <div class="row"><button id="photoBtn">Import photo</button><button id="photoOff">Remove photo</button></div>
+        <label class="field"><span>Ink level</span><input type="range" id="thresh" min="40" max="230" value="128"><output id="threshOut">auto</output></label>
+        <div class="row"><button id="findParts">Find parts</button><button id="findShape">One shape</button></div>
+        <p class="hint">Dark lines on light paper. Every area closed by lines becomes a part.</p>
+      </div>
+      <div class="card">
+        <h2>Parts <span class="count" id="partCount"></span></h2>
+        <div id="parts" class="parts"></div>
+      </div>
+    </section>
+
+    <!-- BUILD -->
+    <section data-panel="build" hidden>
+      <div class="card">
+        <h2>Engine</h2>
+        <div class="row" id="engines"><button data-engine="inflate" class="on">Inflate</button><button data-engine="turnaround">Turnaround</button><button data-engine="ai">AI Sculpt</button></div>
+        <p class="hint" id="engineHint"></p>
+      </div>
+      <div class="card" data-eng="inflate">
+        <h2>Inflate</h2>
+        <label class="field"><span>Puff</span><input type="range" id="puff" min="30" max="160" value="100"><output id="puffOut">100</output></label>
+        <label class="field"><span>Back depth</span><input type="range" id="backD" min="20" max="120" value="100"><output id="backDOut">100</output></label>
+        <label class="field"><span>Layer gap</span><input type="range" id="gap" min="0" max="20" value="6"><output id="gapOut">6</output></label>
+        <label class="field"><span>Smooth</span><input type="range" id="smoothN" min="0" max="6" value="2"><output id="smoothNOut">2</output></label>
+      </div>
+      <div class="card" data-eng="turnaround" hidden>
+        <h2>Turnaround</h2>
+        <label class="field"><span>Detail</span><input type="range" id="res" min="48" max="160" value="96"><output id="resOut">96</output></label>
+        <label class="field"><span>Soften</span><input type="range" id="soften" min="0" max="4" value="2"><output id="softenOut">2</output></label>
+        <p class="hint">Uses the Front and Side views (Top is optional). Draw them in the Draw tab or import photos.</p>
+      </div>
+      <div class="card" data-eng="ai" hidden>
+        <h2>AI Sculpt (free)</h2>
+        <select id="aiProvider"></select>
+        <div class="slots" id="aiSlots"></div>
+        <label class="field"><span>HF token</span><input type="text" id="hfToken" placeholder="optional, hf_..."></label>
+        <p class="hint">Free Hugging Face GPUs: a few runs a day, more with a free token. Busy times queue.</p>
+        <div class="row"><button id="aiGo">Sculpt</button><button id="aiOpen">Open GLB</button></div>
+        <div class="row"><button id="turnY">Turn 90°</button><button id="turnX">Tip 90°</button></div>
+        <p class="status" id="aiStatus"></p>
+      </div>
+      <div class="card">
+        <div class="row"><button id="buildBtn" class="go">Build 3D</button></div>
+        <p class="status" id="buildStatus"></p>
+      </div>
+    </section>
+
+    <!-- MOTION -->
+    <section data-panel="motion" hidden>
+      <div class="card">
+        <h2>Look</h2>
+        <div class="row" id="looks"><button data-look="solid" class="on">Solid</button><button data-look="glow">Glow wire</button><button data-look="bones">Bones</button><button data-look="hidden">Hidden line</button></div>
+        <div class="swatches" id="wireSwatches"></div>
+        <label class="field"><span>Onion skin</span><input type="checkbox" id="onion" checked></label>
+      </div>
+      <div class="card">
+        <h2>Motion library</h2>
+        <div class="lib" id="lib"></div>
+      </div>
+      <div class="card">
+        <h2>Puppet</h2>
+        <p class="hint">Drag a joint dot to pose. Shift-drag a hand or foot to bend the whole limb. Drag the hips to move.</p>
+        <div class="row"><button id="keyBtn">Set key</button><button id="delKeyBtn">Delete key</button><button id="resetPose">Rest pose</button></div>
+        <div class="row"><button id="recBtn">Record take</button><button id="newClip">New clip</button></div>
+      </div>
+      <div class="card">
+        <h2>Rig</h2>
+        <div id="rigInfo" class="rig-info"></div>
+      </div>
+    </section>
+  </aside>
+
+  <section class="stage" id="stage">
+    <canvas id="draw2d" class="draw2d"></canvas>
+    <div id="view3d" class="view3d" hidden></div>
+    <div class="overlay" id="overlay"></div>
+  </section>
+</main>
+
+<footer class="timeline" id="timeline" hidden>
+  <div class="row tl-buttons"><button id="playBtn">Play</button><button id="loopBtn" class="on">Loop</button></div>
+  <select id="clipSel"></select>
+  <label class="field len"><span>Length</span><input type="number" id="clipLen" min="0.2" max="30" step="0.1" value="1"></label>
+  <div class="track" id="track"><div class="keys" id="keys"></div><div class="head" id="head"></div></div>
+  <output id="timeOut">0.00 s</output>
+</footer>
+<footer class="statusbar" id="statusbar"><span id="msg">Draw one closed outline per body part. Start with the body.</span></footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
