@@ -26,6 +26,12 @@
 //  POST /api/studio/<id>/stage           {layouts, scenes, people, layout, scene, spotlight, mode, controller}  X-Host-Key
 //  GET  /join/<id>                       join page (join key in the #hash): name, camera check, waiting room
 //  GET  /lobby/<id>?key=..&name=..       waiting-room WebSocket
+// Stream accounts + comments (rooms hold up to 6 people: host + 5 guests):
+//  GET  /api/studio/<id>/streams                                        X-Host-Key   {rev, people:[{room,name,list}]} every guest's accounts
+//  POST /api/studio/<id>/streams/status  {status:{room:{id:state}}}     X-Host-Key   shown on each guest's page
+//  POST /api/studio/<id>/live            {on, chat:[{platform,channel}]} X-Host-Key  show live: read comments from every account
+//  GET  messages?...&c=N also returns comments after N and streamsRev.
+// Guests send {type:"streams", list:[{id,name,platform,server,key,chat,on}]} (up to 10).
 // Guests send {type:"state", hand, sharing} and {type:"control", action, value}
 // on the chat socket; the host reads states + commands from GET messages?cmd=N.
 import { GUEST_HTML, RECEIVER_HTML, JOIN_HTML, COMMON_JS } from "./pages.mjs";
@@ -84,7 +90,7 @@ export default {
       }
       const id = parts[2];
       const action = parts.slice(3).join("/");
-      if (!ROOM_RE.test(id || "") || !["guests", "messages", "mute", "clear", "lobby", "lobby/admit", "lobby/decline", "qr", "stage"].includes(action))
+      if (!ROOM_RE.test(id || "") || !["guests", "messages", "mute", "clear", "lobby", "lobby/admit", "lobby/decline", "qr", "stage", "streams", "streams/status", "live"].includes(action))
         return json({ error: "not found" }, 404);
       const init = { method: request.method, headers: { "x-host-key": request.headers.get("x-host-key") || "" } };
       if (request.method === "POST") init.body = await request.text();

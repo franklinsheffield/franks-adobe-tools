@@ -2,6 +2,7 @@
 // Guests chat over a WebSocket (their slot's guest key); the host reads and
 // posts over HTTP with the studio host key. Keeps the newest 200 messages.
 
+import { CommentFeed, MAX_GUESTS, cleanAccounts, publicAccounts, mergeKeys, chatSources } from "./comments.mjs";
 import qrcode from "qrcode-generator";
 import { askOracle, costUsd, day, gate, oracleQuestion } from "./oracle.mjs";
 
@@ -15,6 +16,7 @@ const ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
 const KEY_RE = /^[A-Za-z0-9_-]{16,80}$/;
 export const CONTROL_ACTIONS = ["layout", "spotlight", "scene"];
 export const MODES = ["host", "assigned", "everyone"];
+const STREAMS_RATE_MS = 2000;
 
 // Who may work the stage controls. host: only the Cast Spells host.
 // assigned: the host plus one chosen guest. everyone: every guest in the room.
@@ -68,6 +70,39 @@ export class Studio {
     this.state = state;
     this.env = env || {};
     this.lastPost = new Map();
+    this.feed = new CommentFeed(this);
+  }
+
+  clean(text) {
+    return cleanText(text);
+  }
+
+  async streams() {
+    return (await this.state.storage.get("streams")) || {};
+  }
+
+  async bumpStreams() {
+    await this.state.storage.put("streamsRev", ((await this.state.storage.get("streamsRev")) || 0) + 1);
+  }
+
+  // Re-reads every chat source while the show is live (also after a restart).
+  async syncFeed(studio) {
+    const live = await this.state.storage.get("live");
+    if (!live || !live.on) { this.feed.stopAll(); return 60000; }
+    await this.feed.sync(chatSources(live.hostChat, await this.streams(), (studio || (await this.data()) || {}).guests));
+    return this.feed.pollYouTube();
+  }
+
+  async alarm() {
+    const live = await this.state.storage.get("live");
+    if (!live || !live.on) return;
+    const next = await this.syncFeed();
+    await this.state.storage.setAlarm(Date.now() + Math.min(Math.max(next, 2000), 15000));
+  }
+
+  // People in the room are capped (host + MAX_GUESTS). Re-admitting a seat is fine.
+  roomFull(studio, room) {
+    return !studio.guests[room] && Object.keys(studio.guests).length >= MAX_GUESTS;
   }
 
   async data() {
@@ -204,6 +239,9 @@ export class Studio {
       pair[1].send(JSON.stringify({ type: "history", studio: studio.name, messages: await this.messages(), muted: studio.muted.includes(room) }));
       pair[1].send(JSON.stringify(this.stageFor(studio, room)));
       pair[1].send(JSON.stringify({ type: "states", states: (await this.state.storage.get("states")) || {} }));
+      const live = (await this.state.storage.get("live")) || {};
+      pair[1].send(JSON.stringify({ type: "streams", list: publicAccounts((await this.streams())[room]), live: !!live.on, status: (live.status || {})[room] || {} }));
+      pair[1].send(JSON.stringify({ type: "comments", comments: (await this.feed.comments()).slice(-50), history: true }));
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
 
@@ -217,10 +255,18 @@ export class Studio {
         await this.state.storage.put("studio", studio);
         const states = (await this.state.storage.get("states")) || {};
         if (states[body.room]) { delete states[body.room]; await this.state.storage.put("states", states); }
+        const streams = await this.streams();
+        if (streams[body.room]) {
+          delete streams[body.room];
+          await this.state.storage.put("streams", streams);
+          await this.bumpStreams();
+          await this.syncFeed(studio);
+        }
         for (const ws of this.state.getWebSockets(body.room)) { try { ws.close(4003, "removed"); } catch { /* closed */ } }
         return json({ ok: true });
       }
       if (!body.room || !body.guestKey) return json({ error: "room and guestKey needed" }, 400);
+      if (this.roomFull(studio, body.room)) return json({ error: `the room is full (${MAX_GUESTS + 1} people)` }, 409);
       studio.guests[body.room] = { guestKey: body.guestKey, name: String(body.name || "Guest").slice(0, 60) };
       await this.state.storage.put("studio", studio);
       return json({ ok: true });
@@ -231,7 +277,10 @@ export class Studio {
       const online = this.roomSockets().map((ws) => this.state.getTags(ws)[0]);
       const commands = ((await this.state.storage.get("commands")) || []).filter((c) => c.id > cmdAfter);
       const states = (await this.state.storage.get("states")) || {};
-      return json({ messages: (await this.messages()).filter((m) => m.id > after), online, states, commands, waiting: this.waiting().length });
+      const cAfter = Number(url.searchParams.get("c") || 0);
+      const comments = url.searchParams.has("c") ? (await this.feed.comments()).filter((c) => c.id > cAfter).slice(-100) : undefined;
+      const streamsRev = (await this.state.storage.get("streamsRev")) || 0;
+      return json({ messages: (await this.messages()).filter((m) => m.id > after), online, states, commands, waiting: this.waiting().length, comments, streamsRev });
     }
     if (path === "/messages" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
@@ -280,6 +329,7 @@ export class Studio {
       const link = String(body.link || "");
       if (!ID_RE.test(body.room || "") || !KEY_RE.test(body.guestKey || "") || !link.startsWith("/g/" + body.room + "?"))
         return json({ error: "room, guestKey and link needed" }, 400);
+      if (this.roomFull(studio, body.room)) return json({ error: `the room is full (${MAX_GUESTS + 1} people)` }, 409);
       const { name } = ws.deserializeAttachment() || {};
       studio.guests[body.room] = { guestKey: body.guestKey, name: String(body.name || name || "Guest").slice(0, 60) };
       await this.state.storage.put("studio", studio);
@@ -309,6 +359,48 @@ export class Studio {
       this.sendStage(studio);
       return json({ ok: true });
     }
+    if (path === "/streams" && request.method === "GET") {
+      const rev = (await this.state.storage.get("streamsRev")) || 0;
+      const streams = await this.streams();
+      const people = Object.entries(streams)
+        .filter(([room]) => studio.guests[room])
+        .map(([room, list]) => ({ room, name: studio.guests[room].name, list }));
+      return json({ rev, people });
+    }
+    if (path === "/streams/status") {
+      const body = await request.json().catch(() => ({}));
+      const live = (await this.state.storage.get("live")) || {};
+      const status = {};
+      for (const [room, map] of Object.entries(body.status || {})) {
+        if (!studio.guests[room] || !map || typeof map !== "object") continue;
+        status[room] = {};
+        for (const [id, st] of Object.entries(map).slice(0, 10)) status[room][String(id).slice(0, 24)] = String(st).slice(0, 60);
+      }
+      live.status = status;
+      await this.state.storage.put("live", live);
+      for (const ws of this.roomSockets()) {
+        const [room] = this.state.getTags(ws);
+        try { ws.send(JSON.stringify({ type: "stream-status", live: !!live.on, status: status[room] || {} })); } catch { /* closed */ }
+      }
+      return json({ ok: true });
+    }
+    if (path === "/live") {
+      const body = await request.json().catch(() => ({}));
+      const hostChat = (Array.isArray(body.chat) ? body.chat : []).slice(0, 10).map((c) => ({ platform: String(c.platform || ""), channel: String(c.channel || "").slice(0, 200) }));
+      const live = { on: !!body.on, hostChat, status: body.on ? ((await this.state.storage.get("live")) || {}).status || {} : {} };
+      await this.state.storage.put("live", live);
+      if (live.on) {
+        await this.syncFeed(studio);
+        await this.state.storage.setAlarm(Date.now() + 5000);
+      } else {
+        this.feed.stopAll();
+        await this.state.storage.deleteAlarm();
+      }
+      for (const ws of this.roomSockets()) {
+        try { ws.send(JSON.stringify({ type: "stream-status", live: live.on, status: {} })); } catch { /* closed */ }
+      }
+      return json({ ok: true, sources: chatSources(hostChat, await this.streams(), studio.guests).map((s) => s.key) });
+    }
     if (path === "/clear") {
       await this.state.storage.put("messages", []);
       this.broadcast({ type: "cleared" });
@@ -318,7 +410,7 @@ export class Studio {
   }
 
   async webSocketMessage(ws, message) {
-    if (typeof message !== "string" || message.length > 4096) return;
+    if (typeof message !== "string" || message.length > 16384) return;
     let msg;
     try { msg = JSON.parse(message); } catch { return; }
     const [room] = this.state.getTags(ws);
@@ -342,6 +434,21 @@ export class Studio {
       (this.lastControl ||= new Map()).set(room, t);
       const cmd = checkControl(studio.stage, msg);
       if (cmd) await this.addCommand({ room, name: studio.guests[room].name, ...cmd });
+      return;
+    }
+    if (msg.type === "streams") {
+      const t = Date.now();
+      if (t - (this.lastStreams?.get(room) || 0) < STREAMS_RATE_MS) return;
+      (this.lastStreams ||= new Map()).set(room, t);
+      const streams = await this.streams();
+      const incoming = (Array.isArray(msg.list) ? msg.list : []).map((x) => ({ ...(x || {}), key: String(x?.key ?? ""), id: String(x?.id ?? "") }));
+      const { list, error } = cleanAccounts(mergeKeys(incoming, streams[room]));
+      if (error) { try { ws.send(JSON.stringify({ type: "streams-error", error })); } catch { /* closed */ } return; }
+      if (list.length) streams[room] = list; else delete streams[room];
+      await this.state.storage.put("streams", streams);
+      await this.bumpStreams();
+      try { ws.send(JSON.stringify({ type: "streams", list: publicAccounts(list), saved: true })); } catch { /* closed */ }
+      await this.syncFeed(studio);
       return;
     }
     if (msg.type !== "chat") return;
