@@ -10,7 +10,7 @@
 //
 // Studio room chat (one studio per Lab Live session, shared by all guests):
 //  POST /api/studio                      {studio, hostKey, name}        register (first time only)
-//  POST /api/studio/<id>/guests          {room, guestKey, name}  X-Host-Key   allow a guest slot into the chat
+//  POST /api/studio/<id>/guests          {room, guestKey, name} or {room, remove:true}  X-Host-Key   allow / remove a guest
 //  GET  /api/studio/<id>/messages?after=N                        X-Host-Key   host reads new messages
 //  POST /api/studio/<id>/messages        {text}                  X-Host-Key   host posts
 //  POST /api/studio/<id>/mute            {room, muted}           X-Host-Key

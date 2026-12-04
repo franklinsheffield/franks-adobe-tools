@@ -74,6 +74,16 @@ const afterMute = (await (await fetch(`${BASE}/api/studio/${studio}/messages?aft
 if (afterMute.some((m) => m.text === "muted message")) fail("muted guest could still chat");
 await chatOnly.close();
 
+// A removed guest can no longer join the chat.
+const room2 = "removeme" + Date.now(), key2 = "k".repeat(20);
+await fetch(`${BASE}/api/studio/${studio}/guests`, { method: "POST", headers: sh, body: JSON.stringify({ room: room2, guestKey: key2, name: "Gone" }) });
+await fetch(`${BASE}/api/studio/${studio}/guests`, { method: "POST", headers: sh, body: JSON.stringify({ room: room2, remove: true }) });
+const removedJoin = await guest.evaluate(async ([s, r, k]) => new Promise((res) => {
+  const ws = new WebSocket(location.origin.replace("http", "ws") + "/chat/" + s + "?room=" + r + "&key=" + k);
+  ws.onopen = () => res(true); ws.onerror = () => res(false); ws.onclose = () => res(false);
+}), [studio, room2, key2]);
+if (removedJoin) fail("removed guest could still join chat");
+
 // Receiver reload (Lab Live restart) -> guest reconnects automatically.
 await receiver.reload();
 const again = await receiver.waitForFunction(() => { const v = document.getElementById("v"); return v.srcObject && v.videoWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
@@ -91,4 +101,4 @@ if (!refused) fail("wrong key accepted");
 
 await guest.screenshot({ path: process.env.SHOT || "/tmp/lab-live-guest.png" });
 await browser.close();
-console.log(process.exitCode ? "E2E FAILED" : "E2E PASS: video+audio, status, tally, talkback, room chat (filter, host, chat-only, mute), reconnect, wrong key refused");
+console.log(process.exitCode ? "E2E FAILED" : "E2E PASS: video+audio, status, tally, talkback, room chat (filter, host, chat-only, mute, remove), reconnect, wrong key refused");

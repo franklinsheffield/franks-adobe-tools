@@ -94,6 +94,12 @@ export class Studio {
 
     if (path === "/guests") {
       const body = await request.json().catch(() => ({}));
+      if (body.remove && body.room) {
+        delete studio.guests[body.room];
+        await this.state.storage.put("studio", studio);
+        for (const ws of this.state.getWebSockets(body.room)) { try { ws.close(4003, "removed"); } catch { /* closed */ } }
+        return json({ ok: true });
+      }
       if (!body.room || !body.guestKey) return json({ error: "room and guestKey needed" }, 400);
       studio.guests[body.room] = { guestKey: body.guestKey, name: String(body.name || "Guest").slice(0, 60) };
       await this.state.storage.put("studio", studio);
