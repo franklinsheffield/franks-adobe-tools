@@ -33,7 +33,7 @@ export { HOUSE_TRACKS, OPENER };
 export const ALL_TRACKS = [...TRACKS, ...HOUSE_TRACKS];
 export const STARTER = "ember-menu";
 /** Rooms where you play against the Oracle: hero tracks take over there (if you own any). */
-export const BATTLE_ROOMS = ["duel", "rummy"];
+export const BATTLE_ROOMS = ["duel", "rummy", "fate"];
 /** The store's id for a record sold on the Records shelf. */
 export const shopId = (t) => "rec-" + t.id;
 export const trackOf = (id) => ALL_TRACKS.find((t) => t.id === id || shopId(t) === id) || GAME_TRACKS.find((t) => t.id === id) || null;
