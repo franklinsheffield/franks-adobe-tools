@@ -11,6 +11,7 @@
   <nav class="tabs row" id="tabs">
     <button data-mode="effects" class="on">Effects</button>
     <button data-mode="print">Print Lab</button>
+    <button data-mode="remix" title="Remix a free font from a text prompt">Font Remix</button>
   </nav>
   <div class="row file-actions">
     <button id="openBtn">Open</button>
@@ -63,6 +64,44 @@
         <h2>Proof</h2>
         <div class="row"><button data-view="proof" class="on">Overprint proof</button><button data-view="plates">Plates</button></div>
       </div>
+    </section>
+    <!-- Font Remix mode -->
+    <section id="remixPanel" hidden>
+      <div class="card">
+        <h2>Prompt</h2>
+        <textarea id="frPrompt" rows="3" placeholder="rounder, heavier, stencil cuts, a bit rough" title="Describe the font you want. Enter = Remix."></textarea>
+        <div class="row"><button id="frRemix" class="primary" title="Turn the prompt into a recipe of edits">Remix</button><button id="frVariations" title="Four different takes on the prompt; click one in the preview">Variations</button></div>
+        <div class="chips" id="frChips"></div>
+        <span id="frKeyState" class="hint"></span>
+      </div>
+      <div class="card">
+        <h2>Font</h2>
+        <div class="row"><select id="frFont" title="24 open-licence fonts that come with Lab Studio"></select><button id="frOpenFont" title="Use a .ttf or .otf from your computer">Open font</button></div>
+        <span id="frLicence" class="licence"></span>
+        <span id="frLicenceNote" class="hint wrap"></span>
+        <label class="field" id="frConfirmRow" hidden><input type="checkbox" id="frConfirm"> <span class="wrap">I have the rights to modify this font</span></label>
+        <label class="field" title="The big line in the preview"><span>Sample text</span><input type="text" id="frSample" value="Science is Magic"></label>
+        <label class="field" title="Scales every edit at once"><span>Strength</span><input type="range" id="frStrength" min="0" max="100" value="100"><output id="frStrengthOut">100</output></label>
+        <label class="field" title="Drag right to uncover the original font on the left"><span>Before / after</span><input type="range" id="frSplit" min="0" max="100" value="0"></label>
+      </div>
+      <div class="card">
+        <h2>Recipe</h2>
+        <div id="frEdits" class="edits"></div>
+        <select id="frAdd" title="Add one of the 12 edits by hand"></select>
+        <div class="row"><button id="frClear" title="Remove every edit">Clear</button><button id="frLoadRecipe" title="Load a recipe .json saved with an export">Load recipe</button></div>
+      </div>
+      <div class="card">
+        <h2>Output</h2>
+        <label class="field" title="The new font's name. It must differ from the original (Open Font License rule)."><span>Family name</span><input type="text" id="frFamily"></label>
+        <label class="field" title=".otf = CFF outlines (best for print and Adobe apps), .ttf = TrueType outlines"><span>Format</span><select id="frFormat"><option value="otf">.otf (OpenType CFF)</option><option value="ttf">.ttf (TrueType)</option></select></label>
+        <div class="row"><button id="frExport" class="primary" title="Save the font, its licence, the recipe and a specimen PNG">Export font</button><button id="frInstall" title="Install the font for your user account so Photoshop and other apps can use it">Install</button></div>
+      </div>
+      <details class="card">
+        <summary>Claude AI key</summary>
+        <span class="hint wrap">Paste your own Anthropic API key to let Claude read prompts. Each prompt is a small charge to your key. Without a key the offline reader handles prompts.</span>
+        <input type="password" id="frKey" placeholder="sk-ant-...">
+        <div class="row"><button id="frKeySave">Save key</button></div>
+      </details>
     </section>
   </aside>
 

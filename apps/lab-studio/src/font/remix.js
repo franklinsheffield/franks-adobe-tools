@@ -43,6 +43,14 @@ function licence(names, fsType) {
 
 // remix glyphs. opts.only = Set of glyph indexes (preview). Returns [{ index, cmds, adv, unicode, name }]
 function remixGlyphs(F, recipe, opts) {
+  const it = remixIter(F, recipe, opts); let r; do { r = it.next(); } while (!r.done); return r.value;
+}
+// same, but yields every 40 glyphs (with progress 0-1) so an app can stay responsive and show progress
+async function remixGlyphsAsync(F, recipe, opts, onProgress) {
+  const it = remixIter(F, recipe, opts); let r;
+  for (;;) { r = it.next(); if (r.done) return r.value; if (onProgress) onProgress(r.value); await new Promise((res) => setTimeout(res, 0)); }
+}
+function* remixIter(F, recipe, opts) {
   recipe = E.normalize(recipe);
   const only = opts && opts.only, out = [];
   const fw = recipe.edits.filter((e) => e.op === "width").reduce((f, e) => f * (1 + e.amount * recipe.strength / 100 / 100), 1);
@@ -51,7 +59,7 @@ function remixGlyphs(F, recipe, opts) {
   for (let i = 0; i < n; i++) {
     if (only && !only.has(i)) continue;
     const g = F.font.glyphs.get(i), src = (g.path && g.path.commands) || [], adv = g.advanceWidth || 0;
-    const bb = G.bbox(src);
+    const bb = G.curveBox(src);
     if (!bb || !src.length) { out.push({ index: i, cmds: [], adv: Math.round(adv * (adv ? fw : 1)), unicode: g.unicode, name: g.name }); continue; }
     let r;
     const ch = g.unicode !== undefined ? String.fromCodePoint(g.unicode) : "";
@@ -60,7 +68,7 @@ function remixGlyphs(F, recipe, opts) {
     catch (e) { r = { cmds: src, slant: 0 }; }   // never lose a glyph to a geometry error
     let cmds = r.cmds;
     // measure spacing on the upright shape, so a slant doesn't add its overhang to the advance
-    const t = r.slant || 0, nb = G.bbox(t ? G.mapCommands(cmds, (x, y) => [x - y * t, y]) : cmds);
+    const t = r.slant || 0, nb = G.curveBox(t ? G.mapCommands(cmds, (x, y) => [x - y * t, y]) : cmds);
     if (!nb) { out.push({ index: i, cmds: [], adv: Math.round(adv * fw), unicode: g.unicode, name: g.name }); continue; }
     let newAdv = adv;
     if (adv > 0) {
@@ -69,6 +77,7 @@ function remixGlyphs(F, recipe, opts) {
       newAdv = Math.max(1, Math.round(lsb + (nb.x1 - nb.x0) + rsb));
     }
     out.push({ index: i, cmds: roundCmds(cmds), adv: newAdv, unicode: g.unicode, name: g.name });
+    if (out.length % 40 === 0) yield out.length / (only ? only.size : n);
   }
   return out;
 }
@@ -162,7 +171,7 @@ function maxpV1(n, maxPts, maxCont) {
 function build(F, recipe, opts) {
   const family = (opts && opts.family) || F.family + " Remix";
   const format = (opts && opts.format) || "otf";
-  const glyphs = remixGlyphs(F, recipe);
+  const glyphs = (opts && opts.glyphs) || remixGlyphs(F, recipe);   // opts.glyphs: from remixGlyphsAsync
   const keep = {};
   for (const [t, d] of Object.entries(F.raw.tables)) if (!DROP.includes(t)) keep[t] = d;
   const { hmtx, hhea } = hmtxHhea(F, glyphs);
@@ -197,4 +206,4 @@ function postV3(F) {   // version 3: no glyph names, keeps italic angle / underl
 }
 void seen;
 
-module.exports = { open, licence, remixGlyphs, build };
+module.exports = { open, licence, remixGlyphs, remixGlyphsAsync, build };

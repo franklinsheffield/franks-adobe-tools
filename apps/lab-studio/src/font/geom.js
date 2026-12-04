@@ -22,6 +22,13 @@ function bbox(cmds) {
   return x0 === Infinity ? null : { x0, y0, x1, y1 };
 }
 
+// bounding box of the drawn curves (control points can sit outside the shape)
+function curveBox(cmds) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of flatten(cmds, 0.5)) for (const q of p) { x0 = Math.min(x0, q.X); x1 = Math.max(x1, q.X); y0 = Math.min(y0, q.Y); y1 = Math.max(y1, q.Y); }
+  return x0 === Infinity ? bbox(cmds) : { x0: x0 / SCALE, y0: y0 / SCALE, x1: x1 / SCALE, y1: y1 / SCALE };
+}
+
 // flatten to polygons of {X, Y} in Clipper units. tol in font units.
 function flatten(cmds, tol) {
   tol = tol || 0.5;
@@ -263,4 +270,4 @@ function splitCubic(c, t0, t1) {   // sub-curve between t0 and t1
   return [a, add(a, da), sub(d, dd), d];
 }
 
-module.exports = { SCALE, mapCommands, bbox, flatten, union, diff, inter, offset, translate, rect, area, clean, toCommands, toQuadratic };
+module.exports = { SCALE, mapCommands, bbox, curveBox, flatten, union, diff, inter, offset, translate, rect, area, clean, toCommands, toQuadratic };

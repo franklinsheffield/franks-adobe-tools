@@ -78,6 +78,16 @@ const load = (id) => R.open(fs.readFileSync(path.join(FONTS, id + ".ttf")));
     }
   });
 
+  await t("AI recipes: request uses a forced tool, answers are checked and clamped", () => {
+    const AI = require("../src/font/ai.js");
+    const body = AI.request("rounder and heavier", { family: "Lora", style: "Regular", upm: 1000, xh: 500, cap: 700 }, 4);
+    assert.strictEqual(body.tool_choice.name, "set_recipes"); assert.ok(/Return 4 recipes/.test(body.messages[0].content));
+    const res = { content: [{ type: "tool_use", name: "set_recipes", input: { recipes: [{ title: "Soft heavy", edits: [{ op: "weight", amount: 400 }, { op: "round", radius: 50 }, { op: "melt" }] }, { title: "Empty", edits: [] }] } }] };
+    const list = AI.parse(res);
+    assert.strictEqual(list.length, 1); assert.strictEqual(list[0].recipe.edits[0].amount, 100); assert.strictEqual(list[0].recipe.edits.length, 2);
+    assert.throws(() => AI.parse({ content: [{ type: "text", text: "hi" }] }));
+  });
+
   await t("new family name and OFL licence text are written into the name table", () => {
     const F = load("lora"), bytes = R.build(F, { edits: [{ op: "weight", amount: 30 }] }, { format: "otf", family: "Lora Magic" });
     const n = S.readName(S.read(bytes).tables.name);

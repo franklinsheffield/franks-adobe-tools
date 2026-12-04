@@ -63,12 +63,12 @@ async function loop() {
   running = true;
   while (dirty) {
     dirty = false;
-    if (!st.img) break;
+    if (!st.img || st.mode === "remix") break;
     const t0 = performance.now();
     status("Rendering...", "busy");
     try {
       if (st.mode === "effects") await renderEffects(); else await renderPrint();
-      status(previewNote() + " in " + Math.round(performance.now() - t0) + " ms", "ok");
+      if (st.mode !== "remix") status(previewNote() + " in " + Math.round(performance.now() - t0) + " ms", "ok");
     } catch (e) { console.error(e); status("Render failed: " + e.message, "err"); }
   }
   running = false;
@@ -233,11 +233,18 @@ function buildPrintPanel() {
 function setMode(m) {
   st.mode = m;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
-  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print";
-  $("exportBtn").textContent = m === "print" ? "Export plates" : "Export";
-  $("layersBtn").disabled = m === "print";
+  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("remixPanel").hidden = m !== "remix";
+  $("exportBtn").textContent = m === "print" ? "Export plates" : m === "remix" ? "Export font" : "Export";
+  $("openBtn").textContent = m === "remix" ? "Open font" : "Open";
+  $("layersBtn").disabled = m !== "effects";
+  $("batchBtn").disabled = $("watchBtn").disabled = m === "remix";
   $("plates").hidden = true;
-  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : Tools.tool(st.tool).glow);
+  document.body.classList.toggle("remix", m === "remix");
+  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "remix" ? "#19ffb0" : Tools.tool(st.tool).glow);
+  Remix.activate(m === "remix");
+  if (m === "remix") { $("drop").classList.add("hidden"); return; }
+  if (!st.img) $("drop").classList.remove("hidden");
+  else if (st.last && st.last.rgb && m === "effects") draw(Raster.mix(st.last.rgb, st.img.prev, st.mix), st.img.prev.w, st.img.prev.h);
   schedule();
 }
 
@@ -268,6 +275,7 @@ async function exportPlates(src, dir, base) {
   return files;
 }
 async function doExport() {
+  if (st.mode === "remix") return Remix.exportFont();
   if (!st.img) return status("Open an image first.", "err");
   await whenIdle();
   try {
@@ -337,7 +345,10 @@ ipcRenderer.on("watch:file", async (e, file) => {
 // ---------- wiring ----------
 function wire() {
   document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
-  $("openBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", {}); if (f) openImage(f[0]); };
+  $("openBtn").onclick = async () => {
+    if (st.mode === "remix") return $("frOpenFont").click();
+    const f = await ipcRenderer.invoke("dlg:open", {}); if (f) openImage(f[0]);
+  };
   $("exportBtn").onclick = doExport; $("layersBtn").onclick = doExportLayers;
   $("batchBtn").onclick = () => doBatch(); $("watchBtn").onclick = () => toggleWatch();
   $("look").onchange = () => { st.look = +$("look").value; st.P = Tools.settingsFor(st.tool, st.look); buildSettings(); schedule(); };
@@ -352,7 +363,10 @@ function wire() {
   window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
   window.addEventListener("drop", (e) => {
     e.preventDefault(); document.body.classList.remove("dragging");
-    const f = e.dataTransfer.files[0]; if (f) openImage(require("electron").webUtils ? require("electron").webUtils.getPathForFile(f) : f.path);
+    const f = e.dataTransfer.files[0]; if (!f) return;
+    const p = require("electron").webUtils ? require("electron").webUtils.getPathForFile(f) : f.path;
+    if (/\.(ttf|otf)$/i.test(p)) { if (st.mode !== "remix") setMode("remix"); return Remix.openFont(p); }
+    openImage(p);
   });
   window.addEventListener("keydown", (e) => {
     if (!(e.metaKey || e.ctrlKey)) return;
@@ -361,6 +375,7 @@ function wire() {
   });
 }
 
+const Remix = require(path.join(__dirname, "remix-ui.js"))({ $, status, tick, ipcRenderer });
 wire(); buildPrintPanel(); selectTool("dithers-brew");
 status("Open or drop an image to start.", "");
 
@@ -372,6 +387,19 @@ window.__ls = {
     if (o.tool) { const t = Tools.TOOLS.find((x) => x.id === o.tool || x.name.toLowerCase().startsWith(o.tool.toLowerCase())); if (t) selectTool(t.id); }
     if (o.look) { const l = Tools.looks(st.tool).find((x) => x.name.toLowerCase().includes(o.look.toLowerCase())); if (l) { st.look = l.i; $("look").value = l.i; st.P = Tools.settingsFor(st.tool, l.i); buildSettings(); schedule(); } }
     if (o.mode === "print" || o.mode === "plates") { setMode("print"); if (o.mode === "plates") document.querySelector('[data-view="plates"]').click(); }
+    if (o.mode === "remix") {   // Font Remix: optional LS_FONT (bundled id or file), LS_PROMPT, LS_VARIATIONS, LS_EXPORT
+      setMode("remix");
+      if (o.font) { if (/\.(ttf|otf)$/i.test(o.font)) await Remix.openFont(o.font); else { $("frFont").value = o.font; Remix.loadBundled(o.font); } }
+      if (o.prompt) { $("frPrompt").value = o.prompt; await Remix.remix(o.variations ? 4 : 1); }
+      await tick(); await Remix.whenIdle();
+      if (o.exportDir) {
+        const r1 = await Remix.exportFont(path.join(o.exportDir, "Remix-Regular.otf"));
+        $("frFormat").value = "ttf"; const r2 = await Remix.exportFont(path.join(o.exportDir, "Remix-Regular.ttf"));
+        await Remix.whenIdle();
+        return "ok remix export " + !!r1 + " " + !!r2 + " " + $("status").textContent;
+      }
+      return "ok remix " + Remix.st.recipe.edits.map((e) => e.op).join(",") + " " + $("status").textContent;
+    }
     await tick(); await whenIdle();
     if (o.exportDir) {   // also write the real export files (plates or full-size image)
       if (st.mode === "effects") await exportEffect(st.img.full, path.join(o.exportDir, st.img.name + "-" + slug(Tools.tool(st.tool).name) + ".png"));
