@@ -17,6 +17,8 @@ import { reportResult } from "../rivals.js";
 import { gambitHouses } from "../gambit/room.js";
 import { hearFrame } from "./arcade-voice.js";
 import { isRanked, wagerView, wagerJoin, wagerResult, dealHtml, settledLine } from "./wager-client.js";
+import { api } from "../discord.js";
+import { BALANCE_GAMES } from "./balance.js";
 import { freshDeal, offer as dealOffer, accept as dealAccept, clearSeat, agreed, agreedStake, waitingOn } from "./deal.js";
 
 export const HN = { oracle: "🔮 Oracle Chamber", alchemist: "⚗️ Alchemist's House", observatory: "🔭 Observatory", seance: "🕯️ Séance Parlour", scriptorium: "🪶 Scriptorium" };
@@ -64,6 +66,18 @@ export function wireInvites(ctx, table, $, say, game) {
  */
 /** The folding table panel while a game is on (framed.js and multi.js share it). */
 export const FOLD_CSS = `.fr-fold>summary{cursor:pointer;list-style:none;padding:6px 2px;font:600 13px var(--body);color:var(--gold2,#E2B04A)}.fr-fold>summary::-webkit-details-marker{display:none}.fr-fold[open]>summary .note{display:none}`;
+
+/** Print edition Phase 1: one balance report per finished game (balance.js; summed at /api/balance?game=). Best effort. */
+export function balanceBody(game, p) {
+  if (!BALANCE_GAMES.includes(game) || !p || !p.matchId) return null;
+  return { game, matchId: String(p.matchId), mode: p.mode || "classical", vs: p.online ? "people" : p.vsAI ? "ai" : "local",
+    winner: p.winner || null, winnerHouse: p.winnerHouse || null, loserHouse: p.loserHouse || null, draw: !!p.draw, moves: p.moves || 0 };
+}
+function sendBalance(state, game, p) {
+  const body = balanceBody(game, p);
+  if (!body || !state.token) return;
+  try { fetch(api("/api/balance"), { method: "POST", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {}); } catch { /* offline */ }
+}
 
 export function framedRoom(cfg) {
   const PAGE = `${cfg.page}?embed=1`, cls = `framed-${cfg.id}`, min = cfg.minMoves || 10, SEAT = cfg.seats || SIDE;
@@ -117,6 +131,7 @@ ${FOLD_CSS}
         if (p.online && p.side && net && net.setup && net.setup.ranked && joined.has(net.setup.matchId)) wagerResult(state, { matchId: net.setup.matchId, result: p.draw ? "draw" : p.winner === p.side ? "win" : "loss" })
           .then((r) => { const l = settledLine(r); if (l && alive()) setTimeout(() => say(l), 2500); if (r && !r.error) wv = r; });
         const rv = record(p);
+        if ((p.moves || 0) >= min) sendBalance(state, cfg.game, p);
         if ((p.moves || 0) < min) return say(`A short game. ${min} moves or more and the Board Room pays ✦.`);
         const xp = payFor(p, min); if (!xp) return;
         award(xp, 0); saveProgress(); showStats();
