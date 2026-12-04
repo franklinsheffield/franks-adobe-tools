@@ -178,6 +178,12 @@ async function render(src, P, hooks) {
   // contrast on the tone before the glyph pick
   const tc = (a.contrast || 0) / 100;
   if (tc) { const f = 1 + tc * 1.5; for (let i = 0; i < n; i++) demand[i] = clamp(Math.round((demand[i] - 128) * f + 128), 0, 255); }
+  // density: lifts (plus) or thins (minus) the midtones, so dark photos still fill with characters
+  const dn = (a.density || 0) / 100;
+  if (dn) { const g = Math.pow(2, -dn * 1.6), lut = new Uint8Array(256); for (let v = 0; v < 256; v++) lut[v] = Math.round(255 * Math.pow(v / 255, g)); for (let i = 0; i < n; i++) demand[i] = lut[demand[i]]; }
+  // headroom: the brightest cells keep a readable character instead of a solid block
+  const head = 1 - clamp((a.headroom == null ? 12 : a.headroom) / 100, 0, 0.5);
+  if (head < 1) for (let i = 0; i < n; i++) demand[i] = Math.round(demand[i] * head);
   await yieldFn();
 
   const asc = {
@@ -265,8 +271,34 @@ async function render(src, P, hooks) {
     o[i * 4] = r; o[i * 4 + 1] = g; o[i * 4 + 2] = b;
     o[i * 4 + 3] = fadeTone ? clamp(Math.round(255 * Math.min(1, 0.08 + fadeTone[kk] * 1.1)), 0, 255) : 255;
   }
+  // background characters: the empty cells get a faint light glyph, like a terminal page
+  const fill = clamp((m.fill || 0) / 100, 0, 1);
+  if (fill > 0 && asc.algo !== "poem") {
+    const has = new Uint8Array(C.cols * C.rows);
+    for (let i = 0; i < n; i++) if (mask[i]) { const k = cellOf(i % W, (i / W) | 0); if (k >= 0) has[k] = 1; }
+    const lvl = new Uint8Array(n).fill(Math.round(40 + 60 * fill));
+    const bm = A3.render(lvl, W, H, Object.assign({}, asc, { algo: "luma", invert: false, edgeAmt: 0, lum: null }));
+    const o = new Uint8Array(n * 4), al = Math.round(255 * (0.18 + 0.4 * fill));
+    for (let i = 0; i < n; i++) {
+      if (!bm[i] || mask[i] || !A[i]) continue;
+      const k = cellOf(i % W, (i / W) | 0); if (k < 0 || has[k]) continue;
+      const [r, g, b] = colourAt(k); o[i * 4] = r; o[i * 4 + 1] = g; o[i * 4 + 2] = b; o[i * 4 + 3] = al;
+    }
+    layers.push({ name: "Background glyphs", rgba: o, blend: "NORMAL" });
+  }
   if (bandCount > 1) bufs.forEach((o, b) => { let any = false; for (let i = 3; i < o.length; i += 4) if (o[i]) { any = true; break; } if (any) layers.push({ name: "Glyphs band " + (b + 1), rgba: o, blend: "NORMAL" }); });
   else layers.push({ name: "Glyphs", rgba: bufs[0], blend: "NORMAL" });
+  // glow: a soft copy of the glyphs screened on top (phosphor bloom)
+  const glow = clamp((m.glow || 0) / 100, 0, 1);
+  if (glow > 0) {
+    const R = new Float32Array(n), Gc = new Float32Array(n), B = new Float32Array(n);
+    for (const o of bufs) for (let i = 0; i < n; i++) { const q = o[i * 4 + 3] / 255; if (q) { R[i] += o[i * 4] * q; Gc[i] += o[i * 4 + 1] * q; B[i] += o[i * 4 + 2] * q; } }
+    const rad = Math.max(1, Math.round(C.ch * 0.45));
+    for (const F of [R, Gc, B]) M.boxBlur(F, W, H, rad, 3);
+    const k = 0.6 + glow * 1.4, o = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) { o[i * 4] = clamp(R[i] * k, 0, 255); o[i * 4 + 1] = clamp(Gc[i] * k, 0, 255); o[i * 4 + 2] = clamp(B[i] * k, 0, 255); o[i * 4 + 3] = 255; }
+    layers.push({ name: "Glow", rgba: o, blend: "SCREEN", opacity: Math.round(45 + 45 * glow) });
+  }
   const notes = [];
   if (needDepth && P.depth && P.depth.source !== "brightness" && !(src.subject || src.depthMap || src.depth)) notes.push("Depth from brightness until a subject or depth layer is read.");
   return { w: W, h: H, layers, notes, grid: { cols: C.cols, rows: C.rows } };

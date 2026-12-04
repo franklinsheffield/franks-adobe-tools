@@ -63,6 +63,7 @@ panel = createToolPanel({
   presetFile: "presets.json", exportName: "ascii-lab-looks.json",
   footer: APP + " 1.0  -  " + SUITE,
   colour: false, viewDefaultBg: "black",
+  autoTone: { on: true },
   Engine, DEFAULTS, PRESETS, merge, clone, prepareSource,
   lookSample: require("./look-sample.js"),
   keepOnLook: ["depth.source", "depth.layerId", "depth.layerName", "depth.layerDoc"],
@@ -91,6 +92,8 @@ panel = createToolPanel({
       when(selectRow("Character set", "ascii.set", SETS), () => !["poem", "text", "weight"].includes(s().ascii.algo)),
       when(textRow("My characters", "ascii.custom", "e.g. FRANK 01"), () => s().ascii.set === "custom"),
       fader("Contrast", "ascii.contrast", -100, 100, 1, "%"),
+      fader("Density", "ascii.density", -100, 100, 1, "%"),
+      fader("Headroom", "ascii.headroom", 0, 50, 1, "%"),
       when(fader("Edge glyphs", "ascii.edge", 0, 100, 1, "%"), algoIs("luma", "equal", "ordered", "bluenoise", "glitch", "edge")),
       when(stepper("Seed", "ascii.seed", 1, 9999, 1, ""), algoIs("bluenoise", "glitch", "rain")),
       checkRow("Invert (negative cells)", "ascii.invert")
@@ -134,6 +137,8 @@ panel = createToolPanel({
       when(fader("Map contrast", "map.contrast", -100, 100, 1, "%"), () => s().map.driver !== "photo"),
       when(stepper("Steps (0 = smooth)", "map.steps", 0, 12, 1, ""), () => s().map.driver !== "photo"),
       when(checkRow("Reverse", "map.reverse"), () => s().map.driver !== "photo"),
+      fader("Glow", "map.glow", 0, 100, 1, "%"),
+      when(fader("Background characters", "map.fill", 0, 100, 1, "%"), () => s().ascii.algo !== "poem"),
       el("div", { class: "row" }, [el("span", { class: "lbl", text: "Paper" }), segGroup("map.paper", [{ v: "black", l: "Black" }, { v: "white", l: "White" }, { v: "colour", l: "Colour" }, { v: "none", l: "None" }, { v: "photo", l: "Photo" }])]),
       when(kit.colourRow("Paper colour", "map.paperColor"), () => s().map.paper === "colour")
     ], { section: "colour" });

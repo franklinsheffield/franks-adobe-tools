@@ -41,9 +41,13 @@ module.exports = async function (t) {
     const P = S.merge(S.DEFAULTS, { map: { steps: 4 } }); P.scale = 1;
     const res = await E.render(src, P);
     assert.ok(glyphs(res).length >= 3 && glyphs(res).length <= 4, "bands " + glyphs(res).length);
-    const Q = S.merge(S.DEFAULTS, { map: { driver: "photo", paper: "none" } }); Q.scale = 1;
+    const Q = S.merge(S.DEFAULTS, { map: { driver: "photo", paper: "none", glow: 0, fill: 0 } }); Q.scale = 1;
     const r2 = await E.render(src, Q);
     assert.strictEqual(r2.layers.length, 1, "Paper none = glyphs only");
+    const R = S.merge(S.DEFAULTS, { map: { glow: 60, fill: 50 } }); R.scale = 1;
+    const r3 = await E.render(src, R), names = r3.layers.map((L) => L.name);
+    assert.deepStrictEqual(names, ["Paper", "Background glyphs", "Glyphs", "Glow"]);
+    assert.strictEqual(r3.layers[3].blend, "SCREEN");
   });
 
   await t("ASCII Lab: Poem writes the phrase in reading order; once mode centres the poem; Phrase source draws big type", async () => {
