@@ -31,6 +31,7 @@ import CAST from "./voice/cast.json" with { type: "json" };
 import { gameOfMessage, BOARD_WANT } from "../src/board-forum.js";
 import { join as wagerJoin, report as wagerReport, settle as wagerSettle, view as wagerView, recOf as wagerRec } from "./src/boardroom/wagers.js";
 import { rankOf } from "./src/game.js";
+import { BALANCE_GAMES, BALANCE_TTL, balanceEntry, balancePrefix, summarize } from "./src/boardroom/balance.js";
 import { freshBoard, xPost, xTake, xCancel, xExpire, xView } from "./src/fate/exchange.js";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -347,6 +348,28 @@ export async function wagerRoute(req, env, path, me, now = Date.now()) {
   return { error: "not found", status: 404 };
 }
 
+/** Board Room balance reports (print edition Phase 1): POST one finished game (signed in), GET ?game= the summary.
+ *  Each game is one KV key with its data in the metadata, so the summary is a list() with no per-game reads. */
+export async function balanceRoute(req, env, url, me, now = Date.now()) {
+  if (!env.PROFILES) return { error: "storage not set up", status: 503 };
+  if (req.method === "GET") {
+    const game = url.searchParams.get("game");
+    if (!BALANCE_GAMES.includes(game)) return { error: "unknown game", status: 400 };
+    const entries = []; let cursor;
+    for (let page = 0; page < 20; page++) { // up to 20,000 games a summary
+      const r = await env.PROFILES.list({ prefix: balancePrefix(game), cursor });
+      entries.push(...r.keys); if (r.list_complete || !r.cursor) break; cursor = r.cursor;
+    }
+    return summarize(entries, game);
+  }
+  if (req.method !== "POST") return { error: "GET or POST", status: 405 };
+  if (!me || !me.id) return { error: "sign in first", status: 401 };
+  const e = balanceEntry(await req.json().catch(() => ({})), now);
+  if (!e) return { error: "not a game report", status: 400 };
+  await env.PROFILES.put(e.key, "1", { metadata: e.meta, expirationTtl: BALANCE_TTL });
+  return { ok: true };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname.replace(/^\/\.proxy/, "");
@@ -423,6 +446,15 @@ export default {
       const me = await whoIs(token);
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       const r = await wagerRoute(req, env, path, me); return json(r, r.status || 200);
+    }
+    if (path === "/api/balance") {
+      let me = null;
+      if (req.method === "POST") {
+        const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+        if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+        me = await whoIs(token);
+      }
+      const r = await balanceRoute(req, env, url, me); return json(r, r.status || 200);
     }
     if (path === "/api/board-want") {
       const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
