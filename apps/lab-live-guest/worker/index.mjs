@@ -7,7 +7,19 @@
 //  GET  /g/<id>                   guest page (key in the #hash)
 //  GET  /r/<id>                   receiver page for the Lab Live browser source (host key in the #hash)
 //  GET  /ws/<id>?role=guest|receiver&key=...   signaling WebSocket
+//
+// Studio room chat (one studio per Lab Live session, shared by all guests):
+//  POST /api/studio                      {studio, hostKey, name}        register (first time only)
+//  POST /api/studio/<id>/guests          {room, guestKey, name}  X-Host-Key   allow a guest slot into the chat
+//  GET  /api/studio/<id>/messages?after=N                        X-Host-Key   host reads new messages
+//  POST /api/studio/<id>/messages        {text}                  X-Host-Key   host posts
+//  POST /api/studio/<id>/mute            {room, muted}           X-Host-Key
+//  POST /api/studio/<id>/clear                                   X-Host-Key
+//  GET  /chat/<id>?room=..&key=..        guest chat WebSocket (key = that slot's guest key)
 import { GUEST_HTML, RECEIVER_HTML, COMMON_JS } from "./pages.mjs";
+import { Studio } from "./studio.mjs";
+
+export { Studio };
 
 const ROOM_RE = /^[A-Za-z0-9_-]{8,40}$/;
 const KEY_RE = /^[A-Za-z0-9_-]{16,80}$/;
@@ -42,6 +54,29 @@ export default {
     if (parts[0] === "g" && ROOM_RE.test(parts[1] || "")) return html(GUEST_HTML);
     if (parts[0] === "r" && ROOM_RE.test(parts[1] || "")) return html(RECEIVER_HTML);
 
+    if (parts[0] === "api" && parts[1] === "studio") {
+      if (parts.length === 2 && request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return json({ error: "bad json" }, 400); }
+        if (!ROOM_RE.test(body.studio || "") || !KEY_RE.test(body.hostKey || "")) return json({ error: "bad studio or key" }, 400);
+        return studioStub(env, body.studio).fetch("https://studio/register", {
+          method: "POST",
+          body: JSON.stringify({ hostKey: body.hostKey, name: String(body.name || "").slice(0, 60) }),
+        });
+      }
+      const id = parts[2];
+      const action = parts[3];
+      if (!ROOM_RE.test(id || "") || !["guests", "messages", "mute", "clear"].includes(action)) return json({ error: "not found" }, 404);
+      const init = { method: request.method, headers: { "x-host-key": request.headers.get("x-host-key") || "" } };
+      if (request.method === "POST") init.body = await request.text();
+      return studioStub(env, id).fetch(`https://studio/${action}${url.search}`, init);
+    }
+
+    if (parts[0] === "chat" && ROOM_RE.test(parts[1] || "")) {
+      if (request.headers.get("upgrade") !== "websocket") return json({ error: "websocket only" }, 426);
+      return studioStub(env, parts[1]).fetch(`https://studio/ws${url.search}`, request);
+    }
+
     if (parts[0] === "api" && parts[1] === "room") {
       if (parts.length === 2 && request.method === "POST") {
         let body;
@@ -50,7 +85,7 @@ export default {
           return json({ error: "bad room or keys" }, 400);
         return roomStub(env, body.room).fetch("https://room/register", {
           method: "POST",
-          body: JSON.stringify({ guestKey: body.guestKey, hostKey: body.hostKey, name: String(body.name || "").slice(0, 60) }),
+          body: JSON.stringify({ guestKey: body.guestKey, hostKey: body.hostKey, name: String(body.name || "").slice(0, 60), studio: ROOM_RE.test(body.studio || "") ? body.studio : "" }),
         });
       }
       const id = parts[2];
@@ -70,6 +105,10 @@ export default {
     return json({ error: "not found" }, 404);
   },
 };
+
+function studioStub(env, studio) {
+  return env.STUDIOS.get(env.STUDIOS.idFromName(studio));
+}
 
 function roomStub(env, room) {
   return env.ROOMS.get(env.ROOMS.idFromName(room));
@@ -112,12 +151,12 @@ export class GuestRoom {
       if (existing) {
         // Re-registering with the same keys is fine (Lab Live does it on every start).
         if (safeEqual(existing.guestKey, body.guestKey) && safeEqual(existing.hostKey, body.hostKey)) {
-          if (body.name) await this.state.storage.put("keys", { ...existing, name: body.name });
+          await this.state.storage.put("keys", { ...existing, name: body.name || existing.name, studio: body.studio || existing.studio || "" });
           return json({ ok: true });
         }
         return json({ error: "room taken" }, 409);
       }
-      await this.state.storage.put("keys", { guestKey: body.guestKey, hostKey: body.hostKey, name: body.name || "" });
+      await this.state.storage.put("keys", { guestKey: body.guestKey, hostKey: body.hostKey, name: body.name || "", studio: body.studio || "" });
       return json({ ok: true });
     }
 
@@ -137,7 +176,7 @@ export class GuestRoom {
       const pair = new WebSocketPair();
       this.state.acceptWebSocket(pair[1], [role]);
       const other = role === "guest" ? "receiver" : "guest";
-      pair[1].send(JSON.stringify({ type: "welcome", role, name: keys.name, tally: !!keys.tally, peer: this.sockets(other).length > 0 }));
+      pair[1].send(JSON.stringify({ type: "welcome", role, name: keys.name, studio: keys.studio || "", tally: !!keys.tally, peer: this.sockets(other).length > 0 }));
       this.send(other, { type: "peer-joined", role });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
