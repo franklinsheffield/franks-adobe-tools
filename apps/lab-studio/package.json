@@ -8,7 +8,7 @@
   "scripts": {
     "sync": "node tools/sync-engines.js",
     "start": "npm run sync && electron .",
-    "test": "node tests/app-tests.js",
+    "test": "node tests/app-tests.js && node tests/font-tests.js",
     "dist:mac": "npm run sync && electron-builder --mac --publish never",
     "dist:win": "npm run sync && electron-builder --win zip --x64 --publish never"
   },
@@ -19,15 +19,36 @@
   "build": {
     "appId": "com.franks.labstudio.app",
     "productName": "Lab Studio",
-    "files": ["main.js", "renderer/**", "src/**", "engines/**"],
+    "files": [
+      "main.js",
+      "renderer/**",
+      "src/**",
+      "engines/**"
+    ],
     "mac": {
       "category": "public.app-category.graphics-design",
       "icon": "build/icon.png",
       "identity": null,
-      "target": [{ "target": "zip", "arch": ["arm64", "x64"] }]
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
     },
-    "win": { "icon": "build/icon.png" },
-    "directories": { "output": "dist" },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "directories": {
+      "output": "dist"
+    },
     "publish": []
+  },
+  "dependencies": {
+    "clipper-lib": "6.4.2",
+    "opentype.js": "2.0.0"
   }
 }
