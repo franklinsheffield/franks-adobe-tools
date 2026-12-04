@@ -29,4 +29,4 @@ A gift needs a `+`, a giving word (give, gift, grant, send, award, tip, add, pay
 and a 10-minute cron as backups. `GET /api/gateway` shows `{ connected, ready, messageContent }`.
 Without the Message Content intent (Developer Portal > Bot), Discord only shows the bot DMs and messages that
 @mention it, so in channels type `@Science is Magic Oracle @Mira +500 essence`. With the intent on, `@Mira +500 essence` works alone.
-The listener detects which case applies by itself.
+The listener detects which case applies by itself (it retries Message Content every 30 minutes).
