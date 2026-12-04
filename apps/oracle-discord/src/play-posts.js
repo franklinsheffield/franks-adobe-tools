@@ -112,5 +112,5 @@ export function playPosts(houses, games = []) {
     ...Object.entries(GAME_CHANNELS).map(([k, id]) => ({ channelId: id, label: `Common Grounds ${k}`, body: hallPost(k, games) }))];
 }
 /** Is this message one of our play cards? (so re-runs edit it instead of posting a second one) */
-export const isPlayCard = (m, botId) => m.author && m.author.id === botId &&
+export const isPlayCard = (m, ids) => m.author && [].concat(ids).filter(Boolean).includes(m.webhook_id || m.author.id) &&
   (m.components || []).some((r) => (r.components || []).some((c) => c.custom_id === PLAY_ID));

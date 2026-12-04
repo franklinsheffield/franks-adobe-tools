@@ -1,6 +1,7 @@
 // GitHub Actions side of a reading: open the sealed options, run the module, post the reading to Discord.
 // Env: TOKEN, COMMAND, PAYLOAD, PRIVATE, ORACLE_KEY, DISCORD_APP_ID.
 import { open } from "../src/seal.js";
+import { commandAuthor } from "../src/house-voices.js";
 import { MODULES } from "../src/registry.js";
 import { speech } from "../src/oracle/voice.js";
 import { author, readingButtons } from "../src/oracle/chat.js";
@@ -23,7 +24,7 @@ export function oracleMessages(r, options = {}, user = "traveller", env = {}, ra
   if (options.via_oracle && embeds.length) {
     content = ("🔮 *" + speech(env.COMMAND, user, embeds[0], rand, r.headline) + "*").slice(0, 1900) + (content ? "\n" + content : "");
     embeds[0].author = author(env);
-  }
+  } else if (embeds.length && !embeds[0].author) { const a = commandAuthor(env.COMMAND, env.PUBLIC_URL || undefined); if (a) embeds[0].author = a; } // House commands speak as their host
   const msgs = pack(embeds).map((embeds) => ({ embeds }));
   msgs[0].content = content;
   msgs[msgs.length - 1].components = readingButtons();
