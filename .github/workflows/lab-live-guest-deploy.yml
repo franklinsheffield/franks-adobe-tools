@@ -24,8 +24,8 @@ jobs:
       - run: npm test
       - name: End-to-end (two browsers through wrangler dev)
         run: |
-          npx playwright install --with-deps chromium >/dev/null
           npm install --no-save --no-audit --no-fund playwright@1.48.2
+          npx --no-install playwright install --with-deps chromium >/dev/null
           npx wrangler dev --port 8799 --ip 127.0.0.1 --var ANTHROPIC_API_KEY:test-key --var ANTHROPIC_BASE_URL:http://127.0.0.1:8798 > wrangler.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8799/ >/dev/null && break; sleep 1; done
           BASE=http://127.0.0.1:8799 node tests/e2e.mjs
