@@ -1,0 +1,54 @@
+# Tests and deploys the Cast Spells guest relay (browser guest links for Cast Spells).
+name: Cast Spells guest relay deploy
+on:
+  push:
+    branches: [main]
+    paths: ["apps/lab-live-guest/**", ".github/workflows/lab-live-guest-deploy.yml"]
+  pull_request:
+    paths: ["apps/lab-live-guest/**", ".github/workflows/lab-live-guest-deploy.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-deploy:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: apps/lab-live-guest } }
+    env:
+      HAVE_SECRETS: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+      HAVE_ORACLE_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      HAVE_YOUTUBE_KEY: ${{ secrets.YOUTUBE_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: End-to-end (two browsers through wrangler dev)
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.48.2
+          npx --no-install playwright install --with-deps chromium >/dev/null
+          npx wrangler dev --port 8799 --ip 127.0.0.1 --var ANTHROPIC_API_KEY:test-key --var ANTHROPIC_BASE_URL:http://127.0.0.1:8798 > wrangler.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8799/ >/dev/null && break; sleep 1; done
+          BASE=http://127.0.0.1:8799 node tests/e2e.mjs
+      - name: Deploy Worker
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.HAVE_SECRETS == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/lab-live-guest
+          wranglerVersion: "4.150.0"
+      - name: Oracle API key (only when the ANTHROPIC_API_KEY secret is set)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.HAVE_SECRETS == 'true' && env.HAVE_ORACLE_KEY == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ORACLE_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: printf '%s' "$ORACLE_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
+      - name: YouTube API key for viewer comments (only when the YOUTUBE_API_KEY secret is set)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.HAVE_SECRETS == 'true' && env.HAVE_YOUTUBE_KEY == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          YT_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: printf '%s' "$YT_KEY" | npx wrangler secret put YOUTUBE_API_KEY

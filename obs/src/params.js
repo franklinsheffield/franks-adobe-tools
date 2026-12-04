@@ -11,7 +11,7 @@ const COL = (key, label, def, group) => ({ key, label, type: "color", def, group
 
 const TOOLS = {
   scanline: {
-    id: "scanline", name: "Scanline Lab", code: "CRT-06", glow: "#bc71fe", file: "scanline-lab",
+    id: "scanline", name: "Scanline Lab", code: "CRT-06", glow: "#bc71fe", file: "scanline-lab", motionInBody: true,
     blurb: "Old CRT tube: scanlines, phosphor mask, curved glass, bloom, rolling band.",
     params: [
       F("mix_amount", "Mix", 0, 100, 1, 100, "Output"),
@@ -112,7 +112,7 @@ function buildLooks(root) {
   const sc = require(path.join(root, "plugins/crt-phaser/js/state.js"));
   out.scanline = sc.PRESETS.filter((p) => !(p.p.phase && p.p.phase.mode && p.p.phase.mode !== "off"))
     .map((p) => ({ cat: p.cat, name: p.name, v: Object.assign(defaults("scanline"), scanlineFromPS(sc.merge(sc.DEFAULTS, p.p)), LIVE.scanline[p.name] || {}) }));
-  const hl = require(path.join(root, "plugins/mobglow/js/state.js"));
+  const hl = require(path.join(root, "ports/halo-3/state.js"));   // ports stay on 3.0 until the Glow Lab 4.0 port gate
   out.halo = hl.PRESETS.map((p) => ({ cat: p.cat, name: p.name, v: Object.assign(defaults("halo"), haloFromPS(hl.merge(hl.DEFAULTS, p.p)), LIVE.halo[p.name] || {}) }));
   return out;
 }
@@ -124,7 +124,7 @@ function hexToRgba(hex) {
 }
 function uniformBlock(tool) {
   const lines = [];
-  for (const p of TOOLS[tool].params) {
+  for (const p of TOOLS[tool].params.concat(M.MOTION)) {
     if (p.type === "color") {
       lines.push(`uniform float4 ${p.key}<\n    string label = "${p.label}";\n> = {${hexToRgba(p.def).join(", ")}};`);
     } else if (p.widget === "select") {
@@ -138,6 +138,9 @@ function uniformBlock(tool) {
   return lines.join("\n");
 }
 
+// 1.3: the Motion group (obs/src/motion.js), same controls as the AE effects, on every tool
+const M = require("./motion.js");
+
 // 1.1: Dithers, Chroma, Depth and Decompressor Lab (obs/src/tools-wave2.js); dock order = Lab code order
 const W2 = require("./tools-wave2.js");
 Object.assign(TOOLS, W2.TOOLS2);
@@ -145,4 +148,4 @@ for (const k of Object.keys(TOOLS).sort((a, b) => TOOLS[a].code.split("-")[1] - 
 const GEN = W2.GEN;
 function buildAllLooks(root) { return Object.assign(buildLooks(root), W2.buildLooks2(root, defaults)); }
 
-if (typeof module !== "undefined") module.exports = { TOOLS, GEN, defaults, buildLooks: buildAllLooks, uniformBlock, hexToRgba, scanlineFromPS, haloFromPS };
+if (typeof module !== "undefined") module.exports = { TOOLS, GEN, MOTION: M.MOTION, defaults, buildLooks: buildAllLooks, uniformBlock, hexToRgba, scanlineFromPS, haloFromPS };

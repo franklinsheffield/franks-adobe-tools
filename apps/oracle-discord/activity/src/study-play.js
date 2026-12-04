@@ -404,6 +404,24 @@ export const PLAY = {
     ],
   },
 
+  fate: {
+    how: [
+      "A Festival of 2 to 7 days against a House host. Each day has 3 shows: Morning, Midday and Night. Win a show to earn a Laurel; most Laurels wins the Festival.",
+      "Each day brings a Venue, whose 5 seats want ✨ Wonder or 🔬 Proof, and a tarot Event that lasts all day but works differently at each show.",
+      "In the break, change up to 2 pieces of gear, stage 3 performers face-down (Opening, Demonstration, Finale) and cast up to 1 Spell on a slot. The slots flip one per turn.",
+      "A card whose Wonder beats its Proof by 3 or more is a hoax. Debunk an opposing card before it flips: a hoax is exposed, but a genuine card costs you a seat.",
+      "When both cards in a slot carry ⚠ Danger, it's an Accident and both are out. Safety gear can stop one.",
+      "There are 250 cards, 50 a House, in four rarities. Win at Showman or Master level for a pack of that host's House; reach server Level 3 for 3 free packs. A 2nd copy lets you use a card twice in your own deck, and later copies sell for Essence.",
+      "Trade card for card at a table with a friend in a call or on the Exchange board, play a Festival against a friend in the Party Room, or try the Daily Festival: the same matchup for everyone today.",
+    ],
+    tips: [
+      "Count the Venue's seats before you stage: a Proof-heavy hall wants your honest scientists.",
+      "Save your Debunk for a card the host has been hiding: hosts with many hoaxes in their deck get caught more.",
+      "Read the Event for all three shows. Midday is usually the strongest; Night is the riskiest.",
+      "Warm-up gear pays most on the Finale; Steady gear pays every turn.",
+    ],
+  },
+
   bombe: {
     how: [
       "Break a real Enigma message the way Bletchley Park did. First slide the crib, a phrase you expect in the message, along the cipher.",

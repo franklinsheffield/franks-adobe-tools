@@ -1,13 +1,28 @@
-# Frank's Mobglow Brew 2.0
+# Glow 4.0 (was Mobglow / Halo Lab)
 
-One-click realistic, dreamy glow: lights spill soft, coloured haze over the untouched original. (UXP panel, Photoshop 24.4+.)
+Glow, neon, shine, glitch and chromatic light over the untouched original. (UXP panel, Photoshop 24.4+.)
+Plugin id `com.franks.mobglow` is unchanged, so installs and saved settings carry over.
 
-Install: double-click `dist/mobglow-2.0.0.ccx`, then open Plugins > Frank's Mobglow Brew.
+Install: double-click `dist/mobglow-4.0.0.ccx`, then open Plugins > Glow.
 
-1. Pick a look in the Look browser or Library (Dreamy, Fog City, Neon Rain, Soft Portrait, Hot Lights, Blue Hour, Rose Haze, Neon Edges).
-2. Glow card: Radius (how far light spreads, px on a 2048 px long side), Strength, Threshold (relative to the picture's brightest lights), Gamma (below 1 pulls mid-tones into the haze), Saturation, and Color (tint the glow one colour).
+1. Pick a look: 25 looks in 6 styles.
+   - **Glow:** Glow, Dreamy, Soft Portrait, Hot Lights, Blue Hour, Rose Haze
+   - **Neon:** Neon Bloom, Neon Tubes, Neon Edges, Violet Strip
+   - **Shine:** Star Glint, Six Point, Anamorphic, Light Rays, Neon Shine
+   - **Glitch:** Glitch Glow, RGB Tear, Pixel Burst, Signal Flare
+   - **Chromatic:** Prism, Spectrum Leak, Supercharged
+   - **Haze:** Ember, Fog City, Moonlit
+2. **Glow card:** Radius, Strength (0-1000), Threshold (absolute, 0 = everything glows, 1 = only white), Threshold falloff (Soft / Medium / Hard), Cutoff (highlight cutoff), Hi Fade (highlight fade), Saturation, Color. Advanced: Hot Core, Gamma, Spread.
    - Image key: glow from the flattened image or the active layer.
-   - Eyedropper key: click it, then click the preview to take the glow colour from the picture.
-   - Brush key: after a Render, adds a mask to the Glow layer and picks the Brush tool (black paints glow away).
-3. Before / After (under the preview) splits the preview; drag on it to move the line.
-4. Render. A new group "Frank's Mobglow Brew - <look>" holds the Glow layer (Screen) over your image, plus Background darken if used. One Cmd+Z undoes it.
+   - Eyedropper key: click it, then click the preview to take the glow colour.
+   - Brush key: after a Render, adds a mask to the Glow layer and picks the Brush tool.
+3. **Light Key:** Brightness or Light colour; Key colour limits the glow to one hue.
+4. **Shine:** Star (4/6/8 points), Streak (anamorphic) or Rays (from a centre point). Lights sets how many lights shine.
+5. **Chromatic:** colour fringes on the glow: R-B, R-G, G-B or Spectrum, along a line or out from the centre.
+6. **Glitch:** shifted bands, RGB split, pixel blocks, flare bars, scan lines; Seed gives a new layout.
+7. **Finish:** Grain, Darken background, and Glow layer: Over image (Screen) or Glow alone (transparent, Linear Dodge).
+8. Render. A new group "<layer> - Glow - <look>" holds Glitch (if on), Background darken (if used) and Glow. One Cmd+Z undoes it.
+
+Notes
+- 3.0 looks you saved still load, but 3.0 Threshold was relative to the brightest lights, so they look different. Set Threshold again.
+- After Effects, Premiere, OBS and Lab Studio still run the 3.0 glow (frozen in `ports/halo-3/`) until the 4.0 port.

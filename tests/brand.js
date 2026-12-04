@@ -12,12 +12,15 @@ module.exports = async function (t) {
   await t("Brand: every manifest name and panel label matches brand.js (run tools/sync-brand.js)", () => {
     assert.deepStrictEqual(require("../tools/sync-brand.js").run(true), []);
   });
-  await t("Brand: names are '<Tool> Lab', no 'Frank's' or 'Brew' in user-visible strings, ids unchanged", () => {
+  await t("Brand: names are '<Tool> Lab' (or plain Glow), no 'Frank's' or 'Brew' in user-visible strings, ids unchanged", () => {
     const Suite = require("../shared/brand.js");
     for (const p of Object.keys(IDS)) {
       const B = require(path.join(PL, p, "brand.js"));
-      assert.ok(/^[A-Z][A-Za-z ]+ Lab$/.test(B.NAME), p + " name " + B.NAME);
-      assert.ok(Suite.LABS.includes(B.NAME.replace(/ Lab$/, "")), p + " not in shared LABS");
+      if (Suite.PLAIN.includes(B.NAME)) assert.strictEqual(p, "mobglow", "only Glow (was Mobglow) drops 'Lab'");
+      else {
+        assert.ok(/^[A-Z][A-Za-z ]+ Lab$/.test(B.NAME), p + " name " + B.NAME);
+        assert.ok(Suite.LABS.includes(B.NAME.replace(/ Lab$/, "")), p + " not in shared LABS");
+      }
       assert.ok(/^Frank's .+ Brew$/.test(B.LEGACY), p + " legacy key must stay the old name");
       const man = JSON.parse(fs.readFileSync(path.join(PL, p, "manifest.json"), "utf8"));
       if (IDS[p]) assert.strictEqual(man.id, IDS[p]);
@@ -35,6 +38,8 @@ module.exports = async function (t) {
     assert.ok(isResult("Layer 1 - Scanline Lab - Arcade"));
     assert.ok(isResult("Background - Frank's CRT Phaser Brew - Arcade"));
     assert.ok(isResult("photo - Dithers Lab - Bayer 4x4"));
+    assert.ok(isResult("photo - Glow - Neon Bloom"));
+    assert.ok(isResult("photo - Halo Lab - Dreamy"));
     assert.ok(!isResult("Layer 1"));
     assert.ok(!isResult("Lab - notes"));
   });

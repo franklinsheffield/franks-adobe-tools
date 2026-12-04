@@ -15,6 +15,7 @@ import { FORCES, BARNUM, FORER, CODE, CODE_FACTS, BILLET_FACTS } from "./mentali
 import { LANTERN_FACTS, PEPPER_FACTS, SHOW_FACTS } from "./phantasmagoria/data.js";
 import { RIVALS as BC_RIVALS, LEVELS as BC_LEVELS } from "./blackchamber/data.js";
 import { FEATURES as FO_FEATURES, CASES as FO_CASES, TOOLS as FO_TOOLS } from "./forgery/data.js";
+import { HOUSES as DF_HOUSES, PERFORMERS as DF_PERF, GEAR as DF_GEAR, SPELLS as DF_SPELLS, VENUES as DF_VENUES } from "./fate/cards.js";
 import { MESSAGES as BO_MESSAGES, FACTS as BO_FACTS, ROTORS as BO_ROTORS } from "./bombe/data.js";
 import { STEPS as IL_STEPS, PIGMENTS as IL_PIGMENTS, PAGES as IL_PAGES } from "./illuminator/data.js";
 import { METHODS as CIPHERS, FORGERIES, INSCRIPTIONS as CD_INSCRIPTIONS } from "./cipherdesk/data.js";
@@ -145,6 +146,11 @@ export const FACTS = {
   forgery: [
     { id: "dates", emoji: "🔏", title: "When things first existed", sections: Object.entries(FO_TOOLS).map(([k, t]) => sec(`${t.e} ${t.name}`, FO_FEATURES.filter((f) => f.tool === k).sort((a, b) => a.year - b.year).map((f) => `<b>${e(f.seen)}</b>: ${e(f.found)}`))) },
     { id: "cases", emoji: "🗂️", title: "Real forgeries caught", sections: [sec("Case files", FO_CASES.map((c) => `<b>${e(c.name)}</b>: ${e(c.fact)}`))] },
+  ],
+
+  fate: [
+    { id: "performers", emoji: "🎴", title: "The performers", sections: Object.values(DF_HOUSES).map((H) => sec(`${H.emoji} ${e(H.name)}`, DF_PERF.filter((c) => c.house === H.id).map((c) => `<b>${e(c.name)}</b>${c.year != null ? ` (${c.year < 0 ? -c.year + " BC" : c.year})` : ""}: ${e(c.fact)}`))) },
+    { id: "kit", emoji: "🧥", title: "Gear, Spells and Venues", sections: [sec("Gear", DF_GEAR.map((c) => `<b>${e(c.name)}</b>: ${e(c.fact)}`)), sec("Spells", DF_SPELLS.map((c) => `<b>${e(c.name)}</b>: ${e(c.fact)}`)), sec("Venues", DF_VENUES.map((v) => `<b>${e(v.name)}</b>: ${e(v.fact)}`))] },
   ],
 
   bombe: [

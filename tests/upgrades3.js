@@ -67,31 +67,59 @@ module.exports = async function (t) {
     assert.ok(at(prot, 4, 4) + at(prot, 90, 60) + at(prot, 10, 50) > 6, "background decayed");
   });
 
-  await t("Halo 3.0: Light Key blooms coloured lights, Key colour keeps one hue, Falloff 50 is unchanged, Streaks run across", async () => {
+  await t("Glow 4.0: absolute Threshold + Soft/Hard edge, Light Key, Key colour, Cutoff, Shine star/streak/rays, Chromatic, Glitch layer, Glow alone", async () => {
     const E = require("../plugins/mobglow/js/engine.js");
-    const { DEFAULTS, merge, clone } = require("../plugins/mobglow/js/state.js");
+    const { DEFAULTS, PRESETS, merge, clone } = require("../plugins/mobglow/js/state.js");
     const w = 120, h = 80, d = new Uint8Array(w * h * 4);
-    // grey room, a bright white patch (left), a dimmer violet strip (middle) and a green dot (right)
+    // dark room (lum 0.16), mid-grey panel (0.5) top-right, a bright white patch (left), a dimmer violet strip (middle), a green dot (right)
     for (let i = 0; i < w * h; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 40; d[i * 4 + 3] = 255; }
     const put = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; } };
-    put(8, 30, 20, 50, [235, 225, 215]); put(50, 38, 70, 42, [150, 60, 220]); put(100, 38, 104, 42, [60, 200, 60]);
+    put(8, 30, 20, 50, [235, 225, 215]); put(50, 38, 70, 42, [150, 60, 220]); put(100, 38, 104, 42, [60, 200, 60]); put(90, 4, 116, 16, [128, 128, 128]);
     const src = { w, h, c: 4, data: d };
-    const glow = async (patch) => { const o = await E.render(src, merge(clone(DEFAULTS), patch)); return o.layers[o.layers.length - 1].rgba; };
+    const run = async (patch) => E.render(src, merge(clone(DEFAULTS), patch));
+    const glow = async (patch) => { const o = await run(patch); return o.layers[o.layers.length - 1].rgba; };
     const near = (g, x0, x1, y0, y1) => { let s = 0, k = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; s += g[i] + g[i + 1] + g[i + 2]; k++; } return s / k; };
-    const base = { glow: { radius: 120, strength: 300, threshold: 1.2 } };
-    const bright = await glow(base), light = await glow(merge(clone(base), { glow: { key: "light" } }));
+    const base = { glow: { radius: 120, strength: 300, threshold: 0.7 } };
+    // absolute threshold: 0.7 leaves the mid-grey panel dark, 0.3 makes it glow (3.0 could not)
+    const hiT = await glow(base), loT = await glow({ glow: { radius: 120, strength: 300, threshold: 0.3 } });
+    assert.ok(near(loT, 92, 114, 18, 24) > near(hiT, 92, 114, 18, 24) + 10, "mid-tones glow when Threshold is low");
+    // Hard edge glows less than Soft just under the threshold
+    const soft = await glow({ glow: { radius: 120, strength: 300, threshold: 0.55, edge: "soft" } }), hard = await glow({ glow: { radius: 120, strength: 300, threshold: 0.55, edge: "hard" } });
+    assert.ok(near(soft, 92, 114, 18, 24) > near(hard, 92, 114, 18, 24), "Soft edge reaches tones under the threshold");
+    // Light Key: the violet strip blooms more than with brightness
+    const lb = { glow: { radius: 120, strength: 300, threshold: 0.4 } };
+    const bright = await glow(lb), light = await glow(merge(clone(lb), { glow: { key: "light" } }));
     const ratio = (g) => near(g, 50, 70, 28, 36) / Math.max(1, near(g, 8, 20, 22, 28));
     assert.ok(ratio(light) > ratio(bright) * 1.3, "violet strip blooms more with Light Key: " + ratio(light).toFixed(2) + " vs " + ratio(bright).toFixed(2));
-    const keyed = await glow(merge(clone(base), { glow: { key: "light" }, keycol: { on: true, hex: "#9640DC", range: 30 } }));
+    const keyed = await glow(merge(clone(lb), { glow: { key: "light", threshold: 0.2 }, keycol: { on: true, hex: "#9640DC", range: 30 } }));
     assert.ok(near(keyed, 52, 68, 30, 37) > 8, "violet glows");
     assert.ok(near(keyed, 96, 108, 30, 37) < 2 && near(keyed, 6, 22, 22, 29) < 2, "green and white stay dark");
-    const f50 = await glow(merge(clone(base), { glow: { falloff: 50 } }));
-    assert.deepStrictEqual(Array.from(f50.slice(0, 4000)), Array.from(bright.slice(0, 4000)), "falloff 50 = 2.x glow");
-    const spread = async (fo) => { const g = await glow({ glow: { radius: 600, strength: 300, threshold: 1.2, falloff: fo } }); return near(g, 32, 40, 30, 50) / Math.max(1, near(g, 20, 23, 30, 50)); };
-    const tight = await spread(0), wide = await spread(100);
-    assert.ok(wide > tight * 1.2, "high falloff spreads further: " + wide.toFixed(2) + " vs " + tight.toFixed(2));
-    const st = await glow(merge(clone(base), { streak: { on: true, length: 80, strength: 80, dir: "h" } }));
-    assert.ok(near(st, 85, 118, 38, 42) - near(bright, 85, 118, 38, 42) > 3 * Math.max(0.5, near(st, 0, 120, 2, 6) - near(bright, 0, 120, 2, 6)), "streak runs across, not up");
+    // Highlight Cutoff takes the white patch out
+    const cut = await glow(merge(clone(lb), { glow: { cutoff: 20 } }));
+    assert.ok(near(cut, 6, 22, 24, 29) < near(bright, 6, 22, 24, 29) * 0.5, "cutoff removes the brightest spot");
+    // Spread: high falloff spreads further
+    const spread = async (fo) => { const g = await glow({ glow: { radius: 600, strength: 300, threshold: 0.6, falloff: fo } }); return near(g, 32, 40, 30, 50) / Math.max(1, near(g, 20, 23, 30, 50)); };
+    assert.ok(await spread(100) > (await spread(0)) * 1.2, "high spread reaches further");
+    // Shine: a streak runs across, not up; rays and star add light
+    const st = await glow(merge(clone(lb), { shine: { on: true, type: "streak", length: 80, strength: 80, lights: 80 } }));
+    assert.ok(near(st, 30, 50, 38, 42) - near(bright, 30, 50, 38, 42) > 3 * Math.max(0.5, near(st, 8, 20, 2, 6) - near(bright, 8, 20, 2, 6)), "streak runs across, not up");
+    for (const type of ["star", "rays"]) { const g = await glow(merge(clone(lb), { shine: { on: true, type, strength: 80, length: 60 } })); assert.ok(near(g, 0, 120, 0, 80) > near(bright, 0, 120, 0, 80), type + " adds light"); }
+    // Chromatic: red and blue land on opposite sides of the white patch
+    const ch = await glow(merge(clone(lb), { glow: { sat: 0 }, chroma: { on: true, amount: 120, mode: "linear", pair: "rb", angle: 0 } }));
+    const chan = (g, c, x0, x1) => { let s = 0; for (let y = 30; y < 50; y++) for (let x = x0; x < x1; x++) s += g[(y * w + x) * 4 + c]; return s; };
+    assert.ok(chan(ch, 0, 20, 30) > chan(ch, 2, 20, 30) && chan(ch, 2, 0, 8) > chan(ch, 0, 0, 8), "R and B pulled apart");
+    // Glitch: adds a Glitch layer under the Glow; same seed = same picture, new seed = new picture
+    const g1 = await run({ glitch: { on: true, amount: 80, split: 20, seed: 3 } }), g1b = await run({ glitch: { on: true, amount: 80, split: 20, seed: 3 } }), g2 = await run({ glitch: { on: true, amount: 80, split: 20, seed: 4 } });
+    assert.deepStrictEqual(g1.layers.map((L) => L.name), ["Glitch", "Glow"]);
+    assert.deepStrictEqual(Array.from(g1.layers[0].rgba), Array.from(g1b.layers[0].rgba), "repeatable");
+    assert.notDeepStrictEqual(Array.from(g1.layers[0].rgba), Array.from(g2.layers[0].rgba), "seed changes it");
+    // Glow alone: transparent where nothing glows, Linear Dodge
+    const al = await run(merge(clone(lb), { out: { glow: "alone" } })), AL = al.layers[al.layers.length - 1];
+    assert.strictEqual(AL.blend, "LINEARDODGE");
+    assert.ok(AL.rgba[(5 * w + 60) * 4 + 3] < 10 && AL.rgba[(40 * w + 14) * 4 + 3] > 100, "alpha follows the glow");
+    // 25 looks in 6 styles, all render
+    assert.deepStrictEqual([...new Set(PRESETS.map((p) => p.cat))], ["Glow", "Neon", "Shine", "Glitch", "Chromatic", "Haze"]);
+    for (const p of PRESETS) { const o = await E.render(src, merge(DEFAULTS, p.p)); assert.ok(o.layers.length >= 1, p.name); }
   });
 
   await t("Dithers 3.0: Modulation and Pattern algorithms print the right amount of ink; Smooth resample, Denoise, Colour in view", async () => {

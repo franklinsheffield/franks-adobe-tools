@@ -233,6 +233,18 @@ export const BANTER = {
     pirate: G("A treasure map dated 1700? Let's test the ink!", "Sticky tape on a pirate chart? Fake, matey!", "Every forger keelhauled! The archive be safe!", "The forger slipped away like an eel in the night!"),
     influencer: G("Spot the fake, archive edition. Let's go!", "Ballpoint in 1890? The forger is NOT serving.", "Every fake exposed. Forensic queen behaviour.", "Called the real one fake. Embarrassing, honestly."),
   },
+  fate: {
+    mystic: G("The Event turns. The day bends around it.", "Wonder for the dreamers, Proof for the doubters.", "The Festival crowns you. The cards foresaw it.", "Fate dealt the other hand today. It turns again."),
+    deadpan: G("Three cards face-down. Try not to stage a hoax.", "Wonder minus Proof, three or more. That's a hoax.", "Most Laurels. The crowd has spoken. Briefly.", "Lost the Festival. The posters were nice, though."),
+    drama: G("The curtain RISES! Who will the crowd LOVE?!", "A Debunk?! In front of EVERYONE?!", "CHAMPION! They'll print your NAME on the posters!", "The Festival is LOST! The crowd turns AWAY!"),
+    standup: G("Science lecture, fairground prices. Love it.", "A Debunk: the heckler who's also right.", "Won the Festival! Somebody get the confetti cannon!", "Lost. Even the fraud got more applause."),
+    grumpy: G("Stage the honest card. Hoaxes get caught.", "Debunk early or don't bother.", "Fine. You won the Festival. Don't gloat.", "Lost. Too many hoaxes. I said so."),
+    sports: G("Opening act on the board! Crowd's warming up!", "DEBUNK CALLED! Is it a hoax?! It IS!", "Festival champion! A clean sweep of Laurels!", "Final show over! The other side takes the trophy!"),
+    conspiracy: G("Who drew the tarot? Who shuffled it?", "Every Venue's seats are rigged. Probably.", "You won. Or they let you win. Think about it.", "Lost. The fix was in before the first show."),
+    bard: G("Upon the boards the learned and the frauds!", "Behold, the Debunk falls like thunder!", "The Laurel rests upon thy worthy brow!", "The Festival is done, the Laurel gone!"),
+    pirate: G("Three cards face-down, like buried treasure!", "Debunk that scallywag! Hoax or honest?", "The Festival be ours! Hoist the Laurels!", "Outsailed by the other deck, me hearty!"),
+    influencer: G("POV: your Finale is a total hoax.", "Debunk called live on stage. The drama!", "Festival champ! Main-character energy, period.", "Lost the Festival. Not the vibe, honestly."),
+  },
   bombe: {
     mystic: G("A letter can never become itself. Even machines have rules.", "The drums turn and turn, listening for agreement.", "The machine stops. The silence after is the answer.", "Midnight came, and with it a new key. Begin again."),
     deadpan: G("Slide the crib. Look for red. Avoid red.", "Seventeen thousand positions. The bombe doesn't get bored.", "Broken. Somebody bring the Wrens a cup of tea.", "Key went stale. The Germans change it daily. Rude."),

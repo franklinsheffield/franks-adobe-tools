@@ -55,6 +55,7 @@ const decompressor = {
   blurb: "Digital decay: real JPEG blocks, chroma bleed, bit crush, fax, datamosh, glitch slices, pixel sort.",
   params: [
     F("mix_amount", "Mix", 0, 100, 1, 100, "Output"),
+    SEL("lab_quality", "Quality", 1, [[0, "Fast"], [1, "Balanced"], [2, "High"]], "Output"),
     SEL("jpeg_on", "JPEG", 1, ONOFF, "JPEG"),
     F("jpeg_quality", "Quality", 1, 100, 1, 12, "JPEG"),
     F("generations", "Generations", 1, 30, 1, 3, "JPEG"),
@@ -215,6 +216,7 @@ const dithers = {
   blurb: "Print screens live: halftone, ordered and pattern dithers, line art, tonal / CMYK / RGB / palette inks.",
   params: [
     F("mix_amount", "Mix", 0, 100, 1, 100, "Output"),
+    SEL("lab_quality", "Quality", 1, [[0, "Fast"], [1, "Balanced"], [2, "High"]], "Output"),
     SEL("engine", "Engine", 0, [[0, "Halftone"], [1, "Dither"]], "Engine"),
     SEL("screen", "Screen", 0, SCREEN_IDS.map((id, i) => [i, ["Round dot", "Ellipse", "Diamond", "Square", "Line", "Cross-hatch", "Hex dots", "Rings", "Wavy line", "Checker dot", "Xerox grain"][i]]), "Engine"),
     SEL("pattern", "Dither", 8, PATTERN_OPTS, "Engine"),
@@ -345,6 +347,7 @@ const chroma = {
   blurb: "Liquid chrome from the picture: tone bands through a metal gradient, relief light, shine and bloom.",
   params: [
     F("mix_amount", "Mix", 0, 100, 1, 100, "Output"),
+    SEL("lab_quality", "Quality", 1, [[0, "Fast"], [1, "Balanced"], [2, "High"]], "Output"),
     SEL("surface", "Surface", 0, [[0, "Classic"], [1, "Photo"]], "Surface"),
     SEL("reflect_mode", "Reflect", 0, [[0, "Gradient"], [1, "Horizon"]], "Surface"),
     ...GRAD("m", "Metal", 6, "Metal", CT_METAL),
@@ -393,6 +396,7 @@ const depth = {
   blurb: "Depth from brightness (+ floor plane), drawn as contours, terraces, relief, depth waves, heat, anaglyph or haze.",
   params: [
     F("mix_amount", "Mix", 0, 100, 1, 100, "Output"),
+    SEL("lab_quality", "Quality", 1, [[0, "Fast"], [1, "Balanced"], [2, "High"]], "Output"),
     SEL("style", "Style", 1, [[0, "Contours"], [1, "Terraces"], [2, "Relief"], [3, "Ridges"], [4, "Heat"], [5, "Anaglyph"], [6, "Haze"]], "Style"),
     F("photo", "Photo mix", 0, 100, 1, 0, "Style"),
     SEL("depth_view", "Show depth", 0, ONOFF, "Style"),

@@ -6,6 +6,7 @@
 (function () {
   const LAB = window.LAB, TOOLS = LAB.TOOLS, LOOKS = LAB.LOOKS, ORDER = Object.keys(TOOLS);
   const FILTER_KIND = "shader_filter";
+  const MO = window.LabMotion;            // 1.3 Motion group (obs/src/motion.js)
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const store = {
@@ -15,16 +16,19 @@
 
   const S = {
     obs: new ObsSocket(), connected: false, version: "", hasShader: true,
-    scene: "", items: [], target: store.get("target", ""), follow: store.get("follow", true),
-    tool: store.get("tool", "scanline"), cat: {}, filters: {}, values: {}, look: {}
+    scene: "", items: [], target: store.get("target", ""), follow: store.get("follow", true), cap: store.get("cap", true),
+    tool: store.get("tool", "scanline"), cat: {}, filters: {}, values: {}, look: {},
+    fps: 30, lookB: {}, morph: {}, morphBase: {}, moOpen: store.get("moOpen", true)
   };
   for (const t of ORDER) S.values[t] = defaults(t);
 
-  function defaults(t) { const o = {}; for (const p of TOOLS[t].params) o[p.key] = p.def; return o; }
+  function allParams(t) { return TOOLS[t].params.concat(MO.MOTION); }
+  function defaults(t) { const o = {}; for (const p of allParams(t)) o[p.key] = p.def; o.mo_fps = S.fps; return o; }
+  function motionOf(vals) { const o = {}; for (const k of MO.MOTION_KEYS) if (vals && vals[k] != null) o[k] = vals[k]; return o; }
   // colour params: "#RRGGBB" in the dock, 0xAABBGGRR int in obs-shaderfilter settings
   function hexToObs(hex) { const n = parseInt(String(hex).slice(1), 16) || 0; return ((255 << 24) | ((n & 255) << 16) | (n & 0xff00) | ((n >> 16) & 255)) >>> 0; }
   function obsToHex(v) { v = Number(v) >>> 0; const r = v & 255, g = (v >> 8) & 255, b = (v >> 16) & 255; return "#" + [r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase(); }
-  function param(t, key) { return TOOLS[t].params.find((p) => p.key === key); }
+  function param(t, key) { return allParams(t).find((p) => p.key === key); }
   function toObs(t, vals) {
     const o = {};
     for (const k of Object.keys(vals)) {
@@ -35,7 +39,7 @@
   }
   function fromObs(t, settings) {
     const v = defaults(t);
-    for (const p of TOOLS[t].params) if (settings && settings[p.key] != null) v[p.key] = p.type === "color" ? obsToHex(settings[p.key]) : Number(settings[p.key]);
+    for (const p of allParams(t)) if (settings && settings[p.key] != null) v[p.key] = p.type === "color" ? obsToHex(settings[p.key]) : Number(settings[p.key]);
     return v;
   }
 
@@ -78,6 +82,8 @@
     S.connected = true;
     const v = await S.obs.call("GetVersion").catch(() => ({}));
     S.version = v.obsVersion || "";
+    const vs = await S.obs.call("GetVideoSettings").catch(() => null);
+    if (vs && vs.fpsNumerator && vs.fpsDenominator) S.fps = vs.fpsNumerator / vs.fpsDenominator;
     await checkPlugin();
     $("connBox").classList.add("hidden"); $("main").classList.remove("hidden");
     led("", "READY");
@@ -138,6 +144,40 @@
     renderTools(); renderLooks(); renderControls();
   }
   function uniqueName(t) { return TOOLS[t].name; }
+
+  // ---------- 1080p work size ----------
+  // A filter runs at its source's size, so a 4K camera costs 4x the pixels. When the source is
+  // taller than 1080, the Lab filters sit between two OBS Scaling filters: down to 1080p first,
+  // back to full size last, so the source keeps its size in every scene.
+  const SCALE_KIND = "scale_filter", DOWN = "Lab · 1080p", UP = "Lab · full size";
+  async function sourceSize() {
+    if (S.target === S.scene) { const v = await S.obs.call("GetVideoSettings"); return { w: v.baseWidth, h: v.baseHeight }; }
+    const it = S.items.find((i) => i.sourceName === S.target);
+    if (!it) return null;
+    const r = await S.obs.call("GetSceneItemTransform", { sceneName: S.scene, sceneItemId: it.sceneItemId });
+    return { w: r.sceneItemTransform.sourceWidth, h: r.sceneItemTransform.sourceHeight };
+  }
+  async function ensureScale() {
+    if (!S.target) return;
+    const r = await S.obs.call("GetSourceFilterList", { sourceName: S.target }).catch(() => ({ filters: [] }));
+    const fl = r.filters || [], has = (n) => fl.some((f) => f.filterName === n);
+    const anyLab = fl.some((f) => labTool(f));
+    const rm = async (n) => { if (has(n)) await S.obs.call("RemoveSourceFilter", { sourceName: S.target, filterName: n }); };
+    if (!anyLab || !S.cap) { await rm(DOWN); await rm(UP); return; }
+    const sz = has(DOWN) ? null : await sourceSize().catch(() => null);
+    if (!has(DOWN)) {
+      if (!sz || sz.h <= 1080) return;
+      const w = Math.round(sz.w * 1080 / sz.h / 2) * 2;
+      await S.obs.call("CreateSourceFilter", { sourceName: S.target, filterName: DOWN, filterKind: SCALE_KIND, filterSettings: { resolution: w + "x1080", sampling: "bicubic" } });
+      await S.obs.call("CreateSourceFilter", { sourceName: S.target, filterName: UP, filterKind: SCALE_KIND, filterSettings: { resolution: sz.w + "x" + sz.h, sampling: "bicubic" } });
+    }
+    // back up to full size: sharp pixels for the pixel-style effects, smooth for the rest
+    const crisp = fl.some((f) => ["dithers", "decompressor", "scanline"].includes(labTool(f)));
+    await S.obs.call("SetSourceFilterSettings", { sourceName: S.target, filterName: UP, filterSettings: { sampling: crisp ? "point" : "bicubic" }, overlay: true });
+    await S.obs.call("SetSourceFilterIndex", { sourceName: S.target, filterName: DOWN, filterIndex: 0 });
+    const n = (await S.obs.call("GetSourceFilterList", { sourceName: S.target })).filters.length;
+    await S.obs.call("SetSourceFilterIndex", { sourceName: S.target, filterName: UP, filterIndex: n - 1 });
+  }
   async function createFilter(t, vals, look) {
     const settings = Object.assign({ from_file: false, override_entire_effect: false, shader_text: LAB.SHADERS[t], lab_tool: t, lab_ver: LAB.VERSION, lab_look: look || "" }, toObs(t, vals));
     await S.obs.call("CreateSourceFilter", { sourceName: S.target, filterName: uniqueName(t), filterKind: FILTER_KIND, filterSettings: settings });
@@ -146,6 +186,7 @@
     if (!S.target) throw new Error("Pick a source first.");
     if (!S.hasShader) throw new Error("Install obs-shaderfilter first (see the install guide).");
     await createFilter(t, vals || S.values[t], look);
+    await ensureScale();
     await loadFilters();
   }
   // an older dock version wrote a different shader: swap it in place, keep its order
@@ -156,11 +197,13 @@
     await createFilter(t, S.values[t], S.look[t]);
     await S.obs.call("SetSourceFilterIndex", { sourceName: S.target, filterName: uniqueName(t), filterIndex: f.index }).catch(() => {});
     if (!f.enabled) await S.obs.call("SetSourceFilterEnabled", { sourceName: S.target, filterName: uniqueName(t), filterEnabled: false });
+    await ensureScale();
     await loadFilters();
   }
 
   async function applyLook(t, look) {
-    const vals = Object.assign(defaults(t), look.v);
+    const vals = Object.assign(defaults(t), motionOf(S.values[t]), look.v, { mo_fps: S.fps });
+    stopAnim(t); S.morph[t] = 0; S.morphBase[t] = null;
     await busy(async () => {
       S.values[t] = vals; S.look[t] = look.name;
       if (!S.filters[t]) await addTool(t, vals, look.name);
@@ -178,12 +221,14 @@
 
   // slider changes: send at most every 60 ms, last value always lands
   const queue = {}; let qTimer = 0;
-  function sendParam(t, key, val) {
+  function sendParam(t, key, val, fast) {
     S.values[t][key] = val;
     if (!S.filters[t]) return;
-    queue[t] = Object.assign(queue[t] || {}, { [key]: val });
-    if (!qTimer) qTimer = setTimeout(flush, 60);
+    const extra = MO.MOTION_KEYS.includes(key) ? { mo_fps: S.fps } : {};
+    queue[t] = Object.assign(queue[t] || {}, { [key]: val }, extra);
+    if (!qTimer) qTimer = setTimeout(flush, fast ? 30 : 60);
   }
+  function sendMany(t, vals, fast) { for (const k of Object.keys(vals)) sendParam(t, k, vals[k], fast); }
   async function flush() {
     qTimer = 0;
     for (const t of Object.keys(queue)) {
@@ -241,6 +286,13 @@
     for (const p of TOOLS[t].params) {
       if (p.hidden) continue;                       // gradient stop positions etc.: set by looks only
       if (p.group !== group) { group = p.group; box.appendChild(el("div", "grp", group.toUpperCase() + (p.live && group !== "Live" ? "  ·  LIVE" : ""))); }
+      box.appendChild(ctlRow(t, p));
+    }
+    renderMotion();
+    renderMine();
+  }
+  function ctlRow(t, p) {
+    {
       const row = el("div", "row ctl"); row.appendChild(el("span", "lbl", p.label.toUpperCase()));
       const v = S.values[t][p.key];
       if (p.widget === "select" && p.options.length > 4) {
@@ -271,9 +323,93 @@
         row.appendChild(r); row.appendChild(n);
       }
       if (!S.filters[t]) row.classList.add("idle");
-      box.appendChild(row);
+      return row;
     }
-    renderMine();
+  }
+
+  // ---------- motion (1.3): the After Effects Motion group, live ----------
+  const anims = {};
+  function stopAnim(t, kind) {
+    for (const k of Object.keys(anims)) if (k.indexOf(t + ":") === 0 && (!kind || k === t + ":" + kind)) { cancelAnimationFrame(anims[k]); delete anims[k]; }
+  }
+  // run fn(0..1) over sec seconds, sending at ~30 fps; then redraw the card
+  function runAnim(t, kind, sec, fn) {
+    stopAnim(t, kind);
+    const t0 = performance.now(), dur = Math.max(0.05, sec) * 1000, id = t + ":" + kind;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur); fn(k);
+      if (k < 1) anims[id] = requestAnimationFrame(step); else { delete anims[id]; if (S.tool === t) renderMotion(); }
+    };
+    anims[id] = requestAnimationFrame(step);
+  }
+  function reveal(t, from, to, sec) {
+    const v = S.values[t];
+    if (!v.motion_on) sendParam(t, "motion_on", 1);
+    runAnim(t, "reveal", sec, (k) => sendParam(t, "mo_reveal", Math.round((from + (to - from) * k) * 10) / 10, true));
+  }
+  function setMorph(t, pct, fast) {
+    const B = (LOOKS[t] || []).find((l) => l.name === S.lookB[t]); if (!B) return;
+    if (!S.morphBase[t] || !S.morph[t]) S.morphBase[t] = Object.assign({}, S.values[t]);
+    S.morph[t] = pct;
+    sendMany(t, MO.morphValues(TOOLS[t].params, S.morphBase[t], B.v, pct / 100), fast);
+    if (pct === 0) S.morphBase[t] = null;
+  }
+  function moSeconds(id, d) { const x = Number(($(id) || {}).value); return isFinite(x) && x > 0 ? Math.min(600, x) : d; }
+  function renderMotion() {
+    const t = S.tool, box = $("motion"); if (!box) return;
+    box.innerHTML = "";
+    $("moFold").textContent = S.moOpen ? "HIDE" : "SHOW";
+    box.classList.toggle("hidden", !S.moOpen);
+    const pg = el("div", "mopresets");
+    for (const pr of MO.MOTION_PRESETS) {
+      const b = el("button", "btn", pr.name.toUpperCase());
+      b.onclick = () => {
+        const v = MO.presetValues(pr, S.fps);
+        Object.assign(S.values[t], v); sendMany(t, v);
+        if (pr.reveal) reveal(t, 0, 100, pr.reveal);
+        renderMotion(); status("Motion: " + pr.name);
+      };
+      pg.appendChild(b);
+    }
+    box.appendChild(pg);
+    let group = "";
+    for (const p of MO.MOTION) {
+      if (p.hidden) continue;
+      if (p.group !== group) { group = p.group; box.appendChild(el("div", "grp", group.toUpperCase())); }
+      box.appendChild(ctlRow(t, p));
+    }
+    // reveal in / out over N seconds
+    const rr = el("div", "row btns morow");
+    const rs = el("input", "num"); rs.id = "revSec"; rs.value = store.get("revSec", 2); rs.title = "Seconds";
+    rs.onchange = () => store.set("revSec", moSeconds("revSec", 2));
+    const rin = el("button", "btn", "REVEAL IN"), rout = el("button", "btn", "REVEAL OUT");
+    rin.onclick = () => reveal(t, 0, 100, moSeconds("revSec", 2));
+    rout.onclick = () => reveal(t, S.values[t].mo_reveal, 0, moSeconds("revSec", 2));
+    rr.appendChild(rin); rr.appendChild(rout); rr.appendChild(rs); rr.appendChild(el("span", "lbl unit", "SEC"));
+    box.appendChild(rr);
+    // Look B + Morph
+    box.appendChild(el("div", "grp", "LOOK B + MORPH"));
+    const lb = el("div", "row ctl"); lb.appendChild(el("span", "lbl", "LOOK B"));
+    const dd = el("select", "dd");
+    const none = el("option", null, "None"); none.value = ""; dd.appendChild(none);
+    for (const l of LOOKS[t] || []) { const o = el("option", null, l.name); o.value = l.name; if (S.lookB[t] === l.name) o.selected = true; dd.appendChild(o); }
+    dd.onchange = () => { if (S.morph[t] && S.morphBase[t]) sendMany(t, MO.morphValues(TOOLS[t].params, S.morphBase[t], S.morphBase[t], 0)); S.lookB[t] = dd.value; S.morph[t] = 0; S.morphBase[t] = null; renderMotion(); };
+    lb.appendChild(dd); box.appendChild(lb);
+    const mr = el("div", "row ctl"); mr.appendChild(el("span", "lbl", "MORPH %"));
+    const r = el("input"); r.type = "range"; r.min = 0; r.max = 100; r.step = 1; r.value = S.morph[t] || 0; r.disabled = !S.lookB[t];
+    const n = el("input", "num"); n.value = String(S.morph[t] || 0); n.disabled = !S.lookB[t];
+    r.oninput = () => { n.value = r.value; setMorph(t, Number(r.value)); };
+    n.onchange = () => { const x = Math.min(100, Math.max(0, Number(n.value) || 0)); r.value = x; n.value = x; setMorph(t, x); };
+    mr.appendChild(r); mr.appendChild(n); box.appendChild(mr);
+    const mb = el("div", "row btns morow");
+    const ms = el("input", "num"); ms.id = "morphSec"; ms.value = store.get("morphSec", 4); ms.title = "Seconds";
+    ms.onchange = () => store.set("morphSec", moSeconds("morphSec", 4));
+    const go = el("button", "btn", (S.morph[t] || 0) >= 50 ? "MORPH BACK" : "MORPH TO B");
+    go.disabled = !S.lookB[t] || !S.filters[t];
+    go.onclick = () => { const a = S.morph[t] || 0, b = a >= 50 ? 0 : 100; runAnim(t, "morph", moSeconds("morphSec", 4), (k) => setMorph(t, Math.round(a + (b - a) * k), true)); };
+    mb.appendChild(go); mb.appendChild(ms); mb.appendChild(el("span", "lbl unit", "SEC"));
+    box.appendChild(mb);
+    if (!S.filters[t]) for (const b of box.querySelectorAll("button")) b.disabled = true;
   }
 
   // ---------- my looks ----------
@@ -294,6 +430,8 @@
     $("refreshBtn").onclick = () => busy(async () => { await checkPlugin(); await loadScene(); status("Refreshed"); });
     $("follow").checked = S.follow;
     $("follow").onchange = () => { S.follow = $("follow").checked; store.set("follow", S.follow); };
+    $("cap").checked = S.cap;
+    $("cap").onchange = () => busy(async () => { S.cap = $("cap").checked; store.set("cap", S.cap); await ensureScale(); });
     $("target").onchange = () => busy(() => setTarget($("target").value));
     $("addBtn").onclick = () => busy(async () => { await addTool(S.tool, S.values[S.tool], S.look[S.tool]); status(TOOLS[S.tool].name + " added to " + S.target); });
     $("toggleBtn").onclick = () => busy(async () => {
@@ -304,8 +442,10 @@
     $("removeBtn").onclick = () => busy(async () => {
       const f = S.filters[S.tool]; if (!f) return;
       await S.obs.call("RemoveSourceFilter", { sourceName: S.target, filterName: f.name });
+      await ensureScale();
       await loadFilters(); status(TOOLS[S.tool].name + " removed from " + S.target);
     });
+    $("moFold").onclick = () => { S.moOpen = !S.moOpen; store.set("moOpen", S.moOpen); renderMotion(); };
     $("resetBtn").onclick = () => applyLook(S.tool, { name: "", v: defaults(S.tool) });
     $("randomBtn").onclick = () => {
       // shuffle: mix two random looks of this tool, half way

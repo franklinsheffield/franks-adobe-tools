@@ -50,4 +50,62 @@ module.exports = async function (t) {
     const sha = (s) => crypto.createHash("sha256").update(s).digest("base64");
     assert.strictEqual(W.authString("pw", "salt1", "chal2"), sha(sha("pwsalt1") + "chal2"));
   });
+  // ---- 1.3 Motion ----
+  await t("OBS Motion: every shader has the Motion uniforms and wraps its body (motion.hlsl)", () => {
+    const M = require("../obs/src/motion.js");
+    assert.strictEqual(M.MOTION.length, 18);
+    for (const tool of Object.keys(P.TOOLS)) {
+      const sh = B.shaderText(tool);
+      for (const p of M.MOTION) assert.ok(new RegExp("uniform (float|int) " + p.key + "<").test(sh), tool + "." + p.key);
+      const body = sh.split("// ---- Lab Motion")[1];
+      assert.ok(/float4 lab_effect\(VertData v_in\)/.test(body), tool + " lab_effect");
+      assert.strictEqual((sh.match(/float4 mainImage\(/g) || []).length, 1, tool + " one mainImage");
+      assert.ok(/float lab_hash\(float2 p\)\n\{\n    p \+= lab_seed_off\(\);/.test(sh), tool + " seeded hash");
+      // in the effect body every picture read goes through lab_img and every clock read through lab_time
+      const eff = body.split("//@ENTRY@")[0].split("float4 lab_img(float2 uv)")[1].replace(/^[\s\S]*?\n\}\n/, "");
+      const effOnly = eff.split("// Jitter shakes the effect")[0];
+      assert.ok(!/image\.Sample/.test(effOnly), tool + " raw image.Sample in body");
+      assert.ok(!/elapsed_time/.test(effOnly), tool + " raw elapsed_time in body");
+    }
+  });
+  await t("OBS Motion: controls match the After Effects Motion group (ranges, defaults, boil steps, reveal modes)", () => {
+    const M = require("../obs/src/motion.js"), ae = fs.readFileSync(path.join(ROOT, "ae/core/brew_ae.h"), "utf8");
+    const fs3 = (name) => { const m = ae.match(new RegExp('BREW_FS\\("' + name.replace(/[()%]/g, (c) => "\\" + c) + '", (-?[\\d.]+), (-?[\\d.]+), -?[\\d.]+, -?[\\d.]+, (-?[\\d.]+)')); assert.ok(m, name); return m.slice(1, 4).map(Number); };
+    const by = (k) => M.MOTION.find((p) => p.key === k);
+    const pairs = { mo_speed: "Speed (%)", mo_loop: "Loop (frames, 0 = endless)", mo_pulse: "Pulse (%)", mo_pulse_rate: "Pulse rate (Hz)", mo_flicker: "Flicker (%)", mo_flicker_rate: "Flicker rate (Hz)", mo_jitter: "Jitter (px)", mo_jitter_rate: "Jitter rate (Hz)", mo_reveal: "Reveal (%)" };
+    for (const [k, n] of Object.entries(pairs)) { const [lo, hi, d] = fs3(n), p = by(k); assert.deepStrictEqual([p.min, p.max, p.def], [lo, hi, d], k); }
+    assert.deepStrictEqual(by("mo_boil").options.map((o) => o[0]), [0, 1, 2, 3, 4, 6, 12]);
+    assert.ok(/BOIL_N\[\] = \{ 0, 1, 2, 3, 4, 6, 12 \}/.test(ae));
+    assert.deepStrictEqual(by("mo_reveal_mode").options.map((o) => o[1]), ["Fade", "Wipe", "Dissolve", "Scan"]);
+  });
+  await t("OBS Motion: clock = ae/core/motion.h (Speed, Loop wrap, whole cycles per loop, off = still)", () => {
+    const M = require("../obs/src/motion.js"), m = Object.assign(M.motionDefaults(), { motion_on: 1, mo_fps: 30, mo_speed: 200, mo_loop: 60 });
+    let c = M.clock(m, 2.5);                       // 2.5 s wraps to 0.5 s of a 2 s loop
+    assert.ok(Math.abs(c.te - 1.0) < 1e-9 && c.loopSec === 4 && c.frame === 15);
+    const a = M.cycles(M.clock(m, 0), 1.1), b = M.cycles(M.clock(m, 2 - 1e-9), 1.1);
+    assert.ok(Math.abs(b - a - 4) < 1e-6, "loop end lands on a whole cycle: " + (b - a));   // 1.1 Hz x 4 s rounds to 4 cycles
+    assert.strictEqual(M.cycles(M.clock(Object.assign({}, m, { motion_on: 0 }), 3), 2), 0);
+    assert.strictEqual(M.cycles(M.clock(Object.assign({}, m, { mo_loop: 0 }), 3), 2), 12);
+  });
+  await t("OBS Motion: Look B morph blends numbers and colours, switches menus at 50%, leaves motion alone", () => {
+    const M = require("../obs/src/motion.js");
+    const ps = [{ key: "a", type: "float" }, { key: "c", type: "color" }, { key: "s", type: "int", widget: "select" }].concat(M.MOTION);
+    const A = { a: 0, c: "#000000", s: 1, mo_pulse: 10 }, Bv = { a: 10, c: "#FF8000", s: 3, mo_pulse: 90 };
+    assert.deepStrictEqual(M.morphValues(ps, A, Bv, 0.25), { a: 2.5, c: "#402000", s: 1 });
+    assert.deepStrictEqual(M.morphValues(ps, A, Bv, 0.5), { a: 5, c: "#804000", s: 3 });
+    assert.deepStrictEqual(M.morphValues(ps, A, Bv, 2), { a: 10, c: "#FF8000", s: 3 });
+  });
+  await t("OBS Motion: six presets, every value inside its control's range", () => {
+    const M = require("../obs/src/motion.js");
+    assert.deepStrictEqual(M.MOTION_PRESETS.map((p) => p.name), ["Still", "Gentle drift", "VHS shake", "Heartbeat", "Strobe", "Slow reveal"]);
+    for (const pr of M.MOTION_PRESETS) {
+      const v = M.presetValues(pr, 48);
+      assert.strictEqual(v.mo_fps, 48);
+      for (const k of Object.keys(pr.v)) assert.ok(M.MOTION_KEYS.includes(k), pr.name + " " + k);
+      for (const p of M.MOTION) {
+        if (p.type === "float") assert.ok(v[p.key] >= p.min && v[p.key] <= p.max, pr.name + " " + p.key);
+        else assert.ok(p.options.some(([o]) => o === v[p.key]), pr.name + " " + p.key);
+      }
+    }
+  });
 };
