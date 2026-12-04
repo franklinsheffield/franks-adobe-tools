@@ -2,12 +2,14 @@
 // of the five House hosts. Each day has a Venue and a tarot Event; each show you change gear, stage three performers
 // face-down and maybe cast a Spell, then the slots flip one by one and the audience takes its seats.
 // Rules live in logic.js (pure, shared with the tests and scripts/fate-sim.mjs); this file is only the screens.
-import { HOUSES, HOUSE_IDS, BY_ID, VENUE, PERFORMERS, GEAR, SPELLS, DECKS, TRICKS } from "./cards.js";
-import { EVENTS, TIMES } from "./events.js";
+import { HOUSES, HOUSE_IDS, BY_ID, VENUE, PERFORMERS, GEAR, SPELLS, TRICKS, ALL_CARDS, RARITY, RARITIES, houseCards } from "./cards.js";
+import { col, owned, usable, spare, sellPrice, sell, sellSpares, openPack, welcomePacks, grantPack, collected, deckErrors, myDeck, addToDeck, removeFromDeck, starterOf, PACK_TIERS, DECK_SIZE } from "./collection.js";
+import { levelOf } from "../levels.js";
+import { EVENTS, TIMES, MINOR } from "./events.js";
 import { room as fateOf, newFestival, eventText, maxChanges, maxSpells, wear, stage, unstage, cast, uncast, setGuess, raiseCurtain, debunksLeft, callDebunk,
-  revealNext, scoreShow, nextShow, aiBreak, aiDebunk, settle, perfect, LEVELS, LENGTHS, SLOT_NAMES, isPerformer, ev } from "./logic.js";
+  revealNext, scoreShow, nextShow, aiBreak, aiDebunk, settle, perfect, LEVELS, LENGTHS, SLOT_NAMES, isPerformer, ev, twistOf } from "./logic.js";
 import { SHOP, SLOTS, SHELF_TALK, DEFAULT_LOOK, shopItem, owns, lookOf, buyOrUse } from "./shop.js";
-import { stageHtml, posterHtml, cardHtml, CSS } from "./scene.js";
+import { stageHtml, posterHtml, cardHtml, packHtml, CSS } from "./scene.js";
 import * as sfx from "./sfx.js";
 import { host } from "../hosts/index.js";
 import { equippedBack } from "../cardbacks.js";
@@ -33,6 +35,7 @@ export const fate = {
     const foeOf = (g) => HOUSES[g.ai.house];
     const look = () => ({ ...lookOf(P()), back: equippedBack(P()), lite: LITE });
     let sel = null, busy = false, log = [];
+    if (typeof window !== "undefined" && window.ORACLE_PREVIEW) window.__fatePacks = (n = 3) => { for (let i = 0; i < n; i++) grantPack(P(), null, "gift"); lobby(false); }; // preview only: test the pack screens
     const draw = (g, o = {}) => { tableEl.className = "table fate"; tableEl.innerHTML = stageHtml(g, { look: look(), hostName: foeOf(g).host, hostEmoji: foeOf(g).emoji, ...o }); };
     const poster = (t) => { tableEl.className = "table fate"; tableEl.innerHTML = posterHtml(look(), t); };
     const clap = (seats) => { const a = look().applause; sfx.applause(a === "df-a-roar" ? seats + 2 : a === "df-a-polite" ? Math.max(1, seats - 1) : seats); if (a === "df-a-bells") sfx.bell(); };
@@ -47,14 +50,18 @@ export const fate = {
         : pick([`Another Festival, ${state.name}? The posters are up.`, "The crowd is restless. Choose your deck.", "Who will you take on this time?"]));
       const row = (label, items) => `<div class="group">${label}</div><div class="choices">${items}</div>`;
       const btn = (k, v, on, text, title = "") => `<button class="c${on ? " on main" : ""}" type="button" data-${k}="${v}" ${title ? `title="${esc(title)}"` : ""}>${text}</button>`;
-      ui(`<div class="cx-top"><b>🎴 Decks of Fate</b> · ${r.plays} Festival${r.plays === 1 ? "" : "s"} · ${r.seen.length} / ${PERFORMERS.length} performers met</div>
+      const gift = welcomePacks(P(), levelOf(P())); if (gift) { saveProgress(); say(`You've reached Level 3, ${state.name}: ${gift} welcome packs are waiting. Choose a House for each when you open it.`); }
+      const k = col(P()), bad = deckErrors(P(), myDeck(P()));
+      ui(`<div class="cx-top"><b>🎴 Decks of Fate</b> · ${r.plays} Festival${r.plays === 1 ? "" : "s"} · 📚 ${collected(P())} / ${ALL_CARDS.length} cards</div>
         ${row("Your House deck", HOUSE_IDS.map((h) => btn("h", h, c.house === h, `${HOUSES[h].emoji} ${esc(HOUSES[h].name)}`)).join(""))}
-        ${row("Which deck", DECKS.map(([id, name]) => btn("d", id, c.deck === id, esc(name))).join(""))}
+        ${row("Which deck", btn("d", "starter", c.deck !== "mine", `📦 ${esc(HOUSES[c.house].name)} starter deck`) + btn("d", "mine", c.deck === "mine", `🎴 My deck${bad.length ? " (not ready)" : ""}`, bad.join(", ")))}
         ${row("Challenge a host", HOUSE_IDS.map((h) => btn("f", h, c.foe === h, `${HOUSES[h].emoji} ${esc(HOUSES[h].host)}${r.beaten[h] ? " " + "🏅".repeat(r.beaten[h]) : ""}`)).join(""))}
         ${row("Level", LEVELS.map((L) => btn("l", L.n, c.level === L.n, `${"🎴".repeat(L.n)} ${esc(L.name)}`, L.what)).join(""))}
         ${row("Festival length", LENGTHS.map((n) => btn("n", n, c.days === n, `${n} days`, `${n * 3} shows`)).join(""))}
         <div class="note">${esc(LEVELS[c.level - 1].what)}. ${c.days} days, 3 shows a day: most Laurels wins.</div>
         <div class="choices"><button class="c main" type="button" id="df-go">🎪 Open the Festival</button><button class="c" type="button" id="df-demo">👀 Show me</button><button class="c" type="button" id="df-how">📖 How to play</button></div>
+        <div class="choices"><button class="c${k.packs.length ? " main" : ""}" type="button" id="df-packs">🎁 Packs${k.packs.length ? ` (${k.packs.length})` : ""}</button><button class="c" type="button" id="df-col">📚 Collection and deck</button></div>
+        <div class="note">Win at Showman or Master level for a pack of that host's House.</div>
         <div class="choices"><button class="c" type="button" id="df-shop">🎭 Festival stores</button><button class="c" type="button" id="back">✦ Back</button></div>`);
       const set = (k, v) => { choice()[k] = v; saveProgress(); sfx.click(); lobby(false); };
       $("ui").querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => set("house", b.dataset.h)));
@@ -62,11 +69,14 @@ export const fate = {
       $("ui").querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => set("foe", b.dataset.f)));
       $("ui").querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => set("level", +b.dataset.l)));
       $("ui").querySelectorAll("[data-n]").forEach((b) => (b.onclick = () => set("days", +b.dataset.n)));
-      $("df-go").onclick = () => { const c2 = choice(); const g = newFestival({ you: c2.house, youDeck: c2.deck, ai: c2.foe, level: c2.level, days: c2.days }); log = [];
-        sfx.shuffle(); setTimeout(() => sfx.sting(c2.foe), 350); dayStart(g); };
+      $("df-go").onclick = () => { const c2 = choice(); if (c2.deck === "mine" && deckErrors(P(), myDeck(P())).length) return collection(c2.house, "Your deck isn't ready yet: " + deckErrors(P(), myDeck(P())).join(", ") + ".");
+        const g = start(); sfx.shuffle(); setTimeout(() => sfx.sting(c2.foe), 350); dayStart(g); };
+      $("df-packs").onclick = () => packs(); $("df-col").onclick = () => collection(c.house);
       $("df-demo").onclick = demo; $("df-how").onclick = how; $("df-shop").onclick = shop; $("back").onclick = greet;
     }
 
+    function start() { const c = choice(); log = [];
+      return newFestival({ you: c.house, youDeck: "starter", youCards: c.deck === "mine" ? [...myDeck(P())] : null, ai: c.foe, level: c.level, days: c.days }); }
     function dayStart(g) {
       const E = EVENTS[g.event], V = VENUE[g.venue]; sfx.bell(); sfx.curtain();
       log.push({ text: `☀ Day ${g.day + 1}: ${V.name}. The Event is ${E.num} ${E.name}.` });
@@ -77,7 +87,8 @@ export const fate = {
     function breakScreen(g, line) {
       clearReading(); cap(`🎴 ${TIMES[g.show].emoji} ${TIMES[g.show].name} show`); draw(g);
       const Y = g.you, chg = maxChanges(g) - Y.changes, spl = maxSpells(g) - Y.spells.length;
-      say(line || `${TIMES[g.show].name} at ${VENUE[g.venue].name}. ${eventText(g)}.`);
+      const tw = twistOf(g), quiet = line === " "; // " " = a small update: keep the last line short
+      say(quiet ? line : (line || `${TIMES[g.show].name} at ${VENUE[g.venue].name}. ${eventText(g)}.`) + (tw ? ` Twist, the ${tw.name}: ${tw.text}.` : ""));
       const hand = Y.hand.map((id, i) => `<button class="df-pick${sel === i ? " sel" : ""}" type="button" data-i="${i}">${cardHtml(id, { small: true })}</button>`).join("");
       let act = "";
       if (sel != null && Y.hand[sel]) { const k = BY_ID[Y.hand[sel]];
@@ -164,9 +175,11 @@ export const fate = {
       const o = g.over;
       ui(`<div class="reward"><div><b>+${r.xp} ✦ · +${r.essence} 💎</b> · Laurels ${o.laurels.you}–${o.laurels.ai} · seats ${o.seats.you}–${o.seats.ai}${perfect(g) ? " · ✨ a clean sweep" : ""}</div>
         ${r.fresh ? `<div class="up">🎴 ${r.fresh} new performer${r.fresh > 1 ? "s" : ""} met (see the Codex)</div>` : ""}${r.firstBeat ? `<div class="up">🏅 First win over ${esc(F.host)} at ${esc(LEVELS[g.level - 1].name)}</div>` : ""}${aw.rankUp ? `<div class="up">🏅 You are now <b>${esc(aw.rankUp)}</b></div>` : ""}</div>
+        ${r.pack ? `<div class="in-card"><p>🎁 <b>${esc(PACK_TIERS[r.pack.tier].name)}</b> of the ${HOUSES[r.pack.house].emoji} ${esc(HOUSES[r.pack.house].name)} House, for beating ${esc(F.host)}!</p><div class="choices"><button class="c main" type="button" id="df-open">🎁 Open it</button></div></div>` : ""}
         <div class="in-card">${g.history.map((h) => `<p>Day ${h.day + 1} ${TIMES[h.show].emoji} ${esc(VENUE[h.venue].name)} · ${esc(EVENTS[h.event].name)}: ${h.final.you}–${h.final.ai} ${h.winner === "you" ? "🏅" : h.winner ? F.emoji : "="}</p>`).join("")}</div>
         <div class="choices"><button class="c main" type="button" id="df-again">🎪 Another Festival</button><button class="c" type="button" id="df-lobby">🗂 Change decks</button></div>`);
-      $("df-again").onclick = () => { const c = choice(); const g2 = newFestival({ you: c.house, youDeck: c.deck, ai: c.foe, level: c.level, days: c.days }); log = []; sfx.shuffle(); dayStart(g2); };
+      $("df-again").onclick = () => { const c = choice(); if (c.deck === "mine" && deckErrors(P(), myDeck(P())).length) return lobby(false); sfx.shuffle(); dayStart(start()); };
+      const op = $("df-open"); if (op) op.onclick = () => packs();
       $("df-lobby").onclick = () => lobby(false);
     }
 
@@ -198,12 +211,13 @@ export const fate = {
       const T = Object.values(TRICKS).map((t) => `<li>${t.icon} <b>${esc(t.name)}</b>: ${esc(t.text)}</li>`).join("");
       ui(`<div class="in-card">
         <p><b>The Festival.</b> 2 to 7 days, 3 shows a day (Morning, Midday, Night). Win a show to earn a Laurel. Most Laurels wins; seats break a tie.</p>
-        <p><b>Each day</b> brings a Venue (5 seats: ✨ Wonder or 🔬 Proof) and a tarot Event (one of the 22 trumps) that works differently at each show.</p>
+        <p><b>Each day</b> brings a Venue (5 seats: ✨ Wonder or 🔬 Proof) and a tarot Event (one of the 22 trumps) that works differently at each show. <b>Each show</b> also turns a Twist from the 56 minor cards: Wands add Wonder, Pentacles add Proof, Swords cut hoaxes, Cups help whoever is behind.</p>
         <p><b>The break.</b> Draw to 6. Change up to 2 pieces of gear (Head, Chest, Hands, Charm). Stage 3 performers face-down: Opening, Demonstration, Finale. Cast up to 1 Spell on a slot.</p>
         <p><b>The show.</b> Slots flip one per turn. Gear pays out on its schedule (Steady, Warm-up, Alternating, Countdown).</p>
         <p><b>Hoax and Debunk.</b> A card whose Wonder beats its Proof by 3 or more is a hoax. Once a show, Debunk an opposing card before it flips: a hoax is exposed (0 Wonder), a genuine card costs you a seat.</p>
         <p><b>⚠ Danger.</b> When both cards in a slot carry Danger, it's an Accident: both are out of the show. Same hazard on both? Each side also loses a seat. Safety gear stops one.</p>
         <p><b>The audience.</b> Each ✨ seat goes to the higher total Wonder, each 🔬 seat to the higher Proof. Ties go to whoever has more cards from the Venue's House.</p>
+        <p><b>Cards and packs.</b> 250 cards, 50 a House: ● Common, ◆ Uncommon, ★ Rare, ✦ Legendary. Every House's starter deck is yours. Win at Showman or Master level for a pack of that host's House (5 cards); reach server Level 3 for 3 free packs. A 2nd copy of a card lets you use it twice in your deck; copies past that sell for Essence.</p>
         <p><b>Tricks</b></p><ul>${T}</ul></div>
         <div class="choices"><button class="c" type="button" id="df-lobby">🎴 Back to the posters</button></div>`);
       $("df-lobby").onclick = () => lobby(false);
@@ -222,14 +236,76 @@ export const fate = {
       $("df-lobby").onclick = () => lobby(false);
     }
 
+    // ---- packs ----
+    async function packs(msg, chosen = null) {
+      if (busy) return; const k = col(P()); clearReading(); cap("🎁 Packs"); poster("Packs");
+      if (!k.packs.length) { say(msg || "No packs waiting. Win a Festival at Showman or Master level for a pack of that host's House."); }
+      else say(msg || `${k.packs.length} pack${k.packs.length > 1 ? "s" : ""} waiting. 5 cards each: 3 Common, 1 Uncommon and 1 Rare, or a Legendary if the stars are kind.`);
+      const pk = k.packs[0];
+      if (pk && !pk.house && !chosen) {
+        ui(`<div class="cx-top">🎁 ${esc(PACK_TIERS[pk.tier].name)} · ${k.packs.length} waiting</div><div class="group">Choose this pack's House</div>
+          <div class="choices">${HOUSE_IDS.map((h) => `<button class="c" type="button" data-ph="${h}">${HOUSES[h].emoji} ${esc(HOUSES[h].name)} <small>${collected(P(), h)}/50</small></button>`).join("")}</div>
+          <div class="choices"><button class="c" type="button" id="df-lobby">🎴 Back to the posters</button></div>`);
+        $("ui").querySelectorAll("[data-ph]").forEach((b) => (b.onclick = () => packs(" ", b.dataset.ph)));
+        $("df-lobby").onclick = () => lobby(false); return;
+      }
+      ui(`<div class="cx-top">🎁 ${k.packs.length} pack${k.packs.length === 1 ? "" : "s"} · 📚 ${collected(P())} / ${ALL_CARDS.length} cards</div>
+        ${pk ? `<div class="choices"><button class="c main" type="button" id="df-rip">🎁 Open the ${esc(PACK_TIERS[pk.tier].name)}${pk.house || chosen ? ` (${HOUSES[pk.house || chosen].emoji} ${esc(HOUSES[pk.house || chosen].name)})` : ""}</button></div>` : ""}
+        <div class="choices"><button class="c" type="button" id="df-col">📚 Collection and deck</button><button class="c" type="button" id="df-lobby">🎴 Back to the posters</button></div>`);
+      const rip = $("df-rip"); if (rip) rip.onclick = async () => {
+        if (busy) return; busy = true; const h = pk.house || chosen, got = openPack(P(), 0, { house: h }); saveProgress();
+        tableEl.className = "table fate"; tableEl.innerHTML = packHtml(h, got, -1); sfx.shuffle(); await wait(700);
+        for (let i = 0; i < got.length; i++) { tableEl.innerHTML = packHtml(h, got, i); const rr = BY_ID[got[i].id].rarity; sfx.flip();
+          if (rr === "legendary") { sfx.finale(true); chime(3); } else if (rr === "rare") sfx.laurel(true); else if (got[i].isNew) sfx.place(i); await wait(rr === "legendary" ? 1300 : rr === "rare" ? 900 : 550); }
+        busy = false;
+        const best = got.map((x) => BY_ID[x.id]).sort((a, b) => RARITIES.findIndex((r) => r.id === b.rarity) - RARITIES.findIndex((r) => r.id === a.rarity))[0];
+        const lines = got.map((x) => { const c = BY_ID[x.id], R2 = RARITY[c.rarity];
+          return `<p><span style="color:${R2.color}">${R2.icon} ${R2.name}</span> · <b>${esc(c.name)}</b> · ${x.isNew ? "🆕 new" : x.unlocked ? "✌️ 2nd copy: now usable twice in your deck" : `spare copy, sells for 💎 ${sellPrice(x.id)}`}</p>`; }).join("");
+        if (best.rarity === "legendary") ctx.emote?.("cheer", { quiet: true });
+        say(best.rarity === "legendary" ? `A Legendary! ${best.name}. ${best.fact}` : `${best.name}: ${best.fact}`);
+        ui(`<div class="in-card">${lines}</div>
+          <div class="choices">${col(P()).packs.length ? `<button class="c main" type="button" id="df-more">🎁 Next pack (${col(P()).packs.length})</button>` : ""}<button class="c" type="button" id="df-col">📚 Collection and deck</button><button class="c" type="button" id="df-lobby">🎴 Back to the posters</button></div>`);
+        const m = $("df-more"); if (m) m.onclick = () => packs(" ");
+        $("df-col").onclick = () => collection(h); $("df-lobby").onclick = () => lobby(false);
+      };
+      const cl = $("df-col"); if (cl) cl.onclick = () => collection(chosen || pk?.house || choice().house); $("df-lobby").onclick = () => lobby(false);
+    }
+
+    // ---- the collection and your deck ----
+    function collection(house = choice().house, msg) {
+      clearReading(); cap("📚 Collection"); const deck = myDeck(P()), bad = deckErrors(P(), deck), cards = houseCards(house);
+      const inDeck = (id) => deck.filter((x) => x === id).length, extra = ALL_CARDS.reduce((a, c) => a + spare(P(), c.id) * sellPrice(c.id), 0);
+      tableEl.className = "table fate"; tableEl.innerHTML = `<div class="df-stage df-colbg"><div class="df-deckline"><b>🎴 My deck · ${deck.length}/${DECK_SIZE}</b>${bad.length ? ` <small>${esc(bad.join(" · "))}</small>` : " <small>✓ ready to play</small>"}</div>
+        <div class="df-deckrow">${[...new Set(deck)].map((id) => `<button class="df-mini" type="button" data-rm="${id}" title="Take out">${cardHtml(id, { small: true })}${inDeck(id) > 1 ? `<i>×${inDeck(id)}</i>` : ""}</button>`).join("")}</div></div>`;
+      say(typeof msg === "string" ? msg : `${HOUSES[house].emoji} ${HOUSES[house].name}: ${collected(P(), house)} of 50 collected. Tap a card to put it in your deck; tap one in the deck above to take it out.`);
+      const grid = cards.map((c) => { const n = owned(P(), c.id), R2 = RARITY[c.rarity];
+        if (!n) return `<div class="df-pick df-unk" title="${esc(R2.name)}: not found yet"><div class="df-card sm" style="--hc:${R2.color}"><b class="df-h">? ? ?</b><span class="df-tx" style="color:${R2.color}">${R2.icon} ${R2.name}</span></div></div>`;
+        return `<button class="df-pick${inDeck(c.id) ? " sel" : ""}" type="button" data-add="${c.id}" title="${esc(c.fact)}">${cardHtml(c.id, { small: true, extra: `<span class="df-own-n">${R2.icon} ×${n}${inDeck(c.id) ? ` · ${inDeck(c.id)} in deck` : ""}${n > 2 ? ` · 💎${sellPrice(c.id)} each spare` : ""}</span>` })}</button>`; }).join("");
+      ui(`<div class="cx-top">📚 ${collected(P())} / ${ALL_CARDS.length} cards · 🎁 ${col(P()).packs.length} packs · 💎 ${P().essence || 0}</div>
+        <div class="choices">${HOUSE_IDS.map((h) => `<button class="c${h === house ? " on main" : ""}" type="button" data-hc="${h}">${HOUSES[h].emoji} ${collected(P(), h)}/50</button>`).join("")}</div>
+        <div class="note">A 2nd copy lets you use a card twice in your deck. Copies past the 2nd sell for Essence: ${RARITIES.map((r) => `${r.icon} ${r.name} 💎${r.sell}`).join(", ")}.</div>
+        <div class="df-hand">${grid}</div>
+        <div class="choices"><button class="c" type="button" id="df-reset">📦 Start my deck from the ${esc(HOUSES[house].name)} starter</button><button class="c" type="button" id="df-sell" ${extra ? "" : "disabled"}>💎 Sell all spares (+${extra})</button></div>
+        <div class="choices"><button class="c main" type="button" id="df-use" ${bad.length ? "disabled" : ""}>🎪 Play with my deck</button><button class="c" type="button" id="df-packs">🎁 Packs (${col(P()).packs.length})</button><button class="c" type="button" id="df-lobby">🎴 Back to the posters</button></div>`);
+      $("ui").querySelectorAll("[data-hc]").forEach((b) => (b.onclick = () => { sfx.click(); collection(b.dataset.hc); }));
+      $("ui").querySelectorAll("[data-add]").forEach((b) => (b.onclick = () => { const id = b.dataset.add;
+        if (addToDeck(P(), id)) { sfx.place(0); saveProgress(); return collection(house, " "); }
+        sfx.unplace(); collection(house, myDeck(P()).length >= DECK_SIZE ? "Your deck is full at 20. Tap a card in the deck to take it out first." : `You may use ${usable(P(), id)} cop${usable(P(), id) > 1 ? "ies" : "y"} of ${BY_ID[id].name}.${usable(P(), id) < 2 ? " Find a 2nd copy in a pack to use it twice." : ""}`); }));
+      tableEl.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { removeFromDeck(P(), b.dataset.rm); sfx.unplace(); saveProgress(); collection(house, " "); }));
+      $("df-reset").onclick = () => { col(P()).deck = [...starterOf(house)]; saveProgress(); sfx.shuffle(); collection(house, `Your deck is now the ${HOUSES[house].name} starter. Swap in what you've found.`); };
+      $("df-sell").onclick = () => { const r = sellSpares(P()); saveProgress(); showStats(); if (r.cards) sfx.coins(); collection(house, r.cards ? `Sold ${r.cards} spare card${r.cards > 1 ? "s" : ""} for 💎 ${r.essence}.` : "Nothing spare to sell."); };
+      $("df-use").onclick = () => { choice().deck = "mine"; saveProgress(); lobby(false); };
+      $("df-packs").onclick = () => packs(); $("df-lobby").onclick = () => lobby(false);
+    }
+
     lobby(true);
   },
 };
 
 /** Codex page: performers met, Festivals won per level and hosts beaten. */
 export function fateCodex(p, esc) {
-  const r = fateOf(p), seen = new Set(r.seen);
-  return `<div class="note">🎴 Decks of Fate: ${r.plays} Festival${r.plays === 1 ? "" : "s"} · wins ${LEVELS.map((L) => `${L.name} ${r.wins[L.n] || 0}`).join(", ")} · ${seen.size} / ${PERFORMERS.length} performers met · ${GEAR.length} gear, ${SPELLS.length} Spells</div>
+  const r = fateOf(p), seen = new Set(r.seen), have = collected(p);
+  return `<div class="note">🎴 Decks of Fate: ${r.plays} Festival${r.plays === 1 ? "" : "s"} · wins ${LEVELS.map((L) => `${L.name} ${r.wins[L.n] || 0}`).join(", ")} · ${seen.size} / ${PERFORMERS.length} performers met · 📚 ${have} / ${ALL_CARDS.length} cards collected · 🎁 ${(r.packs || []).length} packs waiting</div>
     <div class="note">Hosts beaten: ${HOUSE_IDS.map((h) => `${HOUSES[h].emoji} ${esc(HOUSES[h].host)} ${r.beaten[h] ? "🏅".repeat(r.beaten[h]) : "·"}`).join(" · ")}</div>
     ${HOUSE_IDS.map((h) => `<div class="group">${HOUSES[h].emoji} ${esc(HOUSES[h].name)}</div><div class="chips">${PERFORMERS.filter((c) => c.house === h).map((c) => `<span title="${seen.has(c.id) ? esc(c.fact) : "Not met yet"}">${seen.has(c.id) ? "✓ " + esc(c.name) : "· ?"}</span>`).join("")}</div>`).join("")}`;
 }
