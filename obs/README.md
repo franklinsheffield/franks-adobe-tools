@@ -2,7 +2,7 @@
 
 A dock inside OBS that adds the Lab looks to any source (camera, game capture, a whole scene) and lets you switch looks and turn knobs live while you stream or record.
 
-Version 1.1 has six effects, in Lab order:
+Version 1.3 has six effects, in Lab order, and every one has the After Effects **Motion** controls:
 
 - **Dithers Lab**: halftone screens, ordered and blue-noise dither, ASCII, line art, modulation and pattern tiles, in mono, tonal, CMYK, RGB or a palette. 50 looks.
 - **Chroma Lab**: liquid chrome and photo chrome, with relief, horizon, bloom and grain. 11 looks.
@@ -35,6 +35,14 @@ Version 1.1 has six effects, in Lab order:
 - **Looks**: one click adds the effect (if needed) and applies the look.
 - **Controls**: every knob of the effect, live. Double-click a slider to reset it. Controls marked LIVE move over time (band speed, flicker, pulse, dither boil, chrome shimmer, ridge scroll, glitch speed). Long lists (screen, dither, glyph set, palette) are dropdowns.
 - **My looks**: save the current knobs under a name; apply or delete later. Saved looks stay on this computer.
+- **Motion (1.3)**: the same Motion group as the After Effects Lab effects, on every effect. Turn on *Animate*, then:
+  - *Speed* scales all movement, including the effect's own LIVE controls. *Loop* (frames) makes every periodic motion land on whole cycles, so a recording loops cleanly. *Seed* changes the random pattern; *Boil* re-rolls it every 1, 2, 3, 4, 6 or 12 frames.
+  - *Drift X / Y* and *Spin* move the effect's pattern (dots, dither grid, scanlines, blocks, streaks) over a still picture.
+  - *Pulse* and *Flicker* change the effect's brightness; *Jitter* shakes it.
+  - *Reveal* mixes the effect in (Fade, Wipe at any angle, Dissolve, Scan). REVEAL IN / REVEAL OUT run it over the seconds you set, like a transition.
+  - *Look B + Morph* blends every knob from the current look to Look B. MORPH TO B runs it over the seconds you set; press again to go back. Menus switch half way.
+  - Six presets: Still, Gentle drift, VHS shake, Heartbeat, Strobe, Slow reveal. *My looks* save the motion too; picking a built-in look keeps your motion.
+  - With Animate off the effect is exactly as in 1.2 and costs nothing extra.
 
 The filters are ordinary OBS filters ("Dithers Lab", "Halo Lab" and so on under *Filters* on the source), so they are saved with your scene collection and keep working with the dock closed.
 
