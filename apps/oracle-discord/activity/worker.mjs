@@ -14,6 +14,7 @@
 //   GET  /api/board-want  Bearer <access_token> -> { game }  (the game picked in the forum, opened once in #board-room; then forgotten)
 //   GET  /api/forum-game?channel=<thread id>  Bearer <access_token> -> { game }  (the ♟-board-room-games post the Activity was launched from)
 //   GET  /api/gateway  -> { connected, ready, messageContent }  (wakes the bot's Gateway listener: Essence gifts by text, gateway.mjs)
+//   GET/POST /api/fate/exchange  Bearer <access_token> { op: post|take|cancel|collect } -> the Decks of Fate Exchange board (src/fate/exchange.js)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
@@ -31,6 +32,7 @@ import { gameOfMessage, BOARD_WANT } from "../src/board-forum.js";
 import { join as wagerJoin, report as wagerReport, settle as wagerSettle, view as wagerView, recOf as wagerRec } from "./src/boardroom/wagers.js";
 import { rankOf } from "./src/game.js";
 import { BALANCE_GAMES, BALANCE_TTL, balanceEntry, balancePrefix, summarize } from "./src/boardroom/balance.js";
+import { freshBoard, xPost, xTake, xCancel, xExpire, xView } from "./src/fate/exchange.js";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
@@ -77,6 +79,33 @@ async function daily(req, env, game, url) {
     await env.PROFILES.put(key, JSON.stringify(doc), { expirationTtl: 60 * 60 * 24 * 8 });
   }
   return json(boardView(doc, me.id, day));
+}
+
+/** The Decks of Fate Exchange board: KV "fate:exchange" = the board, "fate:mail:<id>" = cards waiting for a member.
+ *  KV has no transactions: two members taking the same listing in the same instant could both succeed (a card is
+ *  duplicated, never lost). Low stakes for cards that cost nothing; a Durable Object is the fix if that ever matters. */
+async function fateExchange(req, env) {
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+  if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+  const me = await whoIs(token);
+  if (!me || !me.id) return json({ error: "sign in first" }, 401);
+  const doc = (await env.PROFILES.get("fate:exchange", "json")) || freshBoard(), now = Date.now();
+  const mailKey = (id) => "fate:mail:" + id, mailOf = async (id) => (await env.PROFILES.get(mailKey(id), "json")) || [];
+  const post = async (id, cards) => { if (!cards.length) return; const m = await mailOf(id); m.push(...cards); await env.PROFILES.put(mailKey(id), JSON.stringify(m.slice(-100))); };
+  const save = () => env.PROFILES.put("fate:exchange", JSON.stringify(doc));
+  for (const x of xExpire(doc, now)) await post(x.by, [{ id: x.give, why: "expired" }]);
+  if (req.method === "GET") return json({ ...xView(doc, me.id, now), mail: (await mailOf(me.id)).length });
+  if (req.method !== "POST") return json({ error: "GET or POST" }, 405);
+  const b = await req.json().catch(() => null) || {};
+  let out = {};
+  if (b.op === "post") { out = xPost(doc, me.id, me.global_name || me.username, b.give, b.want, now); if (!out.error) await save(); }
+  else if (b.op === "take") { out = xTake(doc, me.id, +b.lid); if (!out.error) { if (out.listing.want !== b.give) return json({ error: "that listing wants a different card" }, 409); await save(); await post(out.listing.by, [{ id: out.listing.want, why: "traded", from: String(me.global_name || me.username || "a collector").slice(0, 32) }]); } }
+  else if (b.op === "cancel") { out = xCancel(doc, me.id, +b.lid); if (!out.error) await save(); }
+  else if (b.op === "collect") { const m = await mailOf(me.id); if (m.length) await env.PROFILES.delete(mailKey(me.id)); out = { mail: m }; }
+  else return json({ error: "unknown op" }, 400);
+  if (out.error) return json(out, 409);
+  return json({ ...out, ...xView(doc, me.id, now) });
 }
 
 /** Star Party and meteor-watch counts: KV "party:star:<week>" / "party:meteor:<shower-year>" = { total, e }. */
@@ -380,6 +409,7 @@ export default {
     if (path === "/api/voice") return liveVoice(req, env);
     if (path.startsWith("/api/voice/")) return keptVoice(path, env);
     if (path.startsWith("/api/daily/")) return daily(req, env, path.slice(11), url);
+    if (path === "/api/fate/exchange") return fateExchange(req, env);
     if (path.startsWith("/api/party/")) return party(req, env, path.slice(11));
     if (path === "/api/wallet/grant") {
       if (req.method !== "POST") return json({ error: "POST only" }, 405);

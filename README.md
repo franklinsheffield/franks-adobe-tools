@@ -9,7 +9,7 @@ Eight Photoshop panels for branding, print and merch work. They all share one lo
 
 | Plugin | Version | What it does |
 |---|---|---|
-| Frank's Dithers Brew | 1.1 | Halftone, dither, line art, ASCII and print separations |
+| Frank's Dithers Brew | 1.1 | Halftone, dither, line art and print separations (ASCII is now ASCII Lab) |
 | Frank's Chrometone Brew | 1.1 | Liquid chrome, retro chrome type, 3D extrusion, glow |
 | Frank's Depthtone Brew | 1.0 | Contours, terraces and lit relief from brightness |
 | Frank's Mobglow Brew | 2.0 | Realistic dreamy glow and bloom |
@@ -128,8 +128,8 @@ The tools read the brightness and edges of your image, so strong, clean artwork 
 ## 5. The tools
 
 ### Frank's Dithers Brew
-**What:** turns artwork into halftone dots, dither patterns, line art (wave scan, engraving lines, contours, spiral, ripple, stipple, crosswave) or ASCII text. Output can be one ink or many: Tonal, Grade palettes, RGB or real CMYK plates. Extras include edge lines, DTF film prep, dot gain, misregister, speck clean-up and distress. There are 40 looks.
-**How:** pick **Halftone**, **Dither** or **ASCII**, then click an algorithm in the thumbnail strip and pick a colour mode. Prepare the image in the **Image** card (levels, sharpen, noise, haze, invert) and fine-tune with the **Tune** card (threshold, strength, direction, spacing). Set the DPI for print, then click **Apply**. You get one layer per ink.
+**What:** turns artwork into halftone dots, dither patterns, line art (wave scan, engraving lines, contours, spiral, ripple, stipple, crosswave). ASCII moved to its own plugin, ASCII Lab. Output can be one ink or many: Tonal, Grade palettes, RGB or real CMYK plates. Extras include edge lines, DTF film prep, dot gain, misregister, speck clean-up and distress. There are 40 looks.
+**How:** pick **Halftone** or **Dither**, then click an algorithm in the thumbnail strip and pick a colour mode. Prepare the image in the **Image** card (levels, sharpen, noise, haze, invert) and fine-tune with the **Tune** card (threshold, strength, direction, spacing). Set the DPI for print, then click **Apply**. You get one layer per ink.
 **Best pictures:** high-contrast photos and black and white art. Use a transparent PNG for DTF or screen print.
 
 ### Frank's Chrometone Brew

@@ -7,7 +7,10 @@ const { execFileSync } = require("child_process");
 const assert = require("assert");
 const ROOT = path.resolve(__dirname, "..");
 let failed = 0;
+// TEST_ONLY=<text>: run only the tests whose name contains <text> (re-running failures)
+const ONLY = process.env.TEST_ONLY || "";
 async function t(name, fn) {
+  if (ONLY && !name.includes(ONLY)) return;
   try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").join("\n     ")); }
 }
 
@@ -108,13 +111,13 @@ async function t(name, fn) {
     assert.strictEqual(lb.textContent, "Hide looks", "look previews show by default");
     await P.settle(2500);
     const imgs = d.querySelectorAll(".lookgrid img");
-    assert.strictEqual(imgs.length, 52);   // 40 + 12 Dithers 3.0 looks
+    assert.strictEqual(imgs.length, 45);   // 40 + 12 Dithers 3.0 looks - 7 ASCII looks (moved to ASCII Lab)
     assert.ok([...imgs].filter((i) => /^data:image\/png/.test(i.getAttribute("src"))).length >= 20, "look thumbnails render");
-    imgs[32].parentNode.dispatchEvent(new P.window.Event("click"));
+    imgs[26].parentNode.dispatchEvent(new P.window.Event("click"));
     assert.strictEqual(st().algo.dither, "wavescan");
   });
 
-  await t("Dithers Brew panel matches the golden fingerprint (UI, 32 v1.0 presets unchanged + 8 Line Art, Apply)", () => {
+  await t("Dithers Brew panel matches the golden fingerprint (UI, 26 v1.0 presets unchanged + 8 Line Art, Apply; ASCII looks moved to ASCII Lab)", () => {
     const outp = execFileSync(process.execPath, [path.join(__dirname, "fingerprint.js"), path.join(ROOT, "plugins/dithers-brew")], { encoding: "utf8", env: process.env, timeout: 300000 });
     const got = JSON.parse(outp), want = JSON.parse(fs.readFileSync(path.join(__dirname, "dithers-brew.golden.json"), "utf8"));
     assert.deepStrictEqual(got, want);
@@ -327,6 +330,7 @@ async function t(name, fn) {
   await require("./brand.js")(t);
   await require("./upgrades3.js")(t);
   await require("./ascii3.js")(t);
+  await require("./ascii-lab.js")(t);
   await require("./premiere-console.js")(t);
   await require("./ae-uxp-console.js")(t);
   await require("./obs.js")(t);

@@ -30,6 +30,7 @@
 //  GET  /api/studio/<id>/streams                                        X-Host-Key   {rev, people:[{room,name,list}]} every guest's accounts
 //  POST /api/studio/<id>/streams/status  {status:{room:{id:state}}}     X-Host-Key   shown on each guest's page
 //  POST /api/studio/<id>/live            {on, chat:[{platform,channel}]} X-Host-Key  show live: read comments from every account
+//  GET  /api/studio/<id>/feed                                          X-Host-Key   comments feed health per source
 //  GET  messages?...&c=N also returns comments after N and streamsRev.
 // Guests send {type:"streams", list:[{id,name,platform,server,key,chat,on}]} (up to 10).
 // Guests send {type:"state", hand, sharing} and {type:"control", action, value}
@@ -90,7 +91,7 @@ export default {
       }
       const id = parts[2];
       const action = parts.slice(3).join("/");
-      if (!ROOM_RE.test(id || "") || !["guests", "messages", "mute", "clear", "lobby", "lobby/admit", "lobby/decline", "qr", "stage", "streams", "streams/status", "live"].includes(action))
+      if (!ROOM_RE.test(id || "") || !["guests", "messages", "mute", "clear", "lobby", "lobby/admit", "lobby/decline", "qr", "stage", "streams", "streams/status", "live", "feed"].includes(action))
         return json({ error: "not found" }, 404);
       const init = { method: request.method, headers: { "x-host-key": request.headers.get("x-host-key") || "" } };
       if (request.method === "POST") init.body = await request.text();

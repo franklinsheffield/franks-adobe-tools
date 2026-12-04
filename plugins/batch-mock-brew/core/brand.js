@@ -3,7 +3,7 @@
 // plugins/<tool>/brand.js. SUITE is the line under every panel; the suite's final
 // name is still open, so change it here only.
 const SUITE = "Lab suite";
-const LABS = ["Chroma", "Depth", "Halo", "Scanline", "Dithers", "Decompressor", "Paint", "Batch Mock", "Font", "Worlds"];
+const LABS = ["Chroma", "Depth", "Halo", "Scanline", "Dithers", "Decompressor", "Paint", "Batch Mock", "Font", "Worlds", "ASCII"];
 // Plugins named without "Lab" (Frank 2026-12-04: Mobglow / Halo Lab became plain "Glow").
 const PLAIN = ["Glow"];
 // A result group is "<layer> - <Tool> Lab - <look>" (3.0), "<layer> - Glow - <look>" (4.0) or "<layer> - Frank's <Tool> Brew - <look>" (older docs).

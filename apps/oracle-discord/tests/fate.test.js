@@ -110,12 +110,13 @@ test("rarity: 28 Common (incl. the 20 starter cards), 11 Uncommon, 8 Rare, 3 han
   assert.equal(STARTER.size, 100);
 });
 
-test("the full tarot deck: 56 minor Twists, one per show, printed as a table rule", () => {
+test("launch tarot = 22 Major Arcana only; the 56 minor Twists wait for the expansion", () => {
+  { const g0 = newFestival({ seed: 8 }); assert.equal(g0.minors, undefined); assert.equal(g0.twist, undefined); }
   assert.equal(MINORS.length, 56); assert.equal(new Set(MINORS.map((m) => m.id)).size, 56);
   const ace = MINORS.find((m) => m.name === "Ace of Wands"); assert.deepEqual(twistMod(ace, "you", 0, null, false), { w: 1 }); assert.equal(twistMod(ace, "you", 1, null, false), null);
   const king = MINORS.find((m) => m.name === "King of Swords"); assert.deepEqual(twistMod(king, "ai", 2, null, true), { w: -1 }); assert.equal(twistMod(king, "ai", 2, null, false), null);
   const cups = MINORS.find((m) => m.name === "Queen of Cups"); assert.deepEqual(twistMod(cups, "you", 2, "you", false), { w: 2, p: 2 }); assert.equal(twistMod(cups, "ai", 2, "you", false), null);
-  const g = newFestival({ seed: 8 }); const seen = new Set([g.twist]); for (let i = 0; i < 6; i++) { g.phase = "scored"; nextShow(g); if (g.twist) seen.add(g.twist); }
+  const g = newFestival({ seed: 8, minors: true }); const seen = new Set([g.twist]); for (let i = 0; i < 6; i++) { g.phase = "scored"; nextShow(g); if (g.twist) seen.add(g.twist); }
   assert.ok(seen.size >= 6, "a fresh Twist each show");
 });
 
@@ -150,4 +151,73 @@ test("your deck: 20 cards, 10+ performers, at most 4 Spells, copies limited by w
   const fresh = ALL_CARDS.find((c) => !STARTER.has(c.id)).id; assert.match(deckErrors(p, [...d.slice(0, 19), fresh]).join(), /you may use 0/);
   const spells = ALL_CARDS.filter((c) => c.type === "spell" && STARTER.has(c.id)).slice(0, 5).map((c) => c.id); assert.match(deckErrors(p, [...d.filter((id) => BY_ID[id].type !== "spell").slice(0, 15), ...spells]).join(), /at most 4 Spells/);
   const g = newFestival({ youCards: [...d], ai: "observatory", seed: 3 }); assert.equal(g.you.deck.length, 20);
+});
+
+// ---- Phases 3-5: trading, friends, the Exchange, the Daily Festival ----
+import { tradeable, tradeList, tradesLeft, giveCards, receiveCards, applyTrade, giveError, freshDeal, setOffer, acceptDeal, agreed, heldOf, TRADES_A_DAY, HOLD_MS } from "../activity/src/fate/trade.js";
+import { freshBoard, xPost, xTake, xCancel, xExpire, xView, MAX_OPEN } from "../activity/src/fate/exchange.js";
+import { viewFor, friendMove, friendAdvance, swapSides, settleFriend, dailyMatch, dailyScore } from "../activity/src/fate/logic.js";
+import { deckShapeErrors } from "../activity/src/fate/collection.js";
+import { PARTY_ROOMS } from "../activity/src/party/hub.js";
+import { DAILY_ROOMS } from "../activity/src/scene.js";
+
+test("trading: only pack copies, card for card, 10 a day, received cards held 24 hours", () => {
+  const T0 = Date.parse("2026-12-04T12:00:00Z"), p = {}, q = {}, a = houseCards("alchemist")[30].id, b = houseCards("parlour")[30].id, st = starterOf("oracle")[0];
+  assert.equal(tradeable(p, st, T0), 0, "starter copies never trade");
+  col(p).cards[a] = 2; col(q).cards[b] = 1;
+  assert.deepEqual(tradeList(p, T0), [{ id: a, n: 2 }]);
+  assert.match(applyTrade(p, [a, a], [b], T0).error, /card for card/);
+  assert.equal(applyTrade(p, [a], [b], T0).ok, true); assert.equal(applyTrade(q, [b], [a], T0).ok, true);
+  assert.equal(col(p).cards[a], 1); assert.equal(col(p).cards[b], 1); assert.equal(heldOf(p, b, T0), 1);
+  assert.equal(tradeable(p, b, T0), 0, "held for 24 hours"); assert.match(giveError(p, [b], T0), /held/);
+  assert.equal(tradesLeft(p, T0), TRADES_A_DAY - 1);
+  col(p).cards[a] = 50; for (let i = 0; i < 9; i++) assert.equal(giveCards(p, [a], T0).ok, true);
+  assert.match(giveCards(p, [a], T0).error, /trades today/);
+  assert.equal(tradeable(p, b, T0 + HOLD_MS + 1), 1, "the hold ends"); assert.equal(tradesLeft(p, T0 + HOLD_MS + 1), TRADES_A_DAY, "a new day");
+  // trading away a card your deck uses takes it out of the deck
+  const r = {}, id = houseCards("oracle").find((c) => !STARTER.has(c.id) && c.type === "performer").id; col(r).cards[id] = 1; col(r).deck = [...starterOf("oracle").slice(0, 19), id];
+  assert.equal(giveCards(r, [id], T0).removed, 1); assert.equal(col(r).deck.length, 19);
+});
+
+test("the table deal: same number each way, both accept, any change clears both", () => {
+  const a = houseCards("alchemist")[30].id, b = houseCards("parlour")[30].id;
+  let d = setOffer(freshDeal(), "h", [a]); d = acceptDeal(d, "h"); assert.equal(d.ok.h, false, "nothing to accept yet");
+  d = setOffer(d, "g", [b]); d = acceptDeal(d, "h"); assert.equal(agreed(d), false); d = acceptDeal(d, "g"); assert.equal(agreed(d), true);
+  d = setOffer(d, "g", [b, b]); assert.equal(agreed(d), false); assert.deepEqual(d.ok, { h: false, g: false });
+});
+
+test("the Exchange board: post, take, cancel, 3 open each, listings expire after 14 days", () => {
+  const doc = freshBoard(), T0 = 1e12, a = houseCards("alchemist")[30].id, b = houseCards("parlour")[30].id;
+  assert.match(xPost(doc, "u1", "Ada", a, a, T0).error, /differ/); assert.match(xPost(doc, "u1", "Ada", "nope", b, T0).error, /unknown/);
+  const l = xPost(doc, "u1", "Ada", a, b, T0).listing; assert.equal(l.lid, 1);
+  for (let i = 1; i < MAX_OPEN; i++) xPost(doc, "u1", "Ada", a, b, T0);
+  assert.match(xPost(doc, "u1", "Ada", a, b, T0).error, /at most/);
+  assert.match(xTake(doc, "u1", 1).error, /own/); assert.equal(xView(doc, "u2", T0).list.length, 3); assert.equal(xView(doc, "u1", T0).list[0].mine, true);
+  assert.equal(xTake(doc, "u2", 1).listing.give, a); assert.match(xTake(doc, "u3", 1).error, /gone/);
+  assert.match(xCancel(doc, "u2", 2).error, /no such/); assert.equal(xCancel(doc, "u1", 2).listing.lid, 2);
+  assert.equal(xExpire(doc, T0 + 15 * 864e5).length, 1); assert.equal(doc.list.length, 0);
+  const src = readFileSync(new URL("../activity/worker.mjs", import.meta.url), "utf8"); assert.match(src, /\/api\/fate\/exchange/);
+});
+
+test("a Festival with a friend: both ready to move on, each sees only their own side", () => {
+  const g = newFestival({ seed: 11, you: "alchemist", ai: "scriptorium", level: 2, days: 2 });
+  assert.equal(friendMove(g, "you", { a: "ready" }), "stage all three slots first");
+  for (const s of ["you", "ai"]) { assert.equal(friendMove(g, s, { a: "auto" }), "ok"); }
+  assert.equal(friendMove(g, "you", { a: "ready" }), "ok"); assert.equal(friendAdvance(g), null, "waits for both");
+  assert.match(friendMove(g, "you", { a: "auto" }), /ready/); assert.equal(friendMove(g, "you", { a: "unready" }), "ok"); friendMove(g, "you", { a: "ready" });
+  const v = viewFor(g, "ai"); assert.equal(v.you.house, "scriptorium"); assert.equal(v.ai.house, "alchemist");
+  assert.ok(v.ai.hand.every((x) => x === null)); assert.ok(v.ai.stage.every((c) => !c || c.id === null)); assert.ok(v.you.stage.filter(Boolean).every((c) => c.id));
+  friendMove(g, "ai", { a: "ready" }); assert.deepEqual(friendAdvance(g), { step: "curtain" }); assert.equal(g.phase, "reveal");
+  let n = 0; while (g.phase !== "over" && n++ < 200) { for (const s of ["you", "ai"]) { if (g.phase === "break") friendMove(g, s, { a: "auto" }); friendMove(g, s, { a: "ready" }); } friendAdvance(g); }
+  assert.equal(g.phase, "over"); assert.equal(g.history.length, 6);
+  const w = viewFor(g, "ai"); assert.equal(w.over.laurels.you, g.over.laurels.ai); assert.deepEqual(swapSides({ you: 1, w: "ai" }), { ai: 1, w: "you" });
+  const p = {}, r = settleFriend(p, viewFor(g, "you")); assert.ok(r.xp > 0); assert.equal(room(p).friendPlays, 1); assert.equal((room(p).packs || []).length, 0, "no packs between friends");
+  assert.deepEqual(deckShapeErrors(houseDeck("oracle", "starter")), []); assert.ok(deckShapeErrors(["x"]).length);
+  assert.ok(PARTY_ROOMS.includes("fate"));
+});
+
+test("the Daily Festival: the same matchup for everyone today, scored by Laurels and seats", () => {
+  for (const seed of [1, 2, 3, 99, 123456, 2 ** 31 - 1]) { const m = dailyMatch(seed); assert.ok(HOUSE_IDS.includes(m.you) && HOUSE_IDS.includes(m.ai) && m.you !== m.ai); assert.deepEqual(dailyMatch(seed), m); }
+  const g = { you: { laurels: 4, seats: 20 }, over: { winner: "you" } }; assert.equal(dailyScore(g), 650);
+  assert.ok(DAILY_ROOMS.includes("fate"));
 });

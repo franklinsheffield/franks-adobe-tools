@@ -51,7 +51,7 @@ export function stageHtml(g, { look = {}, hostName = "Host", hostEmoji = "🔮",
   const T = { you: totals(g, "you"), ai: totals(g, "ai") };
   const slot = (s, i) => { const c = g[s].stage[i], sp = g[s].spells.filter((x) => x.slot === i), mine = s === "you";
     const flash = fx && fx.slot === i ? ` fx-${fx.kind}` : "", deb = g[s === "you" ? "ai" : "you"].debunks.includes(i) ? `<span class="df-deb" title="Debunk called on this card">🔍</span>` : "";
-    const sb = sp.length ? `<span class="df-spell" title="${esc(sp.map((x) => BY_ID[x.id].name).join(", "))}">✨${sp.length > 1 ? sp.length : ""}${mine || c?.shown ? " " + esc(BY_ID[sp[0].id].name) : ""}</span>` : "";
+    const sb = sp.length ? `<span class="df-spell" title="${mine || c?.shown ? esc(sp.map((x) => BY_ID[x.id]?.name || "a Spell").join(", ")) : "A Spell, face down"}">✨${sp.length > 1 ? sp.length : ""}${(mine || c?.shown) && BY_ID[sp[0].id] ? " " + esc(BY_ID[sp[0].id].name) : ""}</span>` : "";
     let face;
     if (!c) face = `<div class="df-empty">${SLOT_NAMES[i]}</div>`;
     else if (c.shown) face = cardHtml(c.id, { n: numbers(g, s, i), inst: c });
@@ -161,4 +161,8 @@ html.lite .df-curtain,html.lite .df-deb,html.lite .df-event,.df-stage.lite .df-c
 @media (max-width:520px){.df-packrow{grid-template-columns:repeat(3,1fr)}}
 @media (prefers-reduced-motion: reduce){.df-stage *{animation:none!important}}
 @media (max-width:520px){.df-mid{flex-direction:column;align-items:center}.df-event{width:100%;max-width:260px}.df-row,.df-mid,.df-top{margin-left:3%;margin-right:3%}.df-curtain{width:3%}.df-card .df-h{font-size:9.5px}}
+.df-xlist{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto;margin:6px 0}
+.df-xrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;border:1px solid #fff2;border-radius:8px;background:#0003}
+.df-xrow small{opacity:.7}
+.choices.col label select{max-width:100%;margin-left:6px}
 `;

@@ -4,9 +4,7 @@
 // ======================================================================
 const Engine = require("./js/engine.js");
 const { DEFAULTS, PRESETS, merge, clone, normAscii } = require("./js/state.js");
-const ASCII3 = require("./js/ascii3.js");
 const { PALETTES, TONEMAPS } = require("./js/palettes.js");
-const ASCII = require("./js/ascii.js");
 // shared suite core (synced from /shared by tools/sync-core.js)
 const PNG = require("./core/png.js");
 const PS = require("./core/ps-io.js");
@@ -40,25 +38,10 @@ let deck = null;
 // Colour Deck state (shared suite colour control); states set from outside may lack it
 const D = () => (state.deck && typeof state.deck === "object" ? state.deck : (state.deck = Colour.normalize(state.deck)));
 // ink layers recoloured, or one Colour Deck layer read from the print on white paper
-// ASCII glyph colour modes that take their colours FROM the deck (the deck is then not laid on top)
-const DECK_FEEDS = ["match", "tone", "across", "bands", "overlap"];
-const deckFeedsGlyphs = () => state.engine === "ascii" && state.ascii && DECK_FEEDS.includes(state.ascii.glyph);
-// the deck's colours as a ramp for the ASCII colour modes: gradient stops at their positions,
-// any other mode's colours dark -> light, evenly spaced. null = deck off (engine uses the inks).
-function deckRamp() {
-  const C = D();
-  if (!Colour.active(C)) return null;
-  if (C.mode === "gradient" && C.grad && C.grad.stops) return C.grad.stops.map((x) => ({ c: Colour.hexToRgb(x.c), p: (+x.p || 0) / 100 }));
-  const cs = Colour.colours(C).map(Colour.hexToRgb).sort((a, b) => (a[0] * 0.299 + a[1] * 0.587 + a[2] * 0.114) - (b[0] * 0.299 + b[1] * 0.587 + b[2] * 0.114));
-  return cs.map((c, k) => ({ c, p: cs.length > 1 ? k / (cs.length - 1) : 0 }));
-}
-const withRamp = (P) => (P.engine === "ascii" && DECK_FEEDS.includes(P.ascii && P.ascii.glyph) ? Object.assign(P, { ascii: Object.assign({}, P.ascii, { ramp: deckRamp() }) }) : P);
 function withDeck(res) {
   const C = D();
-  if (!Colour.active(C) || deckFeedsGlyphs()) return res;
-  // ASCII 3.0 Glyph colour "Colour Deck": the deck recolours the glyph ink layers
-  const inks = C.inks || (state.engine === "ascii" && state.ascii && state.ascii.glyph === "deck");
-  return inks ? recolourInks(res, C) : addDeckLayer(res, C, Engine, null, "white");
+  if (!Colour.active(C)) return res;
+  return C.inks ? recolourInks(res, C) : addDeckLayer(res, C, Engine, null, "white");
 }
 
 const refs = {};
@@ -187,26 +170,8 @@ function sphereSrc(n) {
   return { w: n, h: n, c: 4, data };
 }
 const thumbCache = {};
-// ASCII 3.0 algorithm tiles: each one a live sample of that algorithm on the sphere
-function asciiTile(id) {
-  return () => {
-    const key = "a3:" + id;
-    if (thumbCache[key] == null) {
-      try {
-        const N = 64, src = sphereSrc(N), n = N * N, lum = new Uint8Array(n), demand = new Uint8Array(n);
-        for (let i = 0; i < n; i++) { const p = i * 4; lum[i] = Math.round(0.299 * src.data[p] + 0.587 * src.data[p + 1] + 0.114 * src.data[p + 2]); demand[i] = 255 - lum[i]; }
-        const m = ASCII3.render(demand, N, N, { algo: id, font: "classic", cell: 8, set: "classic", text: id === "weight" ? "O" : "FRANK", seed: 1, lum, edgeAmt: id === "edge" ? 0.7 : 0 });
-        const rgb = new Uint8Array(n * 3);
-        for (let i = 0; i < n; i++) rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = m[i] ? 10 : 245;
-        thumbCache[key] = PNG.dataURL(rgb, N, N, 3);
-      } catch (e) { thumbCache[key] = ""; }
-    }
-    return thumbCache[key];
-  };
-}
 function algoList(engine) {
   if (engine === "halftone") return Engine.SCREENS;
-  if (engine === "ascii") return ASCII.ASCII_SETS;
   return Engine.DITHERS;
 }
 // scrolling strip of rendered thumbnails; click picks the algorithm
@@ -226,7 +191,7 @@ function algoStrip() {
     for (const o of nodes) {
       const key = engine + ":" + o.a.id;
       if (!thumbCache[key]) {
-        const P = merge(DEFAULTS, { engine, algo: { [engine]: o.a.id }, mode: "mono", lpi: 30, pixel: engine === "dither" && o.a.id !== "stipple" ? 1 : 1, ascii: { size: 1 }, tune: { spacing: 4 } });
+        const P = merge(DEFAULTS, { engine, algo: { [engine]: o.a.id }, mode: "mono", lpi: 30, pixel: engine === "dither" && o.a.id !== "stipple" ? 1 : 1, tune: { spacing: 4 } });
         P.ppi = 300; P.scale = 1; P.view = state.view; P.out = state.out;
         try {
           const res = await Engine.render(src, P, {});
@@ -374,8 +339,6 @@ function updateInfo() {
   } else if (state.engine === "dither") {
     lines.push("Scale " + state.pixel + "x: dot " + state.pixel + " px = " + mm(state.pixel).toFixed(2) + " mm at " + Math.round(ppi) + " PPI" + (state.out.dpi > 0 ? " (DPI override)" : "") + ".");
     if (mm(state.pixel) < 0.5 && state.fx.dtf.on) lines.push("Warning: dots under 0.5 mm may not hold on DTF film.");
-  } else {
-    lines.push("Character cell " + (state.ascii.size * 6) + " x " + (state.ascii.size * 8) + " px (" + mm(state.ascii.size * 6).toFixed(2) + " mm wide).");
   }
   if (ppi < 300) lines.push((state.out.dpi > 0 ? "Output is " : "Document is ") + Math.round(ppi) + " PPI. Print and DTF work best at 300+.");
   if (docCache.demo) lines.push("No document open: showing the built-in demo image.");
@@ -416,14 +379,13 @@ async function previewOnce() {
 
 async function previewFrame(src, scale, ppi, quick) {
   const t0 = Date.now();
-  const P = withRamp(Object.assign({}, state, { ppi: effPpi(ppi), scale }));
+  const P = Object.assign({}, state, { ppi: effPpi(ppi), scale });
   const res = await Engine.render(src, P, { yield: tick });
   const dtf = state.fx.dtf;
   const bgType = state.view.bg;
   const bg = (dtf.on && dtf.view === "garment") ? { type: "garment", color: Engine.hexToRgb(dtf.garment) } : { type: bgType };
   let rgb;
-  if (deckFeedsGlyphs()) rgb = Engine.composite(res, bg);
-  else if (D().inks && Colour.active(D())) rgb = Engine.composite(withDeck(res), bg);
+  if (D().inks && Colour.active(D())) rgb = Engine.composite(withDeck(res), bg);
   else { rgb = Engine.composite(res, bg); applyDeckPreview(rgb, res, D(), Engine, null, bgType, "white"); }
   if (Blend.active(state.blend)) rgb = Blend.preview(Engine, withDeck(res), src, state.blend);   // as the group will look over the picture
   lastShown = { rgb, w: res.w, h: res.h, before: IM.composite({ w: res.w, h: res.h, layers: [], overSource: true }, { type: bgType }, src) };
@@ -437,7 +399,7 @@ async function previewFrame(src, scale, ppi, quick) {
   updateInfo();
   const notes = res.notes && res.notes.length ? "  |  " + res.notes.join("; ") : "";
   if (refs.scrL) {
-    const algo = state.engine === "ascii" ? "ASCII " + state.algo.ascii : (algoList(state.engine).find((a) => a.id === state.algo[state.engine]) || {}).name || "";
+    const algo = (algoList(state.engine).find((a) => a.id === state.algo[state.engine]) || {}).name || "";
     refs.scrL.textContent = ("CH1  " + state.mode + "  " + String(algo).replace(/ \(.*\)$/, "")).toUpperCase();
     refs.scrR.textContent = res.w + " x " + res.h + " PX" + (quick ? "  LIVE" : "");
   }
@@ -503,7 +465,7 @@ async function applyNow() {
     for (const t of targets) {
       setStatus("Reading pixels " + (done + 1) + "/" + targets.length + "...");
       const r = await PS.readSource(doc, t, { kind: "full" });
-      const P = withRamp(Object.assign({}, state, { ppi: effPpi(r.ppi), scale: 1 }));
+      const P = Object.assign({}, state, { ppi: effPpi(r.ppi), scale: 1 });
       const res0 = await Engine.render(r.src, P, {
         yield: tick,
         progress: (i, n, name) => setStatus("Rendering " + (done + 1) + "/" + targets.length + ": " + name + " (" + (i + 1) + "/" + n + ")...")
@@ -511,8 +473,7 @@ async function applyNow() {
       const res = withDeck(res0);
       setStatus("Writing layers...");
       const label = state.engine === "halftone" ? Engine.SCREENS.find((s) => s.id === state.algo.halftone).name
-        : state.engine === "dither" ? Engine.DITHERS.find((s) => s.id === state.algo.dither).name
-        : "ASCII " + state.algo.ascii;
+        : Engine.DITHERS.find((s) => s.id === state.algo.dither).name;
       const base = t.kind === "layer" ? (t.layer.name + " - ") : "";
       const warnings = await PS.writeResult(doc, res, {
         origin: r.origin,
@@ -549,6 +510,7 @@ function applyPatch(p) {
   preSig = preKey();
   lookBase = clone(state);
   touch();
+  if (state.asciiMoved) { delete state.asciiMoved; setStatus("ASCII looks now live in ASCII Lab. This look opened as Halftone."); }
 }
 function stateForSave() {
   const s = clone(state);
@@ -647,7 +609,7 @@ function build(root) {
 
   // ---- effect type toggles
   root.appendChild(card("Effect type", [
-    segGroup("engine", [{ v: "halftone", l: "Halftone", t: "Dots, lines, rings at a real LPI and angle" }, { v: "dither", l: "Dither", t: "Pixel diffusion / ordered / noise" }, { v: "ascii", l: "ASCII", t: "Characters from a built-in pixel font" }], "big"),
+    segGroup("engine", [{ v: "halftone", l: "Halftone", t: "Dots, lines, rings at a real LPI and angle" }, { v: "dither", l: "Dither", t: "Pixel diffusion / ordered / noise" }], "big"),
     el("div", { class: "lbl3", text: "Colour mode" }),
     segGroup("mode", [{ v: "mono", l: "Mono" }, { v: "tonal", l: "Tonal" }, { v: "grade", l: "Grade" }, { v: "rgb", l: "RGB" }, { v: "cmyk", l: "CMYK" }], "big")
   ]));
@@ -666,50 +628,7 @@ function build(root) {
     (function () { const r = segGroup("resample", [{ v: "pixel", l: "Pixel edges" }, { v: "smooth", l: "Smooth edges" }]); const w = row("Resample", r); showIf(w, () => (state.pixel || 1) > 1); return w; })()
   ]);
   showIf(diBox, () => state.engine === "dither");
-  const customRow = textRow("Characters", "ascii.custom", "e.g. FRANK 01");
-  showIf(customRow, () => state.algo.ascii === "custom");
-  const keepRow = checkRow("Keep my order (light to dark)", "ascii.keepOrder");
-  showIf(keepRow, () => state.algo.ascii === "custom");
-  const textRowEl = textRow("Text", "ascii.text", "text to tile");
-  showIf(textRowEl, () => ["text", "weight"].indexOf(state.ascii.algo) >= 0);
-  // ASCII 3.0: 20 algorithms in 4 groups of 5 (live sample tiles), font, size, spacing, invert, glyph colour
-  const algoGrids = ASCII3.GROUPS.map((g) => {
-    const opts = ASCII3.ALGOS.filter((a) => a.g === g).map((a) => ({ v: a.id, l: a.n, img: asciiTile(a.id) }));
-    return el("div", { class: "agroup" }, [el("div", { class: "lbl3", text: g }),
-      ui.grid("ascii.algo", opts, { cls: "ascii20", after: (v) => { state.ascii.textMode = v === "text"; } })]);
-  });
-  const edgeRow = sliderRow("Edge glyphs", "ascii.edge", 0, 100, 1, "%");
-  showIf(edgeRow, () => ["luma", "equal", "ordered", "bluenoise", "glitch", "edge"].indexOf(state.ascii.algo) >= 0);
-  const seedRow = ui.stepper("Seed", "ascii.seed", 1, 9999, 1, "");
-  showIf(seedRow, () => ["bluenoise", "glitch", "rain"].indexOf(state.ascii.algo) >= 0);
-  // Glyph colour (Frank 2026-11-24): colour is part of every algorithm. Palette match / Gradient by tone /
-  // Gradient across / Tone bands take their colours from the Colour Deck (palette, gradient, tone map, inks).
-  const glyphRow = selectRow("Glyph colour", "ascii.glyph", [
-    { v: "ink", l: "Ink" }, { v: "cell", l: "Cell colour (photo)" }, { v: "match", l: "Palette match" },
-    { v: "tone", l: "Gradient by tone" }, { v: "across", l: "Gradient across" }, { v: "bands", l: "Tone bands (layer per colour)" }, { v: "overlap", l: "Gradient bands (overlapping)" },
-    { v: "deck", l: "Colour Deck on top" }]);
-  const gangleRow = ui.angle("Gradient angle", "ascii.gangle", 0, 360, 1);
-  showIf(gangleRow, () => state.ascii.glyph === "across");
-  const revRow = checkRow("Reverse gradient", "ascii.reverse");
-  showIf(revRow, () => state.ascii.glyph === "overlap");
-  const glyphNote = el("div", { class: "hint" });
-  bind(() => {
-    const feeds = DECK_FEEDS.indexOf(state.ascii.glyph) >= 0;
-    glyphNote.style.display = feeds ? "" : "none";
-    glyphNote.textContent = Colour.active(D()) ? "Colours come from the Colour Deck (" + Colour.label(D()) + ")." : "Colours come from the inks. Turn on the Colour Deck to use a palette or gradient.";
-  });
-  const asBox = el("div", {}, algoGrids.concat([
-    selectRow("Font", "ascii.font", ASCII3.FONTS.map((f) => ({ v: f.id, l: f.name }))),
-    ui.stepper("Size", "ascii.cell", 4, 96, 1, "px"),
-    selectRow("Character set", "algo.ascii", ASCII.ASCII_SETS.map((s) => ({ v: s.id, l: s.name }))),
-    customRow, keepRow,
-    ui.stepper("Spacing", "ascii.spacing", 0, 8, 1, "px"),
-    edgeRow, seedRow,
-    checkRow("Invert (light glyphs on dark)", "ascii.invert"),
-    glyphRow, gangleRow, revRow, glyphNote,
-    textRowEl
-  ]));
-  showIf(asBox, () => state.engine === "ascii");
+  // ASCII moved to its own plugin, ASCII Lab (Frank 2026-12-04)
   const printRow = el("div", { class: "row wrap" }, [
     el("span", { class: "lbl", text: "Print" }),
     pill("DTF", "fx.dtf.on", null, "DTF film: knock out the garment colour"),
@@ -723,7 +642,7 @@ function build(root) {
       return sel;
     })()
   ]);
-  const engineCard = card("Engine", [algoStrip(), htBox, diBox, asBox, printRow]);
+  const engineCard = card("Engine", [algoStrip(), htBox, diBox, printRow]);
 
   // ---- tune: only the controls the chosen algorithm uses
   const dirRow = segGroup("tune.direction", [{ v: "h", l: "Horiz" }, { v: "v", l: "Vert" }, { v: "d", l: "Diag" }, { v: "r", l: "Radial" }]);

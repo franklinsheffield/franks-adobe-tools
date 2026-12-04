@@ -149,6 +149,11 @@ export class CommentFeed {
     this.yt = new Map(); // source key -> { chatId, pageToken, nextAt, tries, note }
     this.buffer = [];
     this.flushing = null;
+    this.status = {}; // source key -> { state, lines, comments, error, at } (GET /feed)
+  }
+
+  mark(key, patch) {
+    this.status[key] = { ...(this.status[key] || { lines: 0, comments: 0 }), ...patch, at: Date.now() };
   }
 
   get storage() {
@@ -208,18 +213,36 @@ export class CommentFeed {
   }
 
   async openTwitch(s) {
-    const ws = await openSocket("https://irc-ws.chat.twitch.tv/");
+    this.mark(s.key, { state: "connecting" });
+    let ws;
+    try {
+      ws = await openSocket("https://irc-ws.chat.twitch.tv/");
+    } catch (e) {
+      this.mark(s.key, { state: "error", error: String(e.message || e) });
+      throw e;
+    }
     this.sockets.set(s.key, ws);
+    this.mark(s.key, { state: "open" });
     ws.addEventListener("message", (e) => {
-      for (const line of String(e.data).split("\r\n")) {
+      const text = typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data);
+      for (const line of text.split("\r\n")) {
         if (!line) continue;
+        const st = this.status[s.key] || {};
+        this.mark(s.key, { lines: (st.lines || 0) + 1, last: line.replace(/^@\S+ /, "").slice(0, 120) });
+        if (/ 366 /.test(line)) { this.mark(s.key, { state: "joined" }); this.note("twitch", s.channel, `Reading Twitch comments for ${s.channel}.`); }
+        if (/ NOTICE /.test(line)) this.mark(s.key, { error: line.slice(0, 200) });
         const p = parseTwitchLine(line);
         if (!p) continue;
         if (p.ping !== undefined) { try { ws.send("PONG " + p.ping); } catch { /* closed */ } continue; }
+        this.mark(s.key, { comments: ((this.status[s.key] || {}).comments || 0) + 1 });
         this.push("twitch", s.channel, p.name, p.text);
       }
     });
-    ws.addEventListener("close", () => { if (this.sockets.get(s.key) === ws) this.sockets.delete(s.key); });
+    ws.addEventListener("close", (e) => {
+      this.mark(s.key, { state: "closed", error: `closed ${e.code} ${e.reason || ""}`.trim() });
+      if (this.sockets.get(s.key) === ws) this.sockets.delete(s.key);
+    });
+    ws.addEventListener("error", (e) => this.mark(s.key, { state: "error", error: String(e.message || "socket error") }));
     ws.send("CAP REQ :twitch.tv/tags");
     ws.send("PASS SCHMOOPIIE");
     ws.send("NICK justinfan" + (10000 + Math.floor(Math.random() * 80000)));

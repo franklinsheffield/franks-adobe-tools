@@ -131,7 +131,9 @@ const RULES = [
 export const EVENTS = MAJORS.map((m, i) => ({ n: i, num: m.num, name: m.n, sym: m.sym, times: RULES[i] }));
 export const REVERSED_TEXT = "Reversed: the Event has no effect for this show, and the player who turned it gets +1 Wonder on every card";
 
-// ---- The 56 minor cards: a small Twist drawn for each show (the full 78-card deck, Frank 2026-12-04) ----
+// ---- The 56 minor cards: a small Twist drawn for each show. PARKED for a later expansion pack (Frank 2026-12-04 13:55Z:
+// "just major arcana, the full deck as an expansion"). Off unless EXPANSIONS.minorArcana or newFestival({ minors: true }). ----
+export const EXPANSIONS = { minorArcana: false };
 // Suit picks what it touches, rank picks where and how much: Ace-Six one slot +1, Seven-Ten one slot +2, Page/Knight/Queen
 // +2 on the Opening/Demonstration/Finale, King +1 on every card. Slot for Ace-Ten: Ace, 4, 7, 10 Opening; 2, 5, 8 Demonstration; 3, 6, 9 Finale.
 //   Wands: Wonder for both players · Pentacles: Proof for both · Swords: hoaxes lose Wonder · Cups: the player behind in Laurels gains Wonder and Proof.

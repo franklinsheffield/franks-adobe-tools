@@ -7,7 +7,7 @@ const assert = require("assert");
 const path = require("path");
 const fs = require("fs");
 
-const TOOLS = ["chrometone", "crt-phaser", "decompressor", "depthtone", "mobglow", "paint-brew"];
+const TOOLS = ["chrometone", "crt-phaser", "decompressor", "depthtone", "mobglow", "paint-brew", "ascii-lab"];
 // tools on the 3.0 layout get the same checks in tests/brew3.js (Before/After button, LCD boxes)
 const LAYOUT2 = TOOLS.filter((x) => !require("./brew3.js").UI3.includes(x));
 const ROOT = path.join(__dirname, "..");

@@ -22,7 +22,7 @@
   "Blend",
   "Output"
  ],
- "controls": "input:155 select:20 button:148 textarea:1",
+ "controls": "input:148 select:17 button:141 textarea:1",
  "previewDefault": "2807e930cda1",
  "presets": [
   "Print - Newsprint 45 deg / 35 LPI = 6eb46d7800c8",
@@ -51,12 +51,6 @@
   "Dither - Fine stipple (Floyd-Steinberg) = c872f5971ac3",
   "Dither - Riso grain (gradient noise, 2 px) = 842f292f00cd",
   "Dither - Jarvis newsprint (3 px) = 966a0556bbf1",
-  "ASCII - Classic ASCII = cce106063585",
-  "ASCII - Edge ASCII = 333554ffabe1",
-  "ASCII - Digit matrix (terminal green) = 15dc5335b732",
-  "ASCII - Binary rain = 481169065379",
-  "ASCII - Text halftone: FRANK = e6b28de6c989",
-  "ASCII - Dot blocks (pixel patterns) = 3b71976e1428",
   "Line Art - Wave scan portrait (night violet) = a088a4dceb72",
   "Line Art - Diagonal wave engraving = c50e25e79443",
   "Line Art - Seismograph = a327c1668df2",
@@ -75,10 +69,9 @@
   "Pattern - Cyber stitch = 3af95ba5c821",
   "Pattern - Serpentine = f7c848588077",
   "Bitmap - Smooth Bayer blobs = 5d5ec8fac009",
-  "Bitmap - Colour in view (3 tones) = 5150f753bc8b",
-  "ASCII - ASCII gradient map (sunset) = d6f534a4d7e5"
+  "Bitmap - Colour in view (3 tones) = 5150f753bc8b"
  ],
- "statusAfterPresets": "Preview 360 x 270 in N ms  |  2 layers",
+ "statusAfterPresets": "Preview 360 x 270 in N ms  |  4 layers  |  Colour in view: original on top as Color",
  "applyCalls": [
   "executeAsModal|Dithers Lab: reading pixels",
   "getPixels|{\"left\":0,\"top\":0,\"right\":400,\"bottom\":300}|null",
