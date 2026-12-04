@@ -224,20 +224,19 @@ export class CommentFeed {
     this.sockets.set(s.key, ws);
     this.mark(s.key, { state: "open" });
     ws.addEventListener("message", (e) => {
-      const st = this.status[s.key] || {};
       const text = typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data);
       for (const line of text.split("\r\n")) {
         if (!line) continue;
-        st.lines = (st.lines || 0) + 1;
+        const st = this.status[s.key] || {};
+        this.mark(s.key, { lines: (st.lines || 0) + 1, last: line.replace(/^@\S+ /, "").slice(0, 120) });
         if (/ 366 /.test(line)) { this.mark(s.key, { state: "joined" }); this.note("twitch", s.channel, `Reading Twitch comments for ${s.channel}.`); }
         if (/ NOTICE /.test(line)) this.mark(s.key, { error: line.slice(0, 200) });
         const p = parseTwitchLine(line);
         if (!p) continue;
         if (p.ping !== undefined) { try { ws.send("PONG " + p.ping); } catch { /* closed */ } continue; }
-        st.comments = (st.comments || 0) + 1;
+        this.mark(s.key, { comments: ((this.status[s.key] || {}).comments || 0) + 1 });
         this.push("twitch", s.channel, p.name, p.text);
       }
-      this.status[s.key] = { ...st, at: Date.now() };
     });
     ws.addEventListener("close", (e) => {
       this.mark(s.key, { state: "closed", error: `closed ${e.code} ${e.reason || ""}`.trim() });

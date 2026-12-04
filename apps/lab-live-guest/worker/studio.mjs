@@ -404,7 +404,7 @@ export class Studio {
     if (path === "/feed") {
       // Comments feed health: one row per chat source (state, lines seen, comments, last error).
       const live = (await this.state.storage.get("live")) || {};
-      return json({ live: !!live.on, open: [...this.feed.sockets.keys()], youtube: [...this.feed.yt.keys()], status: this.feed.status, stored: (await this.feed.comments()).length });
+      return json({ live: !!live.on, open: [...this.feed.sockets.keys()], youtube: [...this.feed.yt.keys()], status: this.feed.status, stored: (await this.feed.comments()).length, now: Date.now() });
     }
     if (path === "/clear") {
       await this.state.storage.put("messages", []);
