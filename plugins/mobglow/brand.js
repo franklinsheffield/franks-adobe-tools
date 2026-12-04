@@ -3,4 +3,4 @@
 // tools/sync-brand.js copies NAME into manifest.json; tests/brand.js checks it.
 // LEGACY is the old name: it stays the storage key so saved settings, looks and
 // panel layout survive the rename. Plugin id and folder name never change.
-module.exports = { NAME: "Halo Lab", LEGACY: "Frank's Mobglow Brew" };
+module.exports = { NAME: "Glow", LEGACY: "Frank's Mobglow Brew" };

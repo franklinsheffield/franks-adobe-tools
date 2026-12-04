@@ -4,8 +4,9 @@
 const fs = require("fs"), os = require("os"), path = require("path"), { execFileSync } = require("child_process");
 const root = path.join(__dirname, "..", "..");
 const tool = process.argv[2], cli = process.argv[3];
-const Engine = require(path.join(root, `plugins/${tool}/js/engine.js`));
-const { DEFAULTS, PRESETS, merge } = require(path.join(root, `plugins/${tool}/js/state.js`));
+const base = tool === "mobglow" ? "ports/halo-3" : `plugins/${tool}/js`;   // mobglow: AE stays on 3.0 until the Glow Lab 4.0 port
+const Engine = require(path.join(root, base, "engine.js"));
+const { DEFAULTS, PRESETS, merge } = require(path.join(root, base, "state.js"));
 const M = require(path.join(root, "shared/imgmath.js"));
 const toText = require("./params-text.js");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "par-"));
