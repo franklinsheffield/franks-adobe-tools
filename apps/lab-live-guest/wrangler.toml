@@ -1,0 +1,27 @@
+# Cast Spells guest relay: browser guest links for Cast Spells (the OBS-based studio app).
+# Only connection setup (WebRTC signaling), tally and talkback go through here;
+# the video itself flows directly between the guest's browser and Cast Spells.
+name = "lab-live-guest"
+main = "worker/index.mjs"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "GuestRoom"
+
+[[durable_objects.bindings]]
+name = "STUDIOS"
+class_name = "Studio"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GuestRoom", "Studio"]
+
+[observability]
+enabled = true
+
+# The Oracle (room chat assistant). The API key is a secret (ANTHROPIC_API_KEY),
+# set by the deploy workflow from the GitHub secret of the same name.
+[vars]
+ORACLE_DAILY_CAP_USD = "2"
