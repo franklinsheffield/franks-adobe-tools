@@ -40,7 +40,7 @@ export function signal(room, role, key, onMessage, onState) {
 
 // Studio chat panel. el = container; returns nothing. Works without a camera.
 export function mountChat(el, studio, room, key, getName, onExtra) {
-  el.innerHTML = '<div class="chat-log" aria-live="polite"></div><div class="chat-row"><input class="chat-in" maxlength="500" placeholder="Message the room (start with @Oracle to ask the Oracle)"><button class="chat-send">Send</button><button class="chat-talk" title="Hold and ask the Oracle out loud">Hold to ask Oracle</button></div><div class="chat-note"></div>';
+  el.innerHTML = '<div class="chat-log" aria-live="polite"></div><div class="chat-row"><input class="chat-in" maxlength="500" placeholder="Message the room (start with @Oracle to ask the Oracle)"><button class="chat-send">Send</button><button class="chat-talk" title="Hold and ask the Oracle out loud">Hold to ask Oracle</button></div><div class="chat-note"></div><label class="chat-opt"><input type="checkbox" class="chat-comments"> Show viewer comments from stream accounts</label>';
   const log = el.querySelector(".chat-log"), input = el.querySelector(".chat-in"), note = el.querySelector(".chat-note");
   const colours = ["#7cc8ff", "#ffb347", "#9be59b", "#ff8fb1", "#c7a6ff", "#ffe066", "#66e0c8"];
   const colourFor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return colours[h % colours.length]; };
@@ -52,16 +52,33 @@ export function mountChat(el, studio, room, key, getName, onExtra) {
     if (m.role === "system") { who.textContent = ""; t.textContent = m.text; row.className = "chat-msg system"; }
     row.append(who, t); log.appendChild(row); log.scrollTop = log.scrollHeight;
   };
+  // Viewer comments from every connected stream account (Twitch, YouTube, Kick).
+  const PLAT = { twitch: ["Twitch", "#a970ff"], youtube: ["YouTube", "#ff4e45"], kick: ["Kick", "#53fc18"] };
+  let showComments = localStorage.getItem("labLiveComments") !== "0";
+  const seenComments = new Set();
+  const addComment = (c) => {
+    if (seenComments.has(c.id)) return; seenComments.add(c.id);
+    const row = document.createElement("div"); row.className = "chat-msg comment" + (c.system ? " system" : "");
+    row.style.display = showComments ? "" : "none";
+    const [label, colour] = PLAT[c.platform] || [c.platform, "#aaa"];
+    const tag = document.createElement("span"); tag.className = "plat"; tag.textContent = label; tag.style.borderColor = colour; tag.style.color = colour;
+    const who = document.createElement("b"); who.textContent = c.system ? "" : " " + c.name;
+    const t = document.createElement("span"); t.textContent = " " + c.text;
+    row.append(tag, who, t); log.appendChild(row); log.scrollTop = log.scrollHeight;
+  };
   const chat = socket("/chat/" + encodeURIComponent(studio) + "?room=" + encodeURIComponent(room) + "&key=" + encodeURIComponent(key), (msg) => {
     if (msg.type === "history") { log.innerHTML = ""; msg.messages.forEach(add); note.textContent = msg.muted ? "The host muted your chat." : ""; }
     if (msg.type === "chat") { add(msg.message); if (msg.message.role === "oracle" && note.textContent === "The Oracle is thinking...") note.textContent = ""; }
     if (msg.type === "oracle" && msg.thinking) note.textContent = "The Oracle is thinking...";
     if (msg.type === "cleared") log.innerHTML = "";
     if (msg.type === "muted") note.textContent = msg.muted ? "The host muted your chat." : "";
-    if ((msg.type === "stage" || msg.type === "states") && onExtra) onExtra(msg);
+    if (msg.type === "comments") { for (const c of msg.comments || []) addComment(c); }
+    if (["stage", "states", "streams", "streams-error", "stream-status"].includes(msg.type) && onExtra) onExtra(msg);
   }, (st) => { if (st === "offline") note.textContent = "Chat reconnecting..."; if (st === "online" && note.textContent === "Chat reconnecting...") note.textContent = ""; });
   const send = () => { const text = input.value.trim(); if (!text) return; chat.send({ type: "chat", text, name: getName() }); input.value = ""; };
   el.querySelector(".chat-send").onclick = send;
+  const cbox = el.querySelector(".chat-comments"); cbox.checked = showComments;
+  cbox.onchange = () => { showComments = cbox.checked; localStorage.setItem("labLiveComments", showComments ? "1" : "0"); log.querySelectorAll(".comment").forEach((r) => { r.style.display = showComments ? "" : "none"; }); };
   // Push-to-talk question for the Oracle (browser speech recognition; only while the button is held).
   const talk = el.querySelector(".chat-talk");
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -124,6 +141,18 @@ export const GUEST_HTML = `<!doctype html>
   .chat-note { font-size: 12px; opacity: .7; min-height: 1.2em; margin-top: 4px; }
   body.chat-only .cam-only { display: none; }
   .chat-msg.system { opacity: .7; font-style: italic; }
+  .plat { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 5px; border: 1px solid; border-radius: 4px; margin-right: 2px; font-style: normal; }
+  .chat-opt { display: flex; gap: 8px; align-items: center; font-size: 12px; margin: 6px 0 0; } .chat-opt input { width: auto; }
+  #streams { margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: none; }
+  #streams h2 { font-size: 14px; margin: 0 0 4px; font-weight: 600; opacity: .85; }
+  #streams .hint { font-size: 12px; opacity: .7; margin: 0 0 8px; }
+  .acct { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.12); font-size: 14px; }
+  .acct .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acct .st { font-size: 12px; opacity: .8; } .acct .st.live { color: #ff6b6b; opacity: 1; font-weight: 700; }
+  .acct button { flex: 0 0 auto; padding: 6px 10px; font-weight: 500; }
+  .acct input[type=checkbox] { width: auto; }
+  #acctForm { display: none; margin-top: 8px; } #acctForm.open { display: block; }
+  #acctNote { font-size: 12px; opacity: .8; min-height: 1.2em; margin-top: 6px; }
   .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
   .tools button.on { border-color: var(--glow); box-shadow: 0 0 12px var(--glow); }
   #controls { margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: none; }
@@ -155,6 +184,20 @@ export const GUEST_HTML = `<!doctype html>
     <label for="spot">Spotlight</label><select id="spot"></select>
     <label for="scene">Scene</label><select id="scene"></select>
     <div id="ctlnote"></div></div>
+  <div id="streams"><h2>My stream accounts</h2>
+    <p class="hint">Add up to 10 accounts. When the host goes live, the show is sent to every account you switch on, and their comments show up in the room chat. Keys are only used by the host's Cast Spells for this show and are deleted when you leave the room.</p>
+    <div id="acctList"></div>
+    <div class="row"><button id="acctAdd">Add account</button></div>
+    <div id="acctForm">
+      <label for="aPlat">Platform</label><select id="aPlat"><option value="youtube">YouTube</option><option value="twitch">Twitch</option><option value="facebook">Facebook</option><option value="kick">Kick</option><option value="tiktok">TikTok</option><option value="custom">Other (RTMP / SRT)</option></select>
+      <label for="aName">Name</label><input id="aName" maxlength="40" placeholder="My YouTube">
+      <label for="aServer">Server</label><input id="aServer" maxlength="300" placeholder="rtmp://..." autocomplete="off">
+      <label for="aKey">Stream key</label><input id="aKey" type="password" maxlength="300" placeholder="From the platform's live dashboard" autocomplete="off">
+      <div id="aChatWrap"><label for="aChat">Comments from (channel)</label><input id="aChat" maxlength="120" placeholder="" autocomplete="off"></div>
+      <div class="row"><button id="aSave">Save</button><button id="aCancel">Cancel</button></div>
+    </div>
+    <div id="acctNote"></div>
+  </div>
   <div id="chat"><h2>Room chat</h2><div id="chatbox"></div></div>
 </main>
 <script type="module">
@@ -175,6 +218,7 @@ const sendState = () => chat && chat.send({ type: "state", hand, sharing });
 
 // Stage controls (shown when the host lets this guest work them).
 function onStage(msg) {
+  if (msg.type === "streams" || msg.type === "streams-error" || msg.type === "stream-status") { $("streams").style.display = "block"; onStreams(msg); return; }
   if (msg.type === "states") { const me = msg.states[room]; if (me && !me.hand && hand) { hand = false; $("hand").classList.remove("on"); $("hand").textContent = "Raise hand"; } return; }
   stage = msg;
   $("controls").style.display = msg.canControl ? "block" : "none";
@@ -189,6 +233,50 @@ function onStage(msg) {
   fill($("scene"), (msg.scenes || []).map((x) => [x, x]), msg.scene);
   $("scene").parentElement && ($("scene").style.display = (msg.scenes || []).length ? "" : "none");
   $("ctlnote").textContent = msg.mode === "everyone" ? "Everyone in the room can work these controls." : "The host gave you the controls.";
+}
+// My stream accounts (up to 10). The relay keeps them while this guest holds a seat.
+const PRESET = { youtube: "rtmp://a.rtmp.youtube.com/live2", twitch: "rtmp://live.twitch.tv/app", facebook: "rtmps://live-api-s.facebook.com:443/rtmp/", kick: "rtmps://fa723fc1b171.global-contribute.live-video.net:443/app/" };
+const PLATNAME = { youtube: "YouTube", twitch: "Twitch", facebook: "Facebook", kick: "Kick", tiktok: "TikTok", custom: "Other" };
+const CHATHINT = { youtube: "Your channel handle (@name) or the live video link", twitch: "Your Twitch channel name", kick: "Your Kick channel name" };
+let accounts = [], acctStatus = {}, acctLive = false, editing = -1;
+function drawAccounts() {
+  const box = $("acctList"); box.innerHTML = "";
+  accounts.forEach((a, i) => {
+    const row = document.createElement("div"); row.className = "acct";
+    const on = document.createElement("input"); on.type = "checkbox"; on.checked = a.on !== false; on.title = "Send the show here";
+    on.onchange = () => { a.on = on.checked; saveAccounts(); };
+    const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = a.name + " (" + (PLATNAME[a.platform] || a.platform) + ")" + (a.chat ? " + comments" : "");
+    const st = document.createElement("span"); st.className = "st"; const s = acctStatus[a.id] || (acctLive && a.on !== false ? "Waiting" : ""); st.textContent = s; st.classList.toggle("live", s === "LIVE");
+    const ed = document.createElement("button"); ed.textContent = "Edit"; ed.onclick = () => openForm(i);
+    const rm = document.createElement("button"); rm.textContent = "Remove"; rm.onclick = () => { accounts.splice(i, 1); saveAccounts(); drawAccounts(); };
+    row.append(on, nm, st, ed, rm); box.appendChild(row);
+  });
+  $("acctAdd").disabled = accounts.length >= 10;
+  if (accounts.length >= 10) $("acctNote").textContent = "That's the 10-account limit.";
+}
+function chatHint() { const p = $("aPlat").value; $("aChatWrap").style.display = CHATHINT[p] ? "" : "none"; $("aChat").placeholder = CHATHINT[p] || ""; }
+function openForm(i) {
+  editing = i; const a = i >= 0 ? accounts[i] : { platform: "youtube", name: "", server: PRESET.youtube, key: "", chat: "" };
+  $("aPlat").value = a.platform; $("aName").value = a.name; $("aServer").value = a.server; $("aKey").value = a.key; $("aChat").value = a.chat || "";
+  chatHint(); $("acctForm").classList.add("open"); $("acctNote").textContent = "";
+}
+$("aPlat").onchange = () => { const p = $("aPlat").value; if (PRESET[p]) $("aServer").value = PRESET[p]; else if (Object.values(PRESET).includes($("aServer").value)) $("aServer").value = ""; if (!$("aName").value || Object.values(PLATNAME).includes($("aName").value)) $("aName").value = PLATNAME[p]; chatHint();
+  if (p === "tiktok") $("acctNote").textContent = "TikTok shows the server and key in LIVE Studio when your account can stream with keys. TikTok comments can't be read yet.";
+  else if (p === "facebook") $("acctNote").textContent = "Facebook comments can't be read yet (Facebook needs an approved business app)."; else $("acctNote").textContent = ""; };
+$("acctAdd").onclick = () => openForm(-1);
+$("aCancel").onclick = () => { $("acctForm").classList.remove("open"); editing = -1; };
+$("aSave").onclick = () => {
+  const a = { id: editing >= 0 ? accounts[editing].id : Math.random().toString(36).slice(2, 10), platform: $("aPlat").value, name: $("aName").value.trim() || PLATNAME[$("aPlat").value], server: $("aServer").value.trim(), key: $("aKey").value.trim(), chat: $("aChat").value.trim(), on: editing >= 0 ? accounts[editing].on : true };
+  if (!/^(rtmps?|srt|rist):\\/\\//i.test(a.server)) { $("acctNote").textContent = "The server should start with rtmp://, rtmps:// or srt://."; return; }
+  if (!a.key && !/^(srt|rist):/i.test(a.server)) { $("acctNote").textContent = "Paste the stream key from the platform."; return; }
+  if (editing >= 0) accounts[editing] = a; else accounts.push(a);
+  $("acctForm").classList.remove("open"); editing = -1; saveAccounts(); drawAccounts();
+};
+function saveAccounts() { if (!chat) return; chat.send({ type: "streams", list: accounts }); $("acctNote").textContent = "Saving..."; }
+function onStreams(msg) {
+  if (msg.type === "streams") { accounts = msg.list || []; if (msg.live !== undefined) acctLive = msg.live; if (msg.status) acctStatus = msg.status; if (msg.saved) $("acctNote").textContent = "Saved. The host's Cast Spells will use these when the show goes live."; drawAccounts(); }
+  if (msg.type === "streams-error") $("acctNote").textContent = msg.error;
+  if (msg.type === "stream-status") { acctLive = msg.live; acctStatus = msg.status || {}; drawAccounts(); }
 }
 $("spot").onchange = () => chat && chat.send({ type: "control", action: "spotlight", value: $("spot").value });
 $("scene").onchange = () => chat && chat.send({ type: "control", action: "scene", value: $("scene").value });

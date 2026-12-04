@@ -6,6 +6,7 @@ import { GUEST_HTML, RECEIVER_HTML, COMMON_JS } from "../worker/pages.mjs";
 import { oracleQuestion, costUsd, gate, day } from "../worker/oracle.mjs";
 import { JOIN_HTML } from "../worker/pages.mjs";
 import { canControl, checkControl, qrSvg } from "../worker/studio.mjs";
+import { cleanAccounts, publicAccounts, mergeKeys, twitchChannel, kickChannel, youtubeSource, parseTwitchLine, parseKickFrame, chatSources, MAX_GUESTS } from "../worker/comments.mjs";
 
 let passed = 0;
 const test = async (name, fn) => { await fn(); passed++; console.log("ok -", name); };
@@ -104,6 +105,38 @@ await test("control modes, command checks, QR", async () => {
     new Function(code.replace(/\bawait\b/g, "await"));
   }
   new Function(COMMON_JS.replace(/^export /gm, ""));
+});
+
+await test("stream accounts, room cap and comment parsing", () => {
+  assert.equal(MAX_GUESTS, 5);
+  const acc = (n, extra = {}) => ({ id: "a" + n, name: "YT " + n, platform: "youtube", server: "rtmp://a.rtmp.youtube.com/live2", key: "abcd-efgh-" + n, chat: "@me", ...extra });
+  const ten = Array.from({ length: 10 }, (_, i) => acc(i));
+  assert.equal(cleanAccounts(ten).list.length, 10);
+  assert.match(cleanAccounts([...ten, acc(11)]).error, /up to 10/);
+  assert.match(cleanAccounts([acc(1, { server: "http://x" })]).error, /rtmp/);
+  assert.match(cleanAccounts([acc(1, { key: "" })]).error, /key/);
+  assert.equal(cleanAccounts([acc(1, { server: "srt://host:9000", key: "" })]).error, "");
+  assert.equal(cleanAccounts([acc(1, { platform: "facebook", chat: "x" })]).list[0].chat, "", "facebook comments not readable");
+  const pub = publicAccounts(cleanAccounts([acc(1)]).list);
+  assert.equal(pub[0].key, "\u2022\u2022\u2022\u2022" + "gh-1");
+  assert.ok(!JSON.stringify(pub).includes("abcd"));
+  const kept = mergeKeys(pub, cleanAccounts([acc(1)]).list);
+  assert.equal(kept[0].key, "abcd-efgh-1", "masked key round-trips to the saved key");
+  assert.equal(twitchChannel("https://www.twitch.tv/Some_Streamer"), "some_streamer");
+  assert.equal(twitchChannel("x"), "");
+  assert.equal(kickChannel("kick.com/my-chan"), "my-chan");
+  assert.deepEqual(youtubeSource("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), { video: "dQw4w9WgXcQ" });
+  assert.deepEqual(youtubeSource("https://youtube.com/live/dQw4w9WgXcQ?si=1"), { video: "dQw4w9WgXcQ" });
+  assert.deepEqual(youtubeSource("@CastSpells"), { handle: "CastSpells" });
+  assert.equal(youtubeSource("??"), null);
+  assert.deepEqual(parseTwitchLine("@badge-info=;display-name=Pat\\sB;color= :pat!pat@pat.tmi.twitch.tv PRIVMSG #chan :hello there"), { name: "Pat B", text: "hello there" });
+  assert.deepEqual(parseTwitchLine("PING :tmi.twitch.tv"), { ping: ":tmi.twitch.tv" });
+  assert.equal(parseTwitchLine(":tmi.twitch.tv 001 justinfan1 :Welcome"), null);
+  const kick = JSON.stringify({ event: "App\\Events\\ChatMessageEvent", data: JSON.stringify({ content: "hi [emote:37226:KEKW]", sender: { username: "kv" } }) });
+  assert.deepEqual(parseKickFrame(kick), { name: "kv", text: "hi :KEKW:" });
+  const src = chatSources([{ platform: "twitch", channel: "HostChan" }], { r1: [acc(1, { platform: "twitch", chat: "hostchan" }), acc(2, { platform: "kick", chat: "pat" }), acc(3, { on: false })], gone: [acc(4)] }, { r1: { name: "Pat" } });
+  assert.deepEqual(src.map((s) => s.key), ["twitch:hostchan", "kick:pat"], "deduped, off accounts and removed guests skipped");
+  assert.match(GUEST_HTML, /My stream accounts/);
 });
 
 console.log(`\n${passed} passed`);

@@ -21,6 +21,8 @@ new_sqlite_classes = ["GuestRoom", "Studio"]
 [observability]
 enabled = true
 
+# YOUTUBE_API_KEY (optional secret, from the GitHub secret of the same name) lets
+# the relay read YouTube live chat for the viewer comments feed.
 # The Oracle (room chat assistant). The API key is a secret (ANTHROPIC_API_KEY),
 # set by the deploy workflow from the GitHub secret of the same name.
 [vars]

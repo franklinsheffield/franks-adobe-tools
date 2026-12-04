@@ -188,6 +188,47 @@ await receiver.reload();
 const again = await receiver.waitForFunction(() => { const v = document.getElementById("v"); return v.srcObject && v.videoWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
 if (!again) fail("no video after receiver reload");
 
+// Stream accounts: the guest adds accounts on their page; only the host key reads the keys back.
+await guest.click("#acctAdd");
+await guest.selectOption("#aPlat", "twitch");
+await guest.fill("#aKey", "live_123456_secretkey");
+await guest.fill("#aChat", process.env.TWITCH_TEST_CHANNEL || "robin_streams");
+await guest.click("#aSave");
+await guest.waitForTimeout(2300); // relay allows one save per 2 s
+await guest.click("#acctAdd");
+await guest.fill("#aKey", "yt-key-abcd-efgh");
+await guest.click("#aSave");
+const savedOk = await guest.waitForFunction(() => document.querySelectorAll("#acctList .acct").length === 2 && document.getElementById("acctNote").textContent.startsWith("Saved"), null, { timeout: 5000 }).then(() => true, () => false);
+if (!savedOk) fail("guest accounts not saved: " + await guest.textContent("#acctNote"));
+if ((await guest.content()).includes("live_123456_secretkey")) fail("guest page shows the full key after saving");
+const people = (await (await fetch(`${BASE}/api/studio/${studio}/streams`, { headers: sh })).json()).people || [];
+const robin = people.find((p) => p.room === room);
+if (!robin || robin.list.length !== 2 || robin.list[0].key !== "live_123456_secretkey" || robin.list[1].platform !== "youtube") fail("host streams " + JSON.stringify(people));
+if ((await fetch(`${BASE}/api/studio/${studio}/streams`, { headers: { "x-host-key": "nope".repeat(5) } })).status !== 403) fail("streams readable without the host key");
+// Going live: the guest sees each account's state from the host.
+const goLive = await (await fetch(`${BASE}/api/studio/${studio}/live`, { method: "POST", headers: sh, body: JSON.stringify({ on: true, chat: [] }) })).json();
+if (!(goLive.sources || []).includes("twitch:" + (process.env.TWITCH_TEST_CHANNEL || "robin_streams"))) fail("live sources " + JSON.stringify(goLive));
+await fetch(`${BASE}/api/studio/${studio}/streams/status`, { method: "POST", headers: sh, body: JSON.stringify({ status: { [room]: { [robin.list[0].id]: "LIVE" } } }) });
+const showsLive = await guest.waitForFunction(() => [...document.querySelectorAll("#acctList .st")].some((e) => e.textContent === "LIVE"), null, { timeout: 5000 }).then(() => true, () => false);
+if (!showsLive) fail("guest never saw their account go LIVE");
+if (process.env.TWITCH_TEST_CHANNEL) {
+  const got = await guest.waitForFunction(() => document.querySelector(".chat-msg.comment:not(.system)"), null, { timeout: 30000 }).then(() => true, () => false);
+  if (!got) fail("no Twitch comments arrived from " + process.env.TWITCH_TEST_CHANNEL);
+}
+await guest.screenshot({ path: (process.env.SHOT || "/tmp/lab-live-guest.png").replace(/\.png$/, "-streams.png"), fullPage: true });
+await fetch(`${BASE}/api/studio/${studio}/live`, { method: "POST", headers: sh, body: JSON.stringify({ on: false }) });
+// Rooms hold 6 people: host + 5 guests.
+const extra = [];
+let full = 0;
+for (let i = 0; i < 5; i++) {
+  const r = "cap" + i + Math.random().toString(36).slice(2, 8);
+  const res = await fetch(`${BASE}/api/studio/${studio}/guests`, { method: "POST", headers: sh, body: JSON.stringify({ room: r, guestKey: "c".repeat(20), name: "Cap " + i }) });
+  if (res.ok) extra.push(r); else if (res.status === 409) full++;
+}
+const guestsNow = 2 + extra.length; // Robin + Phone Pat + extras
+if (guestsNow !== 5 || full !== 2) fail(`room cap: ${guestsNow} guests, ${full} refused`);
+for (const r of extra) await fetch(`${BASE}/api/studio/${studio}/guests`, { method: "POST", headers: sh, body: JSON.stringify({ room: r, remove: true }) });
+
 // Wrong key is refused.
 const bad = await browser.newPage();
 await bad.goto(`${BASE}/g/${room}#${"z".repeat(20)}`);
@@ -201,4 +242,4 @@ if (!refused) fail("wrong key accepted");
 await guest.screenshot({ path: process.env.SHOT || "/tmp/lab-live-guest.png" });
 await browser.close();
 mock.close();
-console.log(process.exitCode ? "E2E FAILED" : "E2E PASS: video+audio, status, tally, talkback, room chat (filter, host, Oracle, chat-only, mute, remove), hand, stage controls, QR waiting room + phone guest, reconnect, wrong key refused");
+console.log(process.exitCode ? "E2E FAILED" : "E2E PASS: video+audio, status, tally, talkback, room chat (filter, host, Oracle, chat-only, mute, remove), hand, stage controls, QR waiting room + phone guest, stream accounts + status, room cap 6, reconnect, wrong key refused");
