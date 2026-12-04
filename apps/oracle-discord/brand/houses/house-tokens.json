@@ -180,7 +180,7 @@
         "busy": "#FFC23D",
         "error": "#FF3D6E"
       },
-      "displayFont": "Night Machine (installed); web fallback VT323",
+      "displayFont": "Orbitron (installed, SIL OFL); web fallback VT323",
       "sound": {
         "style": "chiptune",
         "ping": "sonar ping",

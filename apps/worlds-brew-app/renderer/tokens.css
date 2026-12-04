@@ -4,7 +4,7 @@
   --tk-led-busy: #ffb020; --tk-led-error: #ff4b3e; --tk-error-text: #ff7a6b;
   --tk-glow-hex: #5effc8;   /* color.glow.worlds-brew */
   --mint-l: 0.901; --mint-c: 0.156; --mint-h: 166.7;
-  --tk-font-display: "Night Machine", -apple-system, "Helvetica Neue", sans-serif; --tk-font-ui: -apple-system, "Helvetica Neue", "Segoe UI", sans-serif;
+  --tk-font-display: "Orbitron", -apple-system, "Helvetica Neue", sans-serif; --tk-font-ui: -apple-system, "Helvetica Neue", "Segoe UI", sans-serif;
   --tk-target-min: 24px; --tk-knob: 40px; --tk-value-box: 46px; --tk-radius: 4px;
   --tk-micro: 150ms;
 }

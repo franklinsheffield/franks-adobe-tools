@@ -177,15 +177,15 @@ input[type="text"]:focus, textarea:focus { border-color: var(--glow); }
 
 /* ======================================================================
    Suite type (Frank, 2026-11-21): titles, card headings and control labels
-   use Night Machine (Night Machine.otf). UXP ignores @font-face, so the
-   font must be INSTALLED on each Mac; without it the UI font shows.
-   Night Machine draws every printable ASCII glyph, so no symbol fallback is
-   needed (.sym is kept for any future font with gaps). Buttons, input boxes
+   use Orbitron (fonts/Orbitron-*.ttf, SIL Open Font License, free for
+   commercial use and bundling; replaced Night Machine 2026-12-02). UXP ignores
+   @font-face, so the font must be INSTALLED; without it the UI font shows.
+   Orbitron lacks only "^" among printable ASCII; ui.js wraps it in .sym. Buttons, input boxes
    and live readouts (values, status lines) stay in the UI font.
    Each plugin sets its own neon --glow/--glowbg in styles.css; the title
    uses the same colour.
    ====================================================================== */
-:root { --arcade: "Night Machine", -apple-system, "Helvetica Neue", sans-serif; --ui: -apple-system, "Helvetica Neue", "Segoe UI", sans-serif; }
+:root { --arcade: "Orbitron", -apple-system, "Helvetica Neue", sans-serif; --ui: -apple-system, "Helvetica Neue", "Segoe UI", sans-serif; }
 body { font-family: var(--ui); }
 .title, .sub, .ctitle, .lbl, .lbl2, .lbl3 { font-family: var(--arcade); font-weight: normal; }
 .sym { font-family: var(--ui); }
