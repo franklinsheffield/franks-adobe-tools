@@ -16,7 +16,7 @@ const DEFAULTS = {
   source: "photo",
   ascii: { algo: "luma", font: "classic", size: 10, spacing: 0, invert: false, seed: 1, set: "dense", custom: "FRANK", keepOrder: false, edge: 25, contrast: 10, density: 25, headroom: 12 },
   phrase: { text: "SCIENCE IS MAGIC", repeat: true, fill: "size", keepBreaks: false, bigFont: "console", align: "center", soften: 40, photo: 0 },
-  map: { driver: "tone", driver2: "none", mix: 0, stops: G.lime, reverse: false, contrast: 0, steps: 0, cx: 50, cy: 50, angle: 0, seed: 1, boost: 0, fill: 30, glow: 35, paper: "black", paperColor: "#05040C" },
+  map: { driver: "tone", driver2: "none", mix: 0, stops: G.lime, reverse: false, overlap: false, contrast: 0, steps: 0, cx: 50, cy: 50, angle: 0, seed: 1, boost: 0, fill: 30, glow: 35, paper: "black", paperColor: "#05040C" },
   depth: { source: "brightness", auto: true, invert: false, smooth: 2, near: 100, far: 0, levels: 12, pop: 50, horizon: 45, detail: 1, layerId: null, layerName: "", layerDoc: null },
   view: { kind: "whole", bg: "black", size: 360 },
   out: { source: "flat", hide: true }
@@ -29,6 +29,8 @@ const PRESETS = [
   { cat: "Colour map", name: "Depth Sunset", p: { ascii: { algo: "equal", size: 9, density: 30 }, map: { driver: "depth", stops: G.sunset, reverse: true, glow: 35, fill: 0 }, depth: { source: "smart" } } },
   { cat: "Colour map", name: "Photo Colour", p: { ascii: { algo: "equal", size: 8, set: "dense", density: 20 }, map: { driver: "photo", boost: 50, glow: 30, fill: 0 } } },
   { cat: "Colour map", name: "Rainbow Sweep", p: { ascii: { algo: "ordered", size: 9, density: 30 }, map: { driver: "across", angle: 30, stops: G.rainbow, glow: 40, fill: 25 } } },
+  { cat: "Colour map", name: "Sunset Bands", p: { ascii: { algo: "shapetone", size: 9, set: "classic", density: 30 }, map: { driver: "tone", steps: 4, overlap: true, stops: G.sunset, glow: 30, fill: 15 } } },
+  { cat: "Colour map", name: "Palette Print", p: { ascii: { algo: "equal", size: 9, set: "classic", density: 25 }, map: { driver: "match", stops: G.rainbow, glow: 30, fill: 10 } } },
   { cat: "Colour map", name: "Ice Bands", p: { ascii: { algo: "luma", font: "console", size: 11, set: "blocks", density: 20, headroom: 25 }, map: { driver: "tone", steps: 4, stops: G.ice, glow: 45, fill: 20 } } },
   { cat: "Phrase", name: "Poem Portrait", p: { ascii: { algo: "poem", font: "classic", size: 8, density: 35 }, phrase: { text: "SCIENCE IS MAGIC\nAND MAGIC IS SCIENCE", fill: "size" }, map: { driver: "tone", stops: G.white, glow: 30 } } },
   { cat: "Phrase", name: "Lyric Glow", p: { ascii: { algo: "poem", font: "console", size: 9, density: 25 }, phrase: { text: "WE ARE ALL MADE OF STARS", fill: "bright" }, map: { driver: "order", stops: G.rainbow, glow: 55 } } },

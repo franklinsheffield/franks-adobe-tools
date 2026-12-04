@@ -1,13 +1,13 @@
 # Frank's Dithers Brew 1.1
 
-A Photoshop panel for dither, halftone, ASCII and print-separation looks. Your artwork is never touched: results are written as new layers (transparent paper, one layer per ink) inside a single layer group, with one undo step.
+A Photoshop panel for dither, halftone and print-separation looks. (ASCII moved to its own plugin, ASCII Lab, on 2026-12-04. A saved ASCII look opens here as Halftone.) Your artwork is never touched: results are written as new layers (transparent paper, one layer per ink) inside a single layer group, with one undo step.
 
 ## New in 1.1
 
 - **Line Art algorithms (8):** Wave Scan, Wave Amplitude, Line Weight engraving, Contour Lines, Spiral, Ripple, Stipple (blue noise), Crosswave. Pick them under Dither.
 - **Algorithm strip:** thumbnails of every algorithm for the current engine, rendered on a sphere. Click to pick.
 - **Tune card:** Threshold (all engines except Grade), Strength (error diffusion, ordered, wave bend), Direction, Spacing, Weight, Jitter. Threshold 50 / Strength 100 is the 1.0 look.
-- **Scale:** one Scale slider for Dither and ASCII.
+- **Scale:** one Scale slider for Dither.
 - **Image card (always on screen):** 3-handle Levels (black / mid / white), Sharpen to 200% with Radius, Noise -/+ (minus smooths), Haze, Invert amount; Brightness, Contrast, Blur under More. Bypass switches the card off. Replaces the Pre-process pill.
 - **Pickers:** tone maps as colour strips; Look browser renders every built-in look on your image.
 - **Print row:** DTF toggle and a DPI override (changes LPI / mm maths only, never resamples).
@@ -34,7 +34,7 @@ If something misbehaves, open the UXP Developer Tool's **Debug** console and sen
 
 ## What it does
 
-**Effect type buttons** (exclusive): Halftone / Dither / ASCII
+**Effect type buttons** (exclusive): Halftone / Dither
 **Colour mode buttons** (exclusive): Mono / Tonal / Grade / RGB / CMYK
 **Effect stack pills** (each switches on/off and reveals its controls): Pre-process, Edge lines, DTF film, Dot gain, Misregister, Clean specks, Distress
 
@@ -42,7 +42,6 @@ If something misbehaves, open the UXP Developer Tool's **Debug** console and sen
 |---|---|
 | Halftone | Round, Ellipse, Diamond, Square, Line, Cross-hatch, Hex, Concentric Rings, Wavy Line, Checker, Xerox Grain. Real LPI at your document PPI, any angle, optional smooth edges. Tone is exact (a 50% grey prints 50% ink). |
 | Dither | Floyd-Steinberg (plus jittered), Atkinson, Jarvis, Stucki, Burkes, Sierra, Sierra Two-Row, Sierra Lite, Bayer 2/4/8/16, clustered dot, diamond cluster, line cluster, gradient noise, white noise, threshold. Dot/pixel size 1-16. |
-| ASCII | 12 character sets from a built-in 5x7 pixel font (identical on every machine), Edge glyphs that follow outlines, "Text halftone" tiling your own words, your own character set. |
 
 | Colour mode | Output |
 |---|---|
@@ -79,7 +78,6 @@ plugins/dithers-brew/
   manifest.json        UXP manifest v5, Photoshop 24.4+
   index.html, styles.css, main.js     panel UI (built from the shared kit)
   js/engine.js         pixel engine (pure JS, tested in Node)
-  js/ascii.js          5x7 font + ASCII renderer
   js/palettes.js       palettes and tone maps
   js/state.js          defaults and presets
   core/                copy of the suite's /shared folder (do not edit here)

@@ -22,7 +22,7 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
       total++;
     }
   });
-  await t("183 looks in total", () => assert.strictEqual(total, 183));
+  await t("190 looks in total (ASCII looks moved from Dithers into ASCII Lab)", () => assert.strictEqual(total, 190));
 
   await t("settings panel: every tool gets controls, and set/get round-trips", () => {
     for (const tool of T.TOOLS) {

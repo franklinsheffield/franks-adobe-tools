@@ -17,7 +17,7 @@ const { clamp } = M;
 
 const DRIVERS = [
   { v: "tone", l: "Tone" }, { v: "depth", l: "Depth" }, { v: "radial", l: "Centre" },
-  { v: "across", l: "Across" }, { v: "photo", l: "Photo" }, { v: "random", l: "Random" }, { v: "order", l: "Order" }
+  { v: "across", l: "Across" }, { v: "photo", l: "Photo" }, { v: "match", l: "Palette" }, { v: "random", l: "Random" }, { v: "order", l: "Order" }
 ];
 const PAPERS = ["black", "white", "colour", "none", "photo"];
 
@@ -150,7 +150,7 @@ function driverValues(id, C, means, order, P, seed) {
     else if (id === "across") t = ((fx * ux + fy * uy) - lo) / ((hi - lo) || 1);
     else if (id === "random") t = hash(cx, cy, seed);
     else if (id === "order") t = order && order[k] >= 0 ? order[k] : k / Math.max(1, nc - 1);
-    else if (id === "photo") t = means.tone[k];
+    else if (id === "photo" || id === "match") t = means.tone[k];
     v[k] = clamp(t, 0, 1);
   }
   return v;
@@ -216,17 +216,21 @@ async function render(src, P, hooks) {
   const v1 = driverValues(m.driver || "tone", C, means, order, P, seed);
   const mix = clamp((m.mix || 0) / 100, 0, 1);
   const v2 = m.driver2 && m.driver2 !== "none" && mix > 0 ? driverValues(m.driver2, C, means, order, P, seed + 3) : null;
-  const nc = C.cols * C.rows, val = new Float32Array(nc);
+  const nc = C.cols * C.rows, val = new Float32Array(nc), raw = new Float32Array(nc);
   const con = (m.contrast || 0) / 100, steps = Math.max(0, Math.round(m.steps || 0));
   for (let k = 0; k < nc; k++) {
     let t = v2 ? v1[k] * (1 - mix) + v2[k] * mix : v1[k];
     if (con) t = clamp((t - 0.5) * (1 + con * 2) + 0.5, 0, 1);
     if (m.reverse) t = 1 - t;
+    raw[k] = t;
     if (steps >= 2) t = Math.min(steps - 1, Math.floor(t * steps)) / (steps - 1);
     val[k] = t;
   }
   const lut = M.gradientLUT(m.stops);
   const photoCol = (m.driver === "photo");
+  // Palette (from Dithers "Palette match"): each character takes the gradient stop nearest its photo colour
+  const matchCol = (m.driver === "match");
+  const pal = matchCol ? (m.stops || []).map((x) => M.hexToRgb(x.c)) : null;
   const cellOf = (x, y) => {
     const cx = Math.floor((x - (C.ox || 0)) / C.cw), cy = Math.floor((y - (C.oy || 0)) / C.ch);
     return cx < 0 || cy < 0 || cx >= C.cols || cy >= C.rows ? -1 : cy * C.cols + cx;
@@ -240,6 +244,11 @@ async function render(src, P, hooks) {
     if (photoCol) {
       r = means.rgb[k * 3]; g = means.rgb[k * 3 + 1]; b = means.rgb[k * 3 + 2];
       if (sat) { const l = 0.299 * r + 0.587 * g + 0.114 * b, f = 1 + sat * 1.5; r = clamp(l + (r - l) * f, 0, 255); g = clamp(l + (g - l) * f, 0, 255); b = clamp(l + (b - l) * f, 0, 255); }
+    } else if (matchCol && pal.length) {
+      const pr = means.rgb[k * 3], pg = means.rgb[k * 3 + 1], pb = means.rgb[k * 3 + 2];
+      let best = 0, bd = Infinity;
+      pal.forEach((c, j) => { const d = (c[0] - pr) ** 2 + (c[1] - pg) ** 2 + (c[2] - pb) ** 2; if (d < bd) { bd = d; best = j; } });
+      [r, g, b] = pal[best];
     } else { const i = Math.round(val[k] * 255) * 3; r = lut[i]; g = lut[i + 1]; b = lut[i + 2]; }
     return [r, g, b];
   };
@@ -257,7 +266,10 @@ async function render(src, P, hooks) {
   }
   await yieldFn();
   // glyphs: one layer, or one per colour band when Steps is set (bands stay editable in Photoshop)
-  const bandCount = steps >= 2 && !photoCol ? steps : 1;
+  const bandCount = steps >= 2 && !photoCol && !matchCol ? steps : 1;
+  // Overlap (from Dithers "Gradient bands"): a cell near a band edge also prints on the neighbouring band,
+  // and the bands are set to Lighten so the overlaps blend
+  const overlap = bandCount > 1 && !!m.overlap;
   const bufs = [];
   for (let b = 0; b < bandCount; b++) bufs.push(new Uint8Array(n * 4));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -267,9 +279,14 @@ async function render(src, P, hooks) {
     const kk = k < 0 ? 0 : k;
     const [r, g, b] = colourAt(kk);
     const band = bandCount > 1 ? Math.round(val[kk] * (bandCount - 1)) : 0;
-    const o = bufs[band];
-    o[i * 4] = r; o[i * 4 + 1] = g; o[i * 4 + 2] = b;
-    o[i * 4 + 3] = fadeTone ? clamp(Math.round(255 * Math.min(1, 0.08 + fadeTone[kk] * 1.1)), 0, 255) : 255;
+    const al = fadeTone ? clamp(Math.round(255 * Math.min(1, 0.08 + fadeTone[kk] * 1.1)), 0, 255) : 255;
+    const put = (bi) => { const o = bufs[bi]; o[i * 4] = r; o[i * 4 + 1] = g; o[i * 4 + 2] = b; o[i * 4 + 3] = al; };
+    put(band);
+    if (overlap) {
+      const f = raw[kk] * bandCount - Math.min(bandCount - 1, Math.floor(raw[kk] * bandCount));   // 0..1 inside the band
+      if (f < 0.35 && band > 0) put(band - 1);
+      if (f > 0.65 && band < bandCount - 1) put(band + 1);
+    }
   }
   // background characters: the empty cells get a faint light glyph, like a terminal page
   const fill = clamp((m.fill || 0) / 100, 0, 1);
@@ -286,7 +303,7 @@ async function render(src, P, hooks) {
     }
     layers.push({ name: "Background glyphs", rgba: o, blend: "NORMAL" });
   }
-  if (bandCount > 1) bufs.forEach((o, b) => { let any = false; for (let i = 3; i < o.length; i += 4) if (o[i]) { any = true; break; } if (any) layers.push({ name: "Glyphs band " + (b + 1), rgba: o, blend: "NORMAL" }); });
+  if (bandCount > 1) bufs.forEach((o, b) => { let any = false; for (let i = 3; i < o.length; i += 4) if (o[i]) { any = true; break; } if (any) layers.push({ name: "Glyphs band " + (b + 1), rgba: o, blend: overlap ? "LIGHTEN" : "NORMAL" }); });
   else layers.push({ name: "Glyphs", rgba: bufs[0], blend: "NORMAL" });
   // glow: a soft copy of the glyphs screened on top (phosphor bloom)
   const glow = clamp((m.glow || 0) / 100, 0, 1);

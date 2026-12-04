@@ -33,7 +33,7 @@ module.exports = {
   "phrase.photo": "Shows the photo behind the big type. 0% is the phrase alone.",
   "tab:Colour map": "Colour map: every character gets its own colour.",
   "card:Colour map": "Every character gets one colour, picked from the gradient by the Colour by driver.",
-  "map.driver": "What picks each character's colour: Tone (brightness), Depth (near to far), Centre (distance from a point), Across (a sweep at an angle), Photo (its own colour), Random, or Order (position in the phrase).",
+  "map.driver": "What picks each character's colour: Tone (brightness), Depth (near to far), Centre (distance from a point), Across (a sweep at an angle), Photo (its own colour), Palette (the gradient colour nearest its photo colour), Random, or Order (position in the phrase).",
   "map.preset": "Loads a ready-made gradient into the stops above.",
   "map.driver2": "A second driver blended into the first, for example Depth mixed with a little Tone.",
   "map.mix": "How much of the second driver is blended in.",
@@ -44,6 +44,7 @@ module.exports = {
   "map.boost": "Makes the photo's own colours more saturated.",
   "map.contrast": "Spreads the driver values out (plus) or bunches them up (minus) along the gradient.",
   "map.steps": "0 keeps a smooth gradient. 2 to 12 snaps colours into that many bands, each on its own layer.",
+  "map.overlap": "Characters near a band edge also print on the next band, and the bands blend with Lighten, so the colours overlap.",
   "map.reverse": "Flips the gradient end for end.",
   "map.paper": "The background behind the characters: black, white, your colour, none (transparent) or the original photo.",
   "map.paperColor": "The paper colour when Paper is set to Colour."

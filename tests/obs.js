@@ -23,7 +23,7 @@ module.exports = async function (t) {
   await t("OBS: looks come from the Photoshop presets and stay inside each control's range", () => {
     const L = P.buildLooks(ROOT);
     assert.strictEqual(L.scanline.length, 8); assert.strictEqual(L.halo.length, 13);
-    assert.strictEqual(L.dithers.length, 50); assert.strictEqual(L.chroma.length, 11); assert.strictEqual(L.depth.length, 22); assert.strictEqual(L.decompressor.length, 12);
+    assert.strictEqual(L.dithers.length, 43); assert.strictEqual(L.ascii.length, 11); assert.strictEqual(L.chroma.length, 11); assert.strictEqual(L.depth.length, 22); assert.strictEqual(L.decompressor.length, 12);
     for (const tool of Object.keys(L)) for (const look of L[tool]) for (const p of P.TOOLS[tool].params) {
       const v = look.v[p.key];
       if (p.type === "float") assert.ok(v >= p.min && v <= p.max, tool + " " + look.name + " " + p.key + "=" + v);
@@ -31,8 +31,8 @@ module.exports = async function (t) {
       else assert.ok(/^#[0-9A-F]{6}$/i.test(v));
     }
   });
-  await t("OBS 1.1: six tools in Lab order; shaders are Mac-safe (no GEN leftovers, array initialisers, #define)", () => {
-    assert.deepStrictEqual(Object.keys(P.TOOLS), ["dithers", "chroma", "depth", "halo", "decompressor", "scanline"]);
+  await t("OBS 1.1: seven tools in Lab order (ASCII Lab its own filter); shaders are Mac-safe (no GEN leftovers, array initialisers, #define)", () => {
+    assert.deepStrictEqual(Object.keys(P.TOOLS), ["dithers", "chroma", "depth", "halo", "decompressor", "scanline", "ascii"]);
     for (const tool of Object.keys(P.TOOLS)) {
       const sh = B.shaderText(tool);
       assert.ok(!/@GEN:/.test(sh), tool + " GEN marker left");

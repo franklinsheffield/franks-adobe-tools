@@ -2,14 +2,15 @@
 
 A dock inside OBS that adds the Lab looks to any source (camera, game capture, a whole scene) and lets you switch looks and turn knobs live while you stream or record.
 
-Version 1.1 has six effects, in Lab order:
+Version 1.1 has seven effects, in Lab order:
 
-- **Dithers Lab**: halftone screens, ordered and blue-noise dither, ASCII, line art, modulation and pattern tiles, in mono, tonal, CMYK, RGB or a palette. 50 looks.
+- **Dithers Lab**: halftone screens, ordered and blue-noise dither, line art, modulation and pattern tiles, in mono, tonal, CMYK, RGB or a palette. 43 looks.
 - **Chroma Lab**: liquid chrome and photo chrome, with relief, horizon, bloom and grain. 11 looks.
 - **Depth Lab**: contours, terraces, relief, ridges (depth waves), heat, anaglyph 3D and depth haze. 22 looks.
 - **Halo Lab**: dreamy bloom. Light spreads from the bright parts, with tint, key colour and lens streaks. 13 looks.
 - **Decompressor Lab**: JPEG generations, deep fry, datamosh, pixel sort, fax and bit crush. 12 looks.
 - **Scanline Lab**: old CRT tube. Scanlines, phosphor mask, curved glass, bloom, rolling band, flicker. 8 looks.
+- **ASCII Lab**: the picture as characters, each one its own colour by tone, sweep, centre, photo or palette, with glow and background characters. 11 looks. (ASCII used to be a Dithers mode; it is its own effect now. Phrase and poem looks need Photoshop or Lab Studio.)
 
 ## What you need
 

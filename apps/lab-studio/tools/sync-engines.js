@@ -7,7 +7,7 @@
 //   node tools/sync-engines.js --check  list stale files, exit 1 if any
 const fs = require("fs"), path = require("path");
 const APP = path.resolve(__dirname, ".."), REPO = path.resolve(APP, "../.."), OUT = path.join(APP, "engines");
-const TOOLS = ["dithers-brew", "chrometone", "depthtone", "mobglow", "crt-phaser", "decompressor", "paint-brew"];
+const TOOLS = ["dithers-brew", "chrometone", "depthtone", "mobglow", "crt-phaser", "decompressor", "paint-brew", "ascii-lab"];
 const CORE = ["imgmath.js", "depth.js", "modal.js", "png.js", "pixfont.js", "ascii.js", "ascii3.js"];
 const HOST_ONLY = /^(ps-|paintps|picker)/;   // these call Photoshop
 function files() {

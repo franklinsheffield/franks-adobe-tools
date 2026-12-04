@@ -13,8 +13,8 @@ module.exports = async function (t) {
   const ink = (rgba) => { let s = 0; for (let i = 3; i < rgba.length; i += 4) if (rgba[i]) s++; return s; };
   const glyphs = (res) => res.layers.filter((L) => /^Glyphs/.test(L.name));
 
-  await t("ASCII Lab: 12 looks, all render deterministically with a Paper + Glyphs layer", async () => {
-    assert.strictEqual(S.PRESETS.length, 12);
+  await t("ASCII Lab: 14 looks, all render deterministically with a Paper + Glyphs layer", async () => {
+    assert.strictEqual(S.PRESETS.length, 14);
     for (const pr of S.PRESETS) {
       const P = S.merge(S.DEFAULTS, pr.p); P.scale = 1;
       const a = await E.render(src, P), b = await E.render(src, P);
@@ -48,6 +48,18 @@ module.exports = async function (t) {
     const r3 = await E.render(src, R), names = r3.layers.map((L) => L.name);
     assert.deepStrictEqual(names, ["Paper", "Background glyphs", "Glyphs", "Glow"]);
     assert.strictEqual(r3.layers[3].blend, "SCREEN");
+  });
+
+  await t("ASCII Lab: Palette driver uses only gradient stop colours; Overlap bands print on both neighbours and blend Lighten (ported from Dithers)", async () => {
+    const stops = [{ c: "#FF0000", p: 0 }, { c: "#00FF00", p: 50 }, { c: "#0000FF", p: 100 }];
+    const P = S.merge(S.DEFAULTS, { map: { driver: "match", stops, paper: "none", glow: 0, fill: 0 } }); P.scale = 1;
+    const L = glyphs(await E.render(src, P))[0].rgba, ok = new Set(["255,0,0", "0,255,0", "0,0,255"]);
+    for (let i = 0; i < L.length / 4; i++) if (L[i * 4 + 3]) assert.ok(ok.has(L[i * 4] + "," + L[i * 4 + 1] + "," + L[i * 4 + 2]), "palette colour only");
+    const Q = (ov) => { const q = S.merge(S.DEFAULTS, { map: { steps: 3, overlap: ov, paper: "none", glow: 0, fill: 0 } }); q.scale = 1; return q; };
+    const a = glyphs(await E.render(src, Q(false))), b = glyphs(await E.render(src, Q(true)));
+    const total = (ls) => ls.reduce((s2, l) => s2 + ink(l.rgba), 0);
+    assert.ok(total(b) > total(a), "overlap prints more glyph pixels: " + total(b) + " vs " + total(a));
+    assert.ok(b.every((l) => l.blend === "LIGHTEN") && a.every((l) => l.blend === "NORMAL"));
   });
 
   await t("ASCII Lab: Poem writes the phrase in reading order; once mode centres the poem; Phrase source draws big type", async () => {
