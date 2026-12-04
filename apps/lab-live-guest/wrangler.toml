@@ -24,4 +24,4 @@ enabled = true
 # The Oracle (room chat assistant). The API key is a secret (ANTHROPIC_API_KEY),
 # set by the deploy workflow from the GitHub secret of the same name.
 [vars]
-ORACLE_DAILY_CAP_USD = "3"
+ORACLE_DAILY_CAP_USD = "2"

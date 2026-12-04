@@ -30,6 +30,6 @@ through `wrangler dev`: video + audio arrive, tally, talkback, reconnect, wrong 
   in the chat by Claude (`worker/oracle.mjs`, model `claude-opus-5-5`, low effort, last 20 chat lines as
   context). Needs the `ANTHROPIC_API_KEY` secret (GitHub secret of the same name; the deploy
   workflow copies it to the Worker). Spend is capped per studio per day by `ORACLE_DAILY_CAP_USD`
-  (default 3) and one question per 3 seconds; without a key the Oracle says it isn't connected.
+  (set to 2 in wrangler.toml, sized for a $20 credit) and one question per 3 seconds; without a key the Oracle says it isn't connected.
 - The e2e test points the Oracle at a local stand-in API (`ANTHROPIC_BASE_URL`), so no key or
   money is needed in CI.
