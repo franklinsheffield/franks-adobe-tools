@@ -572,6 +572,7 @@ input.cdnum { width: 30px; margin-left: 2px; text-align: center; }
 .tile.noimg .timg { display: none; }
 .tgrid.ascii20 .tile, #app.arcade .tgrid.ascii20 .tile { width: 18.4%; margin: 0 2% 4px 0; }
 .tgrid.ascii20 .tile:nth-child(5n) { margin-right: 0; }
+.tgrid.ascii20 .timg, #app.arcade .tgrid.ascii20 .timg { height: auto; }
 .tgrid.ascii20 .tname { font-size: 9px; line-height: 11px; height: 22px; overflow: hidden; }
 
 /* 3.0 look badge (e.g. "Shape": the look needs type, a logo or a subject cut-out) */

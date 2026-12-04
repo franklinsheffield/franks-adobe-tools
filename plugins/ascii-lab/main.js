@@ -29,26 +29,28 @@ const thumbs = {};
 // short tile labels (3.0 button rule: short labels, hover help names the algorithm in full)
 const SHORT = { luma: "Luma", equal: "Equal", ordered: "Order", diffuse: "Diffuse", bluenoise: "Blue", edge: "Edge", shape: "Shape", shapetone: "Shape+", contour: "Contour", box: "Box",
   half: "Half", quad: "Quad", sextant: "Sextant", braille: "Braille", adaptive: "Adapt", text: "Text", weight: "Weight", overstrike: "Strike", rain: "Rain", glitch: "Glitch", poem: "Poem" };
-function sphere(N) {
-  const data = new Uint8Array(N * N * 4);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const dx = (x - N / 2) / (N * 0.42), dy = (y - N / 2) / (N * 0.42), r2 = dx * dx + dy * dy, i = (y * N + x) * 4;
+// a lit sphere, drawn at the tile's own 5:2 shape so the tile is never stretched
+// (Frank 2026-12-04: "i dont love the skewed previews")
+function sphere(W, H) {
+  const data = new Uint8Array(W * H * 4), R = H * 0.44, cx = W / 2, cy = H / 2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dx = (x - cx) / R, dy = (y - cy) / R, r2 = dx * dx + dy * dy, i = (y * W + x) * 4;
     const v = r2 > 1 ? 12 : Math.round(30 + 225 * Math.max(0, -0.5 * dx - 0.6 * dy + 0.62 * Math.sqrt(1 - r2)));
     data[i] = data[i + 1] = data[i + 2] = Math.min(255, v); data[i + 3] = 255;
   }
-  return { w: N, h: N, c: 4, data };
+  return { w: W, h: H, c: 4, data };
 }
 function tile(id) {
   return () => {
     if (thumbs[id] == null) {
       try {
-        const N = 64, src = sphere(N), n = N * N, demand = new Uint8Array(n);
+        const W = 160, H = 64, src = sphere(W, H), n = W * H, demand = new Uint8Array(n);
         for (let i = 0; i < n; i++) demand[i] = src.data[i * 4];
-        const m = id === "poem" ? Engine._internal.poemRender(demand, N, N, { font: "classic", cell: 8, text: "ASCII LAB", repeat: true, fill: "size" }).mask
-          : A3.render(demand, N, N, { algo: id, font: "classic", cell: 8, set: "classic", text: id === "weight" ? "O" : "FRANK", seed: 1, edgeAmt: id === "edge" ? 0.7 : 0 });
+        const m = id === "poem" ? Engine._internal.poemRender(demand, W, H, { font: "classic", cell: 8, text: "ASCII LAB", repeat: true, fill: "size" }).mask
+          : A3.render(demand, W, H, { algo: id, font: "classic", cell: 8, set: "classic", text: id === "weight" ? "O" : "FRANK", seed: 1, edgeAmt: id === "edge" ? 0.7 : 0, lum: demand });
         const rgb = new Uint8Array(n * 3);
         for (let i = 0; i < n; i++) { const on = !!m[i]; rgb[i * 3] = on ? 200 : 5; rgb[i * 3 + 1] = on ? 255 : 4; rgb[i * 3 + 2] = on ? 46 : 12; }
-        thumbs[id] = PNG.dataURL(rgb, N, N, 3);
+        thumbs[id] = PNG.dataURL(rgb, W, H, 3);
       } catch (e) { thumbs[id] = ""; }
     }
     return thumbs[id];
