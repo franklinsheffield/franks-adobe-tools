@@ -11,6 +11,7 @@ import { HOUSE_IDS, openHouses, unlockHint } from "../levels.js";
 export const PARTY_GAMES = {
   every: [
     { room: "possession", emoji: "👻", name: "Possession", how: "Take turns possessing the host and tell a tale together, then vote" },
+    { room: "fate", emoji: "🎴", name: "Decks of Fate", how: "A Festival against a friend, or trade cards card for card" },
   ],
   alchemist: [
     { room: "alchemy", emoji: "⚗️", name: "Alchemist's Lab", how: "Lab race against everyone in the call" },

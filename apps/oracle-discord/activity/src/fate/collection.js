@@ -57,14 +57,20 @@ export function openPack(p, i = 0, { house = null, rand = Math.random } = {}) {
 
 // ---- your own deck ----
 export const starterOf = (house) => houseDeck(house, "starter");
-/** What's wrong with a deck, as a list of short reasons (empty = ready to play). */
-export function deckErrors(p, ids) {
-  const out = [], n = {}; for (const id of ids) n[id] = (n[id] || 0) + 1;
+/** What's wrong with a deck's shape alone (size, performers, Spells, at most 2 copies): used for a friend's deck at a table. */
+export function deckShapeErrors(ids) {
+  const out = [], n = {}; if (!Array.isArray(ids)) return ["no deck"]; for (const id of ids) n[id] = (n[id] || 0) + 1;
   if (ids.length !== DECK_SIZE) out.push(`${ids.length} of ${DECK_SIZE} cards`);
   const perf = ids.filter((id) => BY_ID[id]?.type === "performer").length, sp = ids.filter((id) => BY_ID[id]?.type === "spell").length;
   if (perf < MIN_PERFORMERS) out.push(`needs ${MIN_PERFORMERS} performers (has ${perf})`);
   if (sp > MAX_SPELLS) out.push(`at most ${MAX_SPELLS} Spells (has ${sp})`);
-  for (const [id, k] of Object.entries(n)) { if (!BY_ID[id]) out.push("unknown card"); else if (k > usable(p, id)) out.push(`${BY_ID[id].name}: ${k} copies, you may use ${usable(p, id)}`); }
+  for (const [id, k] of Object.entries(n)) { if (!BY_ID[id]) out.push("unknown card"); else if (k > MAX_COPIES) out.push(`${BY_ID[id].name}: at most ${MAX_COPIES} copies`); }
+  return out;
+}
+/** What's wrong with a deck, as a list of short reasons (empty = ready to play). */
+export function deckErrors(p, ids) {
+  const out = deckShapeErrors(ids).filter((e) => !e.includes("at most " + MAX_COPIES + " copies")), n = {}; for (const id of ids) n[id] = (n[id] || 0) + 1;
+  for (const [id, k] of Object.entries(n)) if (BY_ID[id] && k > usable(p, id)) out.push(`${BY_ID[id].name}: ${k} copies, you may use ${usable(p, id)}`);
   return out;
 }
 /** The player's own deck (starts as a copy of a starter deck). */

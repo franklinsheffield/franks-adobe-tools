@@ -9,7 +9,7 @@
 // loses a seat. Then the audience picks: each Wonder seat to the higher total Wonder, each Proof seat to the higher
 // total Proof. Most seats wins the show and a Laurel. Most Laurels wins the Festival.
 import { BY_ID, VENUES, PERFORMERS, HOUSES, houseDeck, TRICKS } from "./cards.js";
-import { EVENTS, TIMES, REVERSED_TEXT, MINORS, MINOR, twistMod } from "./events.js";
+import { EVENTS, TIMES, REVERSED_TEXT, MINORS, MINOR, twistMod, EXPANSIONS } from "./events.js";
 
 export const HAND = 6, SLOTS = 3, GEAR_CHANGES = 2, GAP = 3;
 export const SLOT_NAMES = ["Opening", "Demonstration", "Finale"];
@@ -46,7 +46,7 @@ export function newFestival(opts = {}) {
     ai: player(opts.aiCards || houseDeck(opts.ai || "oracle", opts.aiDeck || L.deck), opts.ai || "oracle"),
     venue: null, seatsBase: [], seats: [], event: null, reversed: null, phase: "break", turn: 0, log: [], history: [], over: null, seen: [] };
   for (const s of SIDES) { g[s].draw = shuffle(g, [...g[s].deck]); }
-  g.minors = shuffle(g, MINORS.map((m) => m.id));
+  if (opts.minors ?? EXPANSIONS.minorArcana) g.minors = shuffle(g, MINORS.map((m) => m.id)); // expansion: minor-card Twists
   dawn(g); startShow(g);
   return g;
 }
@@ -162,7 +162,7 @@ export function numbers(g, s, slot, { trans = true } = {}) {
   const E = ev(g);
   if (E.mod) { const m = E.mod(k, s, g, st, slot, behind(g)); if (m) { w += m.w || 0; p += m.p || 0; if (m.hoax) forceHoax = true; } }
   if (g.reversed === s) w += 1;
-  { const t = twistMod(MINOR[g.twist], s, slot, behind(g), w - p >= (E.gap || GAP)); if (t) { w += t.w || 0; p += t.p || 0; } }
+  if (g.twist) { const t = twistMod(MINOR[g.twist], s, slot, behind(g), w - p >= (E.gap || GAP)); if (t) { w += t.w || 0; p += t.p || 0; } }
   if (E.weakest) { const shown = P.stage.filter((x) => x && x.shown && !x.accident); const weak = shown.reduce((a, x) => (!a || card(x.id).w + card(x.id).p < card(a.id).w + card(a.id).p ? x : a), null); if (weak === c) p += E.weakest; }
   if (E.temper) { const o = g[other(s)].stage[slot]; if (o && o.shown && !o.accident) { const ok = card(o.id), ow = ok.w + o.bw, op = ok.p + o.bp;
     if (E.temper.w && ow !== k.w + c.bw) w += (k.w + c.bw > ow ? -1 : 1) * E.temper.w; if (E.temper.p && op !== k.p + c.bp) p += (k.p + c.bp > op ? -1 : 1) * E.temper.p; } }
@@ -404,4 +404,65 @@ export function settle(p, g, hostId) {
   return { xp, essence, won, fresh: fresh.length, firstBeat, pack };
 }
 export const perfect = (g) => g.over?.winner === "you" && g.ai.laurels === 0;
+
+// ---- two players at one table (friend.js): the host's client runs the game; each side gets only its own view ----
+/** Swap the two sides of anything: keys and values "you" <-> "ai". */
+export function swapSides(x) {
+  if (Array.isArray(x)) return x.map(swapSides);
+  if (x && typeof x === "object") { const o = {}; for (const [k, v] of Object.entries(x)) o[k === "you" ? "ai" : k === "ai" ? "you" : k] = swapSides(v); return o; }
+  return x === "you" ? "ai" : x === "ai" ? "you" : x;
+}
+/** The game as side s sees it: s is "you". The other side's hand, piles and face-down cards (and Spells on them) are hidden. */
+export function viewFor(g, s = "you") {
+  const { _r, minors, ...rest } = g; let v = JSON.parse(JSON.stringify(rest)); if (s === "ai") v = swapSides(v);
+  const O = v.ai, peek = peekSlots(v), hidden = (i) => !(O.stage[i]?.shown || peek.includes(i));
+  O.hand = O.hand.map(() => null); O.draw = O.draw.map(() => null); O.deck = [];
+  O.stage = O.stage.map((c, i) => (c && hidden(i) ? { ...c, id: null, guess: null, hazardFrom: null } : c));
+  O.spells = O.spells.map((x) => (hidden(x.slot) ? { ...x, id: null } : x));
+  return v;
+}
+const flipReady = (g) => (g.rd ||= { you: false, ai: false });
+/** One player's move at a friend table. Returns "ok" or why not. Moving on happens in friendAdvance once both are ready. */
+export function friendMove(g, s, m) {
+  if (!m || !SIDES.includes(s) || g.phase === "over") return "the Festival is over";
+  const rd = flipReady(g), br = g.phase === "break";
+  if (br && rd[s] && !["unready"].includes(m.a)) return "you're ready: press Wait to change anything";
+  switch (m.a) {
+    case "stage": return br && stage(g, s, m.i, m.slot) ? "ok" : "can't stage that";
+    case "unstage": return br && unstage(g, s, m.slot) ? "ok" : "nothing to take back";
+    case "wear": return br ? wear(g, s, m.i) : "only between shows";
+    case "cast": return br && cast(g, s, m.i, m.slot) ? "ok" : "can't cast that now";
+    case "uncast": return br && uncast(g, s, m.k) ? "ok" : "no such Spell";
+    case "guess": if (!br) return "only between shows"; setGuess(g, s, m.slot, m.v); return "ok";
+    case "auto": if (!br) return "only between shows"; for (let i = 0; i < 3; i++) unstage(g, s, i); while (g[s].spells.length) uncast(g, s, 0); aiBreak(g, s); return "ok";
+    case "debunk": return callDebunk(g, s, m.slot) ? "ok" : "no Debunk there";
+    case "unready": if (!br) return "too late"; rd[s] = false; return "ok";
+    case "ready": if (br && !(g[s].stage.every(Boolean) || !g[s].hand.some(isPerformer))) return "stage all three slots first";
+      rd[s] = true; return "ok";
+  }
+  return "unknown move";
+}
+/** When both sides are ready, move on: raise the curtain, flip the next slot (and score after the third), or start the next show. */
+export function friendAdvance(g) {
+  const rd = flipReady(g); if (!rd.you || !rd.ai || g.phase === "over") return null;
+  g.rd = { you: false, ai: false };
+  if (g.phase === "break") { raiseCurtain(g, { aiSides: [] }); return { step: "curtain" }; }
+  if (g.phase === "reveal") { const out = revealNext(g); const res = g.phase === "score" ? scoreShow(g) : null; return { step: "flip", out, res }; }
+  if (g.phase === "scored") { const d = g.day; nextShow(g); return { step: g.over ? "over" : g.day !== d ? "day" : "show" }; }
+  return null;
+}
+/** Settle a friend Festival from the player's own view (you = them): half the usual points, no packs, no hosts beaten. */
+export function settleFriend(p, v) {
+  const r = room(p), won = v.over?.winner === "you", L = LEVELS[1];
+  r.friendPlays = (r.friendPlays || 0) + 1; if (won) r.friendWins = (r.friendWins || 0) + 1;
+  const fresh = (v.seen || []).filter((id) => BY_ID[id] && !r.seen.includes(id)); r.seen.push(...fresh);
+  const scale = v.days / 3;
+  const xp = Math.ceil((won ? 14 + 3 * v.you.laurels : 4 + 2 * v.you.laurels) * L.mult * scale / 2);
+  const essence = Math.ceil(((won ? 9 * L.mult : 0) + fresh.length) * Math.min(1.5, scale) / 2);
+  return { xp, essence, won, fresh: fresh.length };
+}
+// ---- the Daily Festival: everyone plays the same matchup, deal and Events today ----
+export const DAILY = { level: 2, days: 2 };
+export function dailyMatch(seed) { const H = Object.keys(HOUSES), a = H[seed % H.length]; let b = H[(seed >>> 4) % H.length]; if (b === a) b = H[(H.indexOf(a) + 1 + ((seed >>> 8) % (H.length - 1))) % H.length]; return { you: a, ai: b }; }
+export const dailyScore = (g) => g.you.laurels * 100 + g.you.seats * 10 + (g.over?.winner === "you" ? 50 : 0);
 export { TRICKS, HOUSES, card, PERFORMERS };

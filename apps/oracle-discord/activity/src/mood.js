@@ -45,7 +45,7 @@ function popEmoji(teller, mood) {
   }
 }
 /** Rooms where you play against the Oracle: she sulks when you win and gloats when you lose. */
-export const VS_ROOMS = ["duel", "rummy"];
+export const VS_ROOMS = ["duel", "rummy", "fate"];
 /** The Oracle's face when a game ends. */
 export function moodForOutcome(roomId, { won = false, perfect = false } = {}) {
   if (VS_ROOMS.includes(roomId)) return won ? "sulk" : "smug";

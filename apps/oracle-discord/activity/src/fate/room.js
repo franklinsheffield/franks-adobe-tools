@@ -5,9 +5,14 @@
 import { HOUSES, HOUSE_IDS, BY_ID, VENUE, PERFORMERS, GEAR, SPELLS, TRICKS, ALL_CARDS, RARITY, RARITIES, houseCards } from "./cards.js";
 import { col, owned, usable, spare, sellPrice, sell, sellSpares, openPack, welcomePacks, grantPack, collected, deckErrors, myDeck, addToDeck, removeFromDeck, starterOf, PACK_TIERS, DECK_SIZE } from "./collection.js";
 import { levelOf } from "../levels.js";
+import { tradeList, tradesLeft, tradeable, giveCards, giveError, receiveCards, TRADES_A_DAY } from "./trade.js";
+import { friendFestival, tradeTable } from "./friend.js";
+import { canJoin, soloWhy } from "../net.js";
+import { api } from "../discord.js";
+import { dailySeed, dailyState, finishDaily, postDaily, boardOf, boardHtml, dayNumber } from "../daily.js";
 import { EVENTS, TIMES, MINOR } from "./events.js";
 import { room as fateOf, newFestival, eventText, maxChanges, maxSpells, wear, stage, unstage, cast, uncast, setGuess, raiseCurtain, debunksLeft, callDebunk,
-  revealNext, scoreShow, nextShow, aiBreak, aiDebunk, settle, perfect, LEVELS, LENGTHS, SLOT_NAMES, isPerformer, ev, twistOf } from "./logic.js";
+  revealNext, scoreShow, nextShow, aiBreak, aiDebunk, settle, perfect, LEVELS, LENGTHS, SLOT_NAMES, isPerformer, ev, twistOf, dailyMatch, dailyScore, DAILY } from "./logic.js";
 import { SHOP, SLOTS, SHELF_TALK, DEFAULT_LOOK, shopItem, owns, lookOf, buyOrUse } from "./shop.js";
 import { stageHtml, posterHtml, cardHtml, packHtml, CSS } from "./scene.js";
 import * as sfx from "./sfx.js";
@@ -60,6 +65,9 @@ export const fate = {
         ${row("Festival length", LENGTHS.map((n) => btn("n", n, c.days === n, `${n} days`, `${n * 3} shows`)).join(""))}
         <div class="note">${esc(LEVELS[c.level - 1].what)}. ${c.days} days, 3 shows a day: most Laurels wins.</div>
         <div class="choices"><button class="c main" type="button" id="df-go">🎪 Open the Festival</button><button class="c" type="button" id="df-demo">👀 Show me</button><button class="c" type="button" id="df-how">📖 How to play</button></div>
+        ${(() => { const d = dailyState(P(), "fate"), m = dailyMatch(dailySeed("fate"));
+          return `<div class="group">📅 Daily Festival #${dayNumber()}</div><div class="choices"><button class="c" type="button" id="df-daily">${d.played ? "🔁 Replay" : "📅 Play"}: ${HOUSES[m.you].emoji} ${esc(HOUSES[m.you].name)} starter vs ${HOUSES[m.ai].emoji} ${esc(HOUSES[m.ai].host)} · ${DAILY.days} days, Showman${d.played ? ` · today ${d.today.score} pts` : ""}${d.streak ? ` · 🔥 ${d.streak}` : ""}</button></div>`; })()}
+        <div class="group">Together</div><div class="choices"><button class="c" type="button" id="df-friend">👥 Festival with a friend</button><button class="c" type="button" id="df-trade">🤝 Trade at a table</button><button class="c" type="button" id="df-ex">🏛 The Exchange</button></div>
         <div class="choices"><button class="c${k.packs.length ? " main" : ""}" type="button" id="df-packs">🎁 Packs${k.packs.length ? ` (${k.packs.length})` : ""}</button><button class="c" type="button" id="df-col">📚 Collection and deck</button></div>
         <div class="note">Win at Showman or Master level for a pack of that host's House.</div>
         <div class="choices"><button class="c" type="button" id="df-shop">🎭 Festival stores</button><button class="c" type="button" id="back">✦ Back</button></div>`);
@@ -72,6 +80,11 @@ export const fate = {
       $("df-go").onclick = () => { const c2 = choice(); if (c2.deck === "mine" && deckErrors(P(), myDeck(P())).length) return collection(c2.house, "Your deck isn't ready yet: " + deckErrors(P(), myDeck(P())).join(", ") + ".");
         const g = start(); sfx.shuffle(); setTimeout(() => sfx.sting(c2.foe), 350); dayStart(g); };
       $("df-packs").onclick = () => packs(); $("df-col").onclick = () => collection(c.house);
+      $("df-daily").onclick = () => { const seed = dailySeed("fate"), m = dailyMatch(seed); log = []; const g = newFestival({ you: m.you, ai: m.ai, level: DAILY.level, days: DAILY.days, seed }); g.daily = true; sfx.shuffle(); setTimeout(() => sfx.sting(m.ai), 350); dayStart(g); };
+      const myDeckChoice = () => { const c2 = choice(); return c2.deck === "mine" && !deckErrors(P(), myDeck(P())).length ? { house: c2.house, cards: [...myDeck(P())] } : { house: c2.house, cards: starterOf(c2.house) }; };
+      $("df-friend").onclick = () => { if (!canJoin(state)) return say(soloWhy("A Festival with a friend works inside a Discord voice call: you both open Decks of Fate and press Festival with a friend.")); friendFestival(ctx, { look, deck: myDeckChoice(), back: () => lobby(false) }); };
+      $("df-trade").onclick = () => { if (!canJoin(state)) return say(soloWhy("Trading at a table works inside a Discord voice call: you both open Decks of Fate and press Trade at a table.")); tradeTable(ctx, { back: () => lobby(false) }); };
+      $("df-ex").onclick = () => exchange();
       $("df-demo").onclick = demo; $("df-how").onclick = how; $("df-shop").onclick = shop; $("back").onclick = greet;
     }
 
@@ -172,8 +185,12 @@ export const fate = {
       sfx.finale(r.won); if (r.won) { chime(perfect(g) ? 3 : 1); ctx.banter?.("win"); } else ctx.banter?.("lose");
       say(r.won ? pick(["The Festival is yours. They'll be printing your name on the posters.", "Champion! Wonder and Proof, perfectly balanced.", `${F.host} tips their hat to you.`])
         : g.over.winner ? pick(["Not this time. The crowd is fickle; come back tomorrow.", `${F.host} takes the Festival. Study their deck.`]) : "Level on Laurels and seats. A rematch, surely?");
-      const o = g.over;
-      ui(`<div class="reward"><div><b>+${r.xp} ✦ · +${r.essence} 💎</b> · Laurels ${o.laurels.you}–${o.laurels.ai} · seats ${o.seats.you}–${o.seats.ai}${perfect(g) ? " · ✨ a clean sweep" : ""}</div>
+      const o = g.over; let dl = "";
+      if (g.daily) { const sc = dailyScore(g), dr = finishDaily(P(), "fate", { score: sc, won: r.won, detail: `Laurels ${o.laurels.you}–${o.laurels.ai}` }); saveProgress();
+        if (dr.first) postDaily(state, "fate", { score: sc, won: r.won, detail: `Laurels ${o.laurels.you}–${o.laurels.ai}` }).then((b) => { const el = $("df-board"); if (el && b) el.innerHTML = boardHtml(b, esc, { unit: "pts" }); });
+        else boardOf(state, "fate").then((b) => { const el = $("df-board"); if (el) el.innerHTML = boardHtml(b, esc, { unit: "pts", local: dailyState(P(), "fate").today }); });
+        dl = `<div class="in-card"><p>📅 <b>Daily Festival #${dayNumber()}</b>: ${sc} points (100 a Laurel, 10 a seat, 50 for the win)${dr.first ? ` · 🔥 ${dr.streak}-day streak` : " · replays don't count"}</p><div id="df-board">${boardHtml(null, esc, { unit: "pts", local: { score: sc } })}</div></div>`; }
+      ui(`${dl}<div class="reward"><div><b>+${r.xp} ✦ · +${r.essence} 💎</b> · Laurels ${o.laurels.you}–${o.laurels.ai} · seats ${o.seats.you}–${o.seats.ai}${perfect(g) ? " · ✨ a clean sweep" : ""}</div>
         ${r.fresh ? `<div class="up">🎴 ${r.fresh} new performer${r.fresh > 1 ? "s" : ""} met (see the Codex)</div>` : ""}${r.firstBeat ? `<div class="up">🏅 First win over ${esc(F.host)} at ${esc(LEVELS[g.level - 1].name)}</div>` : ""}${aw.rankUp ? `<div class="up">🏅 You are now <b>${esc(aw.rankUp)}</b></div>` : ""}</div>
         ${r.pack ? `<div class="in-card"><p>🎁 <b>${esc(PACK_TIERS[r.pack.tier].name)}</b> of the ${HOUSES[r.pack.house].emoji} ${esc(HOUSES[r.pack.house].name)} House, for beating ${esc(F.host)}!</p><div class="choices"><button class="c main" type="button" id="df-open">🎁 Open it</button></div></div>` : ""}
         <div class="in-card">${g.history.map((h) => `<p>Day ${h.day + 1} ${TIMES[h.show].emoji} ${esc(VENUE[h.venue].name)} · ${esc(EVENTS[h.event].name)}: ${h.final.you}–${h.final.ai} ${h.winner === "you" ? "🏅" : h.winner ? F.emoji : "="}</p>`).join("")}</div>
@@ -211,13 +228,15 @@ export const fate = {
       const T = Object.values(TRICKS).map((t) => `<li>${t.icon} <b>${esc(t.name)}</b>: ${esc(t.text)}</li>`).join("");
       ui(`<div class="in-card">
         <p><b>The Festival.</b> 2 to 7 days, 3 shows a day (Morning, Midday, Night). Win a show to earn a Laurel. Most Laurels wins; seats break a tie.</p>
-        <p><b>Each day</b> brings a Venue (5 seats: ✨ Wonder or 🔬 Proof) and a tarot Event (one of the 22 trumps) that works differently at each show. <b>Each show</b> also turns a Twist from the 56 minor cards: Wands add Wonder, Pentacles add Proof, Swords cut hoaxes, Cups help whoever is behind.</p>
+        <p><b>Each day</b> brings a Venue (5 seats: ✨ Wonder or 🔬 Proof) and a tarot Event (one of the 22 trumps) that works differently at each show.</p>
         <p><b>The break.</b> Draw to 6. Change up to 2 pieces of gear (Head, Chest, Hands, Charm). Stage 3 performers face-down: Opening, Demonstration, Finale. Cast up to 1 Spell on a slot.</p>
         <p><b>The show.</b> Slots flip one per turn. Gear pays out on its schedule (Steady, Warm-up, Alternating, Countdown).</p>
         <p><b>Hoax and Debunk.</b> A card whose Wonder beats its Proof by 3 or more is a hoax. Once a show, Debunk an opposing card before it flips: a hoax is exposed (0 Wonder), a genuine card costs you a seat.</p>
         <p><b>⚠ Danger.</b> When both cards in a slot carry Danger, it's an Accident: both are out of the show. Same hazard on both? Each side also loses a seat. Safety gear stops one.</p>
         <p><b>The audience.</b> Each ✨ seat goes to the higher total Wonder, each 🔬 seat to the higher Proof. Ties go to whoever has more cards from the Venue's House.</p>
         <p><b>Cards and packs.</b> 250 cards, 50 a House: ● Common, ◆ Uncommon, ★ Rare, ✦ Legendary. Every House's starter deck is yours. Win at Showman or Master level for a pack of that host's House (5 cards); reach server Level 3 for 3 free packs. A 2nd copy of a card lets you use it twice in your deck; copies past that sell for Essence.</p>
+        <p><b>Trading.</b> Card for card, never Essence: 1 to 3 cards each way, ${TRADES_A_DAY} trades a day. Only cards from packs or trades can go (your starter copies stay). A card you receive is held for 24 hours. Trade at a table with a friend in a call (🎭 Party Room), or post on 🏛 the Exchange.</p>
+        <p><b>Together and daily.</b> 👥 A Festival with a friend in a call (🎭 Party Room) pays half and gives no packs. 📅 The Daily Festival is the same matchup and deal for everyone today: 100 points a Laurel, 10 a seat, 50 for the win; your first run counts on the shared board.</p>
         <p><b>Tricks</b></p><ul>${T}</ul></div>
         <div class="choices"><button class="c" type="button" id="df-lobby">🎴 Back to the posters</button></div>`);
       $("df-lobby").onclick = () => lobby(false);
@@ -271,6 +290,50 @@ export const fate = {
       const cl = $("df-col"); if (cl) cl.onclick = () => collection(chosen || pk?.house || choice().house); $("df-lobby").onclick = () => lobby(false);
     }
 
+    // ---- the Exchange board (exchange.js on the Worker): give X for Y, asynchronously ----
+    const exOpen = () => !state.gate || levelOf(P()) >= 4;
+    async function xCall(body) {
+      try { const r = await fetch(api("/api/fate/exchange"), body ? { method: "POST", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify(body) } : { headers: { authorization: "Bearer " + state.token } });
+        const j = await r.json().catch(() => ({})); return r.ok ? j : { error: j.error || "the Exchange is closed right now" }; } catch { return { error: "couldn't reach the Exchange" }; }
+    }
+    async function exchange(msg) {
+      clearReading(); cap("🏛 The Exchange"); poster("The Exchange");
+      if (!exOpen()) { say("The Exchange is in the Common Grounds, which open at Level 4. Until then, trade at a table with a friend in a call."); return lobby(false); }
+      if (!state.token) { say("The Exchange works inside Discord, where your cards and trades are saved."); return lobby(false); }
+      ui(`<div class="note">Opening the ledger…</div>`);
+      const mail = await xCall({ op: "collect" });
+      let got = [];
+      if (mail.mail?.length) { for (const m of mail.mail) { if (!BY_ID[m.id]) continue; if (m.why === "traded") receiveCards(P(), [m.id]); else col(P()).cards[m.id] = (col(P()).cards[m.id] || 0) + 1; got.push(m); } saveProgress(); sfx.coins(); }
+      const v = await xCall(null); if (v.error) { say(`The Exchange: ${v.error}.`); return lobby(false); }
+      const mine = tradeList(P()), left = tradesLeft(P());
+      say(typeof msg === "string" ? msg : got.length ? `Post for you: ${got.map((m) => `${BY_ID[m.id].name}${m.why === "traded" ? ` (from ${m.from || "a collector"})` : " (back from your listing)"}`).join(", ")}.` : `The Exchange, ${state.name}. Post a card you'd give and the card you want; anyone holding it can take the deal. ${left} of ${TRADES_A_DAY} trades left today.`);
+      const nm = (id) => esc(BY_ID[id]?.name || "?"), ic = (id) => { const c = BY_ID[id]; return c ? `${HOUSES[c.house].emoji}${RARITY[c.rarity].icon}` : ""; };
+      const rows = v.list.map((x) => { const can = !x.mine && tradeable(P(), x.want) > 0 && left > 0;
+        return `<div class="df-xrow"><span>${ic(x.give)} <b>${nm(x.give)}</b> for ${ic(x.want)} <b>${nm(x.want)}</b> <small>· ${esc(x.name)}</small></span>${x.mine ? `<button class="c small" type="button" data-xc="${x.lid}">✖ Cancel</button>` : `<button class="c small${can ? " main" : ""}" type="button" data-xt="${x.lid}" ${can ? "" : "disabled"} title="${can ? "Give your " + nm(x.want) : tradeable(P(), x.want) ? "No trades left today" : "You have no tradeable " + nm(x.want)}">🤝 Take</button>`}</div>`; }).join("");
+      const opts = (list) => list.map((c) => `<option value="${c.id}">${HOUSES[c.house].emoji} ${RARITY[c.rarity].icon} ${esc(c.name)}</option>`).join("");
+      ui(`<div class="cx-top">🏛 The Exchange · ${v.list.length} listing${v.list.length === 1 ? "" : "s"} · ${left} of ${TRADES_A_DAY} trades left today</div>
+        <div class="df-xlist">${rows || `<div class="note">No listings yet. Be the first.</div>`}</div>
+        <div class="group">Post a listing (${v.mine} of 3 open)</div>
+        ${mine.length ? `<div class="choices col"><label class="note">I give <select id="df-xg">${opts(mine.map((x) => BY_ID[x.id]))}</select></label><label class="note">I want <select id="df-xw">${HOUSE_IDS.map((h) => `<optgroup label="${esc(HOUSES[h].name)}">${opts(houseCards(h))}</optgroup>`).join("")}</select></label></div>
+          <div class="choices"><button class="c main" type="button" id="df-xpost" ${left && v.mine < 3 ? "" : "disabled"}>📜 Post it</button></div>` : `<div class="note">You have nothing tradeable yet: open packs to find cards you can trade (starter copies stay with you).</div>`}
+        <div class="note">Your card leaves your collection while it's listed. A taken listing sends your new card by post; open the Exchange to collect it. Listings last 14 days.</div>
+        <div class="choices"><button class="c" type="button" id="df-col">📚 Collection and deck</button><button class="c" type="button" id="df-lobby">🎴 Back to the posters</button></div>`);
+      $("ui").querySelectorAll("[data-xt]").forEach((b) => (b.onclick = async () => { const x = v.list.find((y) => y.lid === +b.dataset.xt); if (!x) return;
+        const e = giveError(P(), [x.want]); if (e) return exchange(`Not possible: ${e}.`);
+        const r = await xCall({ op: "take", lid: x.lid, give: x.want }); if (r.error) return exchange(`Not possible: ${r.error}.`);
+        const gv = giveCards(P(), [x.want]); receiveCards(P(), [x.give]); saveProgress(); sfx.coins(); ctx.emote?.("cheer", { quiet: true });
+        exchange(`Done! You gave ${BY_ID[x.want].name} and got ${BY_ID[x.give].name}. ${BY_ID[x.give].fact}${gv.removed ? " (Your deck lost a card you traded away.)" : ""}`); }));
+      $("ui").querySelectorAll("[data-xc]").forEach((b) => (b.onclick = async () => { const r = await xCall({ op: "cancel", lid: +b.dataset.xc }); if (r.error) return exchange(`Not possible: ${r.error}.`);
+        const id = r.listing.give; col(P()).cards[id] = (col(P()).cards[id] || 0) + 1; saveProgress(); sfx.unplace(); exchange(`${BY_ID[id].name} is back in your collection.`); }));
+      const ps = $("df-xpost"); if (ps) ps.onclick = async () => { const give = $("df-xg").value, want = $("df-xw").value;
+        if (give === want) return exchange("Pick a different card to want.");
+        const gv = giveCards(P(), [give]); if (gv.error) return exchange(`Not possible: ${gv.error}.`); saveProgress();
+        const r = await xCall({ op: "post", give, want });
+        if (r.error) { col(P()).cards[give] = (col(P()).cards[give] || 0) + 1; col(P()).trade.n = Math.max(0, col(P()).trade.n - 1); saveProgress(); return exchange(`Not posted: ${r.error}.`); }
+        sfx.place(0); exchange(`Posted: your ${BY_ID[give].name} for a ${BY_ID[want].name}.`); };
+      $("df-col").onclick = () => collection(choice().house); $("df-lobby").onclick = () => lobby(false);
+    }
+
     // ---- the collection and your deck ----
     function collection(house = choice().house, msg) {
       clearReading(); cap("📚 Collection"); const deck = myDeck(P()), bad = deckErrors(P(), deck), cards = houseCards(house);
@@ -305,7 +368,7 @@ export const fate = {
 /** Codex page: performers met, Festivals won per level and hosts beaten. */
 export function fateCodex(p, esc) {
   const r = fateOf(p), seen = new Set(r.seen), have = collected(p);
-  return `<div class="note">🎴 Decks of Fate: ${r.plays} Festival${r.plays === 1 ? "" : "s"} · wins ${LEVELS.map((L) => `${L.name} ${r.wins[L.n] || 0}`).join(", ")} · ${seen.size} / ${PERFORMERS.length} performers met · 📚 ${have} / ${ALL_CARDS.length} cards collected · 🎁 ${(r.packs || []).length} packs waiting</div>
+  return `<div class="note">🎴 Decks of Fate: ${r.plays} Festival${r.plays === 1 ? "" : "s"} · wins ${LEVELS.map((L) => `${L.name} ${r.wins[L.n] || 0}`).join(", ")} · ${seen.size} / ${PERFORMERS.length} performers met · 📚 ${have} / ${ALL_CARDS.length} cards collected · 🎁 ${(r.packs || []).length} packs waiting${r.friendPlays ? ` · 👥 ${r.friendPlays} with friends (${r.friendWins || 0} won)` : ""}${r.trade?.done ? ` · 🤝 ${r.trade.done} trades` : ""}</div>
     <div class="note">Hosts beaten: ${HOUSE_IDS.map((h) => `${HOUSES[h].emoji} ${esc(HOUSES[h].host)} ${r.beaten[h] ? "🏅".repeat(r.beaten[h]) : "·"}`).join(" · ")}</div>
     ${HOUSE_IDS.map((h) => `<div class="group">${HOUSES[h].emoji} ${esc(HOUSES[h].name)}</div><div class="chips">${PERFORMERS.filter((c) => c.house === h).map((c) => `<span title="${seen.has(c.id) ? esc(c.fact) : "Not met yet"}">${seen.has(c.id) ? "✓ " + esc(c.name) : "· ?"}</span>`).join("")}</div>`).join("")}`;
 }
