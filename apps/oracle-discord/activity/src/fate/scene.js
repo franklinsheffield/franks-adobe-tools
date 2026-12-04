@@ -1,9 +1,9 @@
 // Decks of Fate drawing: the Festival stage. HTML and CSS only, no rules: room.js passes the game and the look.
 // Top: the day and show, the Venue's audience seats and the day's tarot Event. Middle: the host's stage (face-down
 // until each slot flips) and yours, with gear on each lecturer. Lite mode (perf.js) drops the looping animations.
-import { BY_ID, HOUSES, TRICKS, GEAR_SLOTS, VENUE } from "./cards.js";
+import { BY_ID, HOUSES, TRICKS, GEAR_SLOTS, VENUE, RARITY } from "./cards.js";
 import { EVENTS, TIMES } from "./events.js";
-import { numbers, totals, SLOT_NAMES, peekSlots, eventText } from "./logic.js";
+import { numbers, totals, SLOT_NAMES, peekSlots, eventText, twistOf } from "./logic.js";
 import { cardBackSvg } from "../cardbacks.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -20,12 +20,12 @@ export const CURTAINS = { "df-c-red": "#8e1b24", "df-c-blue": "#1b3a8e", "df-c-g
 /** One card face. c: stage instance or { id }. n: numbers from logic.numbers (or the printed ones). */
 export function cardHtml(id, { n = null, inst = null, small = false, extra = "" } = {}) {
   const k = BY_ID[id]; if (!k) return "";
-  const H = HOUSES[k.house], cls = ["df-card", small ? "sm" : "", inst?.exposed ? "exposed" : "", inst?.accident ? "accident" : "", inst?.sealed || k.trick === "seal" ? "sealed" : ""].filter(Boolean).join(" ");
-  if (k.type === "gear") return `<div class="${cls} gear" style="--hc:${H.color}" title="${esc(k.fact)}"><b class="df-h">${H.emoji} ${esc(k.name)}</b><span class="df-tx">${gearText(k)}</span>${extra}</div>`;
-  if (k.type === "spell") return `<div class="${cls} spell" style="--hc:${H.color}" title="${esc(k.fact)}"><b class="df-h">✨ ${esc(k.name)}</b><span class="df-tx">${esc(k.text)}${k.hazard ? ` · ⚠ ${esc(k.hazard)}` : ""}</span>${extra}</div>`;
+  const H = HOUSES[k.house], R = RARITY[k.rarity] || RARITY.common, gem = `<span class="df-rar ${R.id}" title="${R.name}" style="color:${R.color}">${R.icon}</span>`, cls = ["df-card", small ? "sm" : "", inst?.exposed ? "exposed" : "", inst?.accident ? "accident" : "", inst?.sealed || k.trick === "seal" ? "sealed" : ""].filter(Boolean).join(" ");
+  if (k.type === "gear") return `<div class="${cls} gear" style="--hc:${H.color}" title="${esc(k.fact)}"><b class="df-h">${gem}${H.emoji} ${esc(k.name)}</b><span class="df-tx">${gearText(k)}</span>${extra}</div>`;
+  if (k.type === "spell") return `<div class="${cls} spell" style="--hc:${H.color}" title="${esc(k.fact)}"><b class="df-h">${gem}✨ ${esc(k.name)}</b><span class="df-tx">${esc(k.text)}${k.hazard ? ` · ⚠ ${esc(k.hazard)}` : ""}</span>${extra}</div>`;
   const w = n ? n.w : k.w, p = n ? n.p : k.p, hoax = n ? n.hoax : k.w - k.p >= 3, T = TRICKS[k.trick];
   return `<div class="${cls}${hoax ? " hoax" : ""}" style="--hc:${H.color}" title="${esc(k.fact)}">
-    <b class="df-h">${H.emoji} ${esc(k.name)}</b>
+    <b class="df-h">${gem}${H.emoji} ${esc(k.name)}</b>
     <span class="df-nums"><i class="w" title="Wonder">✨${w}</i><i class="p" title="Proof">🔬${p}</i></span>
     <span class="df-tags">${T ? `<em title="${esc(T.text)}">${T.icon} ${esc(T.name)}</em>` : ""}${k.hazard || inst?.hazardFrom ? `<em class="dz" title="Danger: an Accident if it meets another Danger card in the same slot">⚠ ${esc(k.hazard || inst.hazardFrom)}</em>` : ""}${k.year != null ? `<em class="yr">${k.year < 0 ? -k.year + " BC" : k.year}</em>` : ""}</span>
     ${inst?.exposed ? `<span class="df-stamp">EXPOSED</span>` : ""}${inst?.accident ? `<span class="df-stamp acc">ACCIDENT</span>` : ""}${extra}</div>`;
@@ -39,7 +39,7 @@ export function gearText(k) {
 export function eventCardHtml(g) {
   const E = EVENTS[g.event];
   return `<div class="df-event${g.reversed ? " rev" : ""}"><span class="df-ev-num">${esc(E.num)}</span><span class="df-ev-sym">${esc(E.sym)}</span><b>${esc(E.name)}</b>
-    <span class="df-ev-times">${TIMES.map((t, i) => `<i class="${i === g.show ? "on" : ""}">${t.emoji}</i>`).join("")}</span><small>${esc(eventText(g))}</small></div>`;
+    <span class="df-ev-times">${TIMES.map((t, i) => `<i class="${i === g.show ? "on" : ""}">${t.emoji}</i>`).join("")}</span><small>${esc(eventText(g))}</small>${(() => { const t = twistOf(g); return t ? `<span class="df-twist" style="--sc:${t.color}" title="Twist for this show: a minor card">${esc(t.sym)} <b>${esc(t.name)}</b><br>${esc(t.text)}</span>` : ""; })()}</div>`;
 }
 const gearRow = (g, s, mini) => `<div class="df-gear${mini ? " mini" : ""}">${GEAR_SLOTS.map(([slot, name, icon]) => { const x = g[s].gear[slot], k = x && BY_ID[x.id];
   return `<span class="df-gs${k ? " on" : ""}" title="${k ? esc(k.name + ": " + gearText(k)) : name + ": empty"}">${icon}${k ? `<b>${esc(mini ? "" : k.name)}</b><small>${"●".repeat(x.left)}</small>` : ""}</span>`; }).join("")}</div>`;
@@ -66,6 +66,14 @@ export function stageHtml(g, { look = {}, hostName = "Host", hostEmoji = "🔮",
     <div class="df-row ai"><div class="df-who">${esc(hostEmoji)} ${esc(hostName)} <span class="df-tot">✨${T.ai.w} 🔬${T.ai.p}</span>${gearRow(g, "ai", true)}</div><div class="df-slots">${[0, 1, 2].map((i) => slot("ai", i)).join("")}</div></div>
     <div class="df-row you"><div class="df-who">🎓 You <span class="df-tot">✨${T.you.w} 🔬${T.you.p}</span>${gearRow(g, "you", false)}</div><div class="df-slots">${[0, 1, 2].map((i) => slot("you", i)).join("")}</div></div>
   </div>`;
+}
+/** A pack being opened: cards 0..shown face up, the rest face down (shown = -1: the sealed pack). */
+export function packHtml(house, got, shown) {
+  const H = HOUSES[house];
+  if (shown < 0) return `<div class="df-stage df-packbg" style="--hc:${H.color}"><div class="df-pack"><span>${H.emoji}</span><b>${esc(H.name)}</b><small>Decks of Fate</small></div></div>`;
+  return `<div class="df-stage df-packbg" style="--hc:${H.color}"><div class="df-packrow">${got.map((x, i) => { const R = RARITY[BY_ID[x.id].rarity];
+    return i <= shown ? `<div class="df-pc up ${R.id}" style="--rc:${R.color}">${cardHtml(x.id)}${x.isNew ? `<span class="df-new">NEW</span>` : x.unlocked ? `<span class="df-new two">×2</span>` : ""}</div>`
+      : `<div class="df-pc down"><div class="df-own"><span>${H.emoji}</span></div></div>`; }).join("")}</div></div>`;
 }
 /** A small static stage for the store preview and the lobby. */
 export function posterHtml(look = {}, title = "Decks of Fate") {
@@ -133,6 +141,24 @@ html.lite .df-curtain,html.lite .df-deb,html.lite .df-event,.df-stage.lite .df-c
 .df-ctl{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.df-ctl .c{padding:4px 8px;font-size:12px}
 .df-log{font-size:12px;line-height:1.35;background:#0004;border-radius:8px;padding:6px 8px;margin:6px 0;max-height:150px;overflow:auto}
 .df-log .you{color:#7ff0e2}.df-log .ai{color:#ff9fd0}
+.df-rar{margin-right:2px;font-size:10px;text-shadow:0 0 2px #0008}
+.df-twist{display:block;margin-top:3px;padding:2px 3px;border-top:1px dashed #8a6a2a;font-size:9px;line-height:1.2;color:#3a2a10}.df-twist b{color:#2a1d10}
+.df-packbg{display:grid;place-items:center;min-height:300px;background:radial-gradient(80% 70% at 50% 40%,color-mix(in srgb,var(--hc) 45%,#120a05),#0a0605)}
+.df-pack{width:150px;height:210px;border-radius:12px;border:3px solid #d9b45a;background:linear-gradient(160deg,var(--hc),#2a1548);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-shadow:0 0 30px var(--hc);animation:dfPack 1s ease-in-out infinite alternate}
+.df-pack span{font-size:46px}.df-pack b{font-size:16px;color:#fff3d6}.df-pack small{opacity:.8;letter-spacing:.1em;text-transform:uppercase;font-size:9px}
+@keyframes dfPack{from{transform:rotate(-2deg) scale(1)}to{transform:rotate(2deg) scale(1.04)}}
+.df-packrow{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:94%}
+.df-pc{position:relative;min-height:120px;border-radius:8px}.df-pc.down .df-own{position:relative;height:120px}
+.df-pc.up{animation:dfFlip .45s ease-out both}.df-pc.up .df-card{min-height:116px}
+.df-pc.rare .df-card{box-shadow:0 0 14px var(--rc)}.df-pc.legendary .df-card{box-shadow:0 0 22px var(--rc),0 0 40px var(--rc);animation:dfLeg 1.2s ease-in-out infinite alternate}
+@keyframes dfLeg{to{filter:brightness(1.15)}}
+.df-new{position:absolute;top:-7px;right:-4px;background:#e8483b;color:#fff;font-weight:800;font-size:9px;border-radius:6px;padding:1px 4px}.df-new.two{background:#1fa59a}
+.df-colbg{min-height:200px}.df-deckline{margin:2px 6% 6px}.df-deckline small{opacity:.8}
+.df-deckrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:5px;margin:0 6%}
+.df-mini{all:unset;cursor:pointer;position:relative}.df-mini .df-card{min-height:56px;font-size:9px}.df-mini>i{position:absolute;top:-5px;right:-3px;background:#1fa59a;color:#fff;font-style:normal;font-size:10px;font-weight:800;border-radius:6px;padding:0 4px}
+.df-own-n{font-size:9px;font-weight:700;opacity:.8}
+.df-unk{cursor:default}.df-unk .df-card{background:#2a2335;color:#cfc6e0;min-height:72px;opacity:.75}
+@media (max-width:520px){.df-packrow{grid-template-columns:repeat(3,1fr)}}
 @media (prefers-reduced-motion: reduce){.df-stage *{animation:none!important}}
 @media (max-width:520px){.df-mid{flex-direction:column;align-items:center}.df-event{width:100%;max-width:260px}.df-row,.df-mid,.df-top{margin-left:3%;margin-right:3%}.df-curtain{width:3%}.df-card .df-h{font-size:9.5px}}
 `;

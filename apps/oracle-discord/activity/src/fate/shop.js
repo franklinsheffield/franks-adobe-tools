@@ -5,7 +5,7 @@
 import { room } from "./logic.js";
 
 export const SHOP = [
-  { id: "df-hall", slot: "stage", name: "Royal Institution lecture theatre", note: "Michael Faraday gave the first Christmas Lectures for young people at the Royal Institution in 1825; they still run every year", price: 0 },
+  { id: "df-hall", slot: "stage", name: "Royal Institution lecture theatre", note: "Michael Faraday started the Royal Institution Christmas Lectures for young people in 1825; they still run every year", price: 0 },
   { id: "df-tent", slot: "stage", name: "Fairground tent", note: "Victorian fairs toured magic lanterns, waxworks and 'scientific' wonders from town to town", price: 60 },
   { id: "df-dome", slot: "stage", name: "Observatory dome", note: "The Royal Observatory at Greenwich was founded by Charles II in 1675 to fix longitude at sea", price: 90 },
   { id: "df-parlour", slot: "stage", name: "Séance parlour", note: "The Fox sisters' rappings in 1848 started the Spiritualist craze; Margaret Fox confessed to cracking her toe joints in 1888", price: 90 },

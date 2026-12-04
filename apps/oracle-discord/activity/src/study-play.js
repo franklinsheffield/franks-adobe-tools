@@ -411,6 +411,8 @@ export const PLAY = {
       "In the break, change up to 2 pieces of gear, stage 3 performers face-down (Opening, Demonstration, Finale) and cast up to 1 Spell on a slot. The slots flip one per turn.",
       "A card whose Wonder beats its Proof by 3 or more is a hoax. Debunk an opposing card before it flips: a hoax is exposed, but a genuine card costs you a seat.",
       "When both cards in a slot carry ⚠ Danger, it's an Accident and both are out. Safety gear can stop one.",
+      "Each show also turns a Twist from the 56 minor tarot cards: Wands add Wonder, Pentacles add Proof, Swords cut hoaxes and Cups help whoever is behind.",
+      "There are 250 cards, 50 a House, in four rarities. Win at Showman or Master level for a pack of that host's House; reach server Level 3 for 3 free packs. A 2nd copy lets you use a card twice in your own deck, and later copies sell for Essence.",
     ],
     tips: [
       "Count the Venue's seats before you stage: a Proof-heavy hall wants your honest scientists.",

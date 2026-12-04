@@ -9,7 +9,7 @@
 // loses a seat. Then the audience picks: each Wonder seat to the higher total Wonder, each Proof seat to the higher
 // total Proof. Most seats wins the show and a Laurel. Most Laurels wins the Festival.
 import { BY_ID, VENUES, PERFORMERS, HOUSES, houseDeck, TRICKS } from "./cards.js";
-import { EVENTS, TIMES, REVERSED_TEXT } from "./events.js";
+import { EVENTS, TIMES, REVERSED_TEXT, MINORS, MINOR, twistMod } from "./events.js";
 
 export const HAND = 6, SLOTS = 3, GEAR_CHANGES = 2, GAP = 3;
 export const SLOT_NAMES = ["Opening", "Demonstration", "Finale"];
@@ -46,6 +46,7 @@ export function newFestival(opts = {}) {
     ai: player(opts.aiCards || houseDeck(opts.ai || "oracle", opts.aiDeck || L.deck), opts.ai || "oracle"),
     venue: null, seatsBase: [], seats: [], event: null, reversed: null, phase: "break", turn: 0, log: [], history: [], over: null, seen: [] };
   for (const s of SIDES) { g[s].draw = shuffle(g, [...g[s].deck]); }
+  g.minors = shuffle(g, MINORS.map((m) => m.id));
   dawn(g); startShow(g);
   return g;
 }
@@ -60,6 +61,7 @@ function dawn(g) {
 }
 /** The rules in force right now: the day's Event at this time of day (or nothing when Reversed). */
 export function ev(g) { return g.reversed ? {} : EVENTS[g.event].times[g.show] || {}; }
+export const twistOf = (g) => MINOR[g.twist] || null;
 export const eventText = (g) => (g.reversed ? REVERSED_TEXT : EVENTS[g.event].times[g.show].text);
 export const timeOf = (g) => TIMES[g.show];
 export const venueOf = (g) => VENUES.find((v) => v.id === g.venue);
@@ -73,6 +75,7 @@ function drawOne(g, s) {
 function startShow(g) {
   const E = EVENTS[g.event].times[g.show] || {};
   g.phase = "break"; g.turn = 0; g.reversed = null; g.notes = []; g.pending = { you: {}, ai: {} };
+  if (g.minors) { if (!g.minors.length) g.minors = shuffle(g, MINORS.map((m) => m.id)); g.twist = g.minors.pop(); } // the show's Twist (a minor card)
   g.seats = [...g.seatsBase];
   if (E.seatsRedraw) g.seats = redrawSeats(g);
   if (E.seatsSwap) g.seats = g.seats.map((x) => (x === "W" ? "P" : "W"));
@@ -159,6 +162,7 @@ export function numbers(g, s, slot, { trans = true } = {}) {
   const E = ev(g);
   if (E.mod) { const m = E.mod(k, s, g, st, slot, behind(g)); if (m) { w += m.w || 0; p += m.p || 0; if (m.hoax) forceHoax = true; } }
   if (g.reversed === s) w += 1;
+  { const t = twistMod(MINOR[g.twist], s, slot, behind(g), w - p >= (E.gap || GAP)); if (t) { w += t.w || 0; p += t.p || 0; } }
   if (E.weakest) { const shown = P.stage.filter((x) => x && x.shown && !x.accident); const weak = shown.reduce((a, x) => (!a || card(x.id).w + card(x.id).p < card(a.id).w + card(a.id).p ? x : a), null); if (weak === c) p += E.weakest; }
   if (E.temper) { const o = g[other(s)].stage[slot]; if (o && o.shown && !o.accident) { const ok = card(o.id), ow = ok.w + o.bw, op = ok.p + o.bp;
     if (E.temper.w && ow !== k.w + c.bw) w += (k.w + c.bw > ow ? -1 : 1) * E.temper.w; if (E.temper.p && op !== k.p + c.bp) p += (k.p + c.bp > op ? -1 : 1) * E.temper.p; } }
@@ -395,7 +399,9 @@ export function settle(p, g, hostId) {
   const scale = g.days / 3;
   const xp = Math.round((won ? 14 + 3 * g.you.laurels : 4 + 2 * g.you.laurels) * L.mult * scale);
   const essence = Math.round(((won ? 9 * L.mult : 0) + fresh.length) * Math.min(1.5, scale)) + (firstBeat ? 15 * L.n : 0);
-  return { xp, essence, won, fresh: fresh.length, firstBeat };
+  // A pack of the beaten host's House for a win at Level 2 or 3 (collection.js opens it)
+  let pack = null; if (won && g.level >= 2) { pack = { house: g.ai.house, tier: g.level === 3 ? "high" : "mid" }; (r.packs ||= []).push(pack); }
+  return { xp, essence, won, fresh: fresh.length, firstBeat, pack };
 }
 export const perfect = (g) => g.over?.winner === "you" && g.ai.laurels === 0;
 export { TRICKS, HOUSES, card, PERFORMERS };

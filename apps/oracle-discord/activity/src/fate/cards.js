@@ -62,11 +62,11 @@ export const PERFORMERS = [
   ]),
   ...P("observatory", [
     ["halley", "Halley's comet returns", 1758, 3, 5, "predict", "", "Halley predicted the comet would come back in 1758. It did, 16 years after he died."],
-    ["galileo", "Galileo sees Jupiter's moons", 1610, 3, 6, "vproof", "", "In January 1610 he saw four moons circling Jupiter: proof that not everything goes round the Earth."],
+    ["galileo", "Galileo sees Jupiter's moons", 1610, 4, 6, "vproof", "", "In January 1610 he saw four moons circling Jupiter: proof that not everything goes round the Earth."],
     ["caroline", "Caroline Herschel's comets", 1786, 3, 5, "predict", "", "She found eight comets and was the first woman in Britain to be paid as a scientist."],
     ["uranus", "Herschel finds Uranus", 1781, 4, 5, "", "", "William Herschel first took it for a comet. It was the first planet found with a telescope."],
     ["leavitt", "Leavitt's Cepheid rule", 1912, 2, 5, "vproof", "", "Henrietta Leavitt's rule for Cepheid stars let astronomers measure the distance to other galaxies."],
-    ["kepler", "Kepler's ellipses", 1609, 3, 6, "", "", "Using Tycho Brahe's measurements, Kepler showed that planets move in ellipses, not circles."],
+    ["kepler", "Kepler's ellipses", 1609, 4, 6, "", "", "Using Tycho Brahe's measurements, Kepler showed that planets move in ellipses, not circles."],
     ["tycho", "Tycho's new star", 1572, 4, 4, "predict", "", "The supernova of 1572 showed that the heavens beyond the Moon could change."],
     ["eratosthenes", "Earth measured by a shadow", -240, 3, 4, "vproof", "", "Eratosthenes compared noon shadows in two Egyptian cities to work out the size of the Earth."],
     ["antikythera", "The Antikythera mechanism", -100, 5, 3, "predict", "", "A Greek gear machine found in a shipwreck in 1901. It predicted eclipses."],
@@ -164,6 +164,67 @@ export const PERFORMERS = [
     ["ptolemy", "Ptolemy's two books", 150, 4, 4, "opening", "", "Ptolemy wrote the Almagest on astronomy and the Tetrabiblos on astrology."],
     ["crystal", "The crystal ball", null, 9, 2, "", "Vapours", "Scrying in a ball of rock crystal was a Victorian parlour favourite. Good quartz balls were costly."],
   ]),
+  // Launch set additions (Frank 2026-12-04: 50 cards a House)
+  ...P("alchemist", [
+    ["glauber", "Glauber's salt", 1625, 3, 5, "react", "", "Johann Glauber made sodium sulfate from spring water and sold it as a cure-all; it is still called Glauber's salt."],
+    ["helmont", "Van Helmont's willow tree", 1648, 3, 5, "vproof", "", "Van Helmont grew a willow for five years and found the soil had barely lost weight; he wrongly credited the water alone."],
+    ["cavendish", "Cavendish's inflammable air", 1766, 4, 5, "react", "Fire", "Henry Cavendish isolated hydrogen in 1766 and later showed that burning it makes water."],
+    ["nobel", "Nobel's dynamite", 1867, 6, 3, "finale", "Fire", "Alfred Nobel patented dynamite in 1867; his will later founded the Nobel Prizes."],
+    ["perkin", "Perkin's mauve", 1856, 4, 4, "vwonder", "", "William Perkin was 18 when he made mauveine, the first synthetic dye, while trying to make quinine."],
+    ["wohler", "Wöhler's urea", 1828, 2, 6, "vproof", "", "Friedrich Wöhler made urea from inorganic salts in 1828, blurring the line between living and non-living chemistry."],
+    ["newton", "Newton the alchemist", 1680, 6, 4, "", "", "Isaac Newton wrote about a million words on alchemy; Keynes called him 'the last of the magicians'."],
+    ["flamel", "Nicolas Flamel's stone", 1382, 8, 1, "survive", "", "Flamel was a real Paris scribe; the legend that he made gold in 1382 appeared about 200 years after his death."],
+    ["ramsay", "Ramsay's noble gases", 1898, 3, 6, "react", "", "William Ramsay helped find argon, neon, krypton and xenon in the 1890s and won the 1904 Nobel Prize in Chemistry."],
+    ["greekfire", "Greek fire", 672, 6, 2, "vwonder", "Fire", "Byzantine ships sprayed Greek fire from siphons from about 672; its exact recipe is still unknown."],
+  ]),
+  ...P("observatory", [
+    ["hypatia", "Hypatia of Alexandria", 400, 3, 5, "vproof", "", "Hypatia taught mathematics and astronomy in Alexandria and edited astronomical tables; a mob killed her in 415."],
+    ["harrison", "Harrison's sea watch", 1761, 3, 6, "", "", "John Harrison's H4 watch kept such good time on a 1761 voyage to Jamaica that it solved longitude at sea."],
+    ["messier", "Messier's catalogue", 1774, 3, 5, "predict", "", "Charles Messier listed fuzzy objects so that comet hunters would not mistake them for comets."],
+    ["payne", "Cecilia Payne's stars", 1925, 2, 7, "vproof", "", "Cecilia Payne showed in 1925 that stars are made mostly of hydrogen and helium."],
+    ["sl9", "Comet Shoemaker-Levy 9", 1994, 6, 4, "predict", "Glare", "In 1994 the pieces of this comet crashed into Jupiter, the first collision of two Solar System bodies ever watched."],
+    ["earthrise", "Earthrise", 1968, 6, 4, "finale", "Cold", "Apollo 8's crew photographed the Earth rising over the Moon on Christmas Eve 1968."],
+    ["nebra", "The Nebra sky disc", -1600, 6, 2, "vwonder", "", "This bronze disc with a gold Sun, Moon and stars was buried in Germany about 3,600 years ago."],
+    ["moonmen", "Gruithuisen's Moon city", 1824, 7, 1, "survive", "", "In 1824 Franz von Gruithuisen claimed he had seen a city built on the Moon."],
+    ["fraunhofer", "Fraunhofer's dark lines", 1814, 2, 6, "", "", "Joseph von Fraunhofer mapped hundreds of dark lines in sunlight, the start of reading what stars are made of."],
+    ["tombaugh", "Tombaugh finds Pluto", 1930, 4, 5, "predict", "Cold", "Clyde Tombaugh found Pluto by blinking between photographs; Venetia Burney, aged 11, suggested the name."],
+  ]),
+  ...P("parlour", [
+    ["palladino", "Eusapia Palladino", 1892, 9, 1, "survive", "Panic", "Palladino fooled many scientists, but investigators caught her freeing a hand or foot in the dark."],
+    ["randi", "The Amazing Randi", 1964, 3, 8, "expose", "", "James Randi offered a prize, later a million dollars, to anyone who could show a paranormal power under test; nobody won it."],
+    ["seybert", "The Seybert Commission", 1887, 2, 7, "vproof", "", "A University of Pennsylvania commission tested mediums and reported in 1887 that it had found nothing genuine."],
+    ["duncan", "Helen Duncan", 1944, 8, 1, "", "Exposure", "In 1944 the medium Helen Duncan was jailed under the old Witchcraft Act after a wartime séance."],
+    ["dircks", "Dircks' ghost", 1858, 5, 5, "honest", "", "Henry Dircks designed the glass-reflection ghost before John Henry Pepper made it work on stage."],
+    ["cardiff", "The Cardiff Giant", 1869, 8, 1, "survive", "", "A 'petrified man' dug up in New York in 1869 was a gypsum statue; P. T. Barnum then showed a copy of the fake."],
+    ["braid", "Braid names hypnotism", 1843, 3, 6, "vproof", "", "James Braid argued that trance came from the subject's own attention, not a magnetic fluid, and popularised the word hypnotism."],
+    ["bangs", "The Bangs sisters' portraits", 1894, 8, 1, "", "Exposure", "The Bangs sisters sold 'spirit portraits' that seemed to paint themselves; investigators suspected hidden pictures."],
+    ["dunninger", "Joseph Dunninger", 1940, 6, 4, "vwonder", "", "The mentalist Dunninger offered $10,000 to anyone who could prove he used confederates."],
+    ["doyle", "Conan Doyle's spirit lectures", 1920, 7, 2, "", "Panic", "Arthur Conan Doyle toured the world lecturing on Spiritualism, and fell out with Houdini over it."],
+  ]),
+  ...P("scriptorium", [
+    ["kober", "Alice Kober's card files", 1948, 2, 7, "vproof", "", "Alice Kober's careful tables of Linear B word endings laid the ground for Michael Ventris's decipherment."],
+    ["babbage", "Babbage breaks Vigenère", 1854, 3, 6, "translate", "", "Charles Babbage broke the 'unbreakable' Vigenère cipher around 1854 but never published how."],
+    ["navajo", "The Navajo code talkers", 1942, 4, 6, "seal", "", "US Marines used Navajo speakers to send messages in the Pacific; their code was never broken."],
+    ["ireland", "Ireland's Shakespeare forgeries", 1795, 8, 1, "survive", "", "William Henry Ireland forged a 'lost' Shakespeare play, Vortigern, which flopped on its one night in 1796."],
+    ["sinaiticus", "The Codex Sinaiticus", 350, 4, 5, "", "", "One of the oldest near-complete Bibles, written around 350, is now split between four libraries."],
+    ["domesday", "Domesday Book", 1086, 3, 6, "vproof", "", "William the Conqueror's 1086 survey of England recorded land, people and even plough teams."],
+    ["ogham", "Ogham stones", 400, 4, 4, "translate", "", "Ogham writes early Irish with notches and lines cut along the edge of a standing stone."],
+    ["rongorongo", "Rongorongo tablets", 1864, 7, 1, "seal", "", "Easter Island's rongorongo script was first reported in 1864 and still has not been read."],
+    ["diamond", "The Diamond Sutra", 868, 5, 4, "finale", "", "A printed Diamond Sutra from 868, found at Dunhuang, is the oldest dated printed book."],
+    ["herculaneum", "The Herculaneum scrolls", 79, 6, 3, "", "Fire", "Vesuvius carbonised a library of scrolls in AD 79; scientists now read some of them with X-rays and AI."],
+  ]),
+  ...P("oracle", [
+    ["dodona", "The oak of Dodona", -800, 6, 3, "omen", "", "At Dodona in Greece, priests read the rustling of a sacred oak; questions scratched on lead tablets survive."],
+    ["siwa", "The oracle of Siwa", -331, 7, 2, "", "", "Alexander the Great crossed the desert to consult the oracle of Amun at Siwa in 331 BC."],
+    ["haruspex", "The haruspex", -200, 6, 3, "", "", "Etruscan and Roman haruspices read the will of the gods in a sacrificed animal's liver."],
+    ["babylon", "The first horoscope", -410, 4, 5, "vproof", "", "The oldest known horoscope, for a child born in 410 BC, was written in cuneiform in Babylon."],
+    ["gauquelin", "Gauquelin's Mars effect", 1955, 5, 5, "", "", "Michel Gauquelin claimed sports champions were often born with Mars rising; later tests failed to confirm it."],
+    ["epsilon", "The E at Delphi", -100, 5, 4, "opening", "", "A mysterious letter E hung at Apollo's temple; Plutarch wrote a whole essay guessing what it meant."],
+    ["kepler", "Kepler's lucky almanac", 1595, 6, 4, "omen", "", "Kepler's almanac for 1595 forecast a bitter winter and a Turkish invasion; both came, and made his name."],
+    ["paul", "Paul the Octopus", 2010, 9, 1, "survive", "", "Paul the Octopus 'picked' the winner of all seven of Germany's 2010 World Cup games, and the final."],
+    ["cookie", "Fortune cookies", 1900, 6, 2, "vwonder", "", "Fortune cookies came from Japanese bakers in California, not from China."],
+    ["leibniz", "Leibniz and the I Ching", 1703, 3, 6, "vproof", "", "Leibniz saw his binary numbers in the I Ching's hexagrams, which a missionary in China sent him."],
+  ]),
 ];
 
 // Gear: [id, name, slot, schedule, amount, stat, shows, time, safe, hazard, fact]
@@ -201,6 +262,37 @@ export const GEAR = [
     ["robe", "Priestess's robe", "chest", "steady", 1, "p", 3, "", "Vapours,Omen", "", "The Pythia was an ordinary woman of Delphi, chosen to serve the god."],
     ["mirror", "Scrying mirror", "hands", "alternating", 2, "w", 2, "", "", "", "Scryers looked into mirrors, water or crystal hoping to see visions."],
     ["watch", "Pocket watch", "charm", "countdown", 1, "seat", 2, "night", "", "", "Pocket watches spread in the 1600s, once the spring could keep them going."],
+  ]),
+  // Launch set additions (Frank 2026-12-04: 50 cards a House)
+  ...G("alchemist", [
+    ["mask", "Plague-doctor mask", "head", "steady", 1, "w", 2, "", "", "", "The beaked plague mask, stuffed with herbs, is described from 17th-century France; it gave little real protection."],
+    ["robe", "Alchemist's robe", "chest", "alternating", 2, "p", 3, "", "", "", "Old woodcuts show alchemists in long scholar's robes, the dress of learned men."],
+    ["tongs", "Crucible tongs", "hands", "warmup", 1, "w", 2, "", "Fire", "", "Long iron tongs let alchemists lift glowing crucibles out of the furnace."],
+    ["mercury", "Vial of quicksilver", "charm", "countdown", 1, "seat", 2, "", "", "", "Alchemists thought mercury was a root of all metals; its vapour is poisonous."],
+  ]),
+  ...G("observatory", [
+    ["nightcap", "Woollen nightcap", "head", "steady", 1, "w", 3, "night", "Cold", "", "Long winter nights are the best for observing, and the coldest; observers worked in layers."],
+    ["almanac", "Nautical Almanac", "chest", "warmup", 1, "p", 3, "", "", "", "Britain's Nautical Almanac, first published for 1767, gave sailors the Moon's positions to find longitude."],
+    ["sextant", "Sextant", "hands", "steady", 1, "p", 2, "", "Glare", "", "A sextant measures the angle between the Sun or a star and the horizon; tinted shades protect the eye."],
+    ["orrery", "Pocket orrery", "charm", "alternating", 2, "w", 2, "", "", "", "Orreries are named after the Earl of Orrery, for whom one was made around 1713."],
+  ]),
+  ...G("parlour", [
+    ["blindfold", "Mentalist's blindfold", "head", "alternating", 2, "w", 2, "", "", "", "Many blindfold acts relied on a gap down the side of the nose to peek through."],
+    ["tailcoat", "Stage tailcoat", "chest", "warmup", 1, "w", 3, "", "", "", "Magicians' tailcoats hid secret pockets, called pochettes, for vanishing small objects."],
+    ["handcuffs", "Houdini's handcuffs", "hands", "steady", 1, "p", 2, "", "Exposure", "", "Houdini challenged police in town after town to handcuff him, and slipped out every time."],
+    ["luminous", "Luminous paint badge", "charm", "countdown", 1, "seat", 2, "night", "", "", "Mediums painted trumpets and gauze with glowing paint so the 'spirits' shone in the dark."],
+  ]),
+  ...G("scriptorium", [
+    ["spectacles", "Rivet spectacles", "head", "steady", 1, "p", 2, "", "", "", "Eyeglasses were invented in Italy around 1290, and scholars were among the first to wear them."],
+    ["satchel", "Book satchel", "chest", "alternating", 2, "w", 3, "", "", "", "Irish monks carried precious books in leather satchels, and a few of those satchels survive."],
+    ["penknife", "Penknife", "hands", "warmup", 1, "p", 2, "", "Poison", "", "The penknife was named for cutting quill pens; scribes also used it to scrape away mistakes."],
+    ["chain", "Chained book", "charm", "countdown", 1, "seat", 3, "", "", "", "Libraries chained valuable books to their desks; Hereford Cathedral's chained library still stands."],
+  ]),
+  ...G("oracle", [
+    ["veil", "Sibyl's veil", "head", "alternating", 2, "w", 2, "", "", "", "Michelangelo painted five sibyls beside the prophets on the Sistine Chapel ceiling."],
+    ["tripod", "Delphic tripod", "chest", "warmup", 1, "p", 3, "", "Vapours", "", "Ancient writers say the Pythia sat on a bronze tripod above a crack in the temple floor."],
+    ["knucklebones", "Knucklebones", "hands", "steady", 1, "w", 2, "", "", "", "Sheep ankle bones were thrown for games and for asking the gods long before dice."],
+    ["evileye", "Evil eye bead", "charm", "steady", 1, "p", 3, "", "Omen", "", "Blue eye beads to turn away the evil eye are made in Turkey and around the Mediterranean."],
   ]),
 ];
 export const GEAR_SLOTS = [["head", "Head", "🎩"], ["chest", "Chest", "🧥"], ["hands", "Hands", "🧤"], ["charm", "Charm", "📿"]];
@@ -243,6 +335,32 @@ export const SPELLS = [
     ["prophecy", "Self-fulfilling prophecy", "dominate", 0, "", "Take 1 seat if your card below beats the opposing one in both Wonder and Proof", "A prediction that makes itself come true: a term coined by the sociologist Robert K. Merton."],
     ["illomen", "Ill omen", "sub", { w: 2 }, "", "-2 Wonder to the opposing card below", "Roman generals would put off a battle if the sacred chickens would not eat."],
   ]),
+  // Launch set additions (Frank 2026-12-04: 50 cards a House)
+  ...S("alchemist", [
+    ["sublimation", "Sublimation", "next", {"w": 2}, "", "+2 Wonder to your next card", "Sublimation turns a solid straight into vapour, as iodine and dry ice do."],
+    ["transmute", "Transmutation", "copyw", 0, "", "Your card below copies the opposing card's Wonder, if higher", "In 1919 Ernest Rutherford reported turning nitrogen into oxygen: the first transmutation made by people."],
+    ["fixation", "Fixation", "seal", 0, "Fire", "Your card below cannot be Debunked", "Fixation was the alchemists' step of making a volatile substance stand the fire."],
+  ]),
+  ...S("observatory", [
+    ["redshift", "Redshift", "sub", {"w": 2}, "", "-2 Wonder to the opposing card below", "Light from galaxies moving away is stretched toward red; Hubble used it to show the universe is expanding."],
+    ["transit", "Transit of Venus", "next", {"w": 2}, "", "+2 Wonder to your next card", "Expeditions watched the 1761 and 1769 transits of Venus to measure the Sun's distance."],
+    ["lens", "Achromatic lens", "seal", 0, "", "Your card below cannot be Debunked", "Two kinds of glass cancel the coloured fringes of a single lens; John Dollond patented it in 1758."],
+  ]),
+  ...S("parlour", [
+    ["cabinet", "Spirit cabinet", "seal", 0, "Panic", "Your card below cannot be Debunked", "Mediums sat inside a curtained cabinet, out of sight, while the 'spirits' performed."],
+    ["circle", "Holding hands", "shieldall", 0, "", "Debunks against you fail this show", "Séance sitters held hands in a circle; mediums freed a hand by getting two sitters to hold the same one."],
+    ["flash", "Flash photograph", "expose", 0, "", "Expose the opposing card below if it is a hoax", "Investigators used sudden flash photographs to catch mediums in the act."],
+  ]),
+  ...S("scriptorium", [
+    ["wheel", "Cipher wheel", "swapnext", 0, "", "Swap your two face-down cards", "Thomas Jefferson designed a wheel cipher in the 1790s; the US Army used a similar one from 1922."],
+    ["invisible", "Invisible ink", "next", {"p": 2}, "", "+2 Proof to your next card", "Lemon-juice writing appears when the paper is warmed; spies used tricks like it for centuries."],
+    ["scrape", "Scraped page", "sub", {"w": 2}, "", "-2 Wonder to the opposing card below", "Scribes scraped mistakes off parchment with a knife and wrote over them."],
+  ]),
+  ...S("oracle", [
+    ["horoscope", "Horoscope", "allp", 1, "", "+1 Proof to each of your cards this show", "Horoscope means 'watcher of the hour': the sky at the moment of birth."],
+    ["sortes", "Sortes", "next", {"w": 2}, "", "+2 Wonder to your next card", "Sortes: telling the future by opening a book at random, often Virgil or the Bible."],
+    ["sight", "Second sight", "amulet", 0, "", "Cancel one Accident for you this show", "Scottish folklore told of the second sight, a gift of seeing what is to come."],
+  ]),
 ];
 
 // Venues: [id, name, seats (5 letters, W = wants Wonder, P = wants Proof), tie House, fact]
@@ -263,12 +381,42 @@ export const ALL_CARDS = [...PERFORMERS, ...GEAR, ...SPELLS];
 export const BY_ID = Object.fromEntries(ALL_CARDS.map((c) => [c.id, c]));
 export const VENUE = Object.fromEntries(VENUES.map((v) => [v.id, v]));
 
-/** The two 20-card decks for a House: 12 performers + its 4 gear + 4 of its 5 Spells. */
+/** The House decks (20 cards: 12 performers + 4 gear + 4 Spells). The starter deck is every player's from the start;
+ *  "advanced" and "master" are the hosts' decks at Levels 2 and 3. Built from the first 24 performers and the first 4
+ *  gear and 5 Spells of each House (the Phase 1 set the balance sim tuned); the launch-set additions come in packs. */
 export function houseDeck(house, which = "starter") {
-  const perf = PERFORMERS.filter((c) => c.house === house), gear = GEAR.filter((c) => c.house === house), sp = SPELLS.filter((c) => c.house === house);
+  const perf = PERFORMERS.filter((c) => c.house === house).slice(0, 24), gear = GEAR.filter((c) => c.house === house).slice(0, 4), sp = SPELLS.filter((c) => c.house === house).slice(0, 5);
   const pick = which === "advanced" ? perf.filter((_, i) => i % 2) : which === "master" ? masterPick(perf) : perf.filter((_, i) => !(i % 2));
   return [...pick, ...gear, ...(which === "advanced" ? sp.slice(1, 5) : sp.slice(0, 4))].map((c) => c.id);
 }
 // The master deck: the 12 performers with the most points, hoaxes and honest cards mixed (used by hosts at level 3).
 function masterPick(perf) { return [...perf].sort((a, b) => (b.w + b.p + (b.trick ? 1 : 0)) - (a.w + a.p + (a.trick ? 1 : 0))).slice(0, 12); }
+
+// ---- Rarity (launch set, Frank 2026-12-04) ----
+// Every player owns one copy of each House's starter deck; those 20 cards a House are Common. The other 30 come in
+// packs and are ranked within their House: performers by printed points, gear and Spells by their order of strength.
+export const RARITIES = [
+  { id: "common", name: "Common", icon: "●", color: "#c9c2b0", sell: 5 },
+  { id: "uncommon", name: "Uncommon", icon: "◆", color: "#6be08a", sell: 10 },
+  { id: "rare", name: "Rare", icon: "★", color: "#7fb8ff", sell: 25 },
+  { id: "legendary", name: "Legendary", icon: "✦", color: "#ffcc4d", sell: 60 },
+];
+export const RARITY = Object.fromEntries(RARITIES.map((r) => [r.id, r]));
+export const STARTER = new Set(HOUSE_IDS.flatMap((h) => houseDeck(h, "starter")));
+const power = (c) => c.w + c.p + (c.trick ? 1 : 0) + (c.w - c.p >= 3 ? 0.5 : 0);
+// The three Legendaries of each House are picked by hand (the most famous of its pack cards); the rest rank by points.
+export const LEGENDS = { alchemist: ["newton", "flamel", "nobel"], observatory: ["galileo", "kepler", "earthrise"], parlour: ["pepper", "randi", "palladino"],
+  scriptorium: ["voynich", "enigma", "navajo"], oracle: ["sibyl", "crystal", "paul"] };
+const rank = (list, counts) => { const out = {}; const order = [...list].sort((a, b) => power(b) - power(a) || list.indexOf(a) - list.indexOf(b)); let k = 0;
+  for (const [r, n] of counts) for (let i = 0; i < n && k < order.length; i++) out[order[k++].id] = r; while (k < order.length) out[order[k++].id] = "common"; return out; };
+for (const h of HOUSE_IDS) {
+  const pool = (list) => list.filter((c) => c.house === h && !STARTER.has(c.id));
+  const legend = new Set(LEGENDS[h].map((x) => `${h.slice(0, 2)}-${x}`));
+  const perf = { ...rank(pool(PERFORMERS).filter((c) => !legend.has(c.id)), [["rare", 6], ["uncommon", 7]]), ...Object.fromEntries([...legend].map((id) => [id, "legendary"])) };
+  const byOrder = (list, counts) => { const out = {}; let k = 0; const l = pool(list).reverse(); for (const [r, n] of counts) for (let i = 0; i < n && k < l.length; i++) out[l[k++].id] = r; while (k < l.length) out[l[k++].id] = "common"; return out; };
+  const gear = byOrder(GEAR, [["rare", 1], ["uncommon", 2]]), spell = byOrder(SPELLS, [["rare", 1], ["uncommon", 2]]);
+  for (const c of [...PERFORMERS, ...GEAR, ...SPELLS]) if (c.house === h) c.rarity = STARTER.has(c.id) ? "common" : perf[c.id] || gear[c.id] || spell[c.id] || "common";
+}
+/** The 50 collectable cards of a House. */
+export const houseCards = (h) => ALL_CARDS.filter((c) => c.house === h);
 export const DECKS = [["starter", "Starter deck"], ["advanced", "Second deck"]];

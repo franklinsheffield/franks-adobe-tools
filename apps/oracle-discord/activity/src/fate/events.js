@@ -130,3 +130,27 @@ const RULES = [
 
 export const EVENTS = MAJORS.map((m, i) => ({ n: i, num: m.num, name: m.n, sym: m.sym, times: RULES[i] }));
 export const REVERSED_TEXT = "Reversed: the Event has no effect for this show, and the player who turned it gets +1 Wonder on every card";
+
+// ---- The 56 minor cards: a small Twist drawn for each show (the full 78-card deck, Frank 2026-12-04) ----
+// Suit picks what it touches, rank picks where and how much: Ace-Six one slot +1, Seven-Ten one slot +2, Page/Knight/Queen
+// +2 on the Opening/Demonstration/Finale, King +1 on every card. Slot for Ace-Ten: Ace, 4, 7, 10 Opening; 2, 5, 8 Demonstration; 3, 6, 9 Finale.
+//   Wands: Wonder for both players · Pentacles: Proof for both · Swords: hoaxes lose Wonder · Cups: the player behind in Laurels gains Wonder and Proof.
+import { SUITS, RANKS } from "../../../src/modules/tarot/data.js";
+const SLOTW = ["Opening", "Demonstration", "Finale"];
+export const MINORS = SUITS.flatMap((S) => RANKS.map((rank, ri) => {
+  const slots = ri < 10 ? [ri % 3] : ri < 13 ? [ri - 10] : [0, 1, 2], amt = ri < 6 ? 1 : ri < 10 ? 2 : ri < 13 ? 2 : 1;
+  const where = slots.length === 3 ? "every card" : `the ${SLOTW[slots[0]]}`;
+  const text = { wands: `+${amt} Wonder on ${where}, both players`, pentacles: `+${amt} Proof on ${where}, both players`,
+    swords: `Hoaxes lose ${amt} Wonder on ${where}`, cups: `The player behind in Laurels: +${amt} Wonder and +${amt} Proof on ${where}` }[S.key];
+  return { id: `${S.key}-${ri}`, name: `${rank} of ${S.n}`, suit: S.key, sym: S.sym, color: S.col, slots, amt, text };
+}));
+export const MINOR = Object.fromEntries(MINORS.map((m) => [m.id, m]));
+/** A Twist's change to one card: { w, p } or null. hoax = the card's printed numbers make it a hoax. */
+export function twistMod(m, side, slot, behindSide, hoax) {
+  if (!m || !m.slots.includes(slot)) return null;
+  if (m.suit === "wands") return { w: m.amt };
+  if (m.suit === "pentacles") return { p: m.amt };
+  if (m.suit === "swords") return hoax ? { w: -m.amt } : null;
+  if (m.suit === "cups") return behindSide === side ? { w: m.amt, p: m.amt } : null;
+  return null;
+}
