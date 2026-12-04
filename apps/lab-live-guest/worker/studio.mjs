@@ -401,6 +401,11 @@ export class Studio {
       }
       return json({ ok: true, sources: chatSources(hostChat, await this.streams(), studio.guests).map((s) => s.key) });
     }
+    if (path === "/feed") {
+      // Comments feed health: one row per chat source (state, lines seen, comments, last error).
+      const live = (await this.state.storage.get("live")) || {};
+      return json({ live: !!live.on, open: [...this.feed.sockets.keys()], youtube: [...this.feed.yt.keys()], status: this.feed.status, stored: (await this.feed.comments()).length });
+    }
     if (path === "/clear") {
       await this.state.storage.put("messages", []);
       this.broadcast({ type: "cleared" });
