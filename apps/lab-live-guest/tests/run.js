@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import worker, { GuestRoom } from "../worker/index.mjs";
 import { GUEST_HTML, RECEIVER_HTML, COMMON_JS } from "../worker/pages.mjs";
 import { oracleQuestion, costUsd, gate, day } from "../worker/oracle.mjs";
+import { JOIN_HTML } from "../worker/pages.mjs";
+import { canControl, checkControl, qrSvg } from "../worker/studio.mjs";
 
 let passed = 0;
 const test = async (name, fn) => { await fn(); passed++; console.log("ok -", name); };
@@ -78,6 +80,30 @@ await test("oracle trigger, cost and gate", async () => {
   assert.equal(gate(env, { lastAt: 0, spent: {} }).ok, true);
   assert.equal(gate(env, { lastAt: Date.now(), spent: {} }).reply, null);
   assert.match(gate(env, { lastAt: 0, spent: { [day()]: 1.2 } }).reply, /resting/);
+});
+
+await test("control modes, command checks, QR", async () => {
+  const st = { mode: "host", controller: "roomA" };
+  assert.equal(canControl(st, "roomA"), false);
+  assert.equal(canControl({ ...st, mode: "assigned" }, "roomA"), true);
+  assert.equal(canControl({ ...st, mode: "assigned" }, "roomB"), false);
+  assert.equal(canControl({ mode: "everyone" }, "roomB"), true);
+  assert.equal(canControl({}, "roomA"), false);
+  const stage = { layouts: [{ id: "hotseat", label: "Hot seat" }], scenes: ["Intro"], people: [{ room: "roomA", name: "Sam" }] };
+  assert.deepEqual(checkControl(stage, { action: "layout", value: "hotseat" }), { action: "layout", value: "hotseat" });
+  assert.equal(checkControl(stage, { action: "layout", value: "nope" }), null);
+  assert.equal(checkControl(stage, { action: "scene", value: "Outro" }), null);
+  assert.deepEqual(checkControl(stage, { action: "spotlight", value: "" }), { action: "spotlight", value: "" });
+  assert.equal(checkControl(stage, { action: "spotlight", value: "roomZ" }), null);
+  assert.equal(checkControl(stage, { action: "stream", value: "stop" }), null);
+  assert.match(qrSvg("https://relay.test/join/studio12345#k"), /^<svg/);
+  assert.match(JOIN_HTML, /Ask to join/);
+  // Every inline page script parses.
+  for (const page of [GUEST_HTML, JOIN_HTML, RECEIVER_HTML]) {
+    const code = page.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*$/m, "");
+    new Function(code.replace(/\bawait\b/g, "await"));
+  }
+  new Function(COMMON_JS.replace(/^export /gm, ""));
 });
 
 console.log(`\n${passed} passed`);

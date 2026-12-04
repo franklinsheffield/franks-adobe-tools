@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Lab Live guest relay (Cloudflare Worker): guest links, tally and talkback for Lab Live.",
+  "description": "Cast Spells guest relay (Cloudflare Worker): guest links, waiting room, room chat, stage controls.",
   "scripts": {
     "test": "node tests/run.js",
     "dev": "wrangler dev"
@@ -12,6 +12,7 @@
     "wrangler": "4.150.0"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.12.0"
+    "@anthropic-ai/sdk": "1.12.0",
+    "qrcode-generator": "2.0.4"
   }
 }

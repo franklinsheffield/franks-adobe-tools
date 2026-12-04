@@ -2,11 +2,44 @@
 // Guests chat over a WebSocket (their slot's guest key); the host reads and
 // posts over HTTP with the studio host key. Keeps the newest 200 messages.
 
+import qrcode from "qrcode-generator";
 import { askOracle, costUsd, day, gate, oracleQuestion } from "./oracle.mjs";
 
 const MAX_KEEP = 200;
 const MAX_TEXT = 500;
 const RATE_MS = 700; // one message per 0.7 s per guest
+const CONTROL_RATE_MS = 1000; // one control command per second per guest
+const MAX_LOBBY = 30;
+const MAX_COMMANDS = 50;
+const ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+const KEY_RE = /^[A-Za-z0-9_-]{16,80}$/;
+export const CONTROL_ACTIONS = ["layout", "spotlight", "scene"];
+export const MODES = ["host", "assigned", "everyone"];
+
+// Who may work the stage controls. host: only the Cast Spells host.
+// assigned: the host plus one chosen guest. everyone: every guest in the room.
+export function canControl(studio, room) {
+  const mode = studio.mode || "host";
+  return mode === "everyone" || (mode === "assigned" && !!room && studio.controller === room);
+}
+
+// Checks a guest's control command against what the host published. Returns
+// the cleaned command or null.
+export function checkControl(stage, msg) {
+  if (!stage || !msg || !CONTROL_ACTIONS.includes(msg.action)) return null;
+  const value = String(msg.value ?? "").slice(0, 80);
+  if (msg.action === "layout" && !(stage.layouts || []).some((l) => l.id === value)) return null;
+  if (msg.action === "scene" && !(stage.scenes || []).includes(value)) return null;
+  if (msg.action === "spotlight" && value && !(stage.people || []).some((p) => p.room === value)) return null;
+  return { action: msg.action, value };
+}
+
+export function qrSvg(text) {
+  const qr = qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
+}
 
 // Small word filter for guest messages (host messages are not filtered).
 const BLOCK = ["fuck", "shit", "cunt", "nigger", "nigga", "faggot", "retard", "whore", "slut"];
@@ -45,11 +78,48 @@ export class Studio {
     return (await this.state.storage.get("messages")) || [];
   }
 
+  // Guests in the room (chat sockets), not people in the waiting room.
+  roomSockets() {
+    return this.state.getWebSockets().filter((ws) => this.state.getTags(ws)[0] !== "lobby");
+  }
+
   broadcast(msg) {
     const text = JSON.stringify(msg);
-    for (const ws of this.state.getWebSockets()) {
+    for (const ws of this.roomSockets()) {
       try { ws.send(text); } catch { /* closed */ }
     }
+  }
+
+  lobbySockets() {
+    return this.state.getWebSockets("lobby");
+  }
+
+  waiting() {
+    return this.lobbySockets()
+      .map((ws) => { try { return ws.deserializeAttachment(); } catch { return null; } })
+      .filter((a) => a && a.id)
+      .map(({ id, name, at }) => ({ id, name, at }));
+  }
+
+  stageFor(studio, room) {
+    const stage = studio.stage || {};
+    const controller = studio.controller && studio.guests[studio.controller] ? studio.guests[studio.controller].name : "";
+    return { type: "stage", ...stage, mode: studio.mode || "host", controller, canControl: canControl(studio, room) };
+  }
+
+  sendStage(studio) {
+    for (const ws of this.roomSockets()) {
+      const [room] = this.state.getTags(ws);
+      try { ws.send(JSON.stringify(this.stageFor(studio, room))); } catch { /* closed */ }
+    }
+  }
+
+  async addCommand(cmd) {
+    const list = (await this.state.storage.get("commands")) || [];
+    const seq = ((await this.state.storage.get("cmdSeq")) || 0) + 1;
+    list.push({ id: seq, at: Date.now(), ...cmd });
+    while (list.length > MAX_COMMANDS) list.shift();
+    await this.state.storage.put({ commands: list, cmdSeq: seq });
   }
 
   async add(entry) {
@@ -111,6 +181,19 @@ export class Studio {
     const studio = await this.data();
     if (!studio) return json({ error: "unknown studio" }, 404);
 
+    if (path === "/lobby-ws") {
+      const key = url.searchParams.get("key") || "";
+      if (!studio.lobbyOpen || !studio.joinKey || !safeEqual(studio.joinKey, key)) return json({ error: "the waiting room is closed" }, 403);
+      if (this.lobbySockets().length >= MAX_LOBBY) return json({ error: "the waiting room is full" }, 429);
+      const name = cleanText(url.searchParams.get("name") || "").slice(0, 60) || "Guest";
+      const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      const pair = new WebSocketPair();
+      this.state.acceptWebSocket(pair[1], ["lobby", "lobby:" + id]);
+      pair[1].serializeAttachment({ id, name, at: Date.now() });
+      pair[1].send(JSON.stringify({ type: "waiting", studio: studio.name || "" }));
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+
     if (path === "/ws") {
       const room = url.searchParams.get("room") || "";
       const key = url.searchParams.get("key") || "";
@@ -119,6 +202,8 @@ export class Studio {
       const pair = new WebSocketPair();
       this.state.acceptWebSocket(pair[1], [room]);
       pair[1].send(JSON.stringify({ type: "history", studio: studio.name, messages: await this.messages(), muted: studio.muted.includes(room) }));
+      pair[1].send(JSON.stringify(this.stageFor(studio, room)));
+      pair[1].send(JSON.stringify({ type: "states", states: (await this.state.storage.get("states")) || {} }));
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
 
@@ -128,7 +213,10 @@ export class Studio {
       const body = await request.json().catch(() => ({}));
       if (body.remove && body.room) {
         delete studio.guests[body.room];
+        if (studio.controller === body.room) studio.controller = "";
         await this.state.storage.put("studio", studio);
+        const states = (await this.state.storage.get("states")) || {};
+        if (states[body.room]) { delete states[body.room]; await this.state.storage.put("states", states); }
         for (const ws of this.state.getWebSockets(body.room)) { try { ws.close(4003, "removed"); } catch { /* closed */ } }
         return json({ ok: true });
       }
@@ -139,8 +227,11 @@ export class Studio {
     }
     if (path === "/messages" && request.method === "GET") {
       const after = Number(url.searchParams.get("after") || 0);
-      const online = this.state.getWebSockets().map((ws) => this.state.getTags(ws)[0]);
-      return json({ messages: (await this.messages()).filter((m) => m.id > after), online });
+      const cmdAfter = Number(url.searchParams.get("cmd") || 0);
+      const online = this.roomSockets().map((ws) => this.state.getTags(ws)[0]);
+      const commands = ((await this.state.storage.get("commands")) || []).filter((c) => c.id > cmdAfter);
+      const states = (await this.state.storage.get("states")) || {};
+      return json({ messages: (await this.messages()).filter((m) => m.id > after), online, states, commands, waiting: this.waiting().length });
     }
     if (path === "/messages" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
@@ -160,6 +251,64 @@ export class Studio {
       }
       return json({ ok: true });
     }
+    if (path === "/lobby" && request.method === "GET") {
+      return json({ open: !!studio.lobbyOpen, waiting: this.waiting() });
+    }
+    if (path === "/lobby" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      if (body.open) {
+        if (!KEY_RE.test(body.joinKey || "")) return json({ error: "joinKey needed" }, 400);
+        studio.lobbyOpen = true;
+        studio.joinKey = body.joinKey;
+      } else {
+        studio.lobbyOpen = false;
+        for (const ws of this.lobbySockets()) {
+          try { ws.send(JSON.stringify({ type: "declined", reason: "closed" })); ws.close(4004, "closed"); } catch { /* closed */ }
+        }
+      }
+      await this.state.storage.put("studio", studio);
+      return json({ ok: true, open: studio.lobbyOpen });
+    }
+    if (path === "/lobby/admit" || path === "/lobby/decline") {
+      const body = await request.json().catch(() => ({}));
+      const [ws] = this.state.getWebSockets("lobby:" + String(body.id || ""));
+      if (!ws) return json({ error: "no longer waiting" }, 404);
+      if (path === "/lobby/decline") {
+        try { ws.send(JSON.stringify({ type: "declined" })); ws.close(4004, "declined"); } catch { /* closed */ }
+        return json({ ok: true });
+      }
+      const link = String(body.link || "");
+      if (!ID_RE.test(body.room || "") || !KEY_RE.test(body.guestKey || "") || !link.startsWith("/g/" + body.room + "?"))
+        return json({ error: "room, guestKey and link needed" }, 400);
+      const { name } = ws.deserializeAttachment() || {};
+      studio.guests[body.room] = { guestKey: body.guestKey, name: String(body.name || name || "Guest").slice(0, 60) };
+      await this.state.storage.put("studio", studio);
+      try { ws.send(JSON.stringify({ type: "admitted", link })); ws.close(1000, "admitted"); } catch { /* closed */ }
+      return json({ ok: true });
+    }
+    if (path === "/qr") {
+      if (!studio.joinKey) return json({ error: "open the waiting room first" }, 409);
+      const origin = url.searchParams.get("origin") || "";
+      const link = `${origin}/join/${url.searchParams.get("studio") || ""}#${studio.joinKey}`;
+      return json({ link, svg: qrSvg(link) });
+    }
+    if (path === "/stage") {
+      const body = await request.json().catch(() => ({}));
+      const str = (v, n = 80) => String(v ?? "").slice(0, n);
+      studio.stage = {
+        layouts: (Array.isArray(body.layouts) ? body.layouts : []).slice(0, 16).map((l) => ({ id: str(l.id, 30), label: str(l.label, 40) })),
+        scenes: (Array.isArray(body.scenes) ? body.scenes : []).slice(0, 40).map((x) => str(x)),
+        people: (Array.isArray(body.people) ? body.people : []).slice(0, 24).map((p) => ({ room: str(p.room, 40), name: str(p.name, 60) })),
+        layout: str(body.layout, 30),
+        scene: str(body.scene),
+        spotlight: str(body.spotlight, 40),
+      };
+      if (MODES.includes(body.mode)) studio.mode = body.mode;
+      studio.controller = studio.mode === "assigned" ? str(body.controller, 40) : "";
+      await this.state.storage.put("studio", studio);
+      this.sendStage(studio);
+      return json({ ok: true });
+    }
     if (path === "/clear") {
       await this.state.storage.put("messages", []);
       this.broadcast({ type: "cleared" });
@@ -172,10 +321,31 @@ export class Studio {
     if (typeof message !== "string" || message.length > 4096) return;
     let msg;
     try { msg = JSON.parse(message); } catch { return; }
-    if (msg.type !== "chat") return;
     const [room] = this.state.getTags(ws);
+    if (room === "lobby") return;
     const studio = await this.data();
-    if (!studio || !studio.guests[room] || studio.muted.includes(room)) return;
+    if (!studio || !studio.guests[room]) return;
+    if (msg.type === "state") {
+      const states = (await this.state.storage.get("states")) || {};
+      const before = states[room] || {};
+      const now = { hand: !!msg.hand, sharing: !!msg.sharing, at: Date.now() };
+      states[room] = now;
+      await this.state.storage.put("states", states);
+      this.broadcast({ type: "states", states });
+      if (now.hand && !before.hand) await this.add({ role: "system", name: "Room", text: `${studio.guests[room].name} raised a hand` });
+      return;
+    }
+    if (msg.type === "control") {
+      if (!canControl(studio, room)) return;
+      const t = Date.now();
+      if (t - (this.lastControl?.get(room) || 0) < CONTROL_RATE_MS) return;
+      (this.lastControl ||= new Map()).set(room, t);
+      const cmd = checkControl(studio.stage, msg);
+      if (cmd) await this.addCommand({ room, name: studio.guests[room].name, ...cmd });
+      return;
+    }
+    if (msg.type !== "chat") return;
+    if (studio.muted.includes(room)) return;
     const now = Date.now();
     if (now - (this.lastPost.get(room) || 0) < RATE_MS) return;
     this.lastPost.set(room, now);

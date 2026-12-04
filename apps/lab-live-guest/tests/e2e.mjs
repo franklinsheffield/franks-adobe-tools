@@ -117,6 +117,72 @@ const removedJoin = await guest.evaluate(async ([s, r, k]) => new Promise((res) 
 }), [studio, room2, key2]);
 if (removedJoin) fail("removed guest could still join chat");
 
+// Raise hand + screen share reach the host as guest states.
+await guest.click("#hand");
+let states = {};
+for (let i = 0; i < 20 && !states[room]?.hand; i++) {
+  states = (await (await fetch(`${BASE}/api/studio/${studio}/messages?after=0`, { headers: sh })).json()).states || {};
+  if (!states[room]?.hand) await new Promise((r) => setTimeout(r, 250));
+}
+if (!states[room]?.hand) fail("raised hand not seen by host");
+const shared = await guest.evaluate(() => !!navigator.mediaDevices.getDisplayMedia);
+if (!shared) fail("getDisplayMedia missing on desktop guest page");
+
+// Stage controls: host only -> guest sees none; assigned -> guest can switch layouts.
+const stageBody = (mode, controller) => JSON.stringify({ mode, controller, layouts: [{ id: "gallery", label: "Gallery" }, { id: "hotseat", label: "Hot seat" }], scenes: ["Cast Spells Stage"], people: [{ room, name: "Robin" }], layout: "gallery", scene: "Cast Spells Stage", spotlight: "" });
+await fetch(`${BASE}/api/studio/${studio}/stage`, { method: "POST", headers: sh, body: stageBody("host", "") });
+await guest.waitForTimeout(500);
+if (await guest.evaluate(() => getComputedStyle(document.getElementById("controls")).display !== "none")) fail("controls shown in host-only mode");
+await fetch(`${BASE}/api/studio/${studio}/stage`, { method: "POST", headers: sh, body: stageBody("assigned", room) });
+const ctlShown = await guest.waitForFunction(() => document.querySelectorAll("#layouts button").length === 2, null, { timeout: 5000 }).then(() => true, () => false);
+if (!ctlShown) fail("controls not shown to assigned guest");
+await guest.click("#layouts button:nth-child(2)");
+let cmds = [];
+for (let i = 0; i < 20 && !cmds.length; i++) {
+  cmds = (await (await fetch(`${BASE}/api/studio/${studio}/messages?after=0&cmd=0`, { headers: sh })).json()).commands || [];
+  if (!cmds.length) await new Promise((r) => setTimeout(r, 250));
+}
+if (!cmds.length || cmds[0].action !== "layout" || cmds[0].value !== "hotseat" || cmds[0].room !== room) fail("control command not received: " + JSON.stringify(cmds));
+await fetch(`${BASE}/api/studio/${studio}/stage`, { method: "POST", headers: sh, body: stageBody("host", "") });
+
+// Waiting room: QR join page -> lobby -> host admits -> guest page joins on its own.
+const joinKey = "j".repeat(12) + Math.random().toString(36).slice(2, 12);
+await fetch(`${BASE}/api/studio/${studio}/lobby`, { method: "POST", headers: sh, body: JSON.stringify({ open: true, joinKey }) });
+const qr = await (await fetch(`${BASE}/api/studio/${studio}/qr`, { headers: sh })).json();
+if (!qr.svg?.startsWith("<svg") || !qr.link.endsWith(`/join/${studio}#${joinKey}`)) fail("qr " + JSON.stringify(qr).slice(0, 120));
+const phoneCtx = await browser.newContext({ permissions: ["camera", "microphone"], viewport: { width: 390, height: 844 }, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148" });
+const phone = await phoneCtx.newPage();
+await phone.goto(qr.link.replace(/^https?:\/\/[^/]+/, BASE));
+await phone.fill("#name", "Phone Pat");
+await phone.click("#ask");
+let waiting = [];
+for (let i = 0; i < 20 && !waiting.length; i++) {
+  waiting = (await (await fetch(`${BASE}/api/studio/${studio}/lobby`, { headers: sh })).json()).waiting || [];
+  if (!waiting.length) await new Promise((r) => setTimeout(r, 250));
+}
+if (waiting.length !== 1 || waiting[0].name !== "Phone Pat") fail("lobby " + JSON.stringify(waiting));
+const room3 = "phone" + Math.random().toString(36).slice(2, 10), key3 = "p".repeat(10) + Math.random().toString(36).slice(2, 12), host3 = "q".repeat(10) + Math.random().toString(36).slice(2, 12);
+await fetch(`${BASE}/api/room`, { method: "POST", body: JSON.stringify({ room: room3, guestKey: key3, hostKey: host3, name: "Phone Pat", studio }) });
+const rx3 = await ctx.newPage();
+await rx3.goto(`${BASE}/r/${room3}#${host3}`);
+const admit = await fetch(`${BASE}/api/studio/${studio}/lobby/admit`, { method: "POST", headers: sh, body: JSON.stringify({ id: waiting[0].id, room: room3, guestKey: key3, link: `/g/${room3}?s=${studio}&auto=1#${key3}` }) });
+if (!admit.ok) fail("admit " + admit.status);
+const phoneVideo = await rx3.waitForFunction(() => { const v = document.getElementById("v"); return v.srcObject && v.videoWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
+if (!phoneVideo) fail("admitted phone guest never reached the receiver");
+if (!(await phone.evaluate(() => getComputedStyle(document.getElementById("pickcam")).display === "none" && getComputedStyle(document.getElementById("flip")).display !== "none"))) fail("phone layout (flip, no device list)");
+await phone.screenshot({ path: (process.env.SHOT || "/tmp/lab-live-guest.png").replace(/\.png$/, "-phone.png") });
+// Closing the waiting room turns away anyone still waiting.
+const late = await phoneCtx.newPage();
+await late.goto(qr.link.replace(/^https?:\/\/[^/]+/, BASE));
+await late.fill("#name", "Late Lee");
+await late.click("#ask");
+await late.waitForTimeout(800);
+await fetch(`${BASE}/api/studio/${studio}/lobby`, { method: "POST", headers: sh, body: JSON.stringify({ open: false }) });
+const turned = await late.waitForFunction(() => document.getElementById("status").textContent.includes("closed the waiting room"), null, { timeout: 5000 }).then(() => true, () => false);
+if (!turned) fail("closing the lobby did not tell waiting guests");
+await phoneCtx.close();
+await rx3.close();
+
 // Receiver reload (Cast Spells restart) -> guest reconnects automatically.
 await receiver.reload();
 const again = await receiver.waitForFunction(() => { const v = document.getElementById("v"); return v.srcObject && v.videoWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
@@ -135,4 +201,4 @@ if (!refused) fail("wrong key accepted");
 await guest.screenshot({ path: process.env.SHOT || "/tmp/lab-live-guest.png" });
 await browser.close();
 mock.close();
-console.log(process.exitCode ? "E2E FAILED" : "E2E PASS: video+audio, status, tally, talkback, room chat (filter, host, Oracle, chat-only, mute, remove), reconnect, wrong key refused");
+console.log(process.exitCode ? "E2E FAILED" : "E2E PASS: video+audio, status, tally, talkback, room chat (filter, host, Oracle, chat-only, mute, remove), hand, stage controls, QR waiting room + phone guest, reconnect, wrong key refused");

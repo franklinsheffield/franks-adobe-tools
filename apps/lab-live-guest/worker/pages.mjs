@@ -39,7 +39,7 @@ export function signal(room, role, key, onMessage, onState) {
 }
 
 // Studio chat panel. el = container; returns nothing. Works without a camera.
-export function mountChat(el, studio, room, key, getName) {
+export function mountChat(el, studio, room, key, getName, onExtra) {
   el.innerHTML = '<div class="chat-log" aria-live="polite"></div><div class="chat-row"><input class="chat-in" maxlength="500" placeholder="Message the room (start with @Oracle to ask the Oracle)"><button class="chat-send">Send</button><button class="chat-talk" title="Hold and ask the Oracle out loud">Hold to ask Oracle</button></div><div class="chat-note"></div>';
   const log = el.querySelector(".chat-log"), input = el.querySelector(".chat-in"), note = el.querySelector(".chat-note");
   const colours = ["#7cc8ff", "#ffb347", "#9be59b", "#ff8fb1", "#c7a6ff", "#ffe066", "#66e0c8"];
@@ -49,6 +49,7 @@ export function mountChat(el, studio, room, key, getName) {
     const who = document.createElement("b"); who.textContent = m.name + (m.role === "host" ? " (host)" : "");
     who.style.color = m.role === "oracle" ? "#c79bff" : m.role === "host" ? "#fff" : colourFor(m.room || m.name);
     const t = document.createElement("span"); t.textContent = " " + m.text;
+    if (m.role === "system") { who.textContent = ""; t.textContent = m.text; row.className = "chat-msg system"; }
     row.append(who, t); log.appendChild(row); log.scrollTop = log.scrollHeight;
   };
   const chat = socket("/chat/" + encodeURIComponent(studio) + "?room=" + encodeURIComponent(room) + "&key=" + encodeURIComponent(key), (msg) => {
@@ -57,6 +58,7 @@ export function mountChat(el, studio, room, key, getName) {
     if (msg.type === "oracle" && msg.thinking) note.textContent = "The Oracle is thinking...";
     if (msg.type === "cleared") log.innerHTML = "";
     if (msg.type === "muted") note.textContent = msg.muted ? "The host muted your chat." : "";
+    if ((msg.type === "stage" || msg.type === "states") && onExtra) onExtra(msg);
   }, (st) => { if (st === "offline") note.textContent = "Chat reconnecting..."; if (st === "online" && note.textContent === "Chat reconnecting...") note.textContent = ""; });
   const send = () => { const text = input.value.trim(); if (!text) return; chat.send({ type: "chat", text, name: getName() }); input.value = ""; };
   el.querySelector(".chat-send").onclick = send;
@@ -80,11 +82,17 @@ export function mountChat(el, studio, room, key, getName) {
     for (const ev of ["pointerup", "pointerleave", "pointercancel"]) talk.addEventListener(ev, stopTalk);
   }
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+  return chat;
 }
+
+// Phones: front/back camera instead of a device list.
+export const isPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820);
 `;
 
 const STYLE = `
-  :root { color-scheme: dark; --line: rgba(255,255,255,.28); --glow: #7cc8ff; }
+  :root { color-scheme: dark; --line: rgba(255,255,255,.28); --glow: #7cc8ff; --neon: #6e7bff; }
+  h1, #chat h2, #controls h2 { color: var(--neon); text-shadow: 0 0 12px rgba(110,123,255,.7); letter-spacing: .04em; }
+  button.on, button:focus-visible { border-color: var(--glow); box-shadow: 0 0 12px var(--glow); outline: none; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #000; color: #f2f2f2; font: 15px/1.4 -apple-system, system-ui, "Segoe UI", sans-serif; }
 `;
@@ -97,7 +105,7 @@ export const GUEST_HTML = `<!doctype html>
   h1 { font-size: 20px; font-weight: 600; margin: 4px 0 12px; letter-spacing: .02em; }
   .stage { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0b0b0b; aspect-ratio: 16/9; }
   .stage.live { border: 2px solid #ff3b3b; box-shadow: 0 0 18px rgba(255,59,59,.45); }
-  video { width: 100%; height: 100%; object-fit: contain; display: block; transform: scaleX(-1); }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; }
   .tally { position: absolute; top: 10px; left: 10px; padding: 3px 10px; border-radius: 6px; font-weight: 700; font-size: 13px; background: rgba(0,0,0,.6); border: 1px solid var(--line); }
   .live .tally { background: #ff3b3b; border-color: #ff3b3b; }
   .talk { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(20,40,70,.92); border: 1px solid var(--glow); display: none; }
@@ -115,39 +123,84 @@ export const GUEST_HTML = `<!doctype html>
   .chat-row { display: flex; gap: 8px; margin-top: 8px; } .chat-row input { flex: 1; } .chat-row button { flex: 0 0 auto; padding: 10px 16px; }
   .chat-note { font-size: 12px; opacity: .7; min-height: 1.2em; margin-top: 4px; }
   body.chat-only .cam-only { display: none; }
+  .chat-msg.system { opacity: .7; font-style: italic; }
+  .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+  .tools button.on { border-color: var(--glow); box-shadow: 0 0 12px var(--glow); }
+  #controls { margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: none; }
+  #controls h2 { font-size: 14px; margin: 0 0 8px; font-weight: 600; opacity: .85; }
+  #layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  #layouts button.on { border-color: var(--glow); box-shadow: 0 0 10px var(--glow); }
+  #ctlnote { font-size: 12px; opacity: .7; margin-top: 6px; }
+  video.front { transform: scaleX(-1); } video { transform: none; }
+  @media (max-width: 600px) { main { padding: 10px; } button { padding: 14px; font-size: 16px; } .tools { grid-template-columns: repeat(2, 1fr); } }
 </style></head>
 <body><main>
   <h1>Cast Spells guest</h1>
   <label for="name">Your name</label><input id="name" maxlength="60" autocomplete="name" placeholder="Name shown to the host and room">
   <div class="cam-only">
-  <div class="stage" id="stage"><video id="preview" autoplay playsinline muted></video><div class="tally" id="tally">STANDBY</div><div class="talk" id="talk"></div></div>
-  <label for="cam">Camera</label><select id="cam"></select>
+  <div class="stage" id="stage"><video id="preview" class="front" autoplay playsinline muted></video><div class="tally" id="tally">STANDBY</div><div class="talk" id="talk"></div></div>
+  <div id="pickcam"><label for="cam">Camera</label><select id="cam"></select></div>
   <label for="mic">Microphone</label><select id="mic"></select>
   <label for="quality">Quality</label>
   <select id="quality"><option value="720">720p (most connections)</option><option value="1080">1080p (fast connection)</option></select>
   <div class="row"><button id="join">Join</button><button id="leave" disabled>Leave</button></div>
+  <div class="tools" id="tools">
+    <button id="flip" title="Switch between front and back camera">Flip camera</button>
+    <button id="share" title="Show your screen instead of your camera">Share screen</button>
+    <button id="hand" title="Let the host know you want to speak">Raise hand</button>
+  </div>
   <div id="status">Pick your camera and microphone, then press Join.</div>
   </div>
+  <div id="controls"><h2>Stage controls</h2><div id="layouts"></div>
+    <label for="spot">Spotlight</label><select id="spot"></select>
+    <label for="scene">Scene</label><select id="scene"></select>
+    <div id="ctlnote"></div></div>
   <div id="chat"><h2>Room chat</h2><div id="chatbox"></div></div>
 </main>
 <script type="module">
-import { ICE, roomFromPath, keyFromHash, signal, mountChat } from "/common.js";
+import { ICE, roomFromPath, keyFromHash, signal, mountChat, isPhone } from "/common.js";
 const $ = (id) => document.getElementById(id);
 const room = roomFromPath(), key = keyFromHash();
 const params = new URLSearchParams(location.search);
 const chatOnly = params.get("chat") === "1";
-let chatStarted = false;
+let chatStarted = false, chat = null, hand = false, sharing = false, screen = null, stage = null;
+const phone = isPhone();
+let facing = localStorage.getItem("labLiveFacing") || "user";
 function startChat(studio) {
   if (chatStarted || !studio || !key) return;
   chatStarted = true;
-  mountChat($("chatbox"), studio, room, key, () => $("name").value || "Guest");
+  chat = mountChat($("chatbox"), studio, room, key, () => $("name").value || "Guest", onStage);
 }
+const sendState = () => chat && chat.send({ type: "state", hand, sharing });
+
+// Stage controls (shown when the host lets this guest work them).
+function onStage(msg) {
+  if (msg.type === "states") { const me = msg.states[room]; if (me && !me.hand && hand) { hand = false; $("hand").classList.remove("on"); $("hand").textContent = "Raise hand"; } return; }
+  stage = msg;
+  $("controls").style.display = msg.canControl ? "block" : "none";
+  if (!msg.canControl) return;
+  const box = $("layouts"); box.innerHTML = "";
+  for (const l of msg.layouts || []) {
+    const b = document.createElement("button"); b.textContent = l.label; b.classList.toggle("on", l.id === msg.layout);
+    b.onclick = () => chat.send({ type: "control", action: "layout", value: l.id }); box.appendChild(b);
+  }
+  const fill = (sel, items, current) => { sel.innerHTML = ""; for (const [v, t] of items) { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); } sel.value = current || ""; };
+  fill($("spot"), [["", "Nobody (automatic)"], ...(msg.people || []).map((p) => [p.room, p.name])], msg.spotlight);
+  fill($("scene"), (msg.scenes || []).map((x) => [x, x]), msg.scene);
+  $("scene").parentElement && ($("scene").style.display = (msg.scenes || []).length ? "" : "none");
+  $("ctlnote").textContent = msg.mode === "everyone" ? "Everyone in the room can work these controls." : "The host gave you the controls.";
+}
+$("spot").onchange = () => chat && chat.send({ type: "control", action: "spotlight", value: $("spot").value });
+$("scene").onchange = () => chat && chat.send({ type: "control", action: "scene", value: $("scene").value });
 if (chatOnly) { document.body.classList.add("chat-only"); document.querySelector("h1").textContent = "Cast Spells room chat"; }
 if (params.get("s")) startChat(params.get("s")); else document.getElementById("chat").style.display = "none";
 let stream = null, pc = null, sig = null, peerHere = false, talkTimer = 0;
 const say = (t) => { $("status").textContent = t; };
 
 if (!key) say("This link is missing its key. Ask the host for the full link.");
+if (phone) $("pickcam").style.display = "none"; else if (!navigator.mediaDevices || !navigator.mediaDevices.getSupportedConstraints || !navigator.mediaDevices.getSupportedConstraints().facingMode) $("flip").style.display = "none";
+if (phone || !navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $("share").style.display = "none";
+if (!params.get("s")) $("hand").style.display = "none";
 $("name").value = localStorage.getItem("labLiveGuestName") || "";
 $("name").addEventListener("change", () => localStorage.setItem("labLiveGuestName", $("name").value));
 
@@ -168,15 +221,55 @@ async function listDevices() {
 
 async function startMedia() {
   const h = Number($("quality").value);
+  const pick = phone ? { facingMode: { ideal: facing } } : { deviceId: $("cam").value ? { exact: $("cam").value } : undefined };
   const constraints = {
-    video: { deviceId: $("cam").value ? { exact: $("cam").value } : undefined, height: { ideal: h }, width: { ideal: Math.round(h * 16 / 9) }, frameRate: { ideal: 30 } },
+    video: { ...pick, height: { ideal: h }, width: { ideal: Math.round(h * 16 / 9) }, frameRate: { ideal: 30 } },
     audio: { deviceId: $("mic").value ? { exact: $("mic").value } : undefined, echoCancellation: true, noiseSuppression: true },
   };
   if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = await navigator.mediaDevices.getUserMedia(constraints);
-  $("preview").srcObject = stream;
+  const vt = stream.getVideoTracks()[0];
+  const actual = vt && vt.getSettings ? vt.getSettings().facingMode : "";
+  if (!sharing) { $("preview").srcObject = stream; $("preview").classList.toggle("front", (actual || facing) !== "environment"); }
   await listDevices();
 }
+
+// Swap the outgoing video (camera, flipped camera, or screen) without reconnecting.
+async function sendVideo(track) {
+  if (!pc || !track) return;
+  for (const s of pc.getSenders()) if (s.track && s.track.kind === "video") await s.replaceTrack(track);
+}
+
+$("flip").onclick = async () => {
+  facing = facing === "user" ? "environment" : "user";
+  localStorage.setItem("labLiveFacing", facing);
+  if (!stream) return;
+  try { await startMedia(); if (!sharing) await sendVideo(stream.getVideoTracks()[0]); if (pc) { const a = stream.getAudioTracks()[0]; for (const s of pc.getSenders()) if (s.track && s.track.kind === "audio" && a) await s.replaceTrack(a); } }
+  catch (e) { say("Couldn't switch camera: " + e.message); }
+};
+
+async function stopShare() {
+  if (screen) screen.getTracks().forEach((t) => t.stop());
+  screen = null; sharing = false; $("share").classList.remove("on"); $("share").textContent = "Share screen";
+  if (stream) { $("preview").srcObject = stream; await sendVideo(stream.getVideoTracks()[0]); }
+  sendState();
+}
+$("share").onclick = async () => {
+  if (sharing) return stopShare();
+  if (!stream) { say("Join first, then share your screen."); return; }
+  try {
+    screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 } }, audio: false });
+    const t = screen.getVideoTracks()[0];
+    t.onended = () => stopShare();
+    await sendVideo(t);
+    sharing = true; $("share").classList.add("on"); $("share").textContent = "Stop sharing";
+    $("preview").srcObject = screen; $("preview").classList.remove("front");
+    sendState(); say("Sharing your screen.");
+  } catch (e) { if (e.name !== "NotAllowedError") say("Couldn't share: " + e.message); }
+};
+$("hand").onclick = () => {
+  hand = !hand; $("hand").classList.toggle("on", hand); $("hand").textContent = hand ? "Lower hand" : "Raise hand"; sendState();
+};
 
 function closePc() { if (pc) { pc.onicecandidate = null; pc.onconnectionstatechange = null; pc.close(); pc = null; } }
 
@@ -185,7 +278,7 @@ async function offer(restart = false) {
   if (!pc || restart === "new") {
     closePc();
     pc = new RTCPeerConnection({ iceServers: ICE });
-    stream.getTracks().forEach((t) => pc.addTrack(t, stream));
+    stream.getTracks().forEach((t) => pc.addTrack(t.kind === "video" && sharing && screen ? screen.getVideoTracks()[0] : t, stream));
     for (const s of pc.getSenders()) {
       if (s.track && s.track.kind === "video") {
         const p = s.getParameters(); p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
@@ -234,16 +327,94 @@ $("join").onclick = async () => {
 $("leave").onclick = () => {
   if (sig) { sig.send({ type: "bye" }); sig.close(); sig = null; }
   closePc(); peerHere = false;
+  if (screen) screen.getTracks().forEach((t) => t.stop());
+  screen = null; sharing = false; hand = false; sendState();
+  $("share").classList.remove("on"); $("share").textContent = "Share screen"; $("hand").classList.remove("on"); $("hand").textContent = "Raise hand";
   if (stream) stream.getTracks().forEach((t) => t.stop());
   stream = null; $("preview").srcObject = null;
   $("join").disabled = false; $("leave").disabled = true; setTally(false); say("You left.");
 };
 for (const id of ["cam", "mic", "quality"]) $(id).onchange = async () => {
   if (!stream) return;
-  try { await startMedia(); if (pc) { for (const s of pc.getSenders()) { const t = stream.getTracks().find((x) => s.track && x.kind === s.track.kind); if (t) await s.replaceTrack(t); } } } catch (e) { say(e.message); }
+  try { await startMedia(); if (pc) { for (const s of pc.getSenders()) { if (sharing && s.track && s.track.kind === "video") continue; const t = stream.getTracks().find((x) => s.track && x.kind === s.track.kind); if (t) await s.replaceTrack(t); } } } catch (e) { say(e.message); }
 };
 navigator.mediaDevices && navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener("devicechange", listDevices);
-listDevices();
+listDevices().then(() => { if (params.get("auto") === "1" && key && !chatOnly) $("join").click(); });
+</script></body></html>`;
+
+export const JOIN_HTML = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Join the show</title>
+<style>${STYLE}
+  main { max-width: 520px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 4px 0 4px; }
+  .sub { opacity: .75; margin: 0 0 14px; font-size: 14px; }
+  .stage { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0b0b0b; aspect-ratio: 3/4; max-height: 52vh; margin: 0 auto; }
+  @media (min-width: 700px) { .stage { aspect-ratio: 16/9; } }
+  video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  video.front { transform: scaleX(-1); }
+  label { display: block; margin: 14px 0 4px; font-size: 13px; opacity: .8; }
+  input { width: 100%; padding: 12px; background: #000; color: #fff; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 16px; }
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  button { flex: 1; padding: 14px; background: #000; color: #fff; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+  button.primary { border-color: var(--glow); }
+  button:active { border-color: var(--glow); box-shadow: 0 0 12px var(--glow); }
+  button:disabled { opacity: .4; }
+  #status { margin-top: 14px; font-size: 15px; min-height: 1.4em; text-align: center; }
+  .pulse { animation: pulse 1.6s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .45; } }
+</style></head>
+<body><main>
+  <h1>Join the show</h1>
+  <p class="sub" id="sub">Check your camera, add your name, and ask to join. The host lets you in.</p>
+  <div class="stage"><video id="preview" class="front" autoplay playsinline muted></video></div>
+  <label for="name">Your name</label><input id="name" maxlength="60" autocomplete="name" placeholder="Name shown to the host and room">
+  <div class="row"><button id="flip">Flip camera</button><button id="ask" class="primary">Ask to join</button></div>
+  <div id="status"></div>
+</main>
+<script type="module">
+import { socket, roomFromPath, keyFromHash } from "/common.js";
+const $ = (id) => document.getElementById(id);
+const studio = roomFromPath(), key = keyFromHash();
+let facing = localStorage.getItem("labLiveFacing") || "user", stream = null, lobby = null, done = false;
+const say = (t, wait) => { $("status").textContent = t; $("status").classList.toggle("pulse", !!wait); };
+$("name").value = localStorage.getItem("labLiveGuestName") || "";
+if (!key) { say("This link is missing its key. Scan the host's QR code again."); $("ask").disabled = true; }
+
+async function preview() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: true });
+    $("preview").srcObject = stream;
+    const f = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
+    $("preview").classList.toggle("front", (f || facing) !== "environment");
+  } catch (e) { say("Allow the camera and microphone to join (" + e.message + ")."); }
+}
+$("flip").onclick = () => { facing = facing === "user" ? "environment" : "user"; localStorage.setItem("labLiveFacing", facing); preview(); };
+
+$("ask").onclick = () => {
+  const name = $("name").value.trim();
+  if (!name) { say("Add your name first."); $("name").focus(); return; }
+  localStorage.setItem("labLiveGuestName", name);
+  $("ask").disabled = true; $("name").disabled = true;
+  say("Waiting for the host to let you in...", true);
+  lobby = socket("/lobby/" + encodeURIComponent(studio) + "?key=" + encodeURIComponent(key) + "&name=" + encodeURIComponent(name), (msg) => {
+    if (msg.type === "waiting") { if (msg.studio) $("sub").textContent = "Waiting room for " + msg.studio + "."; say("Waiting for the host to let you in...", true); }
+    if (msg.type === "admitted") {
+      done = true; lobby.close(); say("You're in. Opening the studio...");
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      location.href = msg.link;
+    }
+    if (msg.type === "declined") {
+      done = true; lobby.close();
+      say(msg.reason === "closed" ? "The host closed the waiting room." : "The host can't take you right now.");
+      $("ask").disabled = false; $("name").disabled = false;
+    }
+  }, (st) => {
+    if (done) return;
+    if (st === "offline") say("Can't reach the waiting room. It may be closed; retrying...", true);
+  });
+};
+preview();
 </script></body></html>`;
 
 export const RECEIVER_HTML = `<!doctype html>

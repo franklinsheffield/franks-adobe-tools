@@ -16,7 +16,19 @@
 //  POST /api/studio/<id>/mute            {room, muted}           X-Host-Key
 //  POST /api/studio/<id>/clear                                   X-Host-Key
 //  GET  /chat/<id>?room=..&key=..        guest chat WebSocket (key = that slot's guest key)
-import { GUEST_HTML, RECEIVER_HTML, COMMON_JS } from "./pages.mjs";
+//
+// Waiting room, stage and controls:
+//  POST /api/studio/<id>/lobby           {open, joinKey}                X-Host-Key   open / close the waiting room
+//  GET  /api/studio/<id>/lobby                                          X-Host-Key   {open, waiting:[{id,name,at}]}
+//  POST /api/studio/<id>/lobby/admit     {id, room, guestKey, link}     X-Host-Key   let someone in (link = their guest page path)
+//  POST /api/studio/<id>/lobby/decline   {id}                           X-Host-Key
+//  GET  /api/studio/<id>/qr                                             X-Host-Key   {link, svg} join link + QR code
+//  POST /api/studio/<id>/stage           {layouts, scenes, people, layout, scene, spotlight, mode, controller}  X-Host-Key
+//  GET  /join/<id>                       join page (join key in the #hash): name, camera check, waiting room
+//  GET  /lobby/<id>?key=..&name=..       waiting-room WebSocket
+// Guests send {type:"state", hand, sharing} and {type:"control", action, value}
+// on the chat socket; the host reads states + commands from GET messages?cmd=N.
+import { GUEST_HTML, RECEIVER_HTML, JOIN_HTML, COMMON_JS } from "./pages.mjs";
 import { Studio } from "./studio.mjs";
 
 export { Studio };
@@ -36,7 +48,7 @@ const html = (body) =>
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
-      "permissions-policy": "camera=(self), microphone=(self)",
+      "permissions-policy": "camera=(self), microphone=(self), display-capture=(self)",
       "referrer-policy": "no-referrer",
     },
   });
@@ -53,6 +65,12 @@ export default {
 
     if (parts[0] === "g" && ROOM_RE.test(parts[1] || "")) return html(GUEST_HTML);
     if (parts[0] === "r" && ROOM_RE.test(parts[1] || "")) return html(RECEIVER_HTML);
+    if (parts[0] === "join" && ROOM_RE.test(parts[1] || "")) return html(JOIN_HTML);
+
+    if (parts[0] === "lobby" && ROOM_RE.test(parts[1] || "")) {
+      if (request.headers.get("upgrade") !== "websocket") return json({ error: "websocket only" }, 426);
+      return studioStub(env, parts[1]).fetch(`https://studio/lobby-ws${url.search}`, request);
+    }
 
     if (parts[0] === "api" && parts[1] === "studio") {
       if (parts.length === 2 && request.method === "POST") {
@@ -65,11 +83,13 @@ export default {
         });
       }
       const id = parts[2];
-      const action = parts[3];
-      if (!ROOM_RE.test(id || "") || !["guests", "messages", "mute", "clear"].includes(action)) return json({ error: "not found" }, 404);
+      const action = parts.slice(3).join("/");
+      if (!ROOM_RE.test(id || "") || !["guests", "messages", "mute", "clear", "lobby", "lobby/admit", "lobby/decline", "qr", "stage"].includes(action))
+        return json({ error: "not found" }, 404);
       const init = { method: request.method, headers: { "x-host-key": request.headers.get("x-host-key") || "" } };
       if (request.method === "POST") init.body = await request.text();
-      return studioStub(env, id).fetch(`https://studio/${action}${url.search}`, init);
+      const search = action === "qr" ? `?origin=${encodeURIComponent(url.origin)}&studio=${encodeURIComponent(id)}` : url.search;
+      return studioStub(env, id).fetch(`https://studio/${action}${search}`, init);
     }
 
     if (parts[0] === "chat" && ROOM_RE.test(parts[1] || "")) {
