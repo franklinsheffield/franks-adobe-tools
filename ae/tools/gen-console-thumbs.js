@@ -15,8 +15,9 @@ function decode(smp) {
 (async () => {
   for (const tool of ["crt-phaser", "mobglow", "depthtone", "decompressor", "chrometone", "dithers-brew", "paint-brew"]) {
     const dir = path.join(root, "plugins", tool);
-    const Engine = require(path.join(dir, "js/engine.js"));
-    const { DEFAULTS, PRESETS } = require(path.join(dir, "js/state.js"));
+    const jsd = tool === "mobglow" ? path.join(root, "ports/halo-3") : path.join(dir, "js");   // AE stays on 3.0 until the Glow Lab 4.0 port
+    const Engine = require(path.join(jsd, "engine.js"));
+    const { DEFAULTS, PRESETS } = require(path.join(jsd, "state.js"));
     const src = decode(require(path.join(dir, "look-sample.js")));
     let i = 0;
     for (const pr of PRESETS) {

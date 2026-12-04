@@ -1,8 +1,8 @@
 {
   "manifestVersion": 5,
   "id": "com.franks.mobglow",
-  "name": "Halo Lab",
-  "version": "3.0.1",
+  "name": "Glow",
+  "version": "4.0.0",
   "main": "index.html",
   "host": {
     "app": "PS",
@@ -13,7 +13,7 @@
       "type": "panel",
       "id": "mobglowPanel",
       "label": {
-        "default": "Halo Lab"
+        "default": "Glow"
       },
       "minimumSize": {
         "width": 300,

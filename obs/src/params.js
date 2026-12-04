@@ -112,7 +112,7 @@ function buildLooks(root) {
   const sc = require(path.join(root, "plugins/crt-phaser/js/state.js"));
   out.scanline = sc.PRESETS.filter((p) => !(p.p.phase && p.p.phase.mode && p.p.phase.mode !== "off"))
     .map((p) => ({ cat: p.cat, name: p.name, v: Object.assign(defaults("scanline"), scanlineFromPS(sc.merge(sc.DEFAULTS, p.p)), LIVE.scanline[p.name] || {}) }));
-  const hl = require(path.join(root, "plugins/mobglow/js/state.js"));
+  const hl = require(path.join(root, "ports/halo-3/state.js"));   // ports stay on 3.0 until the Glow Lab 4.0 port gate
   out.halo = hl.PRESETS.map((p) => ({ cat: p.cat, name: p.name, v: Object.assign(defaults("halo"), haloFromPS(hl.merge(hl.DEFAULTS, p.p)), LIVE.halo[p.name] || {}) }));
   return out;
 }
