@@ -112,14 +112,24 @@ function ps() { if (!PSmod) PSmod = require("photoshop"); return PSmod; }
 function listInstalled() {
   const fonts = Array.from((ps().app && ps().app.fonts) || []);
   const seen = {};
-  installed = fonts.map((f) => ({ id: "ps:" + f.postScriptName, name: f.name || f.postScriptName, ps: f.postScriptName, mono: isMono((f.name || "") + " " + (f.family || "") + " " + f.postScriptName) }))
-    .filter((f) => f.ps && !seen[f.id] && (seen[f.id] = 1))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  installed = fonts.map((f) => ({ id: "ps:" + f.postScriptName, name: f.name || f.postScriptName, style: f.style || "", ps: f.postScriptName, mono: isMono((f.name || "") + " " + (f.family || "") + " " + f.postScriptName) }))
+    .filter((f) => f.ps && !seen[f.id] && (seen[f.id] = 1));
+  // Mac test 2026-12-04: some families list every weight under one name ("Source Code Pro" x 8)
+  const count = {};
+  installed.forEach((f) => { count[f.name] = (count[f.name] || 0) + 1; });
+  installed.forEach((f) => { if (count[f.name] > 1) f.name = (f.style && !f.name.includes(f.style)) ? f.name + " " + f.style : f.ps; });
+  installed.sort((a, b) => a.name.localeCompare(b.name));
   rebuildOptions();
   return installed;
 }
 const pending = {};
+let drawing = 0;
+function busy() { return drawing > 0; }
 async function renderSheet(fontId) {
+  drawing++;
+  try { return await renderSheetNow(fontId); } finally { drawing--; }
+}
+async function renderSheetNow(fontId) {
   const f = installed.find((x) => x.id === fontId) || { id: fontId, name: fontId.slice(3), ps: fontId.slice(3) };
   const P = ps(), { runModal } = require("../core/modal.js");
   const size = 96, lead = Math.round(size * 1.6), asc = Math.round(size * 1.05), desc = Math.round(size * 0.45);
@@ -133,7 +143,7 @@ async function renderSheet(fontId) {
       // one character per line (Photoshop paragraph break = \r); space stays as an empty line
       const contents = CHARS.split("").map((c) => (c === " " ? "" : c)).join("\r");
       const L = await doc.createTextLayer({ contents, fontSize: size, position: { x: x0, y: y0 }, fontName: f.ps });
-      try { const cs = L.textItem.characterStyle; cs.useAutoLeading = false; cs.leading = lead; cs.font = f.ps; cs.color = new P.app.SolidColor(); } catch (e) { /* defaults */ }
+      try { const cs = L.textItem.characterStyle; cs.useAutoLeading = false; cs.leading = lead; cs.font = f.ps; } catch (e) { /* defaults */ }
       const img = await P.imaging.getPixels({ documentID: doc.id, layerID: L.id, sourceBounds: { left: 0, top: 0, right: W, bottom: H }, componentSize: 8, applyAlpha: false });
       const pd = await img.imageData.getData();
       const comp = img.imageData.components || 4, iw = img.imageData.width, ih = img.imageData.height;
@@ -141,8 +151,9 @@ async function renderSheet(fontId) {
       const grey = new Uint8Array(W * H);
       for (let y = 0; y < ih; y++) for (let x = 0; x < iw; x++) {
         const gx = x + (b.left || 0), gy = y + (b.top || 0); if (gx >= W || gy >= H) continue;
-        const j = (y * iw + x) * comp, a = comp >= 4 ? pd[j + 3] : 255;
-        grey[gy * W + gx] = Math.round((255 - (pd[j] + pd[j + 1] + pd[j + 2]) / 3) * a / 255);
+        // ink = the text layer's own alpha (Mac test 2026-12-04: the text colour is not always black)
+        const j = (y * iw + x) * comp;
+        grey[gy * W + gx] = comp >= 4 ? pd[j + 3] : Math.round(255 - (pd[j] + pd[j + 1] + pd[j + 2]) / 3);
       }
       img.imageData.dispose && img.imageData.dispose();
       sheet = cutSheet(grey, W, H, { x0, y0, lead, asc, desc });
@@ -158,6 +169,7 @@ async function readCache(id) {
     const fs = require("uxp").storage.localFileSystem, dir = await fs.getDataFolder();
     const file = await dir.getEntry(cacheName(id));
     const j = JSON.parse(await file.read());
+    if (j.v !== 2) return null;   // v1 sheets could be blank (white text)
     const glyphs = {}; Object.keys(j.glyphs).forEach((c) => { glyphs[c] = Uint8Array.from(atobBin(j.glyphs[c])); });
     return Object.assign(j, { glyphs });
   } catch (e) { return null; }
@@ -167,7 +179,7 @@ async function writeCache(m) {
     const fs = require("uxp").storage.localFileSystem, dir = await fs.getDataFolder();
     const file = await dir.createFile(cacheName(m.id), { overwrite: true });
     const glyphs = {}; Object.keys(m.glyphs).forEach((c) => { glyphs[c] = btoaBin(m.glyphs[c]); });
-    await file.write(JSON.stringify({ id: m.id, name: m.name, ps: m.ps, w: m.w, h: m.h, v: 1, glyphs }));
+    await file.write(JSON.stringify({ id: m.id, name: m.name, ps: m.ps, w: m.w, h: m.h, v: 2, glyphs }));
   } catch (e) { /* cache is optional */ }
 }
 const cacheName = (id) => "font-" + id.replace(/[^A-Za-z0-9_-]/g, "_") + ".json";
@@ -223,4 +235,4 @@ function pickerRow(ui, kit) {
   return wrap;
 }
 
-module.exports = { CHARS, MASTER_H, isMono, isExt, options, addMaster, resolve, cutSheet, ensure, status, listInstalled, renderSheet, fontSelect, pickerRow, _masters: masters, _setInstalled: (l) => { installed = l; rebuildOptions(); } };
+module.exports = { CHARS, MASTER_H, isMono, isExt, options, addMaster, resolve, cutSheet, ensure, status, listInstalled, renderSheet, busy, fontSelect, pickerRow, _masters: masters, _setInstalled: (l) => { installed = l; rebuildOptions(); } };

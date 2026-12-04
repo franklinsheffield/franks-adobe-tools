@@ -66,6 +66,7 @@ panel = createToolPanel({
   autoTone: { on: true },
   Engine, DEFAULTS, PRESETS, merge, clone, prepareSource,
   lookSample: require("./look-sample.js"),
+  docEventsPaused: () => Fonts.busy(),
   keepOnLook: ["depth.source", "depth.layerId", "depth.layerName", "depth.layerDoc"],
   cards: (ui, kit) => {
     const { card, fader, stepper, angle, selectRow, checkRow, segGroup, el, showIf, row, textRow, bind } = ui;
