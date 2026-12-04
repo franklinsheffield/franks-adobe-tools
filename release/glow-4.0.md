@@ -16,6 +16,6 @@ Rework from Frank's reference images (Board Room playtest, 03/12/2026). Photosho
 
 ## Notes
 - Saved 3.0 looks still load, but their Threshold meant something else; set it again.
-- After Effects, Premiere, OBS and Lab Studio keep the 3.0 glow (frozen in `ports/halo-3/`) until the 4.0 port.
+- Lab Studio gets Glow 4.0 (all 25 looks). After Effects, Premiere and OBS keep the 3.0 glow (frozen in `ports/halo-3/`) until the 4.0 port.
 
 Install: double-click `dist/mobglow-4.0.0.ccx`, then Plugins > Glow.
