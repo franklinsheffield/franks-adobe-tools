@@ -463,6 +463,7 @@ float4 lab_effect(VertData v_in)
     if (abs(su) > 1.0 || abs(sv) > 1.0)
         return float4(lerp(src.rgb, float3(0.0, 0.0, 0.0), amt), lerp(src.a, 1.0, amt));
     float2 suv = float2(su, sv) * 0.5 + 0.5;
+    suv = lab_fwd(suv);      // Motion: Drift/Spin move the lines and mask inside a still tube
     float2 px = suv * sz;
 
     // convergence error: red and blue beams land a little off
@@ -549,7 +550,7 @@ float4 mainImage(VertData v_in) : TARGET
         j = floor(r * mo_jitter * ref + 0.5) / uv_size;
     }
     VertData v2 = v_in;
-    v2.uv = lab_fwd(uv - j);
+    v2.uv = uv - j;   // this tool moves its own pattern (lab_fwd in the body)
     float4 fx = lab_effect(v2);
 
     float g = 1.0;

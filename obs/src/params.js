@@ -11,7 +11,7 @@ const COL = (key, label, def, group) => ({ key, label, type: "color", def, group
 
 const TOOLS = {
   scanline: {
-    id: "scanline", name: "Scanline Lab", code: "CRT-06", glow: "#bc71fe", file: "scanline-lab",
+    id: "scanline", name: "Scanline Lab", code: "CRT-06", glow: "#bc71fe", file: "scanline-lab", motionInBody: true,
     blurb: "Old CRT tube: scanlines, phosphor mask, curved glass, bloom, rolling band.",
     params: [
       F("mix_amount", "Mix", 0, 100, 1, 100, "Output"),

@@ -18,7 +18,8 @@ function shaderText(t) {
   return `// ${T.name} ${VERSION} for OBS (obs-shaderfilter by Exeldro). Lab suite, ${T.code}.\n` +
     `// ${T.blurb}\n` +
     `// Made by tools/build-obs.js from obs/src: edit those, not this file.\n\n` +
-    P.uniformBlock(t) + "\n\n" + MOTION_PRE + "\n" + withMotion(body, T.file) + "\n" + MOTION_ENTRY;
+    P.uniformBlock(t) + "\n\n" + MOTION_PRE + "\n" + withMotion(body, T.file) + "\n" +
+    (T.motionInBody ? MOTION_ENTRY.replace("v2.uv = lab_fwd(uv - j);", "v2.uv = uv - j;   // this tool moves its own pattern (lab_fwd in the body)") : MOTION_ENTRY);
 }
 
 // 1.3 Motion: obs/src/motion.hlsl wraps every effect body (see the notes at its top)
