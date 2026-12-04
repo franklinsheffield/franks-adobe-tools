@@ -1,5 +1,6 @@
-// The Oracle: the creature from the Science is Magic server logo. A tall black pointed hood, a face of golden
-// pyramid bricks with one pink eye, hands cupped around a crystal ball, and purple mist at its feet.
+import { monocleSvg } from "./monocle.js";
+// The Oracle (Oracle Iris): the creature from the Science is Magic server logo. A tall black pointed hood, a face of
+// amethyst pyramid bricks (gold until 2026-12-04; gold is Magister Vell's now, Frank) with one pink eye, hands cupped around a crystal ball, and purple mist at its feet.
 // One SVG drawing shared by the chat portrait (PNG via scripts/make-portrait.js) and the Oracle Chamber Activity.
 // Class names (o-*) are animation hooks used by the Chamber's CSS; static renderers simply ignore them.
 export const PAL = { night: "#07050f", navy: "#161030", purple: "#2E1E68", deep: "#1b0f3a", robe: "#0d0718", gold: "#E2B04A", light: "#FADE8C", teal: "#66E0C8", pink: "#FF4FB3", pinkDeep: "#B8157A", parch: "#F3E3C3" };
@@ -62,7 +63,7 @@ export function figureSvg({ id = "o" } = {}) {
   return `<defs>
   <linearGradient id="${id}-hood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a1748"/><stop offset=".45" stop-color="${P.robe}"/><stop offset="1" stop-color="#030107"/></linearGradient>
   <linearGradient id="${id}-hoodL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a2263" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
-  <radialGradient id="${id}-face" cx="50%" cy="48%" r="62%"><stop offset="0" stop-color="#FFE7A0"/><stop offset=".45" stop-color="#E9B947"/><stop offset="1" stop-color="#8C5E17"/></radialGradient>
+  <radialGradient id="${id}-face" cx="50%" cy="48%" r="62%"><stop offset="0" stop-color="#EBD9FF"/><stop offset=".45" stop-color="#A87BE6"/><stop offset="1" stop-color="#3A1A6E"/></radialGradient>
   <pattern id="${id}-brick" width="28" height="14" patternUnits="userSpaceOnUse"><path d="M0 .5H28M0 7.5H28M7 0V7M21 7V14" stroke="#7a4f12" stroke-width="1.3" fill="none" opacity=".75"/></pattern>
   <radialGradient id="${id}-shade" cx="50%" cy="40%" r="60%"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".78"/></radialGradient>
   <radialGradient id="${id}-iris" cx="42%" cy="40%" r="60%"><stop offset="0" stop-color="#FFB3E2"/><stop offset=".45" stop-color="${P.pink}"/><stop offset="1" stop-color="${P.pinkDeep}"/></radialGradient>
@@ -134,7 +135,7 @@ export function portraitSvg(size = 512) {
 <defs><radialGradient id="sky" cx="50%" cy="42%" r="62%"><stop offset="0" stop-color="#3a1f72"/><stop offset=".6" stop-color="${PAL.deep}"/><stop offset="1" stop-color="#0c0620"/></radialGradient>
 <clipPath id="disc"><circle cx="256" cy="256" r="238"/></clipPath></defs>
 <g clip-path="url(#disc)"><rect width="512" height="512" fill="url(#sky)"/>${sigilRingSvg({ cx: 256, cy: 256, r: 236, id: "p" })}
-<g transform="translate(56 66) scale(1.0)">${figureSvg({ id: "p" })}</g></g>
+<g transform="translate(56 66) scale(1.0)">${figureSvg({ id: "p" })}${monocleSvg("oracle", { id: "p" })}</g></g>
 <circle cx="256" cy="256" r="244" fill="none" stroke="${PAL.gold}" stroke-width="10"/>
 <circle cx="256" cy="256" r="232" fill="none" stroke="#1b0f3a" stroke-width="4"/>
 <circle cx="256" cy="256" r="228" fill="none" stroke="${PAL.gold}" stroke-width="3"/>

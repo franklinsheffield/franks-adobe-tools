@@ -248,7 +248,7 @@ export function houseStore(hosts = []) {
     return { id: h.id, label: `${h.emoji} ${h.house.replace(/^The /, "")}`, house: h.house, accent: h.accent, blurb: `${h.name}'s looks and the ${h.house.replace(/^The /, "")}'s game rooms`,
       groups: [{ label: `${h.emoji} ${h.name}`, kinds: own }, { label: "🎲 Game rooms", kinds: rooms }].filter((g) => g.kinds.length) };
   });
-  const o = hosts.find((h) => h.rooms === "all") || { id: "oracle", house: "The Oracle Chamber", emoji: "🔮", accent: "#FF4FB3", name: "The Oracle" };
+  const o = hosts.find((h) => h.rooms === "all") || { id: "oracle", house: "The Oracle Chamber", emoji: "🔮", accent: "#FF4FB3", name: "Oracle Iris" };
   const oracleLooks = take(D.oracle), chamberKinds = take([...D.chamber, "familiar", ...D.moon]);
   const loose = KINDS.map(([k]) => k).filter((k) => !taken.has(k));
   const oRooms = loose.filter((k) => roomOf(k)), rest = loose.filter((k) => !roomOf(k));

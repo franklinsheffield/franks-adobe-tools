@@ -111,15 +111,15 @@ body[data-house="alchemist"] .o-hands .o-nail{fill:var(--glove2)}body[data-house
 .hv-bub{animation:hv-bub 2.2s ease-in infinite;animation-delay:var(--d)}@keyframes hv-bub{0%{transform:translateY(0);opacity:0}20%{opacity:.8}100%{transform:translateY(-56px);opacity:0}}
 .hv-burn{animation:hr-flick .3s ease-in-out infinite alternate;transform-origin:200px 378px;transform-box:view-box}
 .hv-tink,.hv-foam,.hv-sparks,.hv-puff,.hv-soot,.hp{opacity:0;transition:opacity .25s}
-.hv-goggle{transition:transform .35s cubic-bezier(.3,1.5,.5,1)}
+.h-monocle{transition:transform .35s cubic-bezier(.3,1.5,.5,1)}
 [data-mood="think"] .hv-flask{animation:hv-swirl .9s ease-in-out 3}@keyframes hv-swirl{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
 [data-mood="curious"] .hp-tube,[data-mood="nod"] .hp-pour,[data-mood="smug"] .hp-scribble,[data-mood="nervous"] .hp-mitt,[data-mood="dizzy"] .hp-soot{opacity:1}
 [data-mood="wow"] .hv-tink{opacity:1;animation:hv-tink .3s steps(2) 4}[data-mood="wow"] .hv-flask{animation:hv-wob .12s linear 4}@keyframes hv-tink{50%{opacity:.2}}@keyframes hv-wob{50%{transform:translateX(1.5px)}}
-[data-mood="flinch"] .hv-goggle{transform:translateY(-48px)}
+[data-mood="flinch"] .h-monocle{transform:translateY(-48px)}
 [data-mood="dizzy"] .hv-soot{opacity:1}
 .hp-pencil{animation:hp-pen .35s ease-in-out infinite alternate;transform-origin:168px 232px;transform-box:view-box}@keyframes hp-pen{to{transform:translate(6px,2px) rotate(4deg)}}
 .hp-stream{stroke-dasharray:6 4;animation:hp-flow .4s linear infinite}@keyframes hp-flow{to{stroke-dashoffset:-10}}
-.teller.hv-adjust .hv-goggle{animation:hv-adj .8s ease-in-out}@keyframes hv-adj{30%{transform:translateY(-8px) rotate(-4deg)}60%{transform:translateY(3px) rotate(3deg)}}
+.teller.hv-adjust .h-monocle{animation:hv-adj .8s ease-in-out}@keyframes hv-adj{30%{transform:translateY(-8px) rotate(-4deg)}60%{transform:translateY(3px) rotate(3deg)}}
 .teller.hv-foaming .hv-foam{opacity:1;animation:hv-foam 1.6s ease-out both}@keyframes hv-foam{0%{transform:translateY(12px) scale(.4)}40%{transform:none}100%{transform:none;opacity:0}}
 .teller.hv-foaming .hv-flask{animation:hv-wob .1s linear 6}
 .teller.hv-spark .hv-sparks{opacity:1}.teller.hv-spark .hv-sparks path{animation:hv-spk 1.4s ease-out both;animation-delay:var(--d);transform-origin:200px 304px;transform-box:view-box}@keyframes hv-spk{0%{transform:scale(.3);opacity:0}30%{opacity:1}100%{transform:scale(1.35);opacity:0}}

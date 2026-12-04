@@ -7,7 +7,7 @@
 //   essence log                     the last 10 gifts             granters / add granter @x / remove granter @x (owner)
 //
 // A gift is paid through the wallet (worker.mjs grantCredit): credits:<id>.items["gift:<messageId>:<userId>"] = amount, so
-// the same message can never pay twice, and the member collects it next time they open the Oracle Chamber.
+// the same message can never pay twice, and the member collects it next time they open The Scholar's Path.
 // Ledger: KV "gifts:log" (newest first, last LOG_MAX gifts). Extra granters: KV "gifts:granters" = [ids].
 
 export const CONFIRM_OVER = 5000;       // a message giving more than this in total waits for "yes"
@@ -169,7 +169,7 @@ export async function handle(msg, io) {
     if (r && r.ok && r.fresh) { sent.push(id); await io.log({ at: io.now, by: String(gift.by), to: String(id), amount: gift.amount, where: gift.where, msg: String(gift.msgId) }); }
   }
   if (!sent.length) { await io.reply("Already sent, nothing new was added."); return { sent: 0 }; }
-  await io.reply(`💎 **+${fmt(gift.amount)} Essence** for ${sent.map(tag).join(", ")}. It lands next time they open the Oracle Chamber.`, true);
-  if (isDm || gift.where === "dm") for (const id of sent) if (String(id) !== String(author.id)) await io.dm(id, `💎 **+${fmt(gift.amount)} Essence** from ${tag(author.id)}. Open the Oracle Chamber to collect it.`).catch(() => {});
+  await io.reply(`💎 **+${fmt(gift.amount)} Essence** for ${sent.map(tag).join(", ")}. It lands next time they open The Scholar's Path.`, true);
+  if (isDm || gift.where === "dm") for (const id of sent) if (String(id) !== String(author.id)) await io.dm(id, `💎 **+${fmt(gift.amount)} Essence** from ${tag(author.id)}. Open The Scholar's Path to collect it.`).catch(() => {});
   return { sent: sent.length, amount: gift.amount };
 }

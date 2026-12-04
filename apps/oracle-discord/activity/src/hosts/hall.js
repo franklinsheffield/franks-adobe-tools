@@ -44,7 +44,7 @@ function twinPaint(T) {
   return function paint(svg, prog, id = "t") {
     if (!svg) return;
     const stops = (gid, cols) => svg.querySelectorAll(`#${id}-${gid} stop`).forEach((s, i) => cols[i] && s.setAttribute("stop-color", cols[i]));
-    stops("hood", T.hood); stops("iris", T.iris);
+    stops("face", ["#FFE7A0", "#E9B947", "#8C5E17"]); stops("hood", T.hood); stops("iris", T.iris); // the twins keep the old gold face (the Oracle's is amethyst now)
     svg.querySelectorAll('.o-body [stroke="#E2B04A"], .o-sleeves').forEach((e) => { if (!e.closest(".o-hands")) e.setAttribute("stroke", GOLD); });
     const body = svg.querySelector(".o-body"), eye = svg.querySelector(".o-eye"); if (!body || !eye) return;
     svg.querySelector(".h-twin")?.remove();

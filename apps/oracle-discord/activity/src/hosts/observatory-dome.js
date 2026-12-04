@@ -96,15 +96,15 @@ body[data-house="observatory"] .o-ball>:not(.ao-astro){display:none}
 .ao-glow{fill:var(--aglow);transition:fill .5s}.ao-jewel{fill:var(--aglow);transition:fill .5s}
 .ao-rete{transform-origin:200px 312px;transform-box:view-box;animation:hr-spin 60s linear infinite}
 .ao-glints,.ao-meteors,.ao-orbit,.ao-rain,.ao-props .hp{opacity:0;transition:opacity .25s}
-.h-altair .ha-piece{transition:transform .35s cubic-bezier(.3,1.5,.5,1);transform-origin:200px 152px;transform-box:view-box}
+.h-altair .h-monocle{transition:transform .35s cubic-bezier(.3,1.5,.5,1);transform-origin:200px 152px;transform-box:view-box}
 body[data-house="observatory"] [data-mood="think"] .ao-rete{animation-duration:3s}
 body[data-house="observatory"] [data-mood="curious"] .hp-spyglass,body[data-house="observatory"] [data-mood="nod"] .hp-chart,body[data-house="observatory"] [data-mood="smug"] .hp-logbook,body[data-house="observatory"] [data-mood="nervous"] .hp-torch{opacity:1}
 body[data-house="observatory"] [data-mood="wow"] .ao-glints{opacity:1}[data-mood="wow"] .ao-glints path{animation:a-twinkle .8s ease-out infinite;animation-delay:var(--d);transform-box:fill-box;transform-origin:50% 50%}
-body[data-house="observatory"] [data-mood="flinch"] .ha-piece{transform:translateY(-46px)}
+body[data-house="observatory"] [data-mood="flinch"] .h-monocle{transform:translateY(-46px)}
 body[data-house="observatory"] [data-mood="dizzy"] .ao-orbit{opacity:1}.ao-orbit circle{animation:ao-orb 1.6s linear infinite;animation-delay:var(--d);transform-origin:200px 112px;transform-box:view-box}
 @keyframes ao-orb{from{transform:rotate(0) translateX(56px) rotate(0)}to{transform:rotate(360deg) translateX(56px) rotate(-360deg)}}
 .hp-beam{animation:ao-beam 1.2s ease-in-out infinite alternate;transform-origin:256px 262px;transform-box:view-box}@keyframes ao-beam{to{transform:rotate(8deg)}}
-.teller.ao-focus .ha-piece{animation:ao-focus .9s ease-in-out}@keyframes ao-focus{30%{transform:rotate(-10deg) scale(1.04)}60%{transform:rotate(8deg)}}
+.teller.ao-focus .h-monocle{animation:ao-focus .9s ease-in-out}@keyframes ao-focus{30%{transform:rotate(-10deg) scale(1.04)}60%{transform:rotate(8deg)}}
 .teller.ao-spin .ao-rete{animation:hr-spin .45s linear 4}
 .teller.ao-shower .ao-meteors{opacity:1}.teller.ao-shower .ao-meteors path{stroke-dasharray:40;animation:ao-met 1.1s ease-out both;animation-delay:var(--d)}@keyframes ao-met{from{stroke-dashoffset:40;opacity:1}to{stroke-dashoffset:-40;opacity:0}}
 .teller.ao-cloudy .ao-rain{opacity:1;animation:ao-rain 3.4s ease-in both}@keyframes ao-rain{0%,60%{opacity:1}100%{opacity:0}}

@@ -410,7 +410,7 @@ function showProfile() {
 function inviteFriend() {
   const paid = () => { const n = inviteSent(state.prog); if (n) { saveProgress(); showStats(); chime(1); mood.bubble(`Thank you! 💎 ${n} for spreading the word.`, 3200, "💌"); greet(); } else mood.bubble("Invite sent. The more the merrier.", 2600, "💌"); };
   if (state.sdk && state.sdk.commands && state.sdk.commands.openInviteDialog) state.sdk.commands.openInviteDialog().then(paid).catch(() => mood.bubble("The invite window didn't open. Try the + button in the Activity bar.", 3200, "💌"));
-  else { try { navigator.clipboard.writeText("Come and sit at the Oracle Chamber with me: open the Activities menu in our voice channel and pick Science is Magic Oracle.").then(paid, () => mood.bubble("Invites work inside Discord.", 2600, "💌")); } catch { mood.bubble("Invites work inside Discord.", 2600, "💌"); } }
+  else { try { navigator.clipboard.writeText("Come and walk The Scholar's Path with me: open the Activities menu in our voice channel and pick The Scholar's Path.").then(paid, () => mood.bubble("Invites work inside Discord.", 2600, "💌")); } catch { mood.bubble("Invites work inside Discord.", 2600, "💌"); } }
 }
 // ---- the living Chamber: a window on the real sky now (local hour, the Moon's true phase), shelves, herbs and dust ----
 function paintScene() { let el = $("scene"); if (!el) { el = document.createElement("div"); el.id = "scene"; el.className = "scene"; el.setAttribute("aria-hidden", "true"); $("teller").before(el); }
@@ -1800,7 +1800,7 @@ function openCase(focus = null, view = null) {
       <ol>${sel.how.map((h, i) => `<li class="${n > i ? "ok" : ""}"><b>${TIERS[i + 1].name}</b> ${esc(h)} · 💎 ${TIERS[i + 1].pay}${n > i ? " ✓" : ""}</li>`).join("")}</ol>
       ${n ? `<button class="c small" type="button" id="td-pin">${pinned ? "📌 Unpin from showcase" : "📌 Pin to showcase"}</button>` : `<div class="note">Win it to pin it beside your name.</div>`}</div></div>`; })() : `<div class="tdetail hint">Tap a trophy to see how to upgrade it. Pin up to three to show beside your name.</div>`;
   el.innerHTML = `<div class="tcase-in" role="dialog" aria-label="The Trophy Case">
-    <header><div class="tc-brand"><span class="tc-sig">⚛</span><div><h2>The Trophy Case</h2><small>Science is Magic · Oracle Chamber</small></div></div>
+    <header><div class="tc-brand"><span class="tc-sig">⚛</span><div><h2>The Trophy Case</h2><small>Science is Magic · The Scholar's Path</small></div></div>
       <div class="tc-stats"><span><b>${got}/${TROPHIES.length}</b> trophies</span><span><b>${esc(lv.name)}</b> case level${nextLv ? ` · ${nextLv.at - pts} pts to ${esc(nextLv.name)}` : ""}</span><span><b>💎 ${earned(p)}</b> earned</span></div>
       ${caseTabs()}<button class="c small" type="button" id="tcase-x" aria-label="Close the Trophy Case">✕ Close</button></header>
     ${(() => { const t = player.current, own = ALL_TRACKS.filter((x) => hasTrack(p, x)).length;
@@ -1831,7 +1831,7 @@ const musicDeps = () => ({ getProg: () => state.prog, save: saveProgress, onOpen
 function openRecords() {
   const el = $("tcase"), p = state.prog;
   el.innerHTML = `<div class="tcase-in" role="dialog" aria-label="The record player">
-    <header><div class="tc-brand"><span class="tc-sig">♫</span><div><h2>The Record Player</h2><small>Science is Magic · Oracle Chamber</small></div></div>${caseTabs()}
+    <header><div class="tc-brand"><span class="tc-sig">♫</span><div><h2>The Record Player</h2><small>Science is Magic · The Scholar's Path</small></div></div>${caseTabs()}
       <button class="c small" type="button" id="tcase-x" aria-label="Close the record player">✕ Close</button></header>${recordPlayerHtml(p, player, esc, { deck: HOST().player.deck, house: HOST().id })}</div>`;
   if (HOST().rename) el.innerHTML = rename(el.innerHTML);
   const wasHidden = el.hidden; el.hidden = false; if (wasHidden) el.scrollTop = 0; wireCaseTabs(); wireMusic(el, player, musicDeps());

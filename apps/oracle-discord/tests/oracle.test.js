@@ -42,7 +42,7 @@ test("the Oracle speaks over its readings and every reading gets buttons", () =>
   const r = { embeds: [{ title: "🪙 I Ching · 24 · 復 Fù · Return" }, { title: "x" }] };
   const m = oracleMessages(r, { via_oracle: true }, "Frank", { COMMAND: "iching" }, rand);
   assert.match(m[0].content, /^🔮 \*.*Frank.*24 · 復 Fù · Return/);
-  assert.equal(m[0].embeds[0].author.name, "The Oracle");
+  assert.equal(m[0].embeds[0].author.name, "Oracle Iris");
   assert.equal(m.at(-1).components[0].components[0].custom_id, "oracle:menu");
   const plain = oracleMessages(r, {}, "Frank", { COMMAND: "iching" }, rand);
   assert.equal(plain[0].content, ""); assert.equal(plain[0].embeds[0].author, undefined);

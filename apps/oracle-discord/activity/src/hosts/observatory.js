@@ -119,7 +119,7 @@ body[data-house="observatory"] .gate-title{color:#8FB8FF;font-family:"Cormorant 
 .hr-glint{animation:hk-tw 3s ease-in-out infinite}@keyframes hr-pulse{50%{transform:scale(1.08)}}
 @media (prefers-reduced-motion: reduce){.or.playing .or-sun,.h-altair .hk-rete,.h-altair .hk-glint,.h-altair .hk-star,[class^="hr-"],[class*=" hr-"],.hr-twinkle circle{animation:none}}`;
 
-/** Dress the shared figure as Keeper Altair: midnight hood with a stitched star chart, brass eyepiece, astrolabe badge. */
+/** Dress the shared figure as Keeper Altair: midnight hood with a stitched star chart, astrolabe badge (his eyepiece monocle comes from src/oracle/monocle.js). */
 function paint(svg, prog, id = "t") {
   if (!svg) return;
   const stops = (gid, cols) => svg.querySelectorAll(`#${id}-${gid} stop`).forEach((s, i) => cols[i] && s.setAttribute("stop-color", cols[i]));
@@ -129,13 +129,7 @@ function paint(svg, prog, id = "t") {
   const body = svg.querySelector(".o-body"), eye = svg.querySelector(".o-eye"); if (!body || !eye) return;
   svg.querySelector(".h-altair")?.remove();
   const M = starMapOf(prog && prog.starmap), g = document.createElementNS(NS, "g"); g.setAttribute("class", "h-altair");
-  const ticks = Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return `<path d="M${(200 + 44 * Math.cos(a)).toFixed(1)} ${(152 + 33 * Math.sin(a)).toFixed(1)}L${(200 + 49 * Math.cos(a)).toFixed(1)} ${(152 + 37 * Math.sin(a)).toFixed(1)}" stroke="#6b3f12" stroke-width="1.4"/>`; }).join("");
-  g.innerHTML = `${headSvg()}<g class="ha-piece"><ellipse cx="200" cy="152" rx="47" ry="35" fill="none" stroke="${scopeOf(prog && prog.obsscope).ring}" stroke-width="7"/>${scopeOf(prog && prog.obsscope).deco}${ticks}
-    <ellipse cx="200" cy="152" rx="52" ry="40" fill="none" stroke="#2A3F6E" stroke-width="1.6"/>
-    <path d="M200 120V132M200 172V184M156 152H168M232 152H244" stroke="#E2B04A" stroke-width="1.6" opacity=".85"/>
-    <ellipse class="hk-glint" cx="200" cy="152" rx="40" ry="29" fill="#8FB8FF" opacity=".1"/>
-    <path d="M170 136 A36 26 0 0 1 196 124" stroke="#fff" stroke-opacity=".55" stroke-width="3" fill="none" stroke-linecap="round"/>${harmonyDone(prog || {}) ? `<path class="ha-star" d="M226 126 L228.2 131.8 L234 134 L228.2 136.2 L226 142 L223.8 136.2 L218 134 L223.8 131.8Z" fill="#FADE8C"><title>The Harmony of the Spheres: complete</title></path>` : ""}</g>
-    <g transform="translate(200 92)"><circle r="12" fill="#C88A3A" stroke="#6b3f12"/><circle r="8.5" fill="#0B1530"/><g class="hk-rete"><path d="M0 -8V8M-8 0H8" stroke="#E2B04A" stroke-width="1"/><circle cx="0" cy="-2" r="4.5" fill="none" stroke="#E2B04A" stroke-width="1"/></g><circle cx="0" cy="-14" r="2.6" fill="none" stroke="#C88A3A" stroke-width="1.4"/></g>
+  g.innerHTML = `${headSvg()}<g transform="translate(200 92)"><circle r="12" fill="#C88A3A" stroke="#6b3f12"/><circle r="8.5" fill="#0B1530"/><g class="hk-rete"><path d="M0 -8V8M-8 0H8" stroke="#E2B04A" stroke-width="1"/><circle cx="0" cy="-2" r="4.5" fill="none" stroke="#E2B04A" stroke-width="1"/></g><circle cx="0" cy="-14" r="2.6" fill="none" stroke="#C88A3A" stroke-width="1.4"/></g>
     <g class="hk-chart" transform="translate(140 204)">${chartG(M)}</g>`;
   eye.after(g);
   svg.querySelector(".hv-coat")?.remove(); if (C && body.children[4]) body.children[4].insertAdjacentHTML("afterend", coatOverlay(C)); // his observing coat, over the robe
@@ -172,6 +166,7 @@ body[data-house="observatory"] [data-gesture="swatL"] .o-handL .hg-comet,body[da
 
 /** Swap the Oracle's name for Altair's in any line or menu. Rank names (Oracle-touched) and /oracle stay. */
 const RENAME = [
+  [/\bORACLE IRIS\b/g, "KEEPER ALTAIR"], [/\bOracle Iris's\b/g, "Keeper Altair's"], [/\bOracle Iris\b/g, "Keeper Altair"],
   [/\bThe Oracle Chamber\b/g, "The Observatory"], [/\bthe Oracle Chamber\b/g, "the Observatory"], [/\bOracle Chamber\b/g, "Observatory"],
   [/\bTHE ORACLE\b/g, "KEEPER ALTAIR"], [/\b[Tt]he Oracle's\b/g, "Keeper Altair's"], [/\b[Tt]he Oracle\b/g, "Keeper Altair"],
   [/\bEnter the Chamber\b/g, "Enter the Observatory"], [/\b[Tt]he Chamber\b/g, (m) => (m[0] === "T" ? "The Observatory" : "the Observatory")],
@@ -182,6 +177,7 @@ const RENAME = [
 const G = (mid1, mid2, win, lose) => ({ mid: [mid1, mid2], win: [win], lose: [lose] });
 
 export const observatory = {
+  monocle: (p) => { const S = scopeOf(p.obsscope); return { rim: S.ring, extra: S.deco + (harmonyDone(p) ? `<path class="ha-star" d="M226 126 L228.2 131.8 L234 134 L228.2 136.2 L226 142 L223.8 136.2 L218 134 L223.8 131.8Z" fill="#FADE8C"><title>The Harmony of the Spheres: complete</title></path>` : "") }; }, // circle eyepiece monocle
   id: "observatory", name: "Keeper Altair", house: "The Observatory", emoji: "🔭", accent: "#8FB8FF",
   channelIds: ["1575975395692642596", "1576066711738908812", "1576066714838499468"], // #🔭-observatory; then its Wing (Frank 2026-11-28): #🔭-observatory-common, Observatory Wing Voice. The game channel stays first (Play cards post there)
   readings: false, rooms: ["watch", "comet", "eclipse", "navigator", "messier", "starparty", "stars", "calendar", "rummy", "possession", "fate"], daily: "stars",

@@ -21,7 +21,7 @@ export function billEmbeds(bill) {
   return [{
     title: `🎟️ Tonight's Bill · ${bill.day}`, color: GOLD,
     description: "Three bookings, the same for everyone today. Every one is real history: no booking asks anyone to contact the dead.",
-    fields: [...bill.bookings.map(fieldOf), { name: "🎩 Play it", value: "Take these bookings in the **Bookings** room: run `/oracle`, open the Oracle Chamber, or visit Madame Rook's Parlour." }],
+    fields: [...bill.bookings.map(fieldOf), { name: "🎩 Play it", value: "Take these bookings in the **Bookings** room: run `/oracle`, open The Scholar's Path, or visit Madame Rook's Parlour." }],
     footer: { text: "Science is Magic · Séance Parlour · new bill every day at 00:00 UTC" },
   }];
 }

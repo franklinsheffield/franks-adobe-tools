@@ -60,7 +60,7 @@ function base() {
   // ---- Getting started ----
   add({ id: "enter", topic: "start", title: "Opening the game", keys: "start begin open launch activity enter play how join chamber app phone mobile lite",
     lines: [
-      `The game is a Discord Activity called the Oracle Chamber. It opens inside Discord, no download.`,
+      `The game is a Discord Activity called The Scholar's Path. It opens inside Discord, no download.`,
       `Press the **Enter** button pinned in any House channel or in ${ch(CHOOSE_CHANNEL)}, or type \`/play\` in a House channel.`,
       `The channel you open it from decides where you land: a House channel opens that House, ${ch(GAME_CHANNELS.board)} opens the Board Room.`,
       `On phones it runs a lighter mode with fewer effects, so it stays smooth.`,
@@ -354,7 +354,7 @@ function base() {
     lines: [
       `✦ **Star (✦)**: experience from playing. It sets your game rank and your level.`,
       `💎 **Essence**: the one wallet for the whole server. Spend it in the store and on passes.`,
-      `📜 **Scholar's Path points**: earned in the Discord channels (intros, reviews, replies). They set your Path rank and pay into your Essence.`,
+      `📜 **Path points**: The Scholar's Path's points, earned in the Discord channels (intros, reviews, replies). They set your Path rank and pay into your Essence.`,
       `⚔️ **House points**: earned only by ranked wins in the Battle Grounds. Used for wagers, never bought or swapped.`,
     ], src: "the wallet and ranks (activity/src/wallet.js, game.js)", next: `Ask about any one of them for the details.`, related: ["rank", "essence", "path", "hp"] });
   add({ id: "rank", topic: "points", title: "Game ranks (✦)", keys: "rank ranks star xp experience seeker spark flame oracle-touched rank up level up",
@@ -362,7 +362,7 @@ function base() {
       `Your game rank comes from your total ✦: ${RANKS.map((r) => `${r.name} ${n(r.at)}`).join(", ")}.`,
       `A rank-up pays a 25 Essence bonus.`,
       `Higher ranks get more readings a day: Seeker ${READS.Seeker}, Spark ${READS.Spark}, Flame ${READS.Flame}, Star and up unlimited.`,
-      `These are game ranks. Scholar's Path ranks (Neophyte to Magus) are separate.`,
+      `These are game ranks. Path ranks (Neophyte to Magus) are separate.`,
     ], src: "the ranks (activity/src/game.js RANKS)", next: `Do a reading with the Oracle today to start earning ✦.`, related: ["earn", "levels", "path"] });
   add({ id: "earn", topic: "points", title: "Earning ✦ and Essence in the game", keys: "earn get make more xp essence fast quickly reading streak daily codex",
     lines: [
@@ -384,9 +384,9 @@ function base() {
     ], src: "the level ladder (activity/src/levels.js)", next: `Check your level on the castle map in the game.`, related: ["doors", "rank"] });
   add({ id: "essence", topic: "points", title: "Essence, the one wallet", keys: "essence wallet money currency coins spend balance gems 💎 starter",
     lines: [
-      `💎 Essence is the one wallet for the whole server: game rewards and Scholar's Path points both land in it.`,
+      `💎 Essence is the one wallet for the whole server: game rewards and Path points both land in it.`,
       `Founding members got a starter pack of ${STARTER.essence} Essence for each House they opened.`,
-      `Your Scholar's Path points pay in one for one, on top of what you earn in the game.`,
+      `Your Path points pay in one for one, on top of what you earn in the game.`,
       `Spend it in the store, on an extra reading (${READS.dayPass} Essence) or on the ${pass.name} pass (${pass.cost}).`,
       `Essence can't be bought with money and can't be wagered.`,
     ], src: "the wallet (activity/src/wallet.js)", next: `Open the store in the game and try something on.`, related: ["store", "pixel", "path"] });

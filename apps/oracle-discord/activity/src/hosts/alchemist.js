@@ -98,9 +98,9 @@ body[data-house="alchemist"] .gate-title{color:#E89A55;font-family:"IM Fell Engl
 @keyframes hv-glint{0%,80%,100%{opacity:.15}88%{opacity:.75}}
 @media (prefers-reduced-motion: reduce){.ph.playing .ph-b,.ph.playing .ph-horn,.h-vell .hv-glint,[class^="hr-"],[class*=" hr-"]{animation:none}}`;
 
-/** The Magnum Opus red stone, set in her goggle rim once the Great Work is finished (opus.js). */
+/** The Magnum Opus red stone, set in her monocle rim once the Great Work is finished (opus.js). */
 const RUBEDO_GEM = `<g class="hv-rubedo"><circle cx="240" cy="132" r="7" fill="#e3173e" stroke="#7a4f12" stroke-width="1.4"/><circle cx="238" cy="130" r="2.2" fill="#fff" opacity=".7"/></g>`;
-/** Dress the shared figure as Magister Vell: copper mask, brass goggle, gear badge, lens colour. */
+/** Dress the shared figure as Magister Vell: copper mask, gear badge (her octagon monocle, tinted by her lens, comes from ../../../src/oracle/monocle.js). */
 function paint(svg, prog, id = "t") {
   if (!svg) return;
   const stops = (gid, cols) => svg.querySelectorAll(`#${id}-${gid} stop`).forEach((s, i) => cols[i] && s.setAttribute("stop-color", cols[i]));
@@ -110,13 +110,7 @@ function paint(svg, prog, id = "t") {
   const body = svg.querySelector(".o-body"), eye = svg.querySelector(".o-eye"); if (!body || !eye) return;
   svg.querySelector(".h-vell")?.remove();
   const g = document.createElementNS(NS, "g"); g.setAttribute("class", "h-vell");
-  const rivets = Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2; return `<circle cx="${(200 + 47 * Math.cos(a)).toFixed(1)}" cy="${(152 + 34 * Math.sin(a)).toFixed(1)}" r="2.6" fill="#FADE8C" stroke="#7a4f12" stroke-width=".6"/>`; }).join("");
-  g.innerHTML = `${sootSvg()}<path d="M118 150 L153 150 M247 150 L282 150" stroke="#3b2414" stroke-width="9" stroke-linecap="round"/>
-    <g class="hv-goggle"><ellipse cx="200" cy="152" rx="47" ry="34" fill="none" stroke="#C88A3A" stroke-width="8"/>
-    <ellipse cx="200" cy="152" rx="52" ry="39" fill="none" stroke="#7a4f12" stroke-width="1.6"/>${rivets}${prog && prog.houses && prog.houses.alchemist && prog.houses.alchemist.opus ? RUBEDO_GEM : ""}
-    <ellipse class="hv-glint" cx="200" cy="152" rx="42" ry="29" fill="${L.iris[1]}" opacity=".15"/>
-    <path d="M168 136 A38 26 0 0 1 196 124" stroke="#fff" stroke-opacity=".6" stroke-width="3" fill="none" stroke-linecap="round"/></g>
-    <g transform="translate(200 92)"><circle r="11" fill="#C88A3A" stroke="#7a4f12"/>${Array.from({ length: 8 }, (_, i) => `<rect x="-2.4" y="-15" width="4.8" height="6" fill="#C88A3A" transform="rotate(${i * 45})"/>`).join("")}<circle r="4" fill="#3b2414"/></g>`;
+  g.innerHTML = `${sootSvg()}<g transform="translate(200 92)"><circle r="11" fill="#C88A3A" stroke="#7a4f12"/>${Array.from({ length: 8 }, (_, i) => `<rect x="-2.4" y="-15" width="4.8" height="6" fill="#C88A3A" transform="rotate(${i * 45})"/>`).join("")}<circle r="4" fill="#3b2414"/></g>`;
   eye.after(g);
   svg.querySelector(".hv-coat")?.remove(); if (C && body.children[4]) body.children[4].insertAdjacentHTML("afterend", coatOverlay(C)); // under the face, over the robe
   // the flask stands where the crystal ball was (the ball's own parts are hidden by LAB_CSS); pose props ride in her hands
@@ -128,6 +122,7 @@ function paint(svg, prog, id = "t") {
 
 /** Swap the Oracle's name for Vell's in any line or menu. Rank names (Oracle-touched) and /oracle stay. */
 const RENAME = [
+  [/\bORACLE IRIS\b/g, "MAGISTER VELL"], [/\bOracle Iris's\b/g, "Magister Vell's"], [/\bOracle Iris\b/g, "Magister Vell"],
   [/\bThe Oracle Chamber\b/g, "The Alchemist's House"], [/\bthe Oracle Chamber\b/g, "the Alchemist's House"], [/\bOracle Chamber\b/g, "Alchemist's House"],
   [/\bTHE ORACLE\b/g, "MAGISTER VELL"], [/\b[Tt]he Oracle's\b/g, "Magister Vell's"], [/\b[Tt]he Oracle\b/g, "Magister Vell"],
   [/\bEnter the Chamber\b/g, "Enter the House"], [/\b[Tt]he Chamber\b/g, (m) => (m[0] === "T" ? "The House" : "the House")],
@@ -138,6 +133,7 @@ const RENAME = [
 const G = (mid1, mid2, win, lose) => ({ mid: [mid1, mid2], win: [win], lose: [lose] });
 
 export const alchemist = {
+  monocle: (p) => ({ glass: lensOf(p.lens).iris[1], extra: p.houses && p.houses.alchemist && p.houses.alchemist.opus ? RUBEDO_GEM : "" }), // octagon flame-test loupe
   id: "alchemist", name: "Magister Vell", house: "The Alchemist's House", emoji: "⚗️", accent: "#E89A55",
   channelIds: ["1575967994633396544", "1576066685138641072", "1576066688997261372"], // #⚗️-laboratory; then its Wing (Frank 2026-11-28): #⚗️-alchemist-common, Alchemist Wing Voice. The game channel stays first (Play cards post there)
   readings: false, rooms: ["alchemy", "duel", "grimoire", "bench", "commissions", "fireworks", "leadgold", "flametest", "minerals", "possession", "fate"], daily: "alchemy",
