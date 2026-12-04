@@ -124,7 +124,7 @@ function hexToRgba(hex) {
 }
 function uniformBlock(tool) {
   const lines = [];
-  for (const p of TOOLS[tool].params) {
+  for (const p of TOOLS[tool].params.concat(M.MOTION)) {
     if (p.type === "color") {
       lines.push(`uniform float4 ${p.key}<\n    string label = "${p.label}";\n> = {${hexToRgba(p.def).join(", ")}};`);
     } else if (p.widget === "select") {
@@ -138,6 +138,9 @@ function uniformBlock(tool) {
   return lines.join("\n");
 }
 
+// 1.3: the Motion group (obs/src/motion.js), same controls as the AE effects, on every tool
+const M = require("./motion.js");
+
 // 1.1: Dithers, Chroma, Depth and Decompressor Lab (obs/src/tools-wave2.js); dock order = Lab code order
 const W2 = require("./tools-wave2.js");
 Object.assign(TOOLS, W2.TOOLS2);
@@ -145,4 +148,4 @@ for (const k of Object.keys(TOOLS).sort((a, b) => TOOLS[a].code.split("-")[1] - 
 const GEN = W2.GEN;
 function buildAllLooks(root) { return Object.assign(buildLooks(root), W2.buildLooks2(root, defaults)); }
 
-if (typeof module !== "undefined") module.exports = { TOOLS, GEN, defaults, buildLooks: buildAllLooks, uniformBlock, hexToRgba, scanlineFromPS, haloFromPS };
+if (typeof module !== "undefined") module.exports = { TOOLS, GEN, MOTION: M.MOTION, defaults, buildLooks: buildAllLooks, uniformBlock, hexToRgba, scanlineFromPS, haloFromPS };
