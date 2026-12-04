@@ -3,6 +3,7 @@
 //   - Intents: GUILDS, GUILD_MESSAGES, DIRECT_MESSAGES, plus MESSAGE_CONTENT when the Developer Portal allows it.
 //     Without MESSAGE_CONTENT (Discord closes with 4014) it reconnects without it: DMs and messages that @mention the
 //     Oracle still carry their text, so "@Oracle @Mira +500 essence" works either way.
+//   - It tries MESSAGE_CONTENT again every 30 minutes, so switching it on in the portal is picked up by itself.
 //   - An alarm every minute checks the heartbeat and reconnects if needed; the Worker's cron and /api/gateway wake it.
 // Outbound sockets keep a Durable Object alive (Cloudflare changelog 2026-06-19).
 import { handle } from "./src/gifts.js";
@@ -11,7 +12,7 @@ import { GUILD } from "./src/library.js";
 const API = "https://discord.com/api/v10", GW = "https://gateway.discord.gg/?v=10&encoding=json";
 export const INTENTS = { GUILDS: 1, GUILD_MESSAGES: 1 << 9, DIRECT_MESSAGES: 1 << 12, MESSAGE_CONTENT: 1 << 15 };
 export const intentsFor = (content) => INTENTS.GUILDS | INTENTS.GUILD_MESSAGES | INTENTS.DIRECT_MESSAGES | (content ? INTENTS.MESSAGE_CONTENT : 0);
-const TICK = 60000;
+const TICK = 60000, RETRY_CONTENT = 30 * 60000;
 
 export class Gateway {
   constructor(state, env) {
@@ -31,6 +32,9 @@ export class Gateway {
   async ensure() {
     if (!this.env.DISCORD_BOT_TOKEN) return;
     const stale = this.ws && this.beat && Date.now() - this.lastAck > this.beat * 3;
+    // Turned on in the portal since? Try MESSAGE_CONTENT again every RETRY_CONTENT.
+    const nc = await this.state.storage.get("noContent");
+    if (nc && Date.now() - Number(nc) > RETRY_CONTENT) { await this.state.storage.delete("noContent"); if (this.ws) this.drop(); }
     if (stale) this.drop();
     if (!this.ws && !this.connecting) await this.connect().catch((e) => console.log("gateway connect failed", String(e)));
     const at = await this.state.storage.getAlarm();
@@ -60,7 +64,7 @@ export class Gateway {
   async closed(ws, code) {
     if (ws !== this.ws) return;
     console.log("gateway closed", code);
-    if (code === 4014) await this.state.storage.put("noContent", true);   // MESSAGE_CONTENT not enabled in the portal
+    if (code === 4014) await this.state.storage.put("noContent", Date.now());   // MESSAGE_CONTENT not enabled in the portal
     if (code === 4004) { this.drop(); return; }                            // bad token: stop until the next deploy
     this.drop();
     await this.state.storage.setAlarm(Date.now() + 5000);
