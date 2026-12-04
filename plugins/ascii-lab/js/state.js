@@ -8,7 +8,6 @@ const G = {
   amber:   [{ c: "#3A1A00", p: 0 }, { c: "#FF9F1C", p: 60 }, { c: "#FFE7B0", p: 100 }],
   ice:     [{ c: "#0A1F44", p: 0 }, { c: "#2E86DE", p: 50 }, { c: "#E0F7FF", p: 100 }],
   rainbow: [{ c: "#FF3B30", p: 0 }, { c: "#FF9500", p: 17 }, { c: "#FFCC00", p: 33 }, { c: "#34C759", p: 50 }, { c: "#00C7BE", p: 67 }, { c: "#007AFF", p: 83 }, { c: "#AF52DE", p: 100 }],
-  ink:     [{ c: "#101010", p: 0 }, { c: "#101010", p: 100 }],
   white:   [{ c: "#9A9A9A", p: 0 }, { c: "#FFFFFF", p: 100 }],
   fire:    [{ c: "#200000", p: 0 }, { c: "#B71C1C", p: 35 }, { c: "#FF6F00", p: 70 }, { c: "#FFF59D", p: 100 }]
 };
@@ -33,6 +32,6 @@ const PRESETS = [
   { cat: "Phrase", name: "Poem Portrait", p: { ascii: { algo: "poem", font: "classic", size: 8 }, phrase: { text: "SCIENCE IS MAGIC\nAND MAGIC IS SCIENCE", fill: "size" }, map: { driver: "tone", stops: G.white } } },
   { cat: "Phrase", name: "Lyric Glow", p: { ascii: { algo: "poem", font: "console", size: 9 }, phrase: { text: "WE ARE ALL MADE OF STARS", fill: "bright" }, map: { driver: "order", stops: G.rainbow } } },
   { cat: "Phrase", name: "Big Type", p: { source: "phrase", ascii: { algo: "equal", font: "classic", size: 8, set: "dense" }, phrase: { text: "ASCII\nLAB", bigFont: "console" }, map: { driver: "across", angle: 90, stops: G.fire } } },
-  { cat: "Print", name: "Typewriter Page", p: { ascii: { algo: "luma", font: "classic", size: 9, set: "dense" }, map: { driver: "tone", stops: G.ink, paper: "white" } } }
+  { cat: "Print", name: "Blueprint", p: { ascii: { algo: "shapetone", font: "classic", size: 9, set: "dense" }, map: { driver: "tone", stops: [{ c: "#7FB2FF", p: 0 }, { c: "#FFFFFF", p: 100 }], paper: "colour", paperColor: "#0B2A5C" } } }
 ];
 module.exports = { DEFAULTS, PRESETS, GRADIENTS: G, clone, merge };
