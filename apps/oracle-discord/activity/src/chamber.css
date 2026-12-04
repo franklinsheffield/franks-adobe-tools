@@ -1942,6 +1942,14 @@ body.cu-aligned .mr-layer [data-relic="mr-orrery"],body.cu-aligned .mr-layer .mr
 .bay.cu-shine{animation:cu-shine 1.8s ease-out}
 @keyframes cu-shine{30%{filter:brightness(1.8) drop-shadow(0 0 14px #fff6c8)}}
 body.cu-8bit #stage{animation:cu-8bit 3s steps(6)}
+/* week 5 curiosities: a rising emoji, the warm crystal ball, the shout shake */
+.cu-pop{position:absolute;transform:translate(-50%,-50%);font-size:clamp(20px,3.6vw,32px);pointer-events:none;z-index:3;animation:cu-pop 2.6s ease-out forwards}
+@keyframes cu-pop{0%{opacity:0;transform:translate(-50%,-30%) scale(.5)}20%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-240%) scale(1)}}
+.teller.cu-warm .o-ball{animation:cu-warm 2.6s ease-in-out;transform-box:fill-box;transform-origin:center}
+@keyframes cu-warm{0%,100%{transform:scale(1);opacity:1}35%{transform:scale(1.07);opacity:.72}70%{transform:scale(1.03);opacity:.9}}
+body.cu-shout #stage{animation:cu-shout .6s ease-in-out}
+@keyframes cu-shout{0%,100%{transform:none}20%{transform:translate(-6px,2px)}40%{transform:translate(6px,-2px)}60%{transform:translate(-4px,1px)}80%{transform:translate(3px,0)}}
+@media (prefers-reduced-motion:reduce){body.cu-shout #stage,.teller.cu-warm .o-ball,.cu-pop{animation-duration:.01s}}
 @keyframes cu-8bit{0%,100%{filter:none}10%,90%{filter:contrast(1.6) saturate(1.8) hue-rotate(40deg)}}
 /* My charts (Your Grimoire): personal data, storage rows, chart data lists */
 .mc-dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 10px;font-size:14px}.mc-dl dt{opacity:.7}.mc-dl dd{margin:0;font-weight:600}

@@ -2,7 +2,7 @@
 // init(ctx) once, paint() after the scene repaints, enter() when the Chamber opens, and event(kind, data) from a few
 // places (a question asked, an emote sent or received, speech turned off). Everything else is watched from here:
 // the store, the Trophy Case, the record player and the door screen are found with MutationObservers.
-import { CURIOS, liveCurios, freshWeek, WEEK_SET_PAY, timedMore, repdigit, newMoon, curioOf, curFound, curCount, findCurio, payText, magicWord, hearWord, timedNow, fullMoon, eclipseOn, meeting, SKULL_JOKES, ATTIC, BACKMASK, KNOCK, BACKROOM, GATE_STARS, TEN_EMOTE } from "./curios.js";
+import { shouting, CURIOS, liveCurios, freshWeek, WEEK_SET_PAY, timedMore, repdigit, newMoon, curioOf, curFound, curCount, findCurio, payText, magicWord, hearWord, timedNow, fullMoon, eclipseOn, meeting, SKULL_JOKES, ATTIC, BACKMASK, KNOCK, BACKROOM, GATE_STARS, TEN_EMOTE } from "./curios.js";
 
 let C = null; const queued = [];
 const $ = (id) => document.getElementById(id);
@@ -62,6 +62,9 @@ export function paint() {
   if (!C.reduced && Math.random() < 0.25) mote(L);
 }
 function sight(e, k) { const L = layer(); if (!L) return; const s = document.createElement("span"); s.className = "cu-sight cu-" + k; s.textContent = e; L.append(s); setTimeout(() => s.remove(), 3200); }
+/** A little emoji that rises off an element and fades (week 5 finds). */
+function pop(e, el) { const L = layer(); if (!L || !el) return; const r = el.getBoundingClientRect(), pr = L.getBoundingClientRect(), s = document.createElement("span");
+  s.className = "cu-pop"; s.textContent = e; s.style.left = `${r.left - pr.left + r.width / 2}px`; s.style.top = `${r.top - pr.top + r.height / 2}px`; L.append(s); setTimeout(() => s.remove(), 2600); }
 function knockSfx() { try { C.chime(0); } catch { /* no sound */ } }
 function mote(L, wait = 8000 + Math.random() * 60000) {
   setTimeout(() => { if (L.querySelector(".cu-mote")) return; const m = document.createElement("button"); m.type = "button"; m.className = "cu-mote"; m.setAttribute("aria-label", "A golden speck of dust");
@@ -103,6 +106,15 @@ function wireOracle() {
     const dir = Math.sign(dx); if (dir !== sdir) { sdir = dir; const t = now(); flips.push(t); flips = flips.filter((x) => t - x < 1500); if (flips.length >= 8) { flips = []; C.mood.emote("dizzy"); hit("shake", "Whoa, whoa! Stop shaking the Chamber. Everything's spinning."); } } });
   // caught napping: she dozed off from waiting; the tap that wakes her counts
   T.addEventListener("click", () => { if (C.mood.mood() === "sleepy" && !curFound(P() || {}, "nap")) setTimeout(() => hit("nap", "I was not asleep. I was… consulting the inside of my eyelid."), 1200); }, true);
+  // week 5: left, right, left, right on her hands; a still, warm hand held on the crystal ball
+  let hseq = []; T.addEventListener("pointerdown", (e) => { const h = e.target.closest?.(".o-handL") ? "L" : e.target.closest?.(".o-handR") ? "R" : null; if (!h) return;
+    const t = now(); hseq = [...hseq.filter(([, x]) => t - x < 3000), [h, t]].slice(-4);
+    if (hseq.map(([k]) => k).join("") === "LRLR") { hseq = []; pop("🙌", T.querySelector(".o-hands") || T); C.mood.emote("cheer", { quiet: true }); hit("highfive", "Left, right, left, right! You've got rhythm. I'll take that as a round of applause."); } });
+  let warm = null; const coolOff = () => { clearTimeout(warm); warm = null; };
+  T.addEventListener("pointerdown", (e) => { if (!e.target.closest?.(".o-ball")) return; coolOff();
+    warm = setTimeout(() => { warm = null; const b = T.querySelector(".o-ball"); T.classList.remove("cu-warm"); void T.offsetWidth; T.classList.add("cu-warm"); setTimeout(() => T.classList.remove("cu-warm"), 2600);
+      pop("🫧", b || T); hit("warmglass", "Oh, your hand's warm. The glass fogs up and the mist inside settles. That's what patience looks like."); }, 3000); });
+  T.addEventListener("pointerup", coolOff); T.addEventListener("pointercancel", coolOff); T.addEventListener("pointerleave", coolOff);
   T.addEventListener("pointerup", stareOff); T.addEventListener("pointerleave", () => { stareOff(); last = null; }); T.addEventListener("pointercancel", stareOff);
 }
 
@@ -154,6 +166,8 @@ export function event(kind, data) {
   if (!C) return null;
   if (kind === "ask") { const q = String(data || "").trim().toLowerCase();
     if (q && /\belcaro\b/.test(q)) { setTimeout(() => hit("mirror", "Elcaro! That's me, in the mirror. Hello, me."), 900); return "Elcaro? …Oh. Oh, that's clever."; }
+    if (shouting(data)) { document.body.classList.remove("cu-shout"); void document.body.offsetWidth; document.body.classList.add("cu-shout"); setTimeout(() => document.body.classList.remove("cu-shout"), 900);
+      setTimeout(() => { C.mood.emote("flinch", { quiet: true }); hit("shout", "My ears! I'm right here, you know. Even the candles ducked."); }, 900); }
     if (q && q === EM.lastQ) { EM.lastQ = q; setTimeout(() => hit("echo", "You asked that already. I heard you the first time. …the first time."), 900); } EM.lastQ = q;
     const w = magicWord(data); if (!w) return null; const p = P(); if (!p) return w[1]; const r = hearWord(p, w[0]); C.save();
     setTimeout(() => { hit("word"); if (r.all) setTimeout(() => hit("lexicon", "Eight words, eight spells. You know all my party tricks."), 4600); }, 900); return w[1]; }
@@ -173,7 +187,7 @@ function clock() {
     const ec = eclipseOn(d); if (ec && !curFound(p, "eclipse")) hit("eclipse", `Today there is a ${ec.type} ${ec.kind} eclipse somewhere on Earth.`);
     const mt = meeting(+d); document.body.classList.toggle("cu-aligned", !!mt);
     if (mt && !curFound(p, "align")) hit("align", `${mt.a} and ${mt.b} are ${mt.sep}° apart in the sky right now. The orrery hums.`); }
-  for (const [id, x] of timedMore(d)) if (!curFound(p, id)) hit(id, id === "meteor" ? `Tonight is the peak of the ${x} meteor shower. Look up after dark.` : id === "solstice" ? `Today is the ${x}. The seasons turn.` : id === "midnight" ? "Midnight! The clock strikes twelve and every candle leans in." : id === "pi" ? "3.14159… Pi time. I made a pie. It's circular reasoning." : id === "twins" ? `${x}: the day matches the month.` : "Happy New Year! A fresh calendar, every page blank.");
+  for (const [id, x] of timedMore(d)) if (!curFound(p, id)) hit(id, id === "meteor" ? `Tonight is the peak of the ${x} meteor shower. Look up after dark.` : id === "solstice" ? `Today is the ${x}. The seasons turn.` : id === "midnight" ? "Midnight! The clock strikes twelve and every candle leans in." : id === "pi" ? "3.14159… Pi time. I made a pie. It's circular reasoning." : id === "twins" ? `${x}: the day matches the month.` : id === "apsis" ? (x === "perihelion" ? "Today the Earth swings closest to the Sun all year. Odd, isn't it, that it's winter up north?" : "Today the Earth drifts farthest from the Sun all year. Summer up north anyway. Tilt beats distance.") : "Happy New Year! A fresh calendar, every page blank.");
   if ((p.readings || 0) >= 100 && !curFound(p, "hundred")) hit("hundred", "One hundred readings! I baked a cake. It's mostly candle.");
   if (repdigit(p.essence) && !curFound(p, "jackpot")) hit("jackpot", `💎 ${p.essence}. Every digit matches. The Chamber goes ding-ding-ding.`);
   const fw = freshWeek(d); if (fw && (p.curWk || 0) < fw.n) { p.curWk = fw.n; C.save(); setTimeout(() => C.mood.bubble(`I hid ${fw.items.length} new curiosities this week. The Cabinet has new drawers in Your Grimoire.`, 5200, "🏺"), 6000); }
