@@ -294,6 +294,11 @@ function base() {
     `Make a manuscript page in the style of a real book: put the workshop stages in order, then choose each pigment from what it was made of.`,
     `A finished page earns Wren's illuminator's mantle.`,
   ], `Illuminate a page in the Scriptorium.`);
+  room("fate", "oracle", "🎴 Decks of Fate", "decks of fate festival trading card game tcg laurel debunk hoax wonder proof tarot event venue", [
+    `A Festival card game against one of the five House hosts: 2 to 7 days, 3 shows a day (Morning, Midday, Night). Win a show to earn a Laurel; most Laurels wins.`,
+    `Each day has a Venue whose seats want Wonder or Proof, and a tarot Event that works differently at each show.`,
+    `Between shows change up to 2 pieces of gear, stage 3 performers face-down and cast a Spell. Debunk an opposing card before it flips: a hoax is exposed, a genuine card costs you a seat.`,
+  ], `Open a Festival in Decks of Fate (By the cards).`);
   room("bombe", "scriptorium", "⚙️ The Bombe Room", "bombe enigma bletchley crib codebreaking", [
     `Break a real Enigma message the Bletchley way: slide the crib until no letter sits on itself, run the bombe until it stops, then read the German.`,
   ], `Crack an Enigma message in the Bombe Room.`);
