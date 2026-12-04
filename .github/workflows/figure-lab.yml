@@ -1,0 +1,32 @@
+# Figure Lab: runs the app tests on every change, and builds the Windows zip (artifact "figure-lab-windows").
+# The Mac zip is built on Frank's Mac (this account has no macOS runners): cd apps/figure-lab && npm ci && npm run dist:mac
+name: Figure Lab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["apps/figure-lab/**", ".github/workflows/figure-lab.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/figure-lab/**", ".github/workflows/figure-lab.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/figure-lab } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults: { run: { working-directory: apps/figure-lab } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with: { name: figure-lab-windows, path: "apps/figure-lab/dist/*.zip" }

@@ -1,0 +1,58 @@
+"use strict";
+// Figure Lab (FL-12) desktop app: Electron main process.
+// One window. File dialogs, file reads / writes and the free AI Sculpt calls (Hugging Face Spaces) run here.
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const path = require("path");
+const fs = require("fs");
+const { pathToFileURL } = require("url");
+
+let win = null;
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1100, minHeight: 680, backgroundColor: "#000000", title: "Figure Lab", show: false,
+    webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
+  });
+  win.loadFile(path.join(__dirname, "renderer", "index.html"));
+  win.once("ready-to-show", () => win.show());
+  // container / packaged-build check: FL_SELFTEST=<out.png> [FL_TAB=draw|build|motion] [FL_ENGINE=inflate|turnaround]
+  // [FL_LOOK=solid|glow|bones|hidden] [FL_CLIP=walk] [FL_TIME=0.3] [FL_EXPORT=<dir>] [FL_IMAGE=<photo>] saves a screenshot and quits
+  if (process.env.FL_SELFTEST) win.webContents.once("did-finish-load", async () => {
+    const log = [];
+    win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
+    let ok = "no";
+    const o = {}; for (const k of ["TAB", "ENGINE", "LOOK", "CLIP", "TIME", "EXPORT", "IMAGE", "VIEW", "PUPPET", "AIGLB"]) o[k.toLowerCase()] = process.env["FL_" + k] || "";
+    try { ok = await win.webContents.executeJavaScript("window.__fl.selftest(" + JSON.stringify(o) + ")"); } catch (e) { ok = "error " + e.message; }
+    await new Promise((r) => setTimeout(r, 500));
+    const img = await win.webContents.capturePage();
+    fs.writeFileSync(process.env.FL_SELFTEST, img.toPNG());
+    fs.writeFileSync(process.env.FL_SELFTEST + ".txt", "ui " + ok + "\n" + log.join("\n") + "\n");
+    app.quit();
+  });
+  win.on("closed", () => { win = null; });
+}
+
+const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
+ipcMain.handle("dlg:open", async (e, o = {}) => {
+  const r = await dialog.showOpenDialog(win, { title: o.title || "Open", properties: ["openFile"].concat(o.multi ? ["multiSelections"] : []), filters: o.filters || IMAGES });
+  return r.canceled ? null : r.filePaths;
+});
+ipcMain.handle("dlg:save", async (e, o = {}) => {
+  const r = await dialog.showSaveDialog(win, { title: o.title || "Save", defaultPath: o.name || "", filters: o.filters || [] });
+  return r.canceled ? null : r.filePath;
+});
+ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
+ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
+ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
+ipcMain.handle("shell:open", (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return true; });
+
+// free AI Sculpt: images -> GLB bytes, with status messages back to the page
+ipcMain.handle("ai:sculpt", async (e, req) => {
+  const ai = await import(pathToFileURL(path.join(__dirname, "src", "ai.js")).href);
+  try {
+    const r = await ai.sculpt({ ...req, images: req.images.map((im) => ({ view: im.view, bytes: new Uint8Array(im.bytes) })), onStatus: (s) => e.sender.send("ai:status", s) });
+    return { ok: true, glb: r.glb };
+  } catch (err) { return { ok: false, error: ai.explain(err) }; }
+});
+
+app.whenReady().then(createWindow);
+app.on("window-all-closed", () => app.quit());

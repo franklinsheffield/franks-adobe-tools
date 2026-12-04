@@ -1,0 +1,37 @@
+# Figure Lab (FL-12)
+
+Hand-drawn 2D characters to rigged 3D figures, with wireframe motion. Standalone Electron + three.js app in the Lab family.
+
+## Version 0.1 (phases 1 + 2)
+
+**1 Draw.** Draw each body part on its own layer (head, body, arms, legs, extras), or import a photo or scan and press *Find parts*. Views: front, side, top.
+
+**2 Build 3D.** Three engines, all free:
+- **Inflate**: puffs each drawn part into a soft 3D shape (local, instant).
+- **Turnaround**: carves a solid from front + side (+ optional top) drawings (local).
+- **AI Sculpt**: sends up to 4 views to free Hugging Face Spaces. TRELLIS (MIT, any views) or Hunyuan3D-2mv (front/back/left/right, **personal use only**, Tencent non-commercial licence). An optional free HF token gives more GPU time. *Open GLB* loads any model instead.
+
+Every model gets Figure Lab's own auto rig (16 bones for a full figure).
+
+**3 Rig + Motion.**
+- Looks: Solid, Glow wire, Bones, Hidden line.
+- Motion library: idle, walk, wave, jump, cast, bow, wiggle.
+- Puppet mode: drag joints (arms and legs use 2-bone IK, Shift twists), auto-keys on the timeline.
+- Record take, onion-skin ghosts, keyframe easing.
+
+**Export.** GLB (skinned, textured, with clips, validated by the Khronos glTF validator) and VRM 1.0 (humanoid map, T-pose).
+
+## Run and build
+
+```
+npm ci            # also copies three.js addons into renderer/vendor
+npm start
+npm test
+npm run dist:mac  # on the Mac; Windows zip comes from the Figure Lab GitHub workflow
+```
+
+Headless screenshot: `FL_SELFTEST=out.png FL_TAB=motion FL_LOOK=glow xvfb-run -a npx electron . --no-sandbox` (keys: TAB, ENGINE, LOOK, CLIP, TIME, EXPORT, IMAGE, VIEW, PUPPET, AIGLB).
+
+## Next
+
+Phase 3: virtual cameras (lens maths, moves, multi-cam, After Effects camera export).

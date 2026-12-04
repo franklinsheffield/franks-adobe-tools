@@ -7,3 +7,4 @@ apps/worlds-brew-app/tests/out/
 apps/pixel-scape-discord/activity/.wrangler/
 apps/lab-studio/engines/
 apps/lab-studio/tests/out/
+apps/figure-lab/renderer/vendor/
