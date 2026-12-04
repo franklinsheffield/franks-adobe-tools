@@ -1,17 +1,18 @@
 "use strict";
-// Lab Studio tool registry: the seven Lab effects, loaded from engines/ (synced from the Photoshop plugins).
+// Lab Studio tool registry: the Lab effects, loaded from engines/ (synced from the Photoshop plugins).
 // Every engine has the same shape: render(src, P, hooks) -> result, composite(result, bg, src) -> RGB bytes.
 const path = require("path");
 const ENG = path.join(__dirname, "..", "engines");
 
 const TOOLS = [
-  { id: "dithers-brew", name: "Dithers Lab",      code: "DB-01", glow: "#ff9f1c", blurb: "Halftone, dither, ASCII and print screens" },
+  { id: "dithers-brew", name: "Dithers Lab",      code: "DB-01", glow: "#ff9f1c", blurb: "Halftone, dither and print screens" },
   { id: "chrometone",   name: "Chroma Lab",       code: "CT-02", glow: "#00e5ff", blurb: "Liquid chrome and metal" },
   { id: "depthtone",    name: "Depth Lab",        code: "DT-03", glow: "#f5ff3b", blurb: "Contours, terraces and depth styles" },
   { id: "mobglow",      name: "Glow",             code: "MG-04", glow: "#ff2fd6", blurb: "Glow, neon, shine, glitch and chromatic light" },
   { id: "decompressor", name: "Decompressor Lab", code: "DC-05", glow: "#39ff14", blurb: "JPEG decay, bit crush and datamosh blocks" },
   { id: "crt-phaser",   name: "Scanline Lab",     code: "CRT-06", glow: "#bc71fe", blurb: "CRT tube, scanlines and phase" },
-  { id: "paint-brew",   name: "Paint Lab",        code: "PB-09", glow: "#6c96ff", blurb: "Oil, watercolour, ink and more" }
+  { id: "paint-brew",   name: "Paint Lab",        code: "PB-09", glow: "#6c96ff", blurb: "Oil, watercolour, ink and more" },
+  { id: "ascii-lab",    name: "ASCII Lab",        code: "AL-11", glow: "#c8ff2e", blurb: "Characters in any colour, phrase as image" }
 ];
 const cache = {};
 function load(id) {

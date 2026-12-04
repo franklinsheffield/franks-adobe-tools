@@ -1,5 +1,5 @@
 // Dithers Lab 1.3.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DB-01.
-// Print screens live: halftone, ordered and pattern dithers, line art, ASCII, tonal / CMYK / RGB / palette inks.
+// Print screens live: halftone, ordered and pattern dithers, line art, tonal / CMYK / RGB / palette inks.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 
 uniform float mix_amount<
@@ -26,8 +26,6 @@ uniform int engine<
     string option_0_label = "Halftone";
     int option_1_value = 1;
     string option_1_label = "Dither";
-    int option_2_value = 2;
-    string option_2_label = "ASCII";
 > = 0;
 uniform int screen<
     string label = "Screen";
@@ -127,22 +125,6 @@ uniform int pattern<
     int option_33_value = 33;
     string option_33_label = "Cyber";
 > = 8;
-uniform int glyphs<
-    string label = "Glyphs";
-    string widget_type = "select";
-    int option_0_value = 0;
-    string option_0_label = "Classic";
-    int option_1_value = 1;
-    string option_1_label = "Dense";
-    int option_2_value = 2;
-    string option_2_label = "Digits";
-    int option_3_value = 3;
-    string option_3_label = "Binary";
-    int option_4_value = 4;
-    string option_4_label = "Blocks";
-    int option_5_value = 5;
-    string option_5_label = "Text FRANK";
-> = 0;
 uniform float lpi<
     string label = "LPI";
     string widget_type = "slider";
@@ -205,30 +187,6 @@ uniform int line_dir<
     string option_2_label = "Diagonal";
     int option_3_value = 3;
     string option_3_label = "Radial";
-> = 0;
-uniform float ascii_cell<
-    string label = "Cell size";
-    string widget_type = "slider";
-    float minimum = 8.0;
-    float maximum = 64.0;
-    float step = 1.0;
-> = 24.0;
-uniform float ascii_edge<
-    string label = "Edges";
-    string widget_type = "slider";
-    float minimum = 0.0;
-    float maximum = 100.0;
-    float step = 1.0;
-> = 0.0;
-uniform int glyph_col<
-    string label = "Glyph colour";
-    string widget_type = "select";
-    int option_0_value = 0;
-    string option_0_label = "Inks";
-    int option_1_value = 1;
-    string option_1_label = "Picture";
-    int option_2_value = 2;
-    string option_2_label = "Ramp";
 > = 0;
 uniform float threshold_amt<
     string label = "Threshold";
@@ -704,10 +662,11 @@ float4 lab_img(float2 uv)
 }
 
 
-// ---- Dithers Lab body (port of plugins/dithers-brew/js/engine.js, lineart.js, patterns.js, ascii.js) ----
-// Live, one pass per frame. Halftone screens, ordered and pattern dithers, line art and
-// ASCII run per pixel exactly as in Photoshop (same spot shapes, tone-true rank tables,
-// same 5x7 font). Error diffusion (Floyd-Steinberg, Atkinson, Jarvis ...) needs the
+// ---- Dithers Lab body (port of plugins/dithers-brew/js/engine.js, lineart.js, patterns.js) ----
+// Live, one pass per frame. Halftone screens, ordered and pattern dithers and line art
+// run per pixel exactly as in Photoshop (same spot shapes, tone-true rank tables).
+// ASCII has its own filter now: ascii-lab.hlsl.
+// Error diffusion (Floyd-Steinberg, Atkinson, Jarvis ...) needs the
 // pixels before it, which a live filter can't wait for: "Diffuse" stands in with
 // interleaved gradient noise, and Stipple uses it in place of the blue-noise tile.
 // Dot gain grows the ink instead of dilating it; misregistration shifts the plates.
@@ -1106,130 +1065,6 @@ float lab_layer_angle(int L)
     return L == 0 ? 15.0 : (L == 1 ? 75.0 : 45.0);
 }
 
-// ---------------------------------------------------------------- ASCII
-float lab_glyph_bit(int set, int idx, float2 g)
-{
-    float2 G[17];
-    int n = 1;
-    if (set == 0) {
-        n = 10;
-        G[0] = float2(0.0, 0.0); G[1] = float2(0.0, 6336.0); G[2] = float2(1015808.0, 0.0); G[3] = float2(6336.0, 198.0);
-        G[4] = float2(1020032.0, 132.0); G[5] = float2(31744.0, 31.0); G[6] = float2(139891.0, 26402.0); G[7] = float2(1030816.0, 686.0);
-        G[8] = float2(359754.0, 10591.0); G[9] = float2(718382.0, 14397.0);
-    }
-    else if (set == 1) {
-        n = 17;
-        G[0] = float2(0.0, 0.0); G[1] = float2(0.0, 6336.0); G[2] = float2(0.0, 2182.0); G[3] = float2(135300.0, 4100.0);
-        G[4] = float2(139792.0, 1058.0); G[5] = float2(6336.0, 198.0); G[6] = float2(6336.0, 2182.0); G[7] = float2(135364.0, 14468.0);
-        G[8] = float2(135310.0, 14468.0); G[9] = float2(33825.0, 31777.0); G[10] = float2(34350.0, 14881.0); G[11] = float2(575022.0, 14897.0);
-        G[12] = float2(951854.0, 14897.0); G[13] = float2(476718.0, 14897.0); G[14] = float2(714286.0, 14899.0); G[15] = float2(718382.0, 14397.0);
-        G[16] = float2(359754.0, 10591.0);
-    }
-    else if (set == 2) {
-        n = 11;
-        G[0] = float2(0.0, 0.0); G[1] = float2(135364.0, 14468.0); G[2] = float2(139807.0, 2114.0); G[3] = float2(279086.0, 31812.0);
-        G[4] = float2(410158.0, 14896.0); G[5] = float2(305544.0, 8479.0); G[6] = float2(492620.0, 14897.0); G[7] = float2(1001006.0, 6416.0);
-        G[8] = float2(539711.0, 14896.0); G[9] = float2(476718.0, 14897.0); G[10] = float2(714286.0, 14899.0);
-    }
-    else if (set == 3) {
-        n = 3;
-        G[0] = float2(0.0, 0.0); G[1] = float2(135364.0, 14468.0); G[2] = float2(714286.0, 14899.0);
-    }
-    else if (set == 4) {
-        n = 9;
-        G[0] = float2(0.0, 0.0); G[1] = float2(17.0, 17.0); G[2] = float2(5141.0, 4117.0); G[3] = float2(21589.0, 21525.0);
-        G[4] = float2(349525.0, 21845.0); G[5] = float2(357719.0, 30039.0); G[6] = float2(359775.0, 32095.0); G[7] = float2(491391.0, 32639.0);
-        G[8] = float2(1048575.0, 32767.0);
-    }
-    else if (set == 5) {
-        n = 5;
-        G[0] = float2(492607.0, 1057.0); G[1] = float2(509487.0, 17701.0); G[2] = float2(1033774.0, 17969.0); G[3] = float2(841329.0, 17969.0);
-        G[4] = float2(103729.0, 17701.0);
-    }
-    else if (set == 6) {
-        n = 4;
-        G[0] = float2(1015808.0, 0.0); G[1] = float2(133153.0, 16904.0); G[2] = float2(135300.0, 4228.0); G[3] = float2(139792.0, 1058.0);
-    }
-    if (g.x < 0.0 || g.y < 0.0 || g.x > 4.5 || g.y > 6.5) return 0.0;
-    float bit = g.y * 5.0 + g.x;
-    float v = G[idx].x;
-    if (g.y > 3.5) { v = G[idx].y; bit -= 20.0; }
-    return fmod(floor(v / exp2(bit)), 2.0);
-}
-
-int lab_glyph_count(int set)
-{
-    if (set == 0) return 10;
-    if (set == 1) return 17;
-    if (set == 2) return 11;
-    if (set == 3) return 3;
-    if (set == 4) return 9;
-    return 2;
-}
-
-// cell geometry: 6 x 8 glyph px of k screen px
-float lab_ascii_k()
-{
-    return max(1.0, floor(ascii_cell * uv_size.y / 1080.0 / 8.0 + 0.5));
-}
-
-// mean brightness of a cell (5 samples)
-float3 lab_cell_rgb(float2 cell, float2 csz)
-{
-    float2 o = cell * csz;
-    return (lab_src(o + csz * 0.5) + lab_src(o + csz * float2(0.25, 0.25)) + lab_src(o + csz * float2(0.75, 0.25))
-        + lab_src(o + csz * float2(0.25, 0.75)) + lab_src(o + csz * float2(0.75, 0.75))) * 0.2;
-}
-
-// ink of one ASCII layer at pixel px for cell demand t
-float lab_ascii_ink(float2 px, float t, float3 crgb, float2 cell, float2 csz, float k)
-{
-    float2 g = floor((px - cell * csz) / k);
-    int set = glyphs;
-    int idx = 0;
-    bool edge = false;
-    // edge ASCII: strong edges draw - \ | / along the edge
-    if (ascii_edge > 0.0) {
-        float2 o = cell * csz + csz * 0.5;
-        float h = max(1.0, k);
-        float a00 = lab_luma(lab_src(o + float2(-h, -h)));
-        float a10 = lab_luma(lab_src(o + float2(0.0, -h)));
-        float a20 = lab_luma(lab_src(o + float2(h, -h)));
-        float a01 = lab_luma(lab_src(o + float2(-h, 0.0)));
-        float a21 = lab_luma(lab_src(o + float2(h, 0.0)));
-        float a02 = lab_luma(lab_src(o + float2(-h, h)));
-        float a12 = lab_luma(lab_src(o + float2(0.0, h)));
-        float a22 = lab_luma(lab_src(o + float2(h, h)));
-        float gx = (a20 + 2.0 * a21 + a22) - (a00 + 2.0 * a01 + a02);
-        float gy = (a02 + 2.0 * a12 + a22) - (a00 + 2.0 * a10 + a20);
-        float m = length(float2(gx, gy)) / 4.0;
-        float amt = max(0.35, ascii_edge / 100.0);
-        if (m * 4.0 * amt > 0.35) {
-            float phi = atan2(gy, gx) + 1.5707963;
-            phi = phi - 3.14159265 * floor(phi / 3.14159265);
-            set = 6;
-            idx = int(fmod(floor(phi / 0.7853982 + 0.5), 4.0));
-            edge = true;
-        }
-    }
-    if (!edge && set == 5) {
-        // text halftone: the letters of FRANK grow with darkness
-        if (t < 0.04) return 0.0;
-        float cols = ceil(uv_size.x / csz.x);
-        idx = int(fmod(cell.y * cols + cell.x, 5.0));
-        float f = sqrt(min(1.0, t * 1.15));
-        float2 bsz = max(float2(1.0, 1.0), floor(csz * f * 0.96 + 0.5));
-        float2 org = cell * csz + floor((csz - bsz) / 2.0);
-        float2 pp = px - org;
-        if (pp.x < 0.0 || pp.y < 0.0 || pp.x >= bsz.x || pp.y >= bsz.y) return 0.0;
-        g = floor(pp / bsz * float2(5.0, 7.0));
-    } else if (!edge) {
-        int n = lab_glyph_count(set);
-        idx = int(min(float(n - 1), floor(t * float(n))));
-    }
-    return lab_glyph_bit(set, idx, g);
-}
-
 // ---------------------------------------------------------------- one layer
 float lab_layer(float2 px, int L)
 {
@@ -1249,7 +1084,7 @@ float lab_layer(float2 px, int L)
             float k = max(1.5, cell) * 0.8;
             ink = saturate(d * (k + 1.0) - thr * k);
         } else ink = d > thr ? 1.0 : 0.0;
-    } else if (engine == 1) {
+    } else {
         float ps = max(1.0, pixel_size * (pixel_size > 1.0 ? ref : 1.0));
         float sp = spacing_amt * (pixel_size > 1.0 ? 1.0 : ref);
         int k = pattern;
@@ -1294,14 +1129,6 @@ float lab_layer(float2 px, int L)
             } else if (k == 10) ink = d >= 0.5 ? 1.0 : 0.0;
             else ink = d > lab_dither_thr(c + ph, k, sp) ? 1.0 : 0.0;
         }
-    } else {
-        float kk = lab_ascii_k();
-        float2 csz = float2(6.0, 8.0) * kk;
-        float2 cell = floor(px / csz);
-        float3 crgb = lab_cell_rgb(cell, csz);
-        float t = lab_demand(L, crgb);
-        if (glyph_col == 2) t = lab_luma(crgb);        // ramp colours sit on dark paper: dense glyphs where bright
-        ink = lab_ascii_ink(px, t, crgb, cell, csz, kk);
     }
     if (distress_amt > 0.0 && ink > 0.0) {
         float2 X = px / ref;
@@ -1499,41 +1326,14 @@ float4 lab_effect(VertData v_in)
         if (engine == 0) {
             rgb = lab_src(px);
             t = lab_screen_thr(px, screen, 300.0 / clamp(lpi, 3.0, 300.0) * ref, screen_angle);
-        } else if (engine == 1) {
+        } else {
             float ps = max(1.0, pixel_size * (pixel_size > 1.0 ? ref : 1.0));
             float2 c = floor(px / ps);
             rgb = lab_src((c + 0.5) * ps);
             int k = pattern >= 11 && pattern <= 18 ? 8 : pattern;
             t = lab_dither_thr(c, k, spacing_amt);
-        } else {
-            float kk = lab_ascii_k();
-            float2 csz = float2(6.0, 8.0) * kk;
-            float2 cell = floor(px / csz);
-            float3 crgb = lab_cell_rgb(cell, csz);
-            float ink = lab_ascii_ink(px, 1.0 - lab_luma(crgb), crgb, cell, csz, kk);
-            o = lerp(paper, lab_nearest(crgb), ink);
-            alpha = paper_on == 1 ? 1.0 : ink;
-            rgb = o;
         }
-        if (engine != 2) o = lab_nearest(saturate(rgb + (t - 0.5) * spread / 100.0));
-    } else if (engine == 2 && glyph_col > 0) {
-        // ASCII glyph colour: Picture (cell colour) or Ramp (inks by cell brightness)
-        float kk = lab_ascii_k();
-        float2 csz = float2(6.0, 8.0) * kk;
-        float2 cell = floor(px / csz);
-        float3 crgb = lab_cell_rgb(cell, csz);
-        float ink = lab_layer(px, 0);
-        float3 gc = lab_raw((cell + 0.5) * csz);
-        if (glyph_col == 2) {
-            float n = clamp(float(ink_count), 2.0, 4.0);
-            float x = saturate(lab_luma(crgb)) * (n - 1.0);
-            int i = int(min(x, n - 2.0));
-            float3 r0 = i == 0 ? ink1.rgb : (i == 1 ? ink2.rgb : ink3.rgb);
-            float3 r1 = i == 0 ? ink2.rgb : (i == 1 ? ink3.rgb : ink4.rgb);
-            gc = lerp(r0, r1, x - float(i));
-        }
-        o = lerp(paper, gc, ink);
-        alpha = paper_on == 1 ? 1.0 : ink;
+        o = lab_nearest(saturate(rgb + (t - 0.5) * spread / 100.0));
     } else {
         // Mono / Tonal: inks light -> dark, each on top of the last
         // CMYK: Y, M, C, K multiplied on paper.  RGB: red, green, blue added on black

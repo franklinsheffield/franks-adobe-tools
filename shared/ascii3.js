@@ -102,9 +102,25 @@ const FONTS = [
 ];
 const FONT_BY_ID = {}; FONTS.forEach((f) => (FONT_BY_ID[f.id] = f));
 const glyphCache = {};
+// ---- registered fonts (ASCII Lab font picker, 2026-12-04) ------------------
+// registerFont({ id, name, w, h, glyphs: { ch: Uint8Array(w*h) 0/1 } }) adds a font drawn
+// elsewhere (Photoshop renders an installed font into a glyph sheet). Characters the
+// font lacks return null and are skipped, exactly like the built-in fonts.
+function registerFont(f) {
+  if (!f || !f.id || !(f.w > 0) || !(f.h > 0)) throw new Error("registerFont needs id, w, h");
+  const prev = FONT_BY_ID[f.id];
+  const rec = { id: f.id, name: f.name || f.id, w: f.w | 0, h: f.h | 0, glyphs: f.glyphs || {}, ext: true };
+  if (prev) FONTS.splice(FONTS.indexOf(prev), 1);
+  FONTS.push(rec); FONT_BY_ID[f.id] = rec;
+  for (const k of Object.keys(glyphCache)) if (k.indexOf(f.id + "|") === 0) delete glyphCache[k];
+  return rec;
+}
+function unregisterFont(id) { const f = FONT_BY_ID[id]; if (f && f.ext) { FONTS.splice(FONTS.indexOf(f), 1); delete FONT_BY_ID[id]; } }
 function glyph(fontId, ch) {
   const key = fontId + "|" + ch;
   if (key in glyphCache) return glyphCache[key];
+  const ef = FONT_BY_ID[fontId];
+  if (ef && ef.ext) { const b = ef.glyphs[ch] || null; glyphCache[key] = b; return b; }
   const g5 = A1.glyphBits(ch);
   let g = null;
   if (fontId === "tiny") { const s = TINY_SRC[ch] || TINY_SRC[String(ch).toUpperCase()]; g = s ? parse(s, 3, 5) : (g5 ? reduceGlyph(g5, 3, 5) : null); }
@@ -436,4 +452,4 @@ function render(demandIn, W, H, O) {
   return out;
 }
 
-module.exports = { ALGOS, GROUPS, FONTS, glyph, buildRamp, geom, render, isLegacy, _internal: { TINY_SRC, consoleGlyph, terminalGlyph } };
+module.exports = { ALGOS, GROUPS, FONTS, FONT_BY_ID, registerFont, unregisterFont, glyph, buildRamp, geom, render, isLegacy, _internal: { TINY_SRC, consoleGlyph, terminalGlyph } };

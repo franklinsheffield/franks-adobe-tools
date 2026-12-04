@@ -1,0 +1,8 @@
+/* ASCII Lab overrides on top of core/panel.css. */
+.gradbar { height: 16px; border-radius: 3px; margin-bottom: 6px; }
+.stops .row { margin-bottom: 4px; }
+.lbl3 { font-size: 11px; opacity: 0.75; margin: 6px 0 2px; }
+textarea.phrase { width: 100%; min-height: 64px; background: #05040c; color: #fff; border: 1px solid #fff; border-radius: 3px; font-family: monospace; font-size: 12px; padding: 4px; box-sizing: border-box; }
+.row.col { flex-direction: column; align-items: stretch; }
+/* Plugin neon (terminal lime): title text and every glow use this colour. */
+:root { --glow: #c8ff2e; --glowbg: #1f2b05; }

@@ -6,7 +6,7 @@ const assert = require("assert");
 const path = require("path");
 const fs = require("fs");
 const ROOT = path.join(__dirname, "..");
-const UI3 = ["crt-phaser", "chrometone", "decompressor", "depthtone", "mobglow", "paint-brew"];
+const UI3 = ["crt-phaser", "chrometone", "decompressor", "depthtone", "mobglow", "paint-brew", "ascii-lab"];
 
 module.exports = async function (t) {
   const { loadPanel } = require("./harness.js");

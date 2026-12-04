@@ -67,6 +67,16 @@ def glyph_decomp(d, s, c):
             if x + b > s * 0.86: continue
             d.rectangle([x, s * y, x + b, s * y + b], fill=c)
 
+def glyph_ascii(d, s, c):
+    # a pixel-font "A" beside a blinking cursor bar: ASCII Lab
+    A = [".#.", "#.#", "#.#", "###", "#.#"]
+    b = s * 0.11
+    for y, r in enumerate(A):
+        for x, ch in enumerate(r):
+            if ch == "#":
+                d.rectangle([s * 0.16 + x * b, s * 0.22 + y * b, s * 0.16 + x * b + b * 0.86, s * 0.22 + y * b + b * 0.86], fill=c)
+    d.rectangle([s * 0.6, s * 0.22 + 4 * b, s * 0.84, s * 0.22 + 4 * b + b * 0.86], fill=c)
+
 def glyph_crt(d, s, c):
     w = int(s * 0.045)
     d.rounded_rectangle([s * 0.16, s * 0.2, s * 0.84, s * 0.72], radius=s * 0.1, outline=c, width=w)
@@ -138,6 +148,7 @@ TOOLS = {
     "batch-mock-brew": (glyph_mock, "icon_C", "icon_CL"),
     "paint-brew": (glyph_paint, "icon_C", "icon_CL"),
     "worlds-brew": (glyph_worlds, "icon_C", "icon_CL"),
+    "ascii-lab": (glyph_ascii, "icon_C", "icon_CL"),
 }
 
 def draw(glyph, size, color, tile, glow=GLOW):

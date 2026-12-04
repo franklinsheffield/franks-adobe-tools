@@ -9,8 +9,6 @@
 // P    = settings object shaped like state.DEFAULTS plus P.ppi / P.scale
 // Every layer = { name, color:[r,g,b], mask:Uint8Array(0..255 ink), blend }
 // ======================================================================
-const ASCII = require("./ascii.js");
-const ASCII3 = require("./ascii3.js");
 const PAT = require("./patterns.js");
 const LA = require("./lineart.js");
 
@@ -360,7 +358,7 @@ function makeThr(E, angle) {
   return () => 0.5;
 }
 
-function inkFromPlane(demand, w, h, E, angle, phase, asc) {
+function inkFromPlane(demand, w, h, E, angle, phase) {
   const thr = E.tune && E.tune.threshold != null ? E.tune.threshold : 50;
   if (thr !== 50) {
     const sh = (50 - thr) * 2.55, d2 = new Uint8Array(demand.length);
@@ -368,7 +366,6 @@ function inkFromPlane(demand, w, h, E, angle, phase, asc) {
     demand = d2;
   }
   if (E.engine === "halftone") return screenInk(demand, w, h, E.algo, E.cellPx, angle, E.aa, phase);
-  if (E.engine === "ascii") return ASCII3.render(demand, w, h, asc);
   const D = DITHER_BY_ID[E.algo] || DITHERS[0];
   if (E.ps > 1.01) {
     const w2 = Math.max(2, Math.round(w / E.ps)), h2 = Math.max(2, Math.round(h / E.ps));
@@ -728,26 +725,6 @@ function gradeThreshold(rgb, w, h, pal, thr, spread) {
   return masks;
 }
 
-function gradeAscii(rgb, w, h, pal, asc) {
-  const near = nearestFn(pal);
-  const masks = pal.map(() => new Uint8Array(w * h));
-  const G = ASCII3.geom(asc), cw = G.cw, ch = G.ch;
-  const cols = Math.ceil(w / cw), rows = Math.ceil(h / ch);
-  const idx = new Int16Array(cols * rows);
-  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
-    let r = 0, g = 0, b = 0, cnt = 0;
-    for (let y = cy * ch; y < Math.min(h, cy * ch + ch); y++) for (let x = cx * cw; x < Math.min(w, cx * cw + cw); x++) {
-      const p = (y * w + x) * 3; r += rgb[p]; g += rgb[p + 1]; b += rgb[p + 2]; cnt++;
-    }
-    idx[cy * cols + cx] = cnt ? near(r / cnt, g / cnt, b / cnt) : 0;
-  }
-  const demand = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) demand[i] = 255 - asc.lum[i];
-  const asc2 = Object.assign({}, asc, { cellMask: (cx, cy) => masks[idx[cy * cols + cx]] });
-  ASCII3.render(demand, w, h, asc2);
-  return masks;
-}
-
 // ----------------------------------------------------------------------
 // Demo image (used when no document is open)
 // ----------------------------------------------------------------------
@@ -807,9 +784,10 @@ async function render(src, P, hooks) {
   const lum = lumPlane(rgb, n);
 
   // 4. engine configuration
+  const eng = P.engine === "dither" ? "dither" : "halftone";   // ASCII moved to its own plugin, ASCII Lab
   const E = {
-    engine: P.engine,
-    algo: (P.algo && P.algo[P.engine]) || (P.engine === "halftone" ? "round" : "fs"),
+    engine: eng,
+    algo: (P.algo && P.algo[eng]) || (eng === "halftone" ? "round" : "fs"),
     cellPx: (ppi / clamp(P.lpi || 35, 3, 300)) * s,
     ps: Math.max(1, (P.pixel || 1) * s),
     aa: !!P.aa,
@@ -819,23 +797,6 @@ async function render(src, P, hooks) {
   };
   E.lsc = ((P.pixel || 1) * s) / (E.ps > 1.01 ? E.ps : 1);
   if (E.engine === "halftone" && E.cellPx < 3) notes.push("Cells are under 3 px; raise the document PPI or lower the LPI.");
-  // ASCII 3.0: algorithm, font, cell height in px (2.x looks keep Scale x 8 px), spacing, invert, seed
-  const cellPx = P.ascii.cell || (P.ascii.size || 4) * 8;
-  const asc = {
-    algo: P.ascii.algo || (P.ascii.textMode ? "text" : "luma"),
-    font: P.ascii.font || "classic",
-    cell: cellPx * s,
-    spacing: (P.ascii.spacing || 0) * s,
-    invert: !!P.ascii.invert,
-    seed: P.ascii.seed | 0,
-    set: P.algo.ascii, custom: P.ascii.custom, keepOrder: P.ascii.keepOrder,
-    lum: lum,
-    edgeAmt: (P.ascii.edge || 0) / 100,
-    textMode: !!P.ascii.textMode,
-    text: P.ascii.text,
-    // colour glyph modes sit on black paper: dense glyphs where the picture is bright
-    bright: ["cell", "match", "tone", "across", "bands", "overlap"].indexOf(P.ascii.glyph) >= 0
-  };
   const edgeD = P.fx.edges.on ? edgeDemand(lum, w, h, P.fx.edges, s) : null;
 
   // 5. alpha mask (semi-transparent edges become dots for DTF)
@@ -843,8 +804,7 @@ async function render(src, P, hooks) {
   if (alphaF) {
     if (dtf.on) {
       if (dtf.dots) {
-        const Ea = E.engine === "ascii" ? { engine: "dither", algo: "fs", ps: E.ps } : E;
-        aMask = inkFromPlane(alphaF, w, h, Ea, 45, [0, 0], null);
+        aMask = inkFromPlane(alphaF, w, h, E, 45, [0, 0]);
       } else {
         aMask = new Uint8Array(n);
         for (let i = 0; i < n; i++) aMask[i] = alphaF[i] >= 128 ? 255 : 0;
@@ -878,7 +838,7 @@ async function render(src, P, hooks) {
   let paper = null;
 
   function runPlane(demand, angle, idx) {
-    const ink = inkFromPlane(demand, w, h, E, angle, [idx * 3, idx * 5], E.engine === "ascii" ? asc : null);
+    const ink = inkFromPlane(demand, w, h, E, angle, [idx * 3, idx * 5]);
     return post(ink, idx);
   }
 
@@ -951,8 +911,7 @@ async function render(src, P, hooks) {
     if (pal.length < 2) { notes.push("Palette needs at least 2 active colours; using black and white."); pal = [[0, 0, 0], [255, 255, 255]]; }
     let masks;
     progress(0, 1, "palette");
-    if (E.engine === "ascii") masks = gradeAscii(rgb, w, h, pal, asc);
-    else if (E.engine === "dither" && DITHER_BY_ID[E.algo] && DITHER_BY_ID[E.algo].t === "ed") {
+    if (E.engine === "dither" && DITHER_BY_ID[E.algo] && DITHER_BY_ID[E.algo].t === "ed") {
       if (E.ps > 1.01) {
         // dither at reduced size, then enlarge with nearest-neighbour
         const w2 = Math.max(2, Math.round(w / E.ps)), h2 = Math.max(2, Math.round(h / E.ps));
@@ -983,84 +942,6 @@ async function render(src, P, hooks) {
     notes.push(pal.length + " colours" + (skip >= 0 ? " (lightest left as paper)" : ""));
   }
 
-  // ASCII 3.0 Glyph colour (Frank 2026-11-24: "I want color a part of the algorithms").
-  //   cell   every glyph takes its cell's average picture colour
-  //   match  every glyph takes the ramp colour nearest its cell's colour
-  //   tone   cell brightness picks a point on the ramp (dark end -> light end)
-  //   across the ramp sweeps over the frame at P.ascii.gangle degrees
-  //   bands  cell brightness splits glyphs into one layer per ramp colour
-  // The ramp is P.ascii.ramp ([{ c:[r,g,b], p:0..1 }], from the Colour Deck), else the ink colours dark -> light.
-  const GMODE = P.ascii.glyph;
-  if (E.engine === "ascii" && ASCII_COLOUR_MODES.includes(GMODE) && layers.length && layers.every((L) => L.mask)) {
-    const G = ASCII3.geom(asc), cols = Math.ceil(w / G.cw), rows = Math.ceil(h / G.ch), nc = cols * rows;
-    const cc = new Float32Array(nc * 3), cn = new Float32Array(nc);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const j = Math.floor(y / G.ch) * cols + Math.floor(x / G.cw), p = (y * w + x) * 3;
-      cc[j * 3] += rgb[p]; cc[j * 3 + 1] += rgb[p + 1]; cc[j * 3 + 2] += rgb[p + 2]; cn[j]++;
-    }
-    for (let j = 0; j < nc; j++) { const c = cn[j] || 1; cc[j * 3] /= c; cc[j * 3 + 1] /= c; cc[j * 3 + 2] /= c; }
-    const ramp = asciiRamp(P.ascii.ramp, layers);
-    const glyphA = new Uint8Array(n);
-    for (const L of layers) for (let i = 0; i < n; i++) if (L.mask[i] > glyphA[i]) glyphA[i] = L.mask[i];
-    // cell tones stretched 2nd..98th percentile so a dark photo still reaches both ends of the ramp
-    const tv = new Float32Array(nc); for (let j = 0; j < nc; j++) tv[j] = luma([cc[j * 3], cc[j * 3 + 1], cc[j * 3 + 2]]) / 255;
-    const ts = Array.from(tv).sort((p, q) => p - q), tlo = ts[Math.floor(nc * 0.02)] || 0, thi = ts[Math.min(nc - 1, Math.floor(nc * 0.98))] || 1;
-    const tone = (j) => (thi - tlo > 0.03 ? clamp((tv[j] - tlo) / (thi - tlo), 0, 1) : tv[j]);
-    layers.length = 0;
-    if (GMODE === "overlap") {
-      // 3.0 ASCII gradient map (Frank's reference video 2026-11-25): every ramp colour renders its own glyph
-      // pass over the tones around it; neighbouring passes overlap, so a mid tone is two or three glyphs in
-      // two or three colours stacked, which reads as a smooth gradient. One editable layer per colour.
-      const N = ramp.length, hist = new Uint32Array(256);
-      for (let i = 0; i < n; i++) hist[lum[i]]++;
-      let lo = 0, hi = 255, acc = 0;
-      for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * 0.02) { lo = v; break; } }
-      acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * 0.02) { hi = v; break; } }
-      const span = Math.max(8, hi - lo), wid = N > 1 ? 1.35 / (N - 1) : 1;
-      const rev = !!P.ascii.reverse;
-      for (let k = 0; k < N; k++) {
-        const ck = N > 1 ? k / (N - 1) : 0.5, inv = new Uint8Array(n);
-        for (let i = 0; i < n; i++) {
-          let t = clamp((lum[i] - lo) / span, 0, 1); if (rev) t = 1 - t;
-          const wgt = Math.max(0, 1 - Math.abs(t - ck) / wid);
-          inv[i] = Math.round(Math.min(1, wgt * (0.45 + 0.75 * t)) * 255);
-        }
-        const m = ASCII3.render(inv, w, h, Object.assign({}, asc, { invert: false, bright: false, seed: (asc.seed | 0) + k * 7 }));
-        if (m.some((v) => v)) layers.push({ name: "ASCII gradient " + (k + 1) + " " + rgbToHex(ramp[k].c), color: ramp[k].c, mask: m, blend: rev ? "NORMAL" : "LIGHTEN" });
-      }
-    } else if (GMODE === "bands") {
-      // one editable layer per ramp colour; band k owns tones [k/N, (k+1)/N)
-      const N = ramp.length, bandOf = new Uint8Array(nc);
-      for (let j = 0; j < nc; j++) bandOf[j] = Math.min(N - 1, Math.floor(tone(j) * N));
-      const ms = ramp.map(() => new Uint8Array(n));
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const i = y * w + x; if (!glyphA[i]) continue;
-        ms[bandOf[Math.floor(y / G.ch) * cols + Math.floor(x / G.cw)]][i] = glyphA[i];
-      }
-      ramp.forEach((r, k) => { if (ms[k].some((v) => v)) layers.push({ name: "ASCII band " + (k + 1) + " " + rgbToHex(r.c), color: r.c, mask: ms[k], blend: "NORMAL" }); });
-    } else {
-      const col = new Uint8Array(nc * 3);
-      const ang = ((P.ascii.gangle == null ? 0 : P.ascii.gangle) * Math.PI) / 180, ux = Math.cos(ang), uy = Math.sin(ang);
-      const span = Math.abs(ux) * w + Math.abs(uy) * h || 1, x0 = Math.min(0, ux * w) + Math.min(0, uy * h);
-      for (let j = 0; j < nc; j++) {
-        let c;
-        if (GMODE === "cell") c = [cc[j * 3], cc[j * 3 + 1], cc[j * 3 + 2]];
-        else if (GMODE === "match") c = nearestRamp(ramp, cc[j * 3], cc[j * 3 + 1], cc[j * 3 + 2]);
-        else if (GMODE === "tone") c = sampleRamp(ramp, tone(j));
-        else { const cx = ((j % cols) + 0.5) * G.cw, cy = (Math.floor(j / cols) + 0.5) * G.ch; c = sampleRamp(ramp, (cx * ux + cy * uy - x0) / span); }
-        col[j * 3] = c[0]; col[j * 3 + 1] = c[1]; col[j * 3 + 2] = c[2];
-      }
-      const rgba = new Uint8Array(n * 4);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const i = y * w + x, a = glyphA[i]; if (!a) continue;
-        const j = Math.floor(y / G.ch) * cols + Math.floor(x / G.cw);
-        rgba[i * 4] = col[j * 3]; rgba[i * 4 + 1] = col[j * 3 + 1]; rgba[i * 4 + 2] = col[j * 3 + 2]; rgba[i * 4 + 3] = a;
-      }
-      layers.push({ name: "ASCII " + ASCII_COLOUR_NAMES[GMODE].toLowerCase(), rgba, blend: "NORMAL" });
-    }
-    if (!paper) paper = [0, 0, 0];
-  }
-
   progress(1, 1, "done");
   if (orig) {
     const rgba = new Uint8Array(n * 4), inks = layers.filter((L) => L.color).length;
@@ -1073,33 +954,6 @@ async function render(src, P, hooks) {
 }
 
 
-// ---- ASCII glyph colour helpers
-const ASCII_COLOUR_MODES = ["cell", "match", "tone", "across", "bands", "overlap"];
-const ASCII_COLOUR_NAMES = { cell: "Cell colour", match: "Palette match", tone: "Gradient by tone", across: "Gradient across", bands: "Tone bands", overlap: "Gradient bands (overlap)" };
-// ramp stops sorted by position; fallback: the result's ink colours, dark -> light, evenly spaced
-function asciiRamp(ramp, layers) {
-  let r = Array.isArray(ramp) ? ramp.filter((x) => x && Array.isArray(x.c)).map((x) => ({ c: x.c.slice(0, 3), p: clamp(+x.p || 0, 0, 1) })) : [];
-  if (r.length < 2) {
-    const cs = layers.map((L) => L.color).filter(Boolean).slice().sort((a, b) => luma(a) - luma(b));
-    const base = cs.length >= 2 ? cs : [[0, 40, 0], [120, 255, 140]];
-    r = base.map((c, k) => ({ c, p: base.length > 1 ? k / (base.length - 1) : 0 }));
-  }
-  return r.sort((a, b) => a.p - b.p);
-}
-function sampleRamp(r, t) {
-  t = clamp(t, 0, 1);
-  if (t <= r[0].p) return r[0].c;
-  for (let k = 1; k < r.length; k++) if (t <= r[k].p) {
-    const a = r[k - 1], b = r[k], u = b.p > a.p ? (t - a.p) / (b.p - a.p) : 1;
-    return [a.c[0] + (b.c[0] - a.c[0]) * u, a.c[1] + (b.c[1] - a.c[1]) * u, a.c[2] + (b.c[2] - a.c[2]) * u];
-  }
-  return r[r.length - 1].c;
-}
-function nearestRamp(r, R, G, B) {
-  let best = r[0].c, bd = Infinity;
-  for (const x of r) { const dr = x.c[0] - R, dg = x.c[1] - G, db = x.c[2] - B, d = 0.3 * dr * dr + 0.59 * dg * dg + 0.11 * db * db; if (d < bd) { bd = d; best = x.c; } }
-  return best;
-}
 
 // ----------------------------------------------------------------------
 // Preview compositing
@@ -1120,7 +974,7 @@ function composite(result, bg) {
     }
   }
   for (const L of result.layers) {
-    if (L.rgba) {   // full-colour layer (ASCII cell colour, Colour in view)
+    if (L.rgba) {   // full-colour layer (Colour in view)
       const q = L.rgba, op = L.opacity == null ? 1 : L.opacity / 100;
       for (let i = 0, p = 0; i < n; i++, p += 3) {
         const t = q[i * 4 + 3] / 255 * op; if (!t) continue;
@@ -1157,8 +1011,7 @@ function composite(result, bg) {
 }
 
 module.exports = {
-  ASCII_COLOUR_MODES, ASCII_COLOUR_NAMES,
-  SCREENS, DITHERS, KERNELS, SPOTS, ASCII_SETS: ASCII.ASCII_SETS,
+  SCREENS, DITHERS, KERNELS, SPOTS,
   render, composite, demoImage, paletteFromImage, mergeClosest,
   hexToRgb, rgbToHex, isHex, luma, clamp,
   LINE_ART: LA.LINE_ART, TUNE_DEFAULTS: LA.TUNE_DEFAULTS,

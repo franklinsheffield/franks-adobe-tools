@@ -122,7 +122,7 @@ module.exports = async function (t) {
     for (const p of PRESETS) { const o = await E.render(src, merge(DEFAULTS, p.p)); assert.ok(o.layers.length >= 1, p.name); }
   });
 
-  await t("Dithers 3.0: Modulation and Pattern algorithms print the right amount of ink; Smooth resample, Denoise, Colour in view, ASCII gradient bands overlap", async () => {
+  await t("Dithers 3.0: Modulation and Pattern algorithms print the right amount of ink; Smooth resample, Denoise, Colour in view", async () => {
     const E = require("../plugins/dithers-brew/js/engine.js");
     const { DEFAULTS, merge, clone } = require("../plugins/dithers-brew/js/state.js");
     const W = 120, flat = (v) => { const d = new Uint8Array(W * W * 4); for (let i = 0; i < W * W; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } return { w: W, h: W, c: 4, data: d }; };
@@ -145,11 +145,6 @@ module.exports = async function (t) {
     assert.ok(top.rgba && top.name === "Colour in view" && top.blend === "COLOR", "3 inks: original on top as Color");
     const cv2 = await E.render(grad, merge(clone(DEFAULTS), { engine: "dither", algo: { dither: "atk" }, colorView: { on: true } }));
     assert.strictEqual(cv2.layers[cv2.layers.length - 1].blend, "MULTIPLY", "1 ink: Multiply");
-    const ramp = [{ c: [40, 20, 120], p: 0 }, { c: [200, 40, 160], p: 0.5 }, { c: [255, 240, 200], p: 1 }];
-    const ov = await E.render(grad, merge(clone(DEFAULTS), { engine: "ascii", ascii: { cell: 8, glyph: "overlap", ramp } }));
-    assert.strictEqual(ov.layers.length, 3, "one layer per gradient colour");
-    let both = 0; for (let i = 0; i < W * W; i++) if (ov.layers[0].mask[i] && ov.layers[1].mask[i] || ov.layers[1].mask[i] && ov.layers[2].mask[i]) both++;
-    assert.ok(both > 0, "neighbouring bands overlap");
   });
 
   await t("Chroma 3.0 desert chrome: horizon shapes differ, Bend and Bevel gradient change the face, 6 Desert chrome looks", async () => {

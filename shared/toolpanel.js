@@ -1106,6 +1106,7 @@ function createToolPanel(cfg) {
       try {
         require("photoshop").action.addNotificationListener(["open", "close", "select", "newDocument"], (ev, d) => {
           if (ev === "select" && !(d && d._target && JSON.stringify(d._target).includes("document"))) return;
+          if (cfg.docEventsPaused && cfg.docEventsPaused()) return;   // e.g. ASCII Lab drawing a font sheet in a temp document
           schedulePreview(250);
         });
       } catch (e) { /* host without notifications (tests) */ }

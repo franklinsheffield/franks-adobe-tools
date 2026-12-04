@@ -4,7 +4,7 @@
 const path = require("path");
 const assert = require("assert");
 const ROOT = path.resolve(__dirname, "..");
-const TOOLS = ["chrometone", "crt-phaser", "decompressor", "depthtone", "mobglow", "paint-brew", "dithers-brew"];
+const TOOLS = ["chrometone", "crt-phaser", "decompressor", "depthtone", "mobglow", "paint-brew", "dithers-brew", "ascii-lab"];
 
 module.exports = async function (t) {
   const B = require("../shared/blend.js");

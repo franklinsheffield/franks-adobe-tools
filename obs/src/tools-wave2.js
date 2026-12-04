@@ -1,5 +1,5 @@
 "use strict";
-// Lab Console for OBS 1.1: Dithers Lab, Chroma Lab, Depth Lab and Decompressor Lab.
+// Lab Console for OBS 1.1: Dithers Lab, Chroma Lab, Depth Lab and Decompressor Lab; 1.2: ASCII Lab.
 // Same shape as params.js (controls, looks from the Photoshop presets) plus GEN: code
 // that tools/build-obs.js pastes into the .hlsl bodies at /*@GEN:name@*/ (tables
 // that HLSL can't initialise in one line, taken from the Photoshop engines).
@@ -163,8 +163,9 @@ function genRank() {
 }
 // ASCII ramps from the Photoshop 5x7 font (light -> dark, blank first); 35 bits as two floats
 const GLYPH_SETS = ["classic", "dense", "digits", "binary", "blocks"];
+const ASCII_JS = () => require(path.resolve(__dirname, "../../shared/ascii.js"));
 function genGlyphs() {
-  const A = require(path.resolve(__dirname, "../../plugins/dithers-brew/js/ascii.js"));
+  const A = ASCII_JS();
   const enc = (b) => { let a = 0, c = 0; for (let i = 0; i < 20; i++) if (b[i]) a += 2 ** i; for (let i = 20; i < 35; i++) if (b[i]) c += 2 ** (i - 20); return `float2(${a}.0, ${c}.0)`; };
   const sets = GLYPH_SETS.map((id) => A.buildRamp(id));
   sets.push(["F", "R", "A", "N", "K"].map((c) => A.glyphBits(c)));          // 5: text halftone FRANK
@@ -212,14 +213,13 @@ function ditherPatternIndex(id) {
 }
 const dithers = {
   id: "dithers", name: "Dithers Lab", code: "DB-01", glow: "#ff9f1c", file: "dithers-lab", icon: "dithers-brew.png",
-  blurb: "Print screens live: halftone, ordered and pattern dithers, line art, ASCII, tonal / CMYK / RGB / palette inks.",
+  blurb: "Print screens live: halftone, ordered and pattern dithers, line art, tonal / CMYK / RGB / palette inks.",
   params: [
     F("mix_amount", "Mix", 0, 100, 1, 100, "Output"),
     SEL("lab_quality", "Quality", 1, [[0, "Fast"], [1, "Balanced"], [2, "High"]], "Output"),
-    SEL("engine", "Engine", 0, [[0, "Halftone"], [1, "Dither"], [2, "ASCII"]], "Engine"),
+    SEL("engine", "Engine", 0, [[0, "Halftone"], [1, "Dither"]], "Engine"),
     SEL("screen", "Screen", 0, SCREEN_IDS.map((id, i) => [i, ["Round dot", "Ellipse", "Diamond", "Square", "Line", "Cross-hatch", "Hex dots", "Rings", "Wavy line", "Checker dot", "Xerox grain"][i]]), "Engine"),
     SEL("pattern", "Dither", 8, PATTERN_OPTS, "Engine"),
-    SEL("glyphs", "Glyphs", 0, [[0, "Classic"], [1, "Dense"], [2, "Digits"], [3, "Binary"], [4, "Blocks"], [5, "Text FRANK"]], "Engine"),
     F("lpi", "LPI", 5, 150, 1, 35, "Screen"),
     F("screen_angle", "Angle", 0, 180, 1, 45, "Screen"),
     SEL("edge_smooth", "Edges", 1, [[0, "Hard"], [1, "Smooth"]], "Screen"),
@@ -228,9 +228,6 @@ const dithers = {
     F("spacing_amt", "Spacing", 2, 30, 1, 6, "Dither"),
     F("weight_amt", "Weight", 1, 8, 1, 2, "Dither"),
     SEL("line_dir", "Direction", 0, [[0, "Across"], [1, "Down"], [2, "Diagonal"], [3, "Radial"]], "Dither"),
-    F("ascii_cell", "Cell size", 8, 64, 1, 24, "ASCII"),
-    F("ascii_edge", "Edges", 0, 100, 1, 0, "ASCII"),
-    SEL("glyph_col", "Glyph colour", 0, [[0, "Inks"], [1, "Picture"], [2, "Ramp"]], "ASCII"),
     F("threshold_amt", "Threshold", 0, 100, 1, 50, "Tune"),
     F("strength_amt", "Strength", 0, 100, 1, 100, "Tune"),
     F("jitter_amt", "Jitter", 0, 100, 1, 0, "Tune"),
@@ -258,19 +255,68 @@ const dithers = {
     F("boil", "Noise boil", 0, 100, 1, 0, "Live", true)
   ]
 };
+// ------------------------------------------------------------------ ASCII Lab (own filter since 2026-12-04)
+// glyph sets: the 5x7 font ramps; ASCII Lab character sets map to the nearest of these
+const ASCII_SET_MAP = { classic: 0, dense: 1, digits: 2, binary: 3, blocks: 4, letters: 0, math: 0, hatch: 0, symbols: 1, dots: 4, bars: 4, custom: 1 };
+const DRV = [[0, "Tone"], [1, "Across"], [2, "Centre"], [3, "Random"], [4, "Photo"], [5, "Palette"]];
+const ascii = {
+  id: "ascii", name: "ASCII Lab", code: "AL-11", glow: "#c8ff2e", file: "ascii-lab", icon: "ascii-lab.png",
+  blurb: "The picture as characters, every character its own colour: tone, across, centre, photo or palette.",
+  params: [
+    F("mix_amount", "Mix", 0, 100, 1, 100, "Output"),
+    SEL("glyphs", "Characters", 1, [[0, "Classic"], [1, "Dense"], [2, "Digits"], [3, "Binary"], [4, "Blocks"]], "Characters"),
+    F("ascii_cell", "Size", 8, 64, 1, 20, "Characters"),
+    F("ascii_edge", "Edge glyphs", 0, 100, 1, 25, "Characters"),
+    F("brighten", "Brighten", 0, 100, 1, 40, "Characters"),
+    F("tone_contrast", "Contrast", -100, 100, 1, 10, "Characters"),
+    F("density", "Density", -100, 100, 1, 25, "Characters"),
+    F("headroom", "Headroom", 0, 50, 1, 12, "Characters"),
+    SEL("invert_on", "Invert", 0, ONOFF, "Characters"),
+    SEL("driver", "Colour by", 0, DRV, "Colour map"),
+    ...GRAD("g", "Colour", 4, "Colour map", [[0, "#2F8F00"], [33, "#5FC70D"], [55, "#8CFF1A"], [100, "#F4FFD0"]]),
+    SEL("driver2", "Mix in", -1, [[-1, "Nothing"], [0, "Tone"], [1, "Across"], [2, "Centre"], [3, "Random"]], "Colour map"),
+    F("map_mix", "Mix amount", 0, 100, 1, 0, "Colour map"),
+    F("map_angle", "Angle", 0, 360, 1, 0, "Colour map"),
+    F("map_cx", "Centre X", 0, 100, 1, 50, "Colour map"),
+    F("map_cy", "Centre Y", 0, 100, 1, 50, "Colour map"),
+    F("map_seed", "Colour seed", 1, 99, 1, 1, "Colour map"),
+    F("boost", "Colour boost", 0, 100, 1, 0, "Colour map"),
+    F("map_contrast", "Map contrast", -100, 100, 1, 0, "Colour map"),
+    F("steps", "Steps", 0, 12, 1, 0, "Colour map"),
+    SEL("reverse_on", "Reverse", 0, ONOFF, "Colour map"),
+    SEL("paper", "Paper", 0, [[0, "Black"], [1, "White"], [2, "Colour"], [3, "None"], [4, "Photo"]], "Finish"),
+    COL("paper_col", "Paper colour", "#05040C", "Finish"),
+    F("glow", "Glow", 0, 100, 1, 35, "Finish"),
+    F("fill", "Background characters", 0, 100, 1, 30, "Finish"),
+    F("boil", "Glyph boil", 0, 100, 1, 0, "Live", true)
+  ]
+};
+function asciiFromPS(P) {
+  const a = P.ascii, m = P.map, D = { tone: 0, across: 1, radial: 2, random: 3, photo: 4, match: 5, depth: 0, order: 1 };
+  const v = {
+    glyphs: ASCII_SET_MAP[a.set] ?? 1, ascii_cell: Math.max(8, Math.min(64, Math.round(a.size * 2))),
+    ascii_edge: a.edge || 0, tone_contrast: a.contrast || 0, density: a.density || 0, headroom: a.headroom == null ? 12 : a.headroom, invert_on: a.invert ? 1 : 0,
+    driver: D[m.driver] ?? 0, driver2: m.driver2 && m.driver2 !== "none" && D[m.driver2] != null && D[m.driver2] < 4 ? D[m.driver2] : -1,
+    map_mix: m.mix || 0, map_angle: m.driver === "order" ? 0 : ((m.angle || 0) % 360 + 360) % 360, map_cx: m.cx, map_cy: m.cy, map_seed: Math.max(1, Math.min(99, m.seed || 1)),
+    boost: m.boost || 0, map_contrast: m.contrast || 0, steps: m.steps || 0,
+    // live there is no depth map: Depth reads as brightness reversed (near = bright), as in Photoshop without a depth source
+    reverse_on: (m.reverse ? 1 : 0) ^ (m.driver === "depth" ? 1 : 0),
+    paper: { black: 0, white: 1, colour: 2, none: 3, photo: 4 }[m.paper] ?? 0, paper_col: m.paperColor || "#05040C",
+    glow: m.glow || 0, fill: m.fill || 0
+  };
+  return Object.assign(v, gradVals("g", m.stops, 4));
+}
+
 function dithersFromPS(P0) {
   const P = require(path.resolve(__dirname, "../../plugins/dithers-brew/js/state.js")).normAscii(JSON.parse(JSON.stringify(P0)));
   const pal = paletteList();
-  const hexes = (a) => a.map((c) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase());
   const v = {
-    engine: { halftone: 0, dither: 1, ascii: 2 }[P.engine] ?? 0,
+    engine: P.engine === "dither" ? 1 : 0,
     screen: Math.max(0, SCREEN_IDS.indexOf(P.algo.halftone)),
     pattern: ditherPatternIndex(P.algo.dither),
-    glyphs: P.ascii.textMode || P.ascii.algo === "text" ? 5 : Math.max(0, GLYPH_SETS.indexOf(P.algo.ascii)),
     lpi: P.lpi, edge_smooth: P.aa ? 1 : 0, screen_angle: ((P.angle % 180) + 180) % 180, pixel_size: P.pixel || 1, smooth_px: P.resample === "smooth" ? 1 : 0,
     spacing_amt: P.tune.spacing, weight_amt: P.tune.weight, line_dir: { h: 0, v: 1, d: 2, r: 3 }[P.tune.direction] ?? 0,
     threshold_amt: P.tune.threshold, strength_amt: P.tune.strength, jitter_amt: P.tune.jitter,
-    ascii_cell: Math.min(64, P.ascii.cell || (P.ascii.size || 4) * 8), ascii_edge: P.ascii.edge || 0,
     color_mode: { mono: 0, tonal: 1, cmyk: 2, rgb: 3, grade: 4 }[P.mode] ?? 0,
     spread: P.grade.spread == null ? 50 : P.grade.spread,
     palette: Math.max(0, pal.findIndex((x) => x.id === P.grade.palette)),
@@ -282,13 +328,6 @@ function dithersFromPS(P0) {
     const inks = P.tonal.inks.slice(0, 4);
     inks.forEach((c, i) => { v["ink" + (i + 1)] = c; });
     v.ink_count = Math.max(2, inks.length); v.paper_col = P.tonal.paper || "#FFFFFF";
-  }
-  const glyph = P.ascii.glyph;
-  if (P.engine === "ascii" && ["cell", "match"].includes(glyph)) v.glyph_col = 1;
-  if (P.engine === "ascii" && ["tone", "across", "bands", "overlap"].includes(glyph)) {
-    const ramp = (P.ascii.ramp || []).slice(0, 4);
-    if (ramp.length >= 2) { hexes(ramp.map((r) => r.c)).forEach((c, i) => { v["ink" + (i + 1)] = c; }); v.ink_count = ramp.length; }
-    v.glyph_col = 2; v.paper_col = "#000000";
   }
   const pre = P.fx.pre;
   if (pre.on) {
@@ -416,24 +455,26 @@ function depthFromPS(P) {
   }, gradVals("d", P.look.stops, 6));
 }
 
-const TOOLS2 = { dithers, chroma, depth, decompressor };
+const TOOLS2 = { dithers, chroma, depth, decompressor, ascii };
 function genGlyphCount() {
-  const A = require(path.resolve(__dirname, "../../plugins/dithers-brew/js/ascii.js"));
+  const A = ASCII_JS();
   return GLYPH_SETS.map((id, k) => `    if (set == ${k}) return ${A.buildRamp(id).length};`).join("\n");
 }
 const GEN = { dct: genDct, rank: genRank, glyphs: genGlyphs, glyphcount: genGlyphCount, palettes: genPalettes };
-const FROM_PS = { depth: depthFromPS, chroma: chromaFromPS, dithers: dithersFromPS, decompressor: decompressorFromPS };
-const SOURCES = { depth: "plugins/depthtone/js/state.js", chroma: "plugins/chrometone/js/state.js", dithers: "plugins/dithers-brew/js/state.js", decompressor: "plugins/decompressor/js/state.js" };
+const FROM_PS = { depth: depthFromPS, chroma: chromaFromPS, dithers: dithersFromPS, decompressor: decompressorFromPS, ascii: asciiFromPS };
+const SOURCES = { depth: "plugins/depthtone/js/state.js", chroma: "plugins/chrometone/js/state.js", dithers: "plugins/dithers-brew/js/state.js", decompressor: "plugins/decompressor/js/state.js", ascii: "plugins/ascii-lab/js/state.js" };
 // Live extras for OBS only
 const LIVE2 = {
   depth: { "Scan Floor": { scroll: 20 }, "Depth Waves": { scroll: 10 }, "Neon Ridges": { scroll: 12 } },
   chroma: { "Holo Foil": { shimmer: 15 }, "Y2K Ice": { shimmer: 10 }, "Photo Chrome Desert": { wave_drift: 10, grain_live: 1 } },
-  dithers: { "Xerox grain photocopy": { boil: 40 }, "Riso grain (gradient noise, 2 px)": { boil: 25 }, "Binary rain": { boil: 0 } },
+  dithers: { "Xerox grain photocopy": { boil: 40 }, "Riso grain (gradient noise, 2 px)": { boil: 25 } },
+  ascii: { "Matrix Rain": { boil: 40 }, "Amber Monitor": { boil: 5 } },
   decompressor: { "VHS Rip": { glitch_speed: 30 }, "Broken Stream": { glitch_speed: 20 }, "Datamosh Drift": { glitch_speed: 8 }, "Old Webcam": { glitch_speed: 15 } }
 };
 // looks that can't run as a live filter (needs Photoshop-only data), left out of the dock
 const SKIP = {
   dithers: (p) => p.cat === "DTF",
+  ascii: (p) => p.cat === "Phrase",   // phrase and poem need Photoshop or Lab Studio
   chroma: (p) => p.badge === "Shape" || /^Subject/.test(p.name)   // need a cut-out shape (Photoshop only)
 };
 
