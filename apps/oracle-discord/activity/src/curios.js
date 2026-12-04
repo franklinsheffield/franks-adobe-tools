@@ -57,6 +57,11 @@ export const WEEKS = [
     { id: "twins", e: "👯", name: "A twin date", hint: "Visit on a day whose number matches its month.", pay: { gem: 20 } },
     { id: "polish", e: "🧽", name: "A polished trophy", hint: "Rub one of your trophies back and forth until it shines.", pay: { gem: 20 } },
     { id: "newyear", e: "🎆", name: "New Year's Day", hint: "Visit on the first day of the year.", pay: { moon: 2 }, rare: true } ] },
+  { n: 5, from: "2027-01-01", items: [
+    { id: "highfive", e: "🙌", name: "Left, right, left, right", hint: "Her hands keep time. Take turns with them, one then the other, twice over. Quickly.", pay: { gem: 20 } },
+    { id: "warmglass", e: "🫧", name: "A warm hand on the glass", hint: "Rest your hand on the crystal ball and simply wait. Don't stir it, don't let go.", pay: { gem: 25 } },
+    { id: "apsis", e: "🌍", name: "Nearest the Sun, or farthest", hint: "Visit on the one day of the year the Earth swings closest to the Sun, or the one day it drifts farthest away.", pay: { moon: 3 }, rare: true },
+    { id: "shout", e: "📢", name: "No need to shout", hint: "Ask her something at the top of your voice. In writing.", pay: { gem: 15 } } ] },
 ];
 export const WEEK_SET_PAY = { moon: 2 };
 const opens = (w) => { const [y, m, d] = w.from.split("-").map(Number); return new Date(y, m - 1, d).getTime(); };
@@ -122,7 +127,7 @@ export function timedNow(at = new Date(), birth = "") {
 }
 /** Meteor shower peak nights (IMO calendar, the usual peak dates): Quadrantids, Lyrids, Eta Aquariids, Perseids, Orionids, Leonids, Geminids. */
 export const SHOWERS = [["Quadrantids", 1, 3], ["Lyrids", 4, 22], ["Eta Aquariids", 5, 6], ["Perseids", 8, 12], ["Orionids", 10, 21], ["Leonids", 11, 17], ["Geminids", 12, 13]];
-/** The week's extra timed finds open right now: meteor, solstice, midnight, pi, twins, newyear. Returns [[id, detail]]. */
+/** The week's extra timed finds open right now: meteor, solstice, midnight, pi, twins, newyear, apsis. Returns [[id, detail]]. */
 export function timedMore(at = new Date()) {
   const d = at instanceof Date ? at : new Date(at), M = d.getMonth() + 1, D = d.getDate(), out = [];
   const sh = SHOWERS.find(([, m, day]) => m === M && (D === day || D === day + 1)); if (sh) out.push(["meteor", sh[0]]);
@@ -131,8 +136,18 @@ export function timedMore(at = new Date()) {
   if ((M === 3 && D === 14) || ((d.getHours() % 12 || 12) === 3 && d.getMinutes() === 14)) out.push(["pi", ""]);
   if (M === D) out.push(["twins", `${M}/${D}`]);
   if (M === 1 && D === 1) out.push(["newyear", ""]);
+  const ap = apsisOn(d); if (ap) out.push(["apsis", ap]);
   return out;
 }
+/** Earth's perihelion or aphelion falling on this local day (real astronomy): "perihelion" | "aphelion" | null. Cached per day. */
+export function apsisOn(at = new Date()) {
+  const d = new Date(at), start = new Date(d.getFullYear(), d.getMonth(), d.getDate()), key = +start;
+  if (apsisOn.k === key) return apsisOn.v; let v = null;
+  try { const a = A.SearchPlanetApsis(A.Body.Earth, start); if (+a.time.date < key + 864e5) v = a.kind === A.ApsisKind.Pericenter ? "perihelion" : "aphelion"; } catch { /* out of range */ }
+  apsisOn.k = key; apsisOn.v = v; return v;
+}
+/** A question typed at the top of your voice: eight or more letters, every one of them a capital. */
+export const shouting = (q) => { const L = String(q || "").replace(/[^A-Za-z]/g, ""); return L.length >= 8 && L === L.toUpperCase(); };
 /** An Essence balance whose digits all match (111, 2222, …). */
 export const repdigit = (n) => Number.isInteger(n) && n >= 111 && /^(\d)\1+$/.test(String(n));
 /** Is the Moon new enough for the dark-night cat? (2% lit or less.) */
