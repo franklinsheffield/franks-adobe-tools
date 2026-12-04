@@ -3,6 +3,23 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
+import http from "node:http";
+
+// Stand-in for the Anthropic API (wrangler dev runs with ANTHROPIC_BASE_URL pointing here).
+const MOCK_PORT = Number(process.env.ORACLE_MOCK_PORT || 8798);
+const oracleCalls = [];
+const mock = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (c) => { body += c; });
+  req.on("end", () => {
+    oracleCalls.push({ url: req.url, headers: req.headers, body: JSON.parse(body || "{}") });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ id: "msg_mock", type: "message", role: "assistant", model: "claude-opus-5-5",
+      content: [{ type: "text", text: "The next scene is the interview, in about two minutes." }],
+      stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 120, output_tokens: 18 } }));
+  });
+});
+await new Promise((r) => mock.listen(MOCK_PORT, "127.0.0.1", r));
 
 const BASE = process.env.BASE || "http://127.0.0.1:8799";
 const room = "e2e" + Math.random().toString(36).slice(2, 10);
@@ -60,6 +77,22 @@ if (!got.length || got[0].name !== "Robin" || !got[0].text.includes("s***")) fai
 await fetch(`${BASE}/api/studio/${studio}/messages`, { method: "POST", headers: sh, body: JSON.stringify({ text: "Welcome Robin", name: "Frank" }) });
 const hostSeen = await guest.waitForFunction(() => document.querySelector(".chat-log").textContent.includes("Welcome Robin"), null, { timeout: 5000 }).then(() => true, () => false);
 if (!hostSeen) fail("host chat not shown to guest");
+// The Oracle answers a guest's @Oracle question in the chat.
+await guest.waitForTimeout(800); // guest chat rate limit
+await guest.fill(".chat-in", "@Oracle what scene is next?");
+await guest.click(".chat-send");
+const oracleSeen = await guest.waitForFunction(() => document.querySelector(".chat-log").textContent.includes("The next scene is the interview"), null, { timeout: 10000 }).then(() => true, () => false);
+if (!oracleSeen) fail("oracle answer not shown");
+const call = oracleCalls.find((c) => c.url.startsWith("/v1/messages"));
+if (!call) fail("oracle never called the API");
+else {
+  if (call.body.model !== "claude-opus-5-5") fail("oracle model " + call.body.model);
+  if (call.headers["x-api-key"] !== "test-key" && call.headers.authorization !== "Bearer test-key") fail("oracle api key not sent");
+  const prompt = JSON.stringify(call.body.messages);
+  if (!prompt.includes("Welcome Robin") || !prompt.includes("what scene is next?")) fail("oracle prompt missing chat context");
+}
+const oracleMsg = (await (await fetch(`${BASE}/api/studio/${studio}/messages?after=0`, { headers: sh })).json()).messages.find((m) => m.role === "oracle");
+if (!oracleMsg || oracleMsg.name !== "Oracle") fail("oracle message not stored for the host");
 // Chat-only page (for SRT/NDI guests) sees the same history.
 const chatOnly = await ctx.newPage();
 await chatOnly.goto(`${BASE}/g/${room}?chat=1&s=${studio}#${guestKey}`);
@@ -84,7 +117,7 @@ const removedJoin = await guest.evaluate(async ([s, r, k]) => new Promise((res) 
 }), [studio, room2, key2]);
 if (removedJoin) fail("removed guest could still join chat");
 
-// Receiver reload (Lab Live restart) -> guest reconnects automatically.
+// Receiver reload (Cast Spells restart) -> guest reconnects automatically.
 await receiver.reload();
 const again = await receiver.waitForFunction(() => { const v = document.getElementById("v"); return v.srcObject && v.videoWidth > 0; }, null, { timeout: 20000 }).then(() => true, () => false);
 if (!again) fail("no video after receiver reload");
@@ -101,4 +134,5 @@ if (!refused) fail("wrong key accepted");
 
 await guest.screenshot({ path: process.env.SHOT || "/tmp/lab-live-guest.png" });
 await browser.close();
-console.log(process.exitCode ? "E2E FAILED" : "E2E PASS: video+audio, status, tally, talkback, room chat (filter, host, chat-only, mute, remove), reconnect, wrong key refused");
+mock.close();
+console.log(process.exitCode ? "E2E FAILED" : "E2E PASS: video+audio, status, tally, talkback, room chat (filter, host, Oracle, chat-only, mute, remove), reconnect, wrong key refused");

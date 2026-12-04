@@ -1,6 +1,8 @@
-// Studio room chat: one Durable Object per Lab Live session.
+// Studio room chat: one Durable Object per Cast Spells session.
 // Guests chat over a WebSocket (their slot's guest key); the host reads and
 // posts over HTTP with the studio host key. Keeps the newest 200 messages.
+
+import { askOracle, costUsd, day, gate, oracleQuestion } from "./oracle.mjs";
 
 const MAX_KEEP = 200;
 const MAX_TEXT = 500;
@@ -29,8 +31,9 @@ function safeEqual(a, b) {
 }
 
 export class Studio {
-  constructor(state) {
+  constructor(state, env) {
     this.state = state;
+    this.env = env || {};
     this.lastPost = new Map();
   }
 
@@ -57,7 +60,36 @@ export class Studio {
     while (list.length > MAX_KEEP) list.shift();
     await this.state.storage.put({ messages: list, seq });
     this.broadcast({ type: "chat", message: msg });
+    if (entry.role !== "oracle") {
+      const q = oracleQuestion(entry.text);
+      if (q !== null) this.pendingOracle = this.runOracle(q, entry, list).catch(() => {});
+    }
     return msg;
+  }
+
+  async runOracle(question, entry, list) {
+    const state = (await this.state.storage.get("oracle")) || { lastAt: 0, spent: {} };
+    const verdict = gate(this.env, state);
+    if (!verdict.ok) {
+      if (verdict.reply) await this.add({ role: "oracle", name: "Oracle", text: verdict.reply });
+      return;
+    }
+    state.lastAt = Date.now();
+    await this.state.storage.put("oracle", state);
+    this.broadcast({ type: "oracle", thinking: true });
+    let text;
+    try {
+      const history = list.filter((m) => m.role !== "system").map((m) => ({ role: m.role, name: m.name, text: m.text }));
+      const answer = await askOracle(this.env, history.slice(0, -1), question, entry.name || entry.role);
+      text = answer.text;
+      const today = day();
+      const fresh = (await this.state.storage.get("oracle")) || state;
+      fresh.spent = { [today]: (fresh.spent?.[today] || 0) + costUsd(answer.usage) };
+      await this.state.storage.put("oracle", fresh);
+    } catch (e) {
+      text = "The Oracle lost the thread for a moment. Ask again.";
+    }
+    await this.add({ role: "oracle", name: "Oracle", text: String(text).slice(0, 1200) });
   }
 
   async fetch(request) {

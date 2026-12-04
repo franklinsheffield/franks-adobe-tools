@@ -1,14 +1,14 @@
-// Lab Live guest relay.
+// Cast Spells guest relay.
 //
 //  POST /api/room                 {room, guestKey, hostKey, name}  register a guest slot (first time only)
 //  POST /api/room/<id>/tally      {on}     X-Host-Key   guest sees LIVE / standby
 //  POST /api/room/<id>/talkback   {text}   X-Host-Key   message shown on the guest's screen
 //  GET  /api/room/<id>/status              X-Host-Key   {guest, receiver, guestName}
 //  GET  /g/<id>                   guest page (key in the #hash)
-//  GET  /r/<id>                   receiver page for the Lab Live browser source (host key in the #hash)
+//  GET  /r/<id>                   receiver page for the Cast Spells browser source (host key in the #hash)
 //  GET  /ws/<id>?role=guest|receiver&key=...   signaling WebSocket
 //
-// Studio room chat (one studio per Lab Live session, shared by all guests):
+// Studio room chat (one studio per Cast Spells session, shared by all guests):
 //  POST /api/studio                      {studio, hostKey, name}        register (first time only)
 //  POST /api/studio/<id>/guests          {room, guestKey, name} or {room, remove:true}  X-Host-Key   allow / remove a guest
 //  GET  /api/studio/<id>/messages?after=N                        X-Host-Key   host reads new messages
@@ -47,7 +47,7 @@ export default {
     const parts = url.pathname.split("/").filter(Boolean);
 
     if (url.pathname === "/" || url.pathname === "")
-      return new Response("Lab Live guest relay", { headers: { "content-type": "text/plain" } });
+      return new Response("Cast Spells guest relay", { headers: { "content-type": "text/plain" } });
     if (url.pathname === "/common.js")
       return new Response(COMMON_JS, { headers: { "content-type": "text/javascript", "cache-control": "no-store" } });
 
@@ -149,7 +149,7 @@ export class GuestRoom {
       const body = await request.json();
       const existing = await this.keys();
       if (existing) {
-        // Re-registering with the same keys is fine (Lab Live does it on every start).
+        // Re-registering with the same keys is fine (Cast Spells does it on every start).
         if (safeEqual(existing.guestKey, body.guestKey) && safeEqual(existing.hostKey, body.hostKey)) {
           await this.state.storage.put("keys", { ...existing, name: body.name || existing.name, studio: body.studio || existing.studio || "" });
           return json({ ok: true });

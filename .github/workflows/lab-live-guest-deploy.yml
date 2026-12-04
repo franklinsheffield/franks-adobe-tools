@@ -1,5 +1,5 @@
-# Tests and deploys the Lab Live guest relay (browser guest links for Lab Live).
-name: Lab Live guest relay deploy
+# Tests and deploys the Cast Spells guest relay (browser guest links for Cast Spells).
+name: Cast Spells guest relay deploy
 on:
   push:
     branches: [main]
@@ -15,6 +15,7 @@ jobs:
     defaults: { run: { working-directory: apps/lab-live-guest } }
     env:
       HAVE_SECRETS: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+      HAVE_ORACLE_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +26,7 @@ jobs:
         run: |
           npx playwright install --with-deps chromium >/dev/null
           npm install --no-save --no-audit --no-fund playwright@1.48.2
-          npx wrangler dev --port 8799 --ip 127.0.0.1 > wrangler.log 2>&1 &
+          npx wrangler dev --port 8799 --ip 127.0.0.1 --var ANTHROPIC_API_KEY:test-key --var ANTHROPIC_BASE_URL:http://127.0.0.1:8798 > wrangler.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8799/ >/dev/null && break; sleep 1; done
           BASE=http://127.0.0.1:8799 node tests/e2e.mjs
       - name: Deploy Worker
@@ -36,3 +37,10 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: apps/lab-live-guest
           wranglerVersion: "4.150.0"
+      - name: Oracle API key (only when the ANTHROPIC_API_KEY secret is set)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.HAVE_SECRETS == 'true' && env.HAVE_ORACLE_KEY == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ORACLE_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: printf '%s' "$ORACLE_KEY" | npx wrangler secret put ANTHROPIC_API_KEY
