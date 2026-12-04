@@ -54,7 +54,7 @@ export function robeFx(element) {
 // ---------------------------------------------------------------- avatars: face, eye and hands
 // eye: white, iris [3 stops], pupil {rx, ry} (or star), extra markings; hands: skin, edge, nail colours, nail size.
 export const AVATAR_LOOK = {
-  classic: { face: ["#FFE7A0", "#E9B947", "#8C5E17"], white: "#FFF6EA", iris: ["#FFB3E2", "#FF4FB3", "#B8157A"], pupil: [2.6, 10], hands: { skin: "#3a2a5c", edge: "#E2B04A", nail: "#FF4FB3", nailR: 1 } },
+  classic: { face: ["#EBD9FF", "#A87BE6", "#3A1A6E"], white: "#FFF6EA", iris: ["#FFB3E2", "#FF4FB3", "#B8157A"], pupil: [2.6, 10], hands: { skin: "#3a2a5c", edge: "#E2B04A", nail: "#FF4FB3", nailR: 1 } },
   cat: { face: ["#FFE7A0", "#E9B947", "#8C5E17"], white: "#FFF0A8", iris: ["#e8ffb0", "#8fd14f", "#2f6e12"], pupil: [1.4, 12.5], hands: { skin: "#1d1426", edge: "#FF8FC8", nail: "#ffffff", nailR: 1.7 },
     eye: `<path d="M150 170 L120 166 M150 176 L118 178 M250 170 L280 166 M250 176 L282 178" stroke="#1a0b06" stroke-width="2" stroke-linecap="round"/>`, handFx: "claws" },
   horned: { face: ["#ffb08a", "#c84a1c", "#5a1208"], white: "#FFE0C0", iris: ["#ffe08a", "#ff6a1a", "#8a1a08"], pupil: [11, 2.4], hands: { skin: "#5a1020", edge: "#ff8a3d", nail: "#1a0505", nailR: 1.8 },

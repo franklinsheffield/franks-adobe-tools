@@ -148,6 +148,7 @@ const RENAME = [
 const G = (mid1, mid2, win, lose) => ({ mid: [mid1, mid2], win: [win], lose: [lose] });
 
 export const scriptorium = {
+  monocle: (p) => ({ glass: inkOf(p.ink).iris[1] }), // pointed-arch reading stone
   id: "scriptorium", name: "Archivist Wren", house: "The Scriptorium", emoji: "🪶", accent: "#E8483B",
   channelIds: ["1575977195048927232", "1576066730986574006", "1576066733381386383"], // #🪶-scriptorium; then its Wing (Frank 2026-11-28): #🪶-scriptorium-common, Scriptorium Wing Voice. The game channel stays first (Play cards post there)
   readings: false, rooms: ["inscriptions", "cipherdesk", "blackchamber", "illuminator", "bombe", "forgery", "decoder", "memory", "timeline", "grimoire", "possession", "fate"], daily: "decoder",
