@@ -10,7 +10,7 @@ const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) |
 
 export const VOICES = {
   oracle: {
-    id: "oracle", emoji: "🔮", host: "The Oracle", house: "The Oracle Chamber", short: "Oracle", color: 0xff4fb3,
+    id: "oracle", emoji: "🔮", host: "Oracle Iris", house: "The Oracle Chamber", short: "Oracle", color: 0xff4fb3,
     open: ["*The Oracle's eye turns toward {title}.*", "*The crystal clouds, then clears: {title}.*", "*You asked, and the veil thins. {title}.*"],
     line: (t) => `✧ ${t}`,
     close: ["The rest the cards will show you in time. {next}", "Seek, and it is found. {next}"],

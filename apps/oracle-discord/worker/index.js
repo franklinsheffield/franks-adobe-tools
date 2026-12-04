@@ -94,7 +94,7 @@ export default {
       }
       if (id === "oracle:chamber") {
         if (env.ACTIVITY_READY === "true") return json({ type: 12 }); // launch the Oracle Chamber Activity
-        return say("✨ The Oracle Chamber is still being built. For now, the Oracle reads for you right here: press **Another reading**.");
+        return say("✨ The Scholar's Path is still being built. For now, the Oracle reads for you right here: press **Another reading**.");
       }
       if (/^birth(go|fix):/.test(id)) { // the accuracy warning's two buttons
         const m = await pendingBirth(env, id.split(":")[1]);

@@ -138,6 +138,7 @@ body[data-house="scriptorium"] [data-gesture="swatL"] .o-handL .hg-page,body[dat
 
 /** Swap the Oracle's name for Wren's in any line or menu. Rank names (Oracle-touched) and /oracle stay. */
 const RENAME = [
+  [/\bORACLE IRIS\b/g, "ARCHIVIST WREN"], [/\bOracle Iris's\b/g, "Archivist Wren's"], [/\bOracle Iris\b/g, "Archivist Wren"],
   [/\bThe Oracle Chamber\b/g, "The Scriptorium"], [/\bthe Oracle Chamber\b/g, "the Scriptorium"], [/\bOracle Chamber\b/g, "Scriptorium"],
   [/\bTHE ORACLE\b/g, "ARCHIVIST WREN"], [/\b[Tt]he Oracle's\b/g, "Archivist Wren's"], [/\b[Tt]he Oracle\b/g, "Archivist Wren"],
   [/\bEnter the Chamber\b/g, "Enter the Scriptorium"], [/\b[Tt]he Chamber\b/g, (m) => (m[0] === "T" ? "The Scriptorium" : "the Scriptorium")],

@@ -5,11 +5,11 @@ import { greeting, askLine } from "./voice.js";
 export const ORACLE_COLOR = 0x2E1E68;
 export const command = {
   name: "oracle",
-  description: "Visit the Science is Magic Oracle: choose a system, give your details, receive your reading",
+  description: "Visit Oracle Iris on The Scholar's Path: choose a system, give your details, get your reading",
 };
 
 export const portraitUrl = (env) => (env.PUBLIC_URL || "https://science-is-magic-oracle.science-is-magic.workers.dev") + "/oracle.png";
-export const author = (env) => ({ name: "The Oracle", icon_url: portraitUrl(env) });
+export const author = (env) => ({ name: "Oracle Iris", icon_url: portraitUrl(env) });
 
 /** Buttons shown under a reading (and on the menu card). */
 export function readingButtons() {

@@ -31,7 +31,7 @@ export const HOUSE_BOOKS = {
         "If a stray token from another House rolls out of my crystal ball, I send it home. I have never visited those Houses myself. Never.",
       ] },
     ],
-    sign: "The Oracle. <i>I have never set foot in a laboratory. Or an observatory. Or a parlour. Or a library. Why do you ask?</i>",
+    sign: "Oracle Iris. <i>I have never set foot in a laboratory. Or an observatory. Or a parlour. Or a library. Why do you ask?</i>",
     lines: { open: ["The stars keep notes, {name}. So should you.", "Study first, {name}. The cards are kinder to the prepared."], pick: ["{game}. Read slowly. The page will wait."] },
   },
   alchemist: {

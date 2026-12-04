@@ -163,6 +163,7 @@ body[data-house="parlour"] [data-gesture^="swat"] .hg-smoke circle{animation:rk-
 
 /** Swap the Oracle's name for Madame Rook's in any line or menu. Rank names (Oracle-touched) and /oracle stay. */
 const RENAME = [
+  [/\bORACLE IRIS\b/g, "MADAME ROOK"], [/\bOracle Iris's\b/g, "Madame Rook's"], [/\bOracle Iris\b/g, "Madame Rook"],
   [/\bThe Oracle Chamber\b/g, "The Séance Parlour"], [/\bthe Oracle Chamber\b/g, "the Séance Parlour"], [/\bOracle Chamber\b/g, "Séance Parlour"],
   [/\bTHE ORACLE\b/g, "MADAME ROOK"], [/\b[Tt]he Oracle's\b/g, "Madame Rook's"], [/\b[Tt]he Oracle\b/g, "Madame Rook"],
   [/\bEnter the Chamber\b/g, "Enter the Parlour"], [/\b[Tt]he Chamber\b/g, (m) => (m[0] === "T" ? "The Parlour" : "the Parlour")],

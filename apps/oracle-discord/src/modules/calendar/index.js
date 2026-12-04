@@ -50,7 +50,7 @@ export function readingEmbeds(d) {
     description: `🌽 **${d.m.tz}** (${d.meaning}) · Haab' **${d.m.haabName}** · Long Count **${d.m.lc}**\n🏺 **${d.e.name}**, season of ${d.e.season} · Coptic ${d.c.text}\n🔥 **${d.nf.f.name}** ${days(d.nf.jdn - d.j)} (${E.fmt(d.nf.jdn)})`,
     fields: [
       { name: `🌘 Next eclipse: ${E.eclipseName(e)}`, value: `${E.fmt(e.jdn, true)}, ${days(e.jdn - d.j)}.${e.type === "solar" && e.lat != null ? ` Greatest eclipse near ${Math.abs(Math.round(e.lat))}°${e.lat < 0 ? "S" : "N"} ${E.lonText(e.lon)}.` : " Seen from the whole night side of Earth."} One Saros (6,585⅓ days) later it returns on ${E.fmt(d.saros.jdn)}.` },
-      { name: "🗓️ Play it", value: "Turn these wheels yourself, predict festivals and eclipses, and try the ☀️ Daily Sky in **Calendar Keeper**: run `/oracle` and open the Oracle Chamber." },
+      { name: "🗓️ Play it", value: "Turn these wheels yourself, predict festivals and eclipses, and try the ☀️ Daily Sky in **Calendar Keeper**: run `/oracle` and open The Scholar's Path." },
     ],
     image: { url: "attachment://calendar.png" }, footer: { text: "Science is Magic · Maya GMT correlation 584283 · eclipses from Astronomy Engine" },
   }];

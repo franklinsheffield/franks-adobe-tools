@@ -101,7 +101,7 @@ export function tally(g, you = "me") {
 // ---- the Oracle's play ----
 // Oracle opponents. Each plays a different style and has its own lines (room.js) and a first-win Essence prize.
 export const PERSONAS = {
-  seer: { key: "seer", name: "The Oracle", emoji: "🔮", style: "Plays a steady, balanced game.", prize: 0 },
+  seer: { key: "seer", name: "Oracle Iris", emoji: "🔮", style: "Plays a steady, balanced game.", prize: 0 },
   magpie: { key: "magpie", name: "Magpie", emoji: "🐦‍⬛", style: "Grabs almost every discard and adds to every set it can.", prize: 15 },
   hoarder: { key: "hoarder", name: "Hoarder", emoji: "💰", style: "Keeps the brightest stars and throws away the dim ones.", prize: 15 },
   trickster: { key: "trickster", name: "Trickster", emoji: "🃏", style: "Hides its sets until it can go out at once, and throws bait.", prize: 20 },

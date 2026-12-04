@@ -166,6 +166,7 @@ body[data-house="observatory"] [data-gesture="swatL"] .o-handL .hg-comet,body[da
 
 /** Swap the Oracle's name for Altair's in any line or menu. Rank names (Oracle-touched) and /oracle stay. */
 const RENAME = [
+  [/\bORACLE IRIS\b/g, "KEEPER ALTAIR"], [/\bOracle Iris's\b/g, "Keeper Altair's"], [/\bOracle Iris\b/g, "Keeper Altair"],
   [/\bThe Oracle Chamber\b/g, "The Observatory"], [/\bthe Oracle Chamber\b/g, "the Observatory"], [/\bOracle Chamber\b/g, "Observatory"],
   [/\bTHE ORACLE\b/g, "KEEPER ALTAIR"], [/\b[Tt]he Oracle's\b/g, "Keeper Altair's"], [/\b[Tt]he Oracle\b/g, "Keeper Altair"],
   [/\bEnter the Chamber\b/g, "Enter the Observatory"], [/\b[Tt]he Chamber\b/g, (m) => (m[0] === "T" ? "The Observatory" : "the Observatory")],

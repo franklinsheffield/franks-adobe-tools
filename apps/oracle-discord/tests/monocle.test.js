@@ -50,3 +50,11 @@ test("Vell's goggle and Altair's eyepiece are replaced by their monocles", () =>
   assert.ok(!A.includes('class="hv-goggle"') && A.includes("monocle: (p)"));
   assert.ok(!O.includes('class="ha-piece"') && O.includes("monocle: (p)"));
 });
+
+test("rename: the game is The Scholar's Path, the Oracle's host is Oracle Iris, other Houses rename her", async () => {
+  const { HOSTS } = await import("../activity/src/hosts/index.js");
+  const html = readFileSync(new URL("../activity/src/index.html", import.meta.url), "utf8");
+  assert.ok(html.includes("<title>The Scholar's Path</title>") && html.includes("ORACLE IRIS"));
+  assert.equal(HOSTS.find((h) => h.id === "oracle").name, "Oracle Iris");
+  for (const h of HOSTS.filter((x) => x.rename)) assert.equal(h.rename("Ask Oracle Iris."), `Ask ${h.name}.`);
+});

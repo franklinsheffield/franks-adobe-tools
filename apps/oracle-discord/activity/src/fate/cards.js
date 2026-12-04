@@ -12,7 +12,7 @@ export const HOUSES = {
   observatory: { id: "observatory", name: "Observatory", host: "Keeper Altair", emoji: "🔭", color: "#8FB8FF", trick: "predict", hazards: ["Glare", "Cold"] },
   parlour: { id: "parlour", name: "Séance Parlour", host: "Madame Rook", emoji: "🕯️", color: "#C3A6FF", trick: "expose", hazards: ["Panic", "Exposure"] },
   scriptorium: { id: "scriptorium", name: "Scriptorium", host: "Archivist Wren", emoji: "🪶", color: "#E8483B", trick: "seal", hazards: ["Poison", "Fire"] },
-  oracle: { id: "oracle", name: "Oracle", host: "The Oracle", emoji: "🔮", color: "#FF4FB3", trick: "omen", hazards: ["Vapours", "Omen"] },
+  oracle: { id: "oracle", name: "Oracle", host: "Oracle Iris", emoji: "🔮", color: "#FF4FB3", trick: "omen", hazards: ["Vapours", "Omen"] },
 };
 export const HOUSE_IDS = Object.keys(HOUSES);
 

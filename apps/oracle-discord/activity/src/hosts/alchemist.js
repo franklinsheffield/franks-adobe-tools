@@ -122,6 +122,7 @@ function paint(svg, prog, id = "t") {
 
 /** Swap the Oracle's name for Vell's in any line or menu. Rank names (Oracle-touched) and /oracle stay. */
 const RENAME = [
+  [/\bORACLE IRIS\b/g, "MAGISTER VELL"], [/\bOracle Iris's\b/g, "Magister Vell's"], [/\bOracle Iris\b/g, "Magister Vell"],
   [/\bThe Oracle Chamber\b/g, "The Alchemist's House"], [/\bthe Oracle Chamber\b/g, "the Alchemist's House"], [/\bOracle Chamber\b/g, "Alchemist's House"],
   [/\bTHE ORACLE\b/g, "MAGISTER VELL"], [/\b[Tt]he Oracle's\b/g, "Magister Vell's"], [/\b[Tt]he Oracle\b/g, "Magister Vell"],
   [/\bEnter the Chamber\b/g, "Enter the House"], [/\b[Tt]he Chamber\b/g, (m) => (m[0] === "T" ? "The House" : "the House")],
