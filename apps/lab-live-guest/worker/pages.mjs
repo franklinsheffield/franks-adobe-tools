@@ -90,7 +90,9 @@ export const isPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.u
 `;
 
 const STYLE = `
-  :root { color-scheme: dark; --line: rgba(255,255,255,.28); --glow: #7cc8ff; }
+  :root { color-scheme: dark; --line: rgba(255,255,255,.28); --glow: #7cc8ff; --neon: #6e7bff; }
+  h1, #chat h2, #controls h2 { color: var(--neon); text-shadow: 0 0 12px rgba(110,123,255,.7); letter-spacing: .04em; }
+  button.on, button:focus-visible { border-color: var(--glow); box-shadow: 0 0 12px var(--glow); outline: none; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #000; color: #f2f2f2; font: 15px/1.4 -apple-system, system-ui, "Segoe UI", sans-serif; }
 `;
