@@ -49,6 +49,7 @@ float4 mainImage(VertData v_in) : TARGET
     if (abs(su) > 1.0 || abs(sv) > 1.0)
         return float4(lerp(src.rgb, float3(0.0, 0.0, 0.0), amt), lerp(src.a, 1.0, amt));
     float2 suv = float2(su, sv) * 0.5 + 0.5;
+    suv = lab_fwd(suv);      // Motion: Drift/Spin move the lines and mask inside a still tube
     float2 px = suv * sz;
 
     // convergence error: red and blue beams land a little off

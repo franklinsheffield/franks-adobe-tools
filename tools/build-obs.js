@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const { execFileSync } = require("child_process");
 const ROOT = path.resolve(__dirname, ".."), OBS = path.join(ROOT, "obs"), SRC = path.join(OBS, "src");
-const VERSION = "1.1.1";
+const VERSION = "1.3.0";
 const P = require(path.join(SRC, "params.js"));
 
 function shaderText(t) {
@@ -18,7 +18,22 @@ function shaderText(t) {
   return `// ${T.name} ${VERSION} for OBS (obs-shaderfilter by Exeldro). Lab suite, ${T.code}.\n` +
     `// ${T.blurb}\n` +
     `// Made by tools/build-obs.js from obs/src: edit those, not this file.\n\n` +
-    P.uniformBlock(t) + "\n\n" + body;
+    P.uniformBlock(t) + "\n\n" + MOTION_PRE + "\n" + withMotion(body, T.file) + "\n" +
+    (T.motionInBody ? MOTION_ENTRY.replace("v2.uv = lab_fwd(uv - j);", "v2.uv = uv - j;   // this tool moves its own pattern (lab_fwd in the body)") : MOTION_ENTRY);
+}
+
+// 1.3 Motion: obs/src/motion.hlsl wraps every effect body (see the notes at its top)
+const MOTION_SRC = fs.readFileSync(path.join(SRC, "motion.hlsl"), "utf8").split("//@ENTRY@");
+const MOTION_PRE = MOTION_SRC[0], MOTION_ENTRY = MOTION_SRC[1];
+function withMotion(body, name) {
+  const need = (re, what) => { if (!re.test(body)) throw new Error(name + ": no " + what); };
+  need(/float4 mainImage\(VertData v_in\) : TARGET/, "mainImage");
+  need(/float lab_hash\(float2 p\)\s*\{/, "lab_hash");
+  return body
+    .replace("float4 mainImage(VertData v_in) : TARGET", "float4 lab_effect(VertData v_in)")
+    .replace(/float lab_hash\(float2 p\)\s*\{/, "float lab_hash(float2 p)\n{\n    p += lab_seed_off();")
+    .replace(/\belapsed_time\b/g, "lab_time()")
+    .replace(/image\.Sample\(textureSampler,\s*/g, "lab_img(");
 }
 
 function build() {
@@ -34,7 +49,7 @@ function build() {
   const data = { VERSION, TOOLS: tools, LOOKS: P.buildLooks(ROOT), SHADERS: shaders, ICONS: {} };
   for (const [k, T] of Object.entries(P.TOOLS)) data.ICONS[k] = icon(T.icon || { scanline: "crt-phaser.png", halo: "mobglow.png" }[k]);
   const css = fs.readFileSync(path.join(ROOT, "ae/console/css/console.css"), "utf8") + "\n" + fs.readFileSync(path.join(SRC, "dock.css"), "utf8");
-  const js = fs.readFileSync(path.join(SRC, "obsws.js"), "utf8") + "\n" + fs.readFileSync(path.join(SRC, "dock.js"), "utf8");
+  const js = ["obsws.js", "motion.js", "dock.js"].map((f) => fs.readFileSync(path.join(SRC, f), "utf8")).join("\n");
   let html = fs.readFileSync(path.join(SRC, "dock.html"), "utf8");
   const put = (mark, s) => { const i = html.indexOf(mark); if (i < 0) throw new Error("missing " + mark); html = html.slice(0, i) + s + html.slice(i + mark.length); };
   put("/*@CSS@*/", css);

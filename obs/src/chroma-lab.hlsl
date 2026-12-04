@@ -25,10 +25,12 @@ float lab_blur(float2 px, float r)
     if (r < 0.75) return lab_lum(px);
     float s = lab_lum(px) * 0.2;
     float w = 0.2;
+    bool fast = lab_quality == 0;          // Fast: 5 taps instead of 13
     for (int i = 0; i < 12; i++) {
-        float a = float(i) * 0.5235988 + (i >= 4 ? 0.2617994 : 0.0);
-        float d = i < 4 ? r * 0.45 : r;
-        float k = i < 4 ? 0.12 : 0.04;
+        if (fast && i >= 4) break;
+        float a = float(i) * (fast ? 1.5707963 : 0.5235988) + (i >= 4 ? 0.2617994 : (fast ? 0.7853982 : 0.0));
+        float d = fast ? r * 0.7 : (i < 4 ? r * 0.45 : r);
+        float k = fast ? 0.2 : (i < 4 ? 0.12 : 0.04);
         s += lab_lum(px + float2(cos(a), sin(a)) * d) * k;
         w += k;
     }

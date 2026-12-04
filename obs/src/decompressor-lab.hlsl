@@ -122,16 +122,21 @@ float3 lab_jpeg(float2 q)
         }
         for (int i = 0; i < 64; i++) B[i] = T[i];
     }
-    // forward DCT, rows then columns, quantise
+    // forward DCT, rows then columns, quantise. Quality: Fast keeps the lowest 4x4
+    // frequencies, Balanced 6x6, High all 8x8 (low JPEG qualities zero the top ones anyway)
+    int nk = lab_quality == 0 ? 4 : (lab_quality == 1 ? 6 : 8);
     for (int y = 0; y < 8; y++) {
         for (int u = 0; u < 8; u++) {
+            if (u >= nk) break;
             float3 s = float3(0.0, 0.0, 0.0);
             for (int x = 0; x < 8; x++) s += (B[y * 8 + x] - 128.0) * CS[x * 8 + u];
             T[y * 8 + u] = s;
         }
     }
     for (int v = 0; v < 8; v++) {
+        if (v >= nk) break;
         for (int u = 0; u < 8; u++) {
+            if (u >= nk) break;
             float3 s = float3(0.0, 0.0, 0.0);
             for (int y = 0; y < 8; y++) s += T[y * 8 + u] * CS[y * 8 + v];
             float3 qq = float3(QY[v * 8 + u], QC[v * 8 + u], QC[v * 8 + u]);
@@ -143,8 +148,12 @@ float3 lab_jpeg(float2 q)
     int py0 = int(loc.y);
     float3 o = float3(0.0, 0.0, 0.0);
     for (int v = 0; v < 8; v++) {
+        if (v >= nk) break;
         float3 r = float3(0.0, 0.0, 0.0);
-        for (int u = 0; u < 8; u++) r += B[v * 8 + u] * CS[px0 * 8 + u];
+        for (int u = 0; u < 8; u++) {
+            if (u >= nk) break;
+            r += B[v * 8 + u] * CS[px0 * 8 + u];
+        }
         o += r * CS[py0 * 8 + v];
     }
     float3 c = saturate(lab_rgb(o + 128.0));
@@ -167,7 +176,8 @@ float4 lab_sort(float2 q, float ref)
     float l0 = lab_luma(c0);
     if (l0 < lo || l0 > hi) return float4(c0, 0.0);
     float maxRun = max(2.0, sort_length / 100.0 * len);
-    float st = max(1.0, floor(maxRun / 48.0));
+    int nst = lab_quality == 0 ? 16 : (lab_quality == 1 ? 32 : 48);
+    float st = max(1.0, floor(maxRun / float(nst)));
     float3 dark = c0;
     float3 bright = c0;
     float ld = l0;
@@ -175,6 +185,7 @@ float4 lab_sort(float2 q, float ref)
     float a = 0.0;
     float b = 0.0;
     for (int i = 1; i <= 48; i++) {
+        if (i > nst) break;
         float t = float(i) * st;
         float2 p = q - dir * t;
         if (t > maxRun || p.x < 0.0 || p.y < 0.0) break;
@@ -186,6 +197,7 @@ float4 lab_sort(float2 q, float ref)
         if (l > lb) { lb = l; bright = c; }
     }
     for (int i = 1; i <= 48; i++) {
+        if (i > nst) break;
         float t = float(i) * st;
         float2 p = q + dir * t;
         if (a + t > maxRun || p.x >= uv_size.x || p.y >= uv_size.y) break;
