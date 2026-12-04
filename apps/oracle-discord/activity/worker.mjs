@@ -13,11 +13,14 @@
 //   POST /api/pass  Bearer <access_token> { item, guildId } -> { ok, until, progress }  (buy a pass, e.g. Pixel Scape, with Essence)
 //   GET  /api/board-want  Bearer <access_token> -> { game }  (the game picked in the forum, opened once in #board-room; then forgotten)
 //   GET  /api/forum-game?channel=<thread id>  Bearer <access_token> -> { game }  (the ♟-board-room-games post the Activity was launched from)
+//   GET  /api/gateway  -> { connected, ready, messageContent }  (wakes the bot's Gateway listener: Essence gifts by text, gateway.mjs)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
 import { Tables, tableRoute } from "./tables.mjs";
 export { Tables };
+import { Gateway, useCredit } from "./gateway.mjs";
+export { Gateway };
 import { settleBoost } from "./src/boost.js";
 import { partyKey, addToParty, partyView } from "./src/starparty/shared.js";
 import { grantFor, rolesWanted, rolesDiff } from "./src/levels.js";
@@ -180,6 +183,7 @@ export async function walletCredits(env, userId, fetchImpl = fetch) {
   return items;
 }
 /** Staff and the Trial runner pay Essence in: each key is paid once (a repeat with the same key changes nothing). */
+useCredit(grantCredit);   // the Gateway listener pays typed gifts through the same wallet
 export async function grantCredit(env, g) {
   if (!validGrant(g)) return { ok: false, error: "bad grant" };
   const k = "credits:" + g.userId, doc = (await env.PROFILES.get(k, "json")) || { items: {} };
@@ -421,10 +425,14 @@ export default {
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       return json(await sharePage(env, me, await req.json().catch(() => ({}))));
     }
+    if (path === "/api/gateway") return env.GATEWAY ? env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status") : json({ error: "no gateway" }, 503);
     if (path === "/api/tables") return tableRoute(req, env, url);
     if (path === "/api/health") return json({ ok: true, signIn: !!env.DISCORD_CLIENT_SECRET, profiles: !!env.PROFILES, tables: !!env.TABLES });
     return env.ASSETS.fetch(req);
   },
-  // Daily (wrangler.toml [triggers]): end Essence passes that ran out.
-  async scheduled(_ev, env, ctx) { ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o)))); },
+  // Crons (wrangler.toml [triggers]): daily, end Essence passes that ran out; every 10 minutes, make sure the Gateway listener is up.
+  async scheduled(ev, env, ctx) {
+    if (env.GATEWAY) ctx.waitUntil(env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status").catch(() => null));
+    if (!ev || !ev.cron || ev.cron === "17 13 * * *") ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o))));
+  },
 };
