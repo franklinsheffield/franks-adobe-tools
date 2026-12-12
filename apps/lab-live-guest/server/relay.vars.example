@@ -1,0 +1,8 @@
+# Copy to server/relay.vars on the droplet (not committed). Read by the relay container.
+# Frank adds ANTHROPIC_API_KEY himself (Oracle in room chat). Leave it empty to run rooms without the Oracle.
+ANTHROPIC_API_KEY=
+# Optional: YouTube live chat for the comments feed.
+YOUTUBE_API_KEY=
+# Must match TURN_SECRET in server/.env.
+TURN_SECRET=
+TURN_HOST=castrooms.stratnavmarketing.com

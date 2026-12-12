@@ -1,0 +1,56 @@
+# castrooms: Cast Spells recording rooms on the StratNav droplet.
+# Rooms only (guest links, waiting room, room chat, Team Inputs, Oracle). No live streaming here:
+# guest video goes browser -> Cast Spells directly; coturn relays it only when a network blocks that.
+name: castrooms
+services:
+  relay:
+    build: { context: .., dockerfile: server/Dockerfile }
+    restart: unless-stopped
+    volumes:
+      - relay-data:/data
+      - ./relay.vars:/app/.dev.vars:ro
+    expose: ["8787"]
+    mem_limit: 512m
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [relay]
+
+  turn:
+    image: coturn/coturn:4.7
+    restart: unless-stopped
+    network_mode: host   # TURN needs the real public IP and its UDP relay range
+    command:
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --realm=${DOMAIN}
+      - --fingerprint
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --total-quota=60          # whole server: at most 60 relayed sessions
+      - --user-quota=12
+      - --max-bps=1500000         # per session cap (about 1.5 Mbit/s each way) to protect the droplet's transfer
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --no-multicast-peers
+      - --log-file=stdout
+    mem_limit: 256m
+
+volumes:
+  relay-data:
+  caddy-data:
+  caddy-config:

@@ -10,8 +10,12 @@ Cloudflare Worker behind Cast Spells' **Team Inputs > Browser link** slots
 - `/api/room...`: register a slot, tally, talkback, status (host key required).
 
 Only connection setup, tally and talkback pass through the Worker. Video and audio go
-directly between the guest's browser and Cast Spells (STUN only for now; networks that
-block direct connections will need a TURN server added to `ICE` in `worker/pages.mjs`).
+directly between the guest's browser and Cast Spells. Pages get their ICE servers from
+`/api/ice`: public STUN by default, plus a coturn TURN server with time-limited credentials when
+`TURN_SECRET` and `TURN_HOST` are set (the self-hosted castrooms setup, see `server/README.md`).
+
+Self-hosted copy for recording rooms: `server/` (Docker: relay + Caddy + coturn) on the
+StratNav droplet at `https://castrooms.stratnavmarketing.com`. See `server/README.md`.
 
 Deployed by `.github/workflows/lab-live-guest-deploy.yml` on `main` to
 `https://lab-live-guest.science-is-magic.workers.dev` (same Cloudflare account and
