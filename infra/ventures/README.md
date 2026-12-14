@@ -3,7 +3,7 @@
 Frank approved 2026-12-14 (thread "Move services onto the Ventures server"). Plan: `/mnt/project-files/ventures-server/migration-plan.md`.
 
 - One compose stack per service under `/opt/stratnav/ventures/<svc>` on sn-main. Every cutover also gets a line in `/opt/stratnav/CUTOVER.md`.
-- HTTPS comes from sn-main's existing Traefik (Let's Encrypt) on 80/443. No stack opens a port. Each `.env` sets `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` and `TRAEFIK_CERTRESOLVER` (the same values castrooms uses).
+- HTTPS comes from sn-main's Coolify proxy (Traefik v3.8, container `coolify-proxy`) on 80/443: network `coolify`, entrypoint `https`, certresolver `letsencrypt` (checked 2026-12-14). No stack opens a port.
 - Secrets go in each stack's `.env` (chmod 600) and in Bitwarden. Frank pastes keys himself.
 - The Cloudflare Workers stay up as the fallback until each service is verified.
 - RAM budget for the Ventures group is about 1.1 GB: dl 64, oracle + houses 384, terrain 128, runner 256, charter 256.

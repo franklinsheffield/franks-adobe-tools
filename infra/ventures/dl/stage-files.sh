@@ -18,5 +18,5 @@ P1="$PF/asset-packs/prototype-01"; P2="$PF/asset-packs/prototype-02"
 (zip -qj -X "$OUT/assets/dithers-lab-textures-01.zip" "$P1"/halftone-textures/*.png "$P1"/grain-tiles/*.png "$P1/README.md")
 (cd "$P2" && zip -qr -X "$OUT/assets/lab-models-02.zip" models previews README.md)
 # apps/Lab-Studio-Mac.zip and apps/Pixel-Scape-Mac.zip are built on Frank's Mac and copied there.
-(cd "$OUT" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS.tmp && mv SHA256SUMS.tmp SHA256SUMS)
+T=$(mktemp); (cd "$OUT" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > "$T") && mv "$T" "$OUT/SHA256SUMS"
 ls -la "$OUT"/*
