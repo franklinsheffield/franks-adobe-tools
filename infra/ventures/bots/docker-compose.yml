@@ -3,11 +3,12 @@
 name: ventures-bots
 services:
   oracle:
-    build: { context: ./src, dockerfile: ../Dockerfile.worker, args: { APP: oracle-discord } }
+    # router + oracle bot + Oracle Chamber backend (Houses: tables, daily, Essence, gateway) sharing one KV
+    build: { context: ./src, dockerfile: ../Dockerfile.oracle }
     restart: unless-stopped
     volumes: [oracle-data:/data, ./oracle.vars:/app/.dev.vars:ro]
     expose: ["8787"]
-    mem_limit: 128m
+    mem_limit: 384m
     networks: [traefik, internal]
     labels:
       - traefik.enable=true
@@ -15,8 +16,11 @@ services:
       - traefik.http.routers.ventures-oracle.rule=Host(`${DOMAIN}`) && PathPrefix(`/oracle`)
       - traefik.http.routers.ventures-oracle.entrypoints=${TRAEFIK_ENTRYPOINT}
       - traefik.http.routers.ventures-oracle.tls.certresolver=${TRAEFIK_CERTRESOLVER}
-      - traefik.http.routers.ventures-oracle.middlewares=ventures-oracle-strip
-      - traefik.http.middlewares.ventures-oracle-strip.stripprefix.prefixes=/oracle
+      - traefik.http.routers.ventures-oracle.service=ventures-oracle
+      - traefik.http.routers.ventures-houses.rule=Host(`${HOUSES_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/.proxy/api`))
+      - traefik.http.routers.ventures-houses.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.ventures-houses.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.routers.ventures-houses.service=ventures-oracle
       - traefik.http.services.ventures-oracle.loadbalancer.server.port=8787
 
   terrain:

@@ -63,6 +63,23 @@ export async function sweep(now = Date.now(), fetchImpl = fetch) {
   return late.length;
 }
 
+// ---- Oracle Chamber crons (wrangler's local runtime doesn't fire [triggers]) ----------------------------
+export function cronsDue(prev, now) {   // the Cloudflare crons: "*/10 * * * *" and "17 13 * * *" (UTC)
+  const out = [], tick = (ms) => Math.floor(ms / 60000);
+  for (let m = tick(prev) + 1; m <= tick(now); m++) {
+    const d = new Date(m * 60000);
+    if (d.getUTCMinutes() % 10 === 0) out.push('*/10 * * * *');
+    if (d.getUTCHours() === 13 && d.getUTCMinutes() === 17) out.push('17 13 * * *');
+  }
+  return [...new Set(out)];
+}
+async function fireCrons(prev, now, fetchImpl = fetch) {
+  for (const cron of cronsDue(prev, now)) {
+    const r = await fetchImpl(E.CRON_URL + '?cron=' + encodeURIComponent(cron), { method: 'POST', headers: { authorization: 'Bearer ' + E.CRON_KEY } }).catch(e => ({ status: e.message }));
+    if (r.status !== 200) console.error('cron', cron, r.status);
+  }
+}
+
 // ---- HTTP --------------------------------------------------------------------------------------------
 function send(res, code, body) { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(body == null ? '' : JSON.stringify(body)); }
 async function json(req) { let s = ''; for await (const c of req) { s += c; if (s.length > 16384) throw new Error('big'); } return s ? JSON.parse(s) : {}; }
@@ -105,5 +122,6 @@ export const server = createServer(async (req, res) => {
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   for (const k of ['JOB_KEY', 'HELPER_KEY']) if (!E[k]) { console.error(k + ' is required'); process.exit(1); }
   setInterval(() => sweep().catch(e => console.error('sweep', e.message)), 30000);
+  if (E.CRON_URL && E.CRON_KEY) { let last = Date.now(); setInterval(() => { const now = Date.now(); fireCrons(last, now); last = now; }, 20000); }
   server.listen(PORT, () => console.log('ventures runner on :' + PORT));
 }

@@ -37,3 +37,12 @@ test('http: keys are enforced and helper long-poll gets a queued job', async () 
     assert.equal((await fetch(base + '/helper/done/' + got.id, { method: 'POST', headers: { authorization: 'Bearer hk' } })).status, 200);
   } finally { server.close(); }
 });
+
+test('cron schedule matches the Cloudflare triggers', async () => {
+  const { cronsDue } = await import('./runner.mjs');
+  const t = (iso) => Date.parse(iso);
+  assert.deepEqual(cronsDue(t('2026-12-14T13:09:30Z'), t('2026-12-14T13:10:10Z')), ['*/10 * * * *']);
+  assert.deepEqual(cronsDue(t('2026-12-14T13:16:50Z'), t('2026-12-14T13:17:10Z')), ['17 13 * * *']);
+  assert.deepEqual(cronsDue(t('2026-12-14T13:11:00Z'), t('2026-12-14T13:11:20Z')), []);
+  assert.equal(cronsDue(t('2026-12-14T12:00:30Z'), t('2026-12-14T13:30:30Z')).length, 2); // a gap catches up once each
+});

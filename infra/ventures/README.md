@@ -6,14 +6,14 @@ Frank approved 2026-12-14 (thread "Move services onto the Ventures server"). Pla
 - HTTPS comes from sn-main's existing Traefik (Let's Encrypt) on 80/443. No stack opens a port. Each `.env` sets `TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` and `TRAEFIK_CERTRESOLVER` (the same values castrooms uses).
 - Secrets go in each stack's `.env` (chmod 600) and in Bitwarden. Frank pastes keys himself.
 - The Cloudflare Workers stay up as the fallback until each service is verified.
-- RAM budget for the Ventures group is about 830 MB: dl 64, bots 2 x 128, houses 256, charter 256.
+- RAM budget for the Ventures group is about 1.1 GB: dl 64, oracle + houses 384, terrain 128, runner 256, charter 256.
 - Pixel Scape renders do not run on the server. They run on desktops through the app's Render helper.
 
 | Stack | Host | Status |
 |---|---|---|
 | `dl/` | dl.stratnavmarketing.com | Built. Waits on DNS. |
 | `bots/` | bots.stratnavmarketing.com | Built: Workers + job runner + desktop Render helper. Waits on DNS. |
-| `houses/` | houses.stratnavmarketing.com | Last. |
+| (in `bots/`) | houses.stratnavmarketing.com | Built: the Chamber backend shares the oracle container (one KV). Cutover goes last, together with the oracle bot. |
 | `charter/` | charter.stratnavmarketing.com | Waits on the Course Charter repo. |
 
 ## Read-only check before the first install (from Frank's Mac)

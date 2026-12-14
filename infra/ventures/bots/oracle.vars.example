@@ -3,3 +3,13 @@ DISCORD_PUBLIC_KEY=
 ORACLE_KEY=
 JOB_URL=http://runner:8090/jobs/oracle
 JOB_KEY=
+# Oracle Chamber backend (same values as the Cloudflare oracle-chamber secrets). Frank pastes.
+DISCORD_BOT_TOKEN=
+DISCORD_CLIENT_SECRET=
+WALLET_KEY=
+# Runner calls POST /api/__cron with this key (wrangler's local runtime doesn't fire crons). openssl rand -hex 32
+CRON_KEY=
+# Keep 1 until the Houses cutover, so the Gateway listener (Essence gifts) never runs on two servers at once.
+GATEWAY_OFF=1
+# Copy every other secret the Cloudflare oracle-chamber Worker has (check: npx wrangler secret list --name oracle-chamber),
+# e.g. AIRTABLE_TOKEN, ELEVENLABS_KEY, GUILD_ID if set as secrets.

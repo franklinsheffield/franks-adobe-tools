@@ -4,7 +4,7 @@ The Science is Magic oracle bot (/humandesign, /astrology, /iching, /profile and
 
 | Container | Job | Cap |
 |---|---|---|
-| oracle | `apps/oracle-discord` Worker, KV `PROFILES` in the `oracle-data` volume | 128 MB |
+| oracle | One workerd process runs three Workers: a router, the `apps/oracle-discord` bot and the `activity/` Chamber backend. The bot and the Chamber share one `PROFILES` KV (Essence, profiles, progress), the same way they share one namespace on Cloudflare. KV and Durable Objects live in the `oracle-data` volume. | 384 MB |
 | terrain | `apps/pixel-scape-discord` Worker | 128 MB |
 | runner | The job runner. It replaces GitHub Actions, which is blocked by account billing. It runs Oracle readings (`scripts/job.js`) here, two at a time, and queues /terrain renders for desktop Render helpers. | 256 MB |
 
@@ -13,6 +13,7 @@ The Workers call the runner when `JOB_URL` is set in their vars. Without it they
 ## Paths through Traefik
 - `/oracle` goes to the oracle Worker. Its Interactions Endpoint URL is `https://bots.stratnavmarketing.com/oracle`.
 - `/terrain` goes to the Pixel Scape Worker. Its Interactions Endpoint URL is `https://bots.stratnavmarketing.com/terrain`.
+- `houses.stratnavmarketing.com/api/*` goes to the Chamber backend. The Activity's front end stays on Cloudflare, and Discord sends only `/api` here (see Houses cutover).
 - `/helper/next` and `/helper/done/<id>` are for desktop Render helpers, which use their own `HELPER_KEY`.
 
 ## Install (Frank's Mac, after DNS resolves and the Traefik check in ../README.md)
@@ -20,7 +21,7 @@ The Workers call the runner when `JOB_URL` is set in their vars. Without it they
 # From the repo root on the Mac: copy only what the images need
 ssh sn-main 'mkdir -p /opt/stratnav/ventures/bots/src/apps /opt/stratnav/ventures/bots/src/infra/ventures/bots'
 rsync -a infra/ventures/bots/ sn-main:/opt/stratnav/ventures/bots/ --exclude src
-rsync -a --exclude node_modules --exclude .wrangler apps/oracle-discord apps/pixel-scape-discord sn-main:/opt/stratnav/ventures/bots/src/apps/
+rsync -a --exclude node_modules --exclude .wrangler --exclude activity/dist apps/oracle-discord apps/pixel-scape-discord sn-main:/opt/stratnav/ventures/bots/src/apps/
 rsync -a infra/ventures/bots/runner sn-main:/opt/stratnav/ventures/bots/src/infra/ventures/bots/
 ssh sn-main 'cd /opt/stratnav/ventures/bots && for f in env runner.env oracle.vars terrain.vars; do \
   [ -f "$f" ] || cp "$f.example" "$([ $f = env ] && echo .env || echo $f)"; done; chmod 600 .env runner.env oracle.vars terrain.vars; \
@@ -51,6 +52,23 @@ The profiles are sealed with `ORACLE_KEY`, so it must be the same key on both si
 ## Cutover (Frank's click, one per bot)
 In the Discord Developer Portal (https://discord.com/developers/applications), open the app, go to General Information, and set Interactions Endpoint URL to the `/oracle` or `/terrain` URL above, then press Save. Discord sends a signed ping first and only saves if the server answers it.
 **Rollback:** paste the old `*.workers.dev` URL back. It is in each `wrangler.toml` `PUBLIC_URL` or in the Cloudflare dashboard.
+
+## Houses cutover (the oracle bot moves at the same time, because they share one KV)
+1. Have the server stack up with `GATEWAY_OFF=1` and checked: `curl -s https://houses.stratnavmarketing.com/api/health` shows `profiles:true, tables:true`.
+2. Run the KV copy above. It must happen right before the switch, so no Essence changes in between are lost.
+3. **Frank, Discord Developer Portal** (https://discord.com/developers/applications): open the oracle app.
+   - Under Activities > URL Mappings, add the prefix `/api` with the target `houses.stratnavmarketing.com/api`. Keep the root `/` mapping on Cloudflare.
+   - Under General Information, set Interactions Endpoint URL to `https://bots.stratnavmarketing.com/oracle`.
+4. **Frank, Cloudflare dashboard**: open Workers > oracle-chamber > Settings > Variables and Secrets and delete `DISCORD_BOT_TOKEN`. That stops the Cloudflare Gateway listener, so Essence gifts aren't read twice. On the server, set `GATEWAY_OFF=0` in `oracle.vars`, then run `docker compose restart oracle`.
+5. Log the cutover in `/opt/stratnav/CUTOVER.md`.
+
+Multiplayer tables can't be tested live; per the standing rule, we assume they work. Open tables on Cloudflare at switch time are dropped (they only last for one game).
+
+**Rollback:**
+1. Remove the `/api` URL mapping.
+2. Paste the old `science-is-magic-oracle.science-is-magic.workers.dev` endpoint back.
+3. Re-add `DISCORD_BOT_TOKEN` on Cloudflare and set `GATEWAY_OFF=1` on the server.
+4. Essence earned on the server after the switch stays on the server. Copy it back with `wrangler kv bulk` the same way, in reverse.
 
 ## Render helper (desktops)
 `apps/pixel-scape-discord/scripts/render-helper.js` long-polls `/helper/next`, runs `scripts/job.js` on that computer with local Chrome, and the job posts to Discord itself.
