@@ -23,6 +23,7 @@ ssh sn-main 'mkdir -p /opt/stratnav/ventures/bots/src/apps /opt/stratnav/venture
 rsync -a infra/ventures/bots/ sn-main:/opt/stratnav/ventures/bots/ --exclude src
 rsync -a --exclude node_modules --exclude .wrangler --exclude activity/dist apps/oracle-discord apps/pixel-scape-discord sn-main:/opt/stratnav/ventures/bots/src/apps/
 rsync -a infra/ventures/bots/runner sn-main:/opt/stratnav/ventures/bots/src/infra/ventures/bots/
+rsync -a infra/ventures/bots/router sn-main:/opt/stratnav/ventures/bots/src/infra/ventures/bots/
 ssh sn-main 'cd /opt/stratnav/ventures/bots && for f in env runner.env oracle.vars terrain.vars; do \
   [ -f "$f" ] || cp "$f.example" "$([ $f = env ] && echo .env || echo $f)"; done; chmod 600 .env runner.env oracle.vars terrain.vars; \
   K=$(openssl rand -hex 32); H=$(openssl rand -hex 32); \

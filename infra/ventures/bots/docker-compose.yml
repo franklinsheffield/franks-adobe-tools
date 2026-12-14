@@ -28,7 +28,7 @@ services:
     restart: unless-stopped
     volumes: [terrain-data:/data, ./terrain.vars:/app/.dev.vars:ro]
     expose: ["8787"]
-    mem_limit: 128m
+    mem_limit: 192m
     networks: [traefik, internal]
     labels:
       - traefik.enable=true
