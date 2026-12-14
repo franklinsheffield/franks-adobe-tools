@@ -1,0 +1,4 @@
+{ "title": "t", "groups": [{ "id": "g", "title": "G" }], "items": [
+  { "id": "free", "group": "g", "title": "Free", "file": "free.txt", "free": true },
+  { "id": "members-only", "group": "g", "title": "Members", "file": "members.txt", "members": true },
+  { "id": "paid", "group": "g", "title": "Paid", "file": "paid.txt", "gumroad": ["prod1"] } ] }
