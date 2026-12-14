@@ -31,6 +31,8 @@ export class Gateway {
 
   async ensure() {
     if (!this.env.DISCORD_BOT_TOKEN) return;
+    // GATEWAY_OFF=1: this copy must not listen (another server holds the Gateway). Close and stop the alarm.
+    if (this.env.GATEWAY_OFF === "1") { if (this.ws) this.drop(); await this.state.storage.deleteAlarm(); return; }
     const stale = this.ws && this.beat && Date.now() - this.lastAck > this.beat * 3;
     // Turned on in the portal since? Try MESSAGE_CONTENT again every RETRY_CONTENT.
     const nc = await this.state.storage.get("noContent");

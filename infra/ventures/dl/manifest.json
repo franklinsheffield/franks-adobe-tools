@@ -1,0 +1,22 @@
+{
+  "title": "Lab downloads",
+  "groups": [
+    { "id": "plugins", "title": "Plugins" },
+    { "id": "apps", "title": "Apps" },
+    { "id": "assets", "title": "Asset packs" }
+  ],
+  "items": [
+    { "id": "lab-ps-3", "group": "plugins", "title": "Lab 3.0 for Photoshop", "os": "mac, win", "version": "3.0", "file": "lab/Lab-3.0-Photoshop.zip", "members": true, "gumroad": [], "licence": "Lab licence, 3 devices" },
+    { "id": "lab-ae-mac-3", "group": "plugins", "title": "Lab 3.0 for After Effects (Mac)", "os": "mac", "version": "3.0", "file": "lab/Lab-3.0-AE-Mac.zip", "members": true, "gumroad": [] },
+    { "id": "lab-ae-win-3", "group": "plugins", "title": "Lab 3.0 for After Effects (Windows)", "os": "win", "version": "3.0", "file": "lab/Lab-3.0-AE-Windows.zip", "members": true, "gumroad": [] },
+    { "id": "lab-ae-console-3", "group": "plugins", "title": "Lab Console for After Effects", "os": "mac, win", "version": "3.0", "file": "lab/Lab-3.0-AE-Console.zip", "members": true, "gumroad": [] },
+    { "id": "lab-premiere-3", "group": "plugins", "title": "Lab Console for Premiere Pro", "os": "mac, win", "version": "3.0.0", "file": "lab/lab-console-premiere-3.0.0.ccx", "members": true, "gumroad": [] },
+    { "id": "lab-obs-1-3", "group": "plugins", "title": "Lab Console for OBS", "os": "mac, win, linux", "version": "1.3.0", "file": "lab/lab-console-obs-1.3.0.zip", "members": true, "gumroad": [] },
+    { "id": "lab-studio-mac", "group": "apps", "title": "Lab Studio (Mac)", "os": "mac", "version": "1.0", "file": "apps/Lab-Studio-Mac.zip", "members": true, "gumroad": [] },
+    { "id": "pixel-scape-mac", "group": "apps", "title": "Pixel Scape (Mac) with Render helper", "os": "mac", "file": "apps/Pixel-Scape-Mac.zip", "members": true, "gumroad": [], "notes": "Turn on Render helper to render /terrain jobs on this computer." },
+    { "id": "assets-luts-01", "group": "assets", "title": "Chroma Lab LUTs (.cube, 8)", "version": "01", "file": "assets/chroma-lab-luts-01.zip", "members": true, "gumroad": [] },
+    { "id": "assets-overlays-01", "group": "assets", "title": "Scanline Lab CRT overlays (6)", "version": "01", "file": "assets/scanline-lab-overlays-01.zip", "members": true, "gumroad": [] },
+    { "id": "assets-halftone-01", "group": "assets", "title": "Dithers Lab halftone textures + grain tiles", "version": "01", "file": "assets/dithers-lab-textures-01.zip", "members": true, "gumroad": [] },
+    { "id": "assets-models-02", "group": "assets", "title": "Lab 3D models (.glb, 10)", "version": "02", "file": "assets/lab-models-02.zip", "members": true, "gumroad": [] }
+  ]
+}

@@ -1,0 +1,9 @@
+name = "ventures-oracle-router"
+main = "router.mjs"
+compatibility_date = "2025-09-01"
+[[services]]
+binding = "BOT"
+service = "science-is-magic-oracle"
+[[services]]
+binding = "CHAMBER"
+service = "oracle-chamber"

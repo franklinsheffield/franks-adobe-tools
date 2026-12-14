@@ -1,0 +1,12 @@
+# Ventures job runner + the Oracle reading job (scripts/job.js) it runs locally.
+FROM node:22-bookworm-slim
+WORKDIR /app/oracle
+COPY apps/oracle-discord/package.json apps/oracle-discord/package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY apps/oracle-discord/ ./
+WORKDIR /app
+COPY infra/ventures/bots/runner/runner.mjs ./runner.mjs
+USER node
+EXPOSE 8090
+HEALTHCHECK CMD node -e "fetch('http://127.0.0.1:8090/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "runner.mjs"]

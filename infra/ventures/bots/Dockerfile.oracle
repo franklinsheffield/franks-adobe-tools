@@ -1,0 +1,19 @@
+# Oracle pair, self-hosted: router + oracle bot + Oracle Chamber backend in ONE wrangler dev (workerd) process,
+# so the bot and the Chamber share one PROFILES KV (Essence, profiles, progress). KV + Durable Objects persist in /data.
+# The Chamber's front end stays on Cloudflare, so dist/ is only a placeholder here.
+FROM node:22-bookworm-slim
+WORKDIR /app
+ENV CI=1 WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN npm i -g wrangler@4 && npm cache clean --force
+COPY apps/oracle-discord/package.json apps/oracle-discord/package-lock.json ./oracle/
+RUN cd oracle && npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY apps/oracle-discord/ ./oracle/
+COPY infra/ventures/bots/router/ ./router/
+RUN mkdir -p oracle/activity/dist && echo "Oracle Chamber backend" > oracle/activity/dist/index.html \
+ && ln -s /app/.dev.vars oracle/.dev.vars && ln -s /app/.dev.vars oracle/activity/.dev.vars && ln -s /app/.dev.vars router/.dev.vars
+# Secrets: /app/.dev.vars (compose mounts oracle.vars there read-only); every worker of the trio reads it.
+EXPOSE 8787
+WORKDIR /app/oracle
+CMD ["wrangler", "dev", "-c", "/app/router/router.toml", "-c", "wrangler.toml", "-c", "activity/wrangler.toml", \
+     "--ip", "0.0.0.0", "--port", "8787", "--persist-to", "/data", "--show-interactive-dev-session=false", "--log-level", "warn"]

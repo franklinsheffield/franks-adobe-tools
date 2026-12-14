@@ -98,11 +98,12 @@ test("/guide answers privately in the right House, remembers a pick, and shares 
   assert.equal(r.data.flags, 64); assert.ok(r.data.components.length >= 2);
 });
 test("misses are logged without the member's id; buttons update private answers and never the pinned card", async () => {
-  const env = { PROFILES: kv() }, user = { id: "42" };
+  // A snowflake-shaped id: the miss key ends in 8 random hex chars, so a short id like "42" can appear there by chance.
+  const env = { PROFILES: kv() }, user = { id: "731234567890123456" };
   const r = await handleGuide(env, { type: 2, member: { user }, data: { name: "guide", options: [{ name: "question", value: "what is the weather" }] } });
   assert.equal(r.data.flags, 64);
   const misses = [...env.PROFILES.m].filter(([k]) => k.startsWith(MISS_PREFIX));
-  assert.equal(misses.length, 1); assert.equal(misses[0][1], "what is the weather"); assert.ok(!misses[0][0].includes("42"));
+  assert.equal(misses.length, 1); assert.equal(misses[0][1], "what is the weather"); assert.ok(!misses[0][0].includes(user.id));
   const press = (custom_id, flags, values) => handleGuide(env, { type: 3, member: { user }, message: { flags }, data: { custom_id, values } });
   assert.equal((await press("guide:a:wager:alchemist", 64)).type, 7); // private answer: updated in place
   assert.equal((await press("guide:t:points:oracle", 0)).data.flags, 64); // pinned card: a new private reply

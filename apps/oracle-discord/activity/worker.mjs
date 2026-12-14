@@ -373,6 +373,7 @@ export async function balanceRoute(req, env, url, me, now = Date.now()) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname.replace(/^\/\.proxy/, "");
+    const cron = await cronRoute(req, env, path); if (cron) return cron;
     if (path === "/api/token") {
       if (req.method !== "POST") return json({ error: "POST only" }, 405);
       if (!env.DISCORD_CLIENT_SECRET) return json({ error: "sign-in is not set up yet" }, 503);
@@ -487,14 +488,29 @@ export default {
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       return json(await sharePage(env, me, await req.json().catch(() => ({}))));
     }
-    if (path === "/api/gateway") return env.GATEWAY ? env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status") : json({ error: "no gateway" }, 503);
+    if (path === "/api/gateway") return env.GATEWAY && env.GATEWAY_OFF !== "1" ? env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status") : json({ error: "no gateway" }, 503);
     if (path === "/api/tables") return tableRoute(req, env, url);
     if (path === "/api/health") return json({ ok: true, signIn: !!env.DISCORD_CLIENT_SECRET, profiles: !!env.PROFILES, tables: !!env.TABLES });
     return env.ASSETS.fetch(req);
   },
   // Crons (wrangler.toml [triggers]): daily, end Essence passes that ran out; every 10 minutes, make sure the Gateway listener is up.
-  async scheduled(ev, env, ctx) {
-    if (env.GATEWAY) ctx.waitUntil(env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status").catch(() => null));
-    if (!ev || !ev.cron || ev.cron === "17 13 * * *") ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o))));
-  },
+  async scheduled(ev, env, ctx) { return runScheduled(ev, env, ctx); },
 };
+
+// Cron work. On Cloudflare the [triggers] crons call it; self-hosted (sn-main), the Ventures runner calls
+// POST /api/__cron?cron=... with CRON_KEY, because wrangler's local runtime doesn't fire crons.
+// GATEWAY_OFF=1 keeps the Gateway listener asleep (self-hosted copy until its cutover, so Essence gifts are never read twice).
+export async function runScheduled(ev, env, ctx) {
+  if (env.GATEWAY && env.GATEWAY_OFF !== "1") ctx.waitUntil(env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status").catch(() => null));
+  if (!ev || !ev.cron || ev.cron === "17 13 * * *") ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o))));
+}
+
+export async function cronRoute(req, env, path) {
+  if (path !== "/api/__cron") return null;
+  const key = String(req.headers.get("authorization") || "");
+  if (req.method !== "POST" || !env.CRON_KEY || key !== "Bearer " + env.CRON_KEY) return json({ error: "not found" }, 404);
+  const waits = [];
+  await runScheduled({ cron: new URL(req.url).searchParams.get("cron") || "" }, env, { waitUntil: (p) => waits.push(p) });
+  await Promise.allSettled(waits);
+  return json({ ok: true });
+}

@@ -1,0 +1,66 @@
+# Ventures: Discord bots on sn-main. ./src holds a copy of the repo paths the images need (see README).
+# Interactions endpoints: https://${DOMAIN}/oracle and https://${DOMAIN}/terrain. Render helpers: https://${DOMAIN}/helper/...
+name: ventures-bots
+services:
+  oracle:
+    # router + oracle bot + Oracle Chamber backend (Houses: tables, daily, Essence, gateway) sharing one KV
+    build: { context: ./src, dockerfile: ../Dockerfile.oracle }
+    restart: unless-stopped
+    volumes: [oracle-data:/data, ./oracle.vars:/app/.dev.vars:ro]
+    expose: ["8787"]
+    mem_limit: 512m
+    networks: [traefik, internal]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.ventures-oracle.rule=Host(`${DOMAIN}`) && PathPrefix(`/oracle`)
+      - traefik.http.routers.ventures-oracle.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.ventures-oracle.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.routers.ventures-oracle.service=ventures-oracle
+      - traefik.http.routers.ventures-houses.rule=Host(`${HOUSES_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/.proxy/api`))
+      - traefik.http.routers.ventures-houses.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.ventures-houses.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.routers.ventures-houses.service=ventures-oracle
+      - traefik.http.services.ventures-oracle.loadbalancer.server.port=8787
+
+  terrain:
+    build: { context: ./src, dockerfile: ../Dockerfile.worker, args: { APP: pixel-scape-discord } }
+    restart: unless-stopped
+    volumes: [terrain-data:/data, ./terrain.vars:/app/.dev.vars:ro]
+    expose: ["8787"]
+    mem_limit: 320m
+    networks: [traefik, internal]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.ventures-terrain.rule=Host(`${DOMAIN}`) && PathPrefix(`/terrain`)
+      - traefik.http.routers.ventures-terrain.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.ventures-terrain.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.routers.ventures-terrain.middlewares=ventures-terrain-strip
+      - traefik.http.middlewares.ventures-terrain-strip.stripprefix.prefixes=/terrain
+      - traefik.http.services.ventures-terrain.loadbalancer.server.port=8787
+
+  runner:
+    build: { context: ./src, dockerfile: ../Dockerfile.runner }
+    restart: unless-stopped
+    env_file: runner.env
+    expose: ["8090"]
+    mem_limit: 256m
+    networks: [traefik, internal]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.ventures-helper.rule=Host(`${DOMAIN}`) && PathPrefix(`/helper`)
+      - traefik.http.routers.ventures-helper.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.ventures-helper.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.services.ventures-helper.loadbalancer.server.port=8090
+
+volumes:
+  oracle-data:
+  terrain-data:
+
+networks:
+  internal: {}
+  traefik:
+    name: ${TRAEFIK_NETWORK}
+    external: true

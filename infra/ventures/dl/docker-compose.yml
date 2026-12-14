@@ -1,0 +1,27 @@
+# Ventures: Lab download + licence hub. Files live on the server in ./files (not in git, not in the image).
+name: ventures-dl
+services:
+  dl:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: { DL_FILES_DIR: /files, DL_MANIFEST: /app/manifest.json }
+    volumes:
+      - ./files:/files:ro
+      - ./manifest.json:/app/manifest.json:ro
+    expose: ["8080"]
+    mem_limit: 64m
+    networks: [traefik]
+    # sn-main's existing Traefik terminates HTTPS on 80/443; no ports opened here.
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.ventures-dl.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.ventures-dl.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.ventures-dl.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.services.ventures-dl.loadbalancer.server.port=8080
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK}
+    external: true
