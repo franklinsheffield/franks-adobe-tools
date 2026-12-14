@@ -8,8 +8,7 @@ The Cloudflare Worker (lab-live-guest) stays up as a fallback.
 ## What runs
 | Container | Job | Ports |
 |---|---|---|
-| relay | The Worker code from `../worker` under wrangler's local runtime; room data in the `relay-data` volume | internal 8787 |
-| caddy | HTTPS (Let's Encrypt) and reverse proxy to the relay | 80, 443 |
+| relay | The Worker code from `../worker` under wrangler's local runtime; room data in the `relay-data` volume. Routed by sn-main's existing Traefik (HTTPS, Let's Encrypt) via labels | via Traefik 80/443 |
 | turn | coturn. It relays guest video only when a network blocks a direct connection; time-limited credentials come from the relay at `/api/ice` | 3478 tcp/udp, 49160-49200 udp |
 
 Guest video normally goes straight from the guest's browser to Cast Spells and never touches the droplet.
@@ -19,17 +18,22 @@ Guest video normally goes straight from the guest's browser to Cast Spells and n
 2. Frank's OK for installs and ports (given 2026-12-12).
 
 ## Install (from Frank's Mac, ssh alias `sn-main`)
+sn-main already runs Traefik on 80/443, and its apps live under `/opt/stratnav/<app>`. castrooms adds no web proxy and opens no web ports.
+1. Read-only: find Traefik's network, entrypoint and certresolver (`docker network ls`, `docker inspect` on the Traefik container), the same ones the other stacks use.
+2. Install:
 ```sh
-rsync -a --exclude node_modules --exclude .wrangler apps/lab-live-guest/ sn-main:/srv/castrooms/
+rsync -a --exclude node_modules --exclude .wrangler apps/lab-live-guest/ sn-main:/opt/stratnav/castrooms/
 ssh sn-main
-cd /srv/castrooms/server
-cp .env.example .env && sed -i "s/^TURN_SECRET=.*/TURN_SECRET=$(openssl rand -hex 32)/" .env
+cd /opt/stratnav/castrooms/server
+cp .env.example .env     # fill in TRAEFIK_NETWORK / TRAEFIK_ENTRYPOINT / TRAEFIK_CERTRESOLVER from step 1
+sed -i "s/^TURN_SECRET=.*/TURN_SECRET=$(openssl rand -hex 32)/" .env
 cp relay.vars.example relay.vars && sed -i "s/^TURN_SECRET=.*/$(grep ^TURN_SECRET .env)/" relay.vars
 chmod 600 .env relay.vars
-ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 443/udp && ufw allow 3478 && ufw allow 49160:49200/udp
+ufw allow 3478 && ufw allow 49160:49200/udp     # TURN only
 docker compose up -d --build
 ```
 Frank adds `ANTHROPIC_API_KEY` to `relay.vars` himself, then runs `docker compose restart relay`.
+Add an entry to `/opt/stratnav/CUTOVER.md`.
 
 ## Check
 - `curl -s https://castrooms.stratnavmarketing.com/` should return "Cast Spells guest relay".

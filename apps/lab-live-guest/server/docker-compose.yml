@@ -11,18 +11,15 @@ services:
       - ./relay.vars:/app/.dev.vars:ro
     expose: ["8787"]
     mem_limit: 512m
-
-  caddy:
-    image: caddy:2.10
-    restart: unless-stopped
-    ports: ["80:80", "443:443", "443:443/udp"]
-    environment:
-      DOMAIN: ${DOMAIN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on: [relay]
+    networks: [traefik]
+    # sn-main's existing Traefik (Let's Encrypt) terminates HTTPS on 80/443; no own proxy here.
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.castrooms.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.castrooms.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.castrooms.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.services.castrooms.loadbalancer.server.port=8787
 
   turn:
     image: coturn/coturn:4.7
@@ -52,5 +49,8 @@ services:
 
 volumes:
   relay-data:
-  caddy-data:
-  caddy-config:
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK}
+    external: true

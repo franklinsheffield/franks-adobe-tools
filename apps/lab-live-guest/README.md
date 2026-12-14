@@ -14,7 +14,7 @@ directly between the guest's browser and Cast Spells. Pages get their ICE server
 `/api/ice`: public STUN by default, plus a coturn TURN server with time-limited credentials when
 `TURN_SECRET` and `TURN_HOST` are set (the self-hosted castrooms setup, see `server/README.md`).
 
-Self-hosted copy for recording rooms: `server/` (Docker: relay + Caddy + coturn) on the
+Self-hosted copy for recording rooms: `server/` (Docker: relay behind the server's Traefik + coturn) on the
 StratNav droplet at `https://castrooms.stratnavmarketing.com`. See `server/README.md`.
 
 Deployed by `.github/workflows/lab-live-guest-deploy.yml` on `main` to
