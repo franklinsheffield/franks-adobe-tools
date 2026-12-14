@@ -4,6 +4,19 @@ export const COMMON_JS = String.raw`
 // Shared by the guest and receiver pages.
 export const ICE = [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }];
 
+// ICE servers from the relay (adds TURN when the relay has one, e.g. castrooms); falls back to public STUN.
+export async function iceServers() {
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch("/api/ice", { signal: ctl.signal, cache: "no-store" });
+    clearTimeout(t);
+    const j = await r.json();
+    if (Array.isArray(j.iceServers) && j.iceServers.length) return j.iceServers;
+  } catch {}
+  return ICE;
+}
+
 export function roomFromPath() {
   return location.pathname.split("/").filter(Boolean)[1] || "";
 }
@@ -201,7 +214,8 @@ export const GUEST_HTML = `<!doctype html>
   <div id="chat"><h2>Room chat</h2><div id="chatbox"></div></div>
 </main>
 <script type="module">
-import { ICE, roomFromPath, keyFromHash, signal, mountChat, isPhone } from "/common.js";
+import { iceServers, roomFromPath, keyFromHash, signal, mountChat, isPhone } from "/common.js";
+const ICE_SERVERS = await iceServers();
 const $ = (id) => document.getElementById(id);
 const room = roomFromPath(), key = keyFromHash();
 const params = new URLSearchParams(location.search);
@@ -365,7 +379,7 @@ async function offer(restart = false) {
   if (!stream || !peerHere || !sig) return;
   if (!pc || restart === "new") {
     closePc();
-    pc = new RTCPeerConnection({ iceServers: ICE });
+    pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     stream.getTracks().forEach((t) => pc.addTrack(t.kind === "video" && sharing && screen ? screen.getVideoTracks()[0] : t, stream));
     for (const s of pc.getSenders()) {
       if (s.track && s.track.kind === "video") {
@@ -514,7 +528,8 @@ export const RECEIVER_HTML = `<!doctype html>
 </style></head>
 <body><video id="v" autoplay playsinline></video><div id="wait">Waiting for guest</div>
 <script type="module">
-import { ICE, roomFromPath, keyFromHash, signal } from "/common.js";
+import { iceServers, roomFromPath, keyFromHash, signal } from "/common.js";
+const ICE_SERVERS = await iceServers();
 const room = roomFromPath(), key = keyFromHash();
 const v = document.getElementById("v"), wait = document.getElementById("wait");
 let pc = null, guestName = "";
@@ -528,7 +543,7 @@ const sig = signal(room, "receiver", key, async (msg) => {
   if (msg.type === "offer") {
     if (!pc || pc.signalingState !== "stable" || pc.connectionState === "failed") {
       closePc();
-      pc = new RTCPeerConnection({ iceServers: ICE });
+      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       pc.ontrack = (e) => { v.srcObject = e.streams[0]; v.muted = false; v.play().catch(() => {}); wait.style.display = "none"; };
       pc.onicecandidate = (e) => e.candidate && sig.send({ type: "ice", candidate: e.candidate });
       pc.onconnectionstatechange = () => {

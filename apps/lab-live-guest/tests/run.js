@@ -1,7 +1,7 @@
 // Fast checks for the Cast Spells guest relay (no network, no browser).
 // The full end-to-end test (two browsers + wrangler dev) is tests/e2e.mjs.
 import assert from "node:assert/strict";
-import worker, { GuestRoom } from "../worker/index.mjs";
+import worker, { GuestRoom, iceConfig } from "../worker/index.mjs";
 import { GUEST_HTML, RECEIVER_HTML, COMMON_JS } from "../worker/pages.mjs";
 import { oracleQuestion, costUsd, gate, day } from "../worker/oracle.mjs";
 import { JOIN_HTML } from "../worker/pages.mjs";
@@ -60,6 +60,21 @@ await test("register, then host-key gated status/tally/talkback", async () => {
   assert.equal(tally.status, 200);
 });
 
+await test("ICE: STUN only by default, coturn creds with TURN_SECRET", async () => {
+  const plain = await (await worker.fetch(new Request("https://x/api/ice"), {})).json();
+  assert.ok(plain.iceServers.every((s) => !s.credential));
+  const now = Date.UTC(2026, 11, 12);
+  const { iceServers } = await iceConfig({ TURN_SECRET: "s3cret", TURN_HOST: "castrooms.example.com" }, now);
+  const turn = iceServers[0];
+  assert.match(turn.username, /^\d+:castspells$/);
+  assert.equal(Number(turn.username.split(":")[0]), now / 1000 + 86400);
+  const { createHmac } = await import("node:crypto");
+  assert.equal(turn.credential, createHmac("sha1", "s3cret").update(turn.username).digest("base64"));
+  assert.ok(turn.urls.includes("turn:castrooms.example.com:3478?transport=udp"));
+  assert.ok(COMMON_JS.includes("export async function iceServers()"));
+  assert.ok(!GUEST_HTML.includes("iceServers: ICE }") && !RECEIVER_HTML.includes("iceServers: ICE }"));
+});
+
 await test("bad input is refused", async () => {
   const env = fakeEnv();
   assert.equal((await call(env, "/api/room", { method: "POST", body: "{" })).status, 400);
@@ -102,7 +117,8 @@ await test("control modes, command checks, QR", async () => {
   // Every inline page script parses.
   for (const page of [GUEST_HTML, JOIN_HTML, RECEIVER_HTML]) {
     const code = page.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*$/m, "");
-    new Function(code.replace(/\bawait\b/g, "await"));
+    // Module scripts may use top-level await, so parse them as an async body.
+    new (Object.getPrototypeOf(async function () {}).constructor)(code);
   }
   new Function(COMMON_JS.replace(/^export /gm, ""));
 });

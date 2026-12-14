@@ -1,2 +1,5 @@
 .wrangler/
 node_modules/
+server/.env
+server/relay.vars
+.dev.vars

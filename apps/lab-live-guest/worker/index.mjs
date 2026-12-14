@@ -60,6 +60,21 @@ const html = (body) =>
     },
   });
 
+// ICE for guest and receiver pages. With TURN_SECRET + TURN_HOST set (self-hosted castrooms),
+// adds a coturn server with time-limited credentials (coturn use-auth-secret / REST API scheme).
+export async function iceConfig(env, now = Date.now()) {
+  const iceServers = [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }];
+  if (env.TURN_SECRET && env.TURN_HOST) {
+    const username = `${Math.floor(now / 1000) + 24 * 3600}:castspells`;
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.TURN_SECRET), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+    const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(username)));
+    const credential = btoa(String.fromCharCode(...sig));
+    const h = env.TURN_HOST;
+    iceServers.unshift({ urls: [`stun:${h}:3478`, `turn:${h}:3478?transport=udp`, `turn:${h}:3478?transport=tcp`], username, credential });
+  }
+  return { iceServers };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -73,6 +88,8 @@ export default {
     if (parts[0] === "g" && ROOM_RE.test(parts[1] || "")) return html(GUEST_HTML);
     if (parts[0] === "r" && ROOM_RE.test(parts[1] || "")) return html(RECEIVER_HTML);
     if (parts[0] === "join" && ROOM_RE.test(parts[1] || "")) return html(JOIN_HTML);
+
+    if (url.pathname === "/api/ice") return json(await iceConfig(env));
 
     if (parts[0] === "lobby" && ROOM_RE.test(parts[1] || "")) {
       if (request.headers.get("upgrade") !== "websocket") return json({ error: "websocket only" }, 426);
