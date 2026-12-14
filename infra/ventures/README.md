@@ -12,7 +12,7 @@ Frank approved 2026-12-14 (thread "Move services onto the Ventures server"). Pla
 | Stack | Host | Status |
 |---|---|---|
 | `dl/` | dl.stratnavmarketing.com | Built. Waits on DNS. |
-| `bots/` | bots.stratnavmarketing.com | Next. |
+| `bots/` | bots.stratnavmarketing.com | Built: Workers + job runner + desktop Render helper. Waits on DNS. |
 | `houses/` | houses.stratnavmarketing.com | Last. |
 | `charter/` | charter.stratnavmarketing.com | Waits on the Course Charter repo. |
 

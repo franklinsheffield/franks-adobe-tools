@@ -1,0 +1,5 @@
+# terrain.vars -> /app/.dev.vars of the Pixel Scape Worker. chmod 600.
+DISCORD_PUBLIC_KEY=
+DISCORD_APP_ID=
+JOB_URL=http://runner:8090/jobs/terrain
+JOB_KEY=

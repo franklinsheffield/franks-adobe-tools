@@ -1,0 +1,5 @@
+# oracle.vars -> /app/.dev.vars of the oracle Worker. chmod 600. Frank pastes the Discord values.
+DISCORD_PUBLIC_KEY=
+ORACLE_KEY=
+JOB_URL=http://runner:8090/jobs/oracle
+JOB_KEY=

@@ -33,6 +33,17 @@ async function editOriginal(env, appId, token, content) {
 }
 
 export async function dispatch(env, inputs) {
+  // Self-hosted (sn-main): JOB_URL points at the Ventures job runner, which runs scripts/job.js itself
+  // (Oracle) or queues the job for a desktop Render helper (Pixel Scape). Unset = GitHub Actions, as before.
+  if (env.JOB_URL) {
+    const j = await fetch(env.JOB_URL, {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.JOB_KEY, "user-agent": "science-is-magic-oracle", "content-type": "application/json" },
+      body: JSON.stringify({ inputs }),
+    });
+    if (j.status !== 202) throw new Error("job runner HTTP " + j.status);
+    return;
+  }
   const r = await fetch(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${env.GH_WORKFLOW}/dispatches`, {
     method: "POST",
     headers: { authorization: "Bearer " + env.GH_DISPATCH_TOKEN, accept: "application/vnd.github+json", "user-agent": "science-is-magic-oracle", "content-type": "application/json" },
