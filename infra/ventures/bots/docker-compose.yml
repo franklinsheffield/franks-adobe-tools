@@ -8,7 +8,7 @@ services:
     restart: unless-stopped
     volumes: [oracle-data:/data, ./oracle.vars:/app/.dev.vars:ro]
     expose: ["8787"]
-    mem_limit: 384m
+    mem_limit: 512m
     networks: [traefik, internal]
     labels:
       - traefik.enable=true
@@ -28,7 +28,7 @@ services:
     restart: unless-stopped
     volumes: [terrain-data:/data, ./terrain.vars:/app/.dev.vars:ro]
     expose: ["8787"]
-    mem_limit: 192m
+    mem_limit: 320m
     networks: [traefik, internal]
     labels:
       - traefik.enable=true

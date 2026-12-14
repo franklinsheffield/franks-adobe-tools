@@ -4,9 +4,11 @@ The Science is Magic oracle bot (/humandesign, /astrology, /iching, /profile and
 
 | Container | Job | Cap |
 |---|---|---|
-| oracle | One workerd process runs three Workers: a router, the `apps/oracle-discord` bot and the `activity/` Chamber backend. The bot and the Chamber share one `PROFILES` KV (Essence, profiles, progress), the same way they share one namespace on Cloudflare. KV and Durable Objects live in the `oracle-data` volume. | 384 MB |
-| terrain | `apps/pixel-scape-discord` Worker | 128 MB |
+| oracle | One workerd process runs three Workers: a router, the `apps/oracle-discord` bot and the `activity/` Chamber backend. The bot and the Chamber share one `PROFILES` KV (Essence, profiles, progress), the same way they share one namespace on Cloudflare. KV and Durable Objects live in the `oracle-data` volume. | 512 MB |
+| terrain | `apps/pixel-scape-discord` Worker | 320 MB |
 | runner | The job runner. It replaces GitHub Actions, which is blocked by account billing. It runs Oracle readings (`scripts/job.js`) here, two at a time, and queues /terrain renders for desktop Render helpers. | 256 MB |
+
+RAM budget: caps total 1,088 MB (512 + 320 + 256), roughly 1.1 GB. The group is budgeted at about 1.4 GB, which leaves headroom for Docker overhead.
 
 The Workers call the runner when `JOB_URL` is set in their vars. Without it they dispatch to GitHub Actions as before, so the Cloudflare copies are unchanged.
 
