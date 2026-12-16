@@ -10,6 +10,8 @@ module.exports = {
   "gapS": "Snapshots are kept at most once per gap. Every step is still listed; the last change before a pause is always captured.",
   "maxPx": "Longest side of each snapshot. Snapshots never hold your full-size artwork.",
   "finishWith": "Export a PNG: Proof Lab saves a flattened PNG and the record ends with it. My own file: pick the image you exported yourself.",
+  "saveTo": "Ask every time: a Save window for the image and the .proof file. My Proof Lab folder: both are saved straight into one folder you pick once, with the date in the name.",
+  "saveFolder": "Picks the folder that \"My Proof Lab folder\" saves into. Proof Lab remembers it.",
   "card:Artist key": "The key that signs your records. Its short ID shows on every record and process card.",
   "key.export": "Saves your key to a file so you can use it on another computer. Keep it private.",
   "key.import": "Uses a key you backed up earlier, so records from every computer carry the same artist ID.",

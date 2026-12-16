@@ -9,7 +9,7 @@ It is evidence of the process, not a certificate. The Verify page and the panel 
 
 | Part | Where | What it does |
 |---|---|---|
-| Photoshop panel | `plugins/proof-lab` (UXP, PS 24.4+) | Start / Pause / Finish. Every history step is listed; a composite snapshot (max 1024 px) is kept at most once per snapshot gap. Finish exports a PNG (or uses your own exported file), signs the record and saves `<title>.proof`. |
+| Photoshop panel | `plugins/proof-lab` (UXP, PS 24.4+) | Start / Pause / Finish. Every history step is listed; a composite snapshot (max 1024 px) is kept at most once per snapshot gap. Finish exports a PNG (or uses your own exported file), signs the record and saves `<title>.proof` (Save to: ask every time, or straight into "My Proof Lab folder", picked once, with the date in the file names). |
 | Lab Studio Proof mode | `apps/lab-studio/renderer/proof.js` | Watches the folder Procreate, Krita, Affinity or Clip Studio saves to. Every save is a step (file hash in the step name); image saves also keep a snapshot. |
 | Verify page | `verify/proof-lab-verify.html` (one file, offline) | Drop a `.proof` (and optionally the posted image): checks the chain, snapshots, clock order, signature and final image, then plays the build-up. Saves a process card PNG and a step list CSV. |
 

@@ -91,7 +91,27 @@ async function journalLoad() {
 }
 async function journalClear() { try { const data = await fsys.getDataFolder(), dir = await data.getEntry("journal"); await dir.delete(); } catch (e) { /* none */ } }
 
-async function saveBytes(name, bytes, types) {
+// "Save to: my folder": the folder is picked once and remembered with a persistent token
+const FOLDER_KEY = "proofLab.saveFolder";
+async function chooseFolder() {
+  const dir = await fsys.getFolder();
+  if (!dir) return null;
+  try { localStorage.setItem(FOLDER_KEY, await fsys.createPersistentToken(dir)); } catch (e) { /* not remembered */ }
+  return dir.nativePath || dir.name || "the chosen folder";
+}
+async function savedFolder() {
+  try { const t = localStorage.getItem(FOLDER_KEY); return t ? await fsys.getEntryForPersistentToken(t) : null; } catch (e) { return null; }
+}
+function stamp(name, ext) { return name.replace(/[\\/:*?"<>|]+/g, "-") + "-" + new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-") + "." + ext; }
+async function saveBytes(name, bytes, types, toFolder) {
+  if (toFolder) {
+    let dir = await savedFolder();
+    if (!dir && await chooseFolder()) dir = await savedFolder();
+    if (!dir) return null;
+    const f = await dir.createFile(stamp(name.replace(/\.[a-z]+$/i, ""), types[0]), { overwrite: true });
+    await f.write(bytes, { format: formats.binary });
+    return f.nativePath || f.name;
+  }
   const f = await fsys.getFileForSaving(name, { types });
   if (!f) return null;
   await f.write(bytes, { format: formats.binary });
@@ -107,4 +127,4 @@ function listen(fn) {
   try { action.addNotificationListener(["historyStateChanged", "make", "set", "delete", "save", "select"], fn); } catch (e) { /* older Photoshop: timer only */ }
 }
 
-module.exports = { readState, snapshot, fullPNG, loadKey, exportKey, importKey, journalStep, journalLoad, journalClear, saveBytes, pickArtwork, listen, host: () => "Photoshop " + app.version };
+module.exports = { readState, snapshot, fullPNG, loadKey, exportKey, importKey, journalStep, journalLoad, journalClear, saveBytes, chooseFolder, savedFolder, pickArtwork, listen, host: () => "Photoshop " + app.version };

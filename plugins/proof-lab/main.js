@@ -18,7 +18,7 @@ const HELP = require("./help.js");
 const TITLE = BRAND.NAME, CODE = "PF-13", GLOW = "#ff7eb6";
 PS.configure({ appName: TITLE, presetFile: "settings.json", exportName: "proof-lab-settings.json" });
 
-const DEFAULTS = { gapS: 20, maxPx: 1024, finishWith: "png" };
+const DEFAULTS = { gapS: 20, maxPx: 1024, finishWith: "png", saveTo: "ask" };
 let state = Object.assign({}, DEFAULTS), key = null, journal = null, built = false, timer = null, clock = null, startedMs = 0, busy = false;
 const refs = {};
 const recorder = createRecorder({ readState: PP.readState, snapshot: () => PP.snapshot(state.maxPx), minGapS: state.gapS });
@@ -90,7 +90,7 @@ async function finish() {
     if (state.finishWith === "png") {
       setStatus("Exporting the finished image...");
       const full = await PP.fullPNG();
-      const where = await PP.saveBytes(s.manifest.title + ".png", full.bytes, ["png"]);
+      const where = await PP.saveBytes(s.manifest.title + ".png", full.bytes, ["png"], state.saveTo === "folder");
       if (!where) { setStatus("Finish cancelled: still recording."); return; }
       art = { bytes: full.bytes, w: full.w, h: full.h };
     } else {
@@ -100,7 +100,7 @@ async function finish() {
     }
     s.finish(art.bytes, { w: art.w, h: art.h });
     const proof = s.pack();
-    const saved = await PP.saveBytes(s.manifest.title + ".proof", proof, ["proof"]);
+    const saved = await PP.saveBytes(s.manifest.title + ".proof", proof, ["proof"], state.saveTo === "folder");
     if (!saved) { setStatus("The record is signed but was not saved. Press Finish again to choose where.", true); return; }
     recorder.stop(); clearInterval(timer); clearInterval(clock);
     await PP.journalClear(); journal = null;
@@ -154,7 +154,11 @@ function build(root) {
     selectRow("Snapshot gap", "gapS", [{ v: 10, l: "10 s" }, { v: 20, l: "20 s" }, { v: 30, l: "30 s" }, { v: 60, l: "1 min" }, { v: 120, l: "2 min" }]),
     selectRow("Snapshot size", "maxPx", [{ v: 512, l: "512 px" }, { v: 768, l: "768 px" }, { v: 1024, l: "1024 px" }]),
     selectRow("Finish with", "finishWith", [{ v: "png", l: "Export a PNG of this document" }, { v: "pick", l: "My own exported file" }]),
+    selectRow("Save to", "saveTo", [{ v: "ask", l: "Ask every time" }, { v: "folder", l: "My Proof Lab folder" }]),
+    refs.folderRow = el("div", { class: "row even" }, [refs.folderBtn = el("button", { class: "btn small", text: "Choose folder" })]),
   ]));
+  refs.folderBtn.addEventListener("click", async () => { try { const p = await PP.chooseFolder(); if (p) setStatus("Records will be saved in " + p + "."); } catch (e) { setStatus(e.message, true); } });
+  ui.helpAt(refs.folderBtn, { key: "saveFolder", name: "Choose folder", kind: "button" });
 
   refs.idTxt = el("div", { class: "pl-id", text: "..." });
   const ex = el("button", { class: "btn small", text: "Back up key" }), im = el("button", { class: "btn small", text: "Use a saved key" });

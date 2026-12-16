@@ -17,13 +17,13 @@
       start(s, state) { session = s; docId = state ? state.docId : null; lastKey = null; lastAt = -Infinity; pending = null; errors = 0; return api.tick(true); },
       stop() { const s = session; session = null; pending = null; return s; },
       setGap(sec) { o.minGapS = sec; },
-      // force: capture now even inside the gap (Start, Resume, Finish)
+      // force: capture a pending change now even inside the gap (Start always captures the opening state)
       async tick(force) {
         if (!session || session.paused || busy) return null;
         const st = o.readState();
         if (!st || (docId != null && st.docId !== docId)) return null;   // another document is in front: ignore it
         if (st.key !== lastKey) { pending = st; lastKey = st.key; }
-        if (!pending && !force) return null;
+        if (!pending && (!force || lastAt > -Infinity)) return null;   // nothing new since the last capture: no duplicate step
         const t = now();
         if (!force && t - lastAt < (o.minGapS || 0) * 1000) return null;
         const info = pending || st;
