@@ -36,11 +36,13 @@ test("runs pay a little ✦, more for a new best, only the first runs of the day
   assert.match(src, /award\(r\.xp, 0\)/); assert.doesNotMatch(src, /award\([^)]*,\s*[1-9]/);
 });
 
-test("the Board Room opens the Arcade, the twins' rooms list it, and the Ranked room does not", async () => {
+test("the Arcade has its own Common Grounds entrance: no door in the twins' multiplayer rooms", async () => {
   const { boardHtml, ARCADE } = await import("../activity/src/boardroom/room.js");
   assert.equal(ARCADE.status, "live");
-  assert.match(boardHtml((s) => String(s), "board"), /data-arcade/);
+  assert.doesNotMatch(boardHtml((s) => String(s), "board"), /ARCADE/);
   assert.doesNotMatch(boardHtml((s) => String(s), "battle"), /ARCADE/);
+  const { PLACES } = await import("../activity/src/castle.js");
+  assert.ok(PLACES.find((p) => p.id === "arcade" && p.hall && p.room === "arcade"));
   const hall = readFileSync(new URL("../activity/src/hosts/hall.js", import.meta.url), "utf8");
   assert.match(hall, /\.\.\.ARCADE_ROOM_IDS\]/);
   assert.ok(existsSync(new URL("../activity/src/arcade/pages/arcade-kit.js", import.meta.url)));

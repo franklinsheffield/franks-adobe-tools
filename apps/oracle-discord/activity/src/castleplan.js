@@ -18,6 +18,7 @@ export const PLAN_PLACES = [
   { id: "board", letter: "F", name: "The Board Room", ax: 1200, ay: 1005, ly: 942, accent: "#22E5FF", hall: true },
   { id: "battle", letter: "G", name: "The Battle Grounds", ax: 1200, ay: 1455, ly: 1568, accent: "#FF3DB8", hall: true },
   { id: "party", letter: "H", name: "The Party Room", ax: 1200, ay: 1128, ly: 1212, accent: "#FF3DB8", hall: true },
+  { id: "arcade", letter: "I", name: "The Arcade", ax: 1530, ay: 1150, ly: 1098, accent: "#F2B63C", hall: true },
 ];
 
 const n = (v) => Math.round(v * 10) / 10;
@@ -112,6 +113,7 @@ const EMBLEM = {
   board: `<circle cy="-9" r="4.5"/><path d="M-4-4h8l3 12h-14Z"/><path d="M-10 10h20v4h-20z"/>`,
   party: `<path d="M-14-8q14-6 28 0q-2 14-14 16q-12-2-14-16z" fill="none" stroke-width="2.2"/><circle cx="-6" cy="-1" r="2.4"/><circle cx="6" cy="-1" r="2.4"/><path d="M-5 5q5 3 10 0" fill="none" stroke-width="1.6"/>`,
   battle: `<path d="M-13-13L11 11M13-13L-11 11" stroke-width="3" stroke-linecap="round"/><path d="M5 9l6-6M-5 9l-6-6" stroke-width="2.4"/>`,
+  arcade: `<rect x="-13" y="6" width="26" height="8" rx="2"/><path d="M0 6V-6" stroke-width="3" stroke-linecap="round"/><circle cy="-9" r="5.5"/><circle cx="8" cy="10" r="1.6" fill="#efe4cb" stroke="none"/>`,
 };
 /** An open place's crest: a House-coloured medallion with a gilt rim and its emblem, floating gently over the plan. */
 function crest(p) {
@@ -153,7 +155,7 @@ function cartouche(places, esc) {
   s += `<text x="${x + w / 2}" y="${y + 50}" text-anchor="middle" class="cp-sub">and the Common Grounds of Science is Magic</text>`;
   s += line(x + 100, y + 60, x + w - 100, y + 60, .8);
   places.forEach((p, i) => {
-    const col = i < 4 ? 0 : 1, row = i % 4, lx = x + 50 + col * 160, ly = y + 82 + row * 21;
+    const per = Math.ceil(places.length / 2), col = i < per ? 0 : 1, row = i % per, lx = x + 50 + col * 160, ly = y + 80 + row * (per > 4 ? 17 : 21);
     s += `<text x="${lx}" y="${ly}" class="cp-leg${p.open ? "" : " shut"}"><tspan class="cp-legl">${p.letter}.</tspan> ${esc(p.name.replace(/^The /, ""))}${p.open ? "" : " (sealed)"}</text>`;
   });
   return s + `</g>`;
@@ -296,6 +298,11 @@ export function castlePlanSvg(places, esc) {
   g += `<g ${open("party")}><circle cx="1200" cy="1128" r="40" fill="none" stroke="${INK}" stroke-width="1.4"/><circle cx="1200" cy="1128" r="28" fill="url(#hatch2)" stroke="${INK}" stroke-width="1.8"/><circle cx="1200" cy="1128" r="15" fill="${PAPER}" stroke="${INK}" stroke-width="1"/>`;
   for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g += `<circle cx="${n(1200 + Math.cos(a) * 34)}" cy="${n(1128 + Math.sin(a) * 34)}" r="2.4" fill="${INK}"/>`; }
   g += `<path d="${star(1200, 1128, 9, 3.5, 5)}" fill="${INK}"/></g>`;
+  // ── I · The Arcade (2026-12-16): a round pavilion on the east bank, off the Common Grounds square by its own walk ──
+  g += `<path d="M1360 1150H1486" stroke="${INK}" stroke-width="18"/><path d="M1360 1150H1486" stroke="${PAPER}" stroke-width="16"/>` + trees(1366, 1137, 1480, 1137, 10, 1.5) + trees(1366, 1163, 1480, 1163, 10, 1.5);
+  g += `<g ${open("arcade")}><circle cx="1530" cy="1150" r="56" fill="${PAPER}" stroke="${col("arcade")}" stroke-width="1.2" stroke-dasharray="2 4"/><circle cx="1530" cy="1150" r="44" fill="url(#hatch2)" stroke="${col("arcade")}" stroke-width="2"/><circle cx="1530" cy="1150" r="30" fill="${PAPER}" stroke="${col("arcade")}" stroke-width="1"/>`;
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; g += `<circle cx="${n(1530 + Math.cos(a) * 50)}" cy="${n(1150 + Math.sin(a) * 50)}" r="3" fill="${col("arcade")}"/>`; }
+  g += `</g>`;
   // ── G · The Battle Grounds: the tilting yard south of the rond-point, between the roads ──
   g += `<g ${open("battle")}>${parterre(1110, 1380, 180, 150, "lists")}</g>`;
 

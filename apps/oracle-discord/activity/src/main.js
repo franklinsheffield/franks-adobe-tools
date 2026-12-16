@@ -551,6 +551,7 @@ function greet() {
   if (!houseOpen()) return visitor();
   // The Morrow Twins (hosts/hall.js) show only the multiplayer board games: their home IS the Board Room hub (Frank 2026-11-30).
   // At launch from a hall channel hallStart() opens it (or the game a forum post picked), so greet stays out of its way.
+  if (HOST().hall && !state.roomOnce) { state.roomOnce = true; const r = new URLSearchParams(location.search).get("room"); if (r === "arcade") return openRoom("arcade"); } // 🕹️ the castle map's Arcade entrance
   if (HOST().hall === "party") return openRoom("partyroom"); // Juno's Party Room: its hub IS the home screen
   if (HOST().hall) { if (!state.inRoom && !cine.mid && hallOf(state.channelId) && !state.hallReady) return; return openRoom("boardroom", hallArg()); }
   if (!cine.mid && (state.inRoom || $("ui").querySelector(".depts"))) return cine(CINE.home, greet);
@@ -709,6 +710,9 @@ function openMap() {
   const go = (id) => { const p = places.find((x) => x.id === id); if (!p) return;
     if (p.here) return say("You're already here.");
     if (!p.open) return say(`${p.name} is locked for now. ${p.hint}.`);
+    if (p.room) { // 🕹️ The Arcade: its own entrance in the Common Grounds, kept by the Board Room's host (no host of its own)
+      if (HOST().hall && HOST().hall !== "party") return openRoom(p.room);
+      say(`To ${p.name}…`); return setTimeout(() => { const u = new URL(travelUrl(location.href, "board")); u.searchParams.set("room", p.room); location.replace(u.toString()); }, reduced ? 0 : 500); }
     say(`To ${p.name}…`); setTimeout(() => location.replace(travelUrl(location.href, id)), reduced ? 0 : 500); };
   $("ui").querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go)));
   tb.querySelectorAll("[data-place]").forEach((g) => { g.onclick = () => go(g.dataset.place); g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(g.dataset.place); } }; });

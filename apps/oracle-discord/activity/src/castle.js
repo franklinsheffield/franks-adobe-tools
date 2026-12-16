@@ -15,11 +15,12 @@ export const PLACES = [
   { id: "party", emoji: "🎭", name: "The Party Room", x: 200, y: 214, hall: true, what: "Every House's games, together" },
   { id: "board", emoji: "♟️", name: "The Board Room", x: 148, y: 250, hall: true, what: "Board games, casual" },
   { id: "battle", emoji: "⚔️", name: "The Battle Grounds", x: 252, y: 250, hall: true, what: "Ranked, House against House" },
+  { id: "arcade", emoji: "🕹️", name: "The Arcade", x: 316, y: 262, hall: true, room: "arcade", what: "Arcade games, solo high scores" },
 ];
 
 /** Where each place stands for this member: { ...place, open, here, hint }. canEnter(id) and hint(id) come from levels.js. */
 export function placesFor({ here, canEnter, hint }) {
-  return PLACES.map((p) => ({ ...p, here: p.id === here, open: p.hall || canEnter(p.id), hint: p.hall || canEnter(p.id) ? "" : hint(p.id) }));
+  return PLACES.map((p) => ({ ...p, here: p.id === here && !p.room, open: p.hall || canEnter(p.id), hint: p.hall || canEnter(p.id) ? "" : hint(p.id) }));
 }
 
 const wall = "#3a2a5e", lit = "#F2B63C";
@@ -45,7 +46,7 @@ export function castleSvg(places, esc) {
     <ellipse cx="200" cy="244" rx="100" ry="40" fill="#7BD88F14" stroke="#7BD88F55" stroke-dasharray="4 6"/>
     <text x="200" y="296" text-anchor="middle" class="cm-yard">⛲ THE COMMON GROUNDS</text>
     ${tower(P.oracle, 44, 40, "spire")}${tower(P.alchemist, 52, 40)}${tower(P.observatory, 52, 40, "dome")}${tower(P.parlour, 52, 40)}${tower(P.scriptorium, 52, 40)}
-    ${room(P.party)}${room(P.board)}${room(P.battle)}
+    ${room(P.party)}${room(P.board)}${room(P.battle)}${P.arcade ? room(P.arcade) : ""}
   </svg>`;
 }
 
