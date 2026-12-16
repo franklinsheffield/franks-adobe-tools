@@ -2,6 +2,7 @@
 // Loaded as a module (index.html import map) and exposed as window.PX3D for app.js.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";   // 2.0: meshopt-compressed GLBs (Kenney, Quaternius packs)
 
 const CAMERAS = {
   side: { elev: 0, yaw: 0, name: "Side" },
@@ -24,7 +25,7 @@ function gl(size) {
 // parse a .glb / .gltf (embedded) file; returns { clips: [names], triangles }
 async function load(bytes) {
   const buf = bytes.buffer ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes;
-  const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf, "", res, rej));
+  const gltf = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, "", res, rej));
   const root = gltf.scene;
   // centre on x/z, stand on y = 0, measure once at rest so every frame and direction uses the same framing
   const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3());
