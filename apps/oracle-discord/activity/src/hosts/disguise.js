@@ -11,8 +11,8 @@
 
 export const HOST_IDS = ["oracle", "alchemist", "observatory", "parlour", "scriptorium"];
 // \u2060 (word joiner, invisible) inside "Oracle" keeps each House's rename() from turning her name into its own host's.
-const NAME = { oracle: "the Ora\u2060cle", alchemist: "Magister Vell", observatory: "Keeper Altair", parlour: "Madame Rook", scriptorium: "Archivist Wren" };
-const HOUSE = { oracle: "the Ora\u2060cle Chamber", alchemist: "the Alchemist's House", observatory: "the Observatory", parlour: "the Séance Parlour", scriptorium: "the Scriptorium" };
+export const NAME = { oracle: "the Ora\u2060cle", alchemist: "Magister Vell", observatory: "Keeper Altair", parlour: "Madame Rook", scriptorium: "Archivist Wren" };
+export const HOUSE = { oracle: "the Ora\u2060cle Chamber", alchemist: "the Alchemist's House", observatory: "the Observatory", parlour: "the Séance Parlour", scriptorium: "the Scriptorium" };
 
 /** What each House has left lying around that belongs to someone else. owner = whose it really is. */
 export const LEFT = {

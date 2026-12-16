@@ -15,6 +15,10 @@
 //   GET  /api/forum-game?channel=<thread id>  Bearer <access_token> -> { game }  (the ♟-board-room-games post the Activity was launched from)
 //   GET  /api/gateway  -> { connected, ready, messageContent }  (wakes the bot's Gateway listener: Essence gifts by text, gateway.mjs)
 //   GET/POST /api/fate/exchange  Bearer <access_token> { op: post|take|cancel|collect } -> the Decks of Fate Exchange board (src/fate/exchange.js)
+//   POST /api/ring  Bearer <access_token> { word, credit } -> { ok, fresh }  (the Last Trick's last step, src/hosts/lasttrick.js)
+//   POST /api/ring/secret  Bearer <access_token> { text } -> { ok, secret }  (a ring holder's one secret, waits for staff)
+//   GET  /api/ring/credits -> { names }  ·  GET /api/ring/whispers -> { line }  (approved names and secrets, for the game)
+//   GET  /api/ring/ledger, POST /api/ring/approve { userId, ok }  x-wallet-key: WALLET_KEY  (staff only: holders, secrets)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
@@ -24,7 +28,9 @@ import { Gateway, useCredit } from "./gateway.mjs";
 export { Gateway };
 import { settleBoost } from "./src/boost.js";
 import { partyKey, addToParty, partyView } from "./src/starparty/shared.js";
-import { grantFor, rolesWanted, rolesDiff } from "./src/levels.js";
+import { grantFor, rolesWanted, rolesDiff, levelOf } from "./src/levels.js";
+import { checkWord, actsDone, secretText } from "./src/hosts/lasttrick.js";
+import { clueCount, CLUES } from "./src/hosts/disguise.js";
 import { liveJob, overCap, monthOf, dayOf, LIVE_MODEL } from "./src/livevoice.js";
 import { castOf } from "./src/voices.js";
 import CAST from "./voice/cast.json" with { type: "json" };
@@ -165,12 +171,16 @@ export async function levelSync(env, userId, guildId, fetchImpl = fetch) {
   const member = r && r.ok ? await r.json().catch(() => null) : null;
   if (!member) return out;
   const scholar = env.PROFILES ? await env.PROFILES.get("scholar:" + userId, "json").catch(() => null) : null;
+  const ringRec = env.PROFILES ? await env.PROFILES.get("ring:" + userId, "json").catch(() => null) : null;
+  if (ringRec && ringRec.at) out.ring = { at: ringRec.at, credit: ringRec.credit !== false }; // the game restores the ring on a new device
   out.scholar = Number(scholar) || 0; // Scholar's Path points: Magus (MAGUS_POINTS) opens every House in the Board Room
   Object.assign(out, grantFor({ userId, joinedAt: member.joined_at, switchAt: env.SWITCH_AT, scholarPoints: Number(scholar) || 0, grants: parse(env.LEVEL_GRANTS, {}) }));
   const ids = parse(env.ROLE_IDS, null);
   if (!gate || !ids || !env.PROFILES) return out;
   const p = (await env.PROFILES.get("progress:" + userId, "json")) || {};
-  const diff = rolesDiff(member.roles, rolesWanted({ ...p, grant: out.grant, founding: out.founding }), ids);
+  // The hidden steps come from KV, never from the saved progress (which the client writes).
+  const [ring, half] = await Promise.all([env.PROFILES.get("ring:" + userId, "json").catch(() => null), env.PROFILES.get("half:" + userId, "json").catch(() => null)]);
+  const diff = rolesDiff(member.roles, rolesWanted({ ...p, grant: out.grant, founding: out.founding, ring: ring && ring.at ? ring : null, half: !!(half && half.at) }), ids);
   const ops = [...diff.add.map((id) => ["PUT", id]), ...diff.remove.map((id) => ["DELETE", id])].slice(0, 16);
   let failed = 0;
   for (const [method, id] of ops) {
@@ -181,6 +191,64 @@ export async function levelSync(env, userId, guildId, fetchImpl = fetch) {
   return out;
 }
 
+
+/** ---- The Last Trick (src/hosts/lasttrick.js): the hidden level 11 ----
+ *  KV "ring:<id>" = { at, n, credit } per holder; KV "ring:list" = { e: { [id]: { n, at, credit, secret? } } } (staff view,
+ *  credits, whispers). Nothing is announced: the member gets one private note from the hosts. */
+const RING_NOTE = "💍 A note slipped under your door, in five different hands that are somehow the same hand:\n\n" +
+  "You saw through every hat and you finished the last trick. One proprietor, five Houses, and now you know how the show is run. " +
+  "The ring is yours. There's a new door backstage, the workshop, where you'll see the work before anyone else does.\n\nTell no one. We never met.";
+export async function dmMember(env, userId, content, fetchImpl = fetch) {
+  if (!env.DISCORD_BOT_TOKEN) return false;
+  const auth = { authorization: "Bot " + env.DISCORD_BOT_TOKEN, "content-type": "application/json" };
+  const ch = await fetchImpl("https://discord.com/api/v10/users/@me/channels", { method: "POST", headers: auth, body: JSON.stringify({ recipient_id: String(userId) }) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!ch || !ch.id) return false;
+  const m = await fetchImpl(`https://discord.com/api/v10/channels/${ch.id}/messages`, { method: "POST", headers: auth, body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) }).catch(() => null);
+  return !!(m && m.ok);
+}
+const ringList = async (env) => (await env.PROFILES.get("ring:list", "json").catch(() => null)) || { e: {} };
+/** The last step: level 10 (earned or granted), the whole Dossier and five acts in the saved progress, then the word. */
+export async function takeRing(env, me, body = {}, fetchImpl = fetch, now = Date.now(), check = checkWord) {
+  const p = (await env.PROFILES.get("progress:" + me.id, "json")) || {};
+  const g = Number(parse(env.LEVEL_GRANTS, {})[me.id]) || 0;
+  if (levelOf({ ...p, grant: Math.max(g, Number(p.grant) || 0), ring: null }) < 10 || clueCount(p) < CLUES.length || actsDone(p) < 5) return { ok: false, status: 403, error: "The ring doesn't turn yet." };
+  if (!(await check(String((body && body.word) || "").slice(0, 60)))) return { ok: false, status: 400, error: "The ring doesn't answer to that." };
+  const key = "ring:" + me.id, had = await env.PROFILES.get(key, "json"), credit = !(body && body.credit === false);
+  if (had && had.at) return { ok: true, fresh: false, ring: { at: had.at, credit: had.credit !== false } };
+  const n = String(me.global_name || me.username || "a stagehand").slice(0, 32), rec = { at: now, n, credit };
+  await env.PROFILES.put(key, JSON.stringify(rec));
+  const L = await ringList(env); L.e[me.id] = { ...(L.e[me.id] || {}), n, at: now, credit }; await env.PROFILES.put("ring:list", JSON.stringify(L));
+  const dm = await dmMember(env, me.id, RING_NOTE, fetchImpl);
+  return { ok: true, fresh: true, dm, ring: { at: now, credit } };
+}
+/** A holder's settings: credits on or off, and their one secret (waits for staff; an approved one is final). */
+export async function ringSecret(env, me, body = {}) {
+  const had = await env.PROFILES.get("ring:" + me.id, "json"); if (!had || !had.at) return { ok: false, status: 403, error: "Only ring holders can do that." };
+  const L = await ringList(env), e = (L.e[me.id] ||= { n: had.n, at: had.at, credit: had.credit !== false });
+  if (typeof body.credit === "boolean") { e.credit = body.credit; await env.PROFILES.put("ring:" + me.id, JSON.stringify({ ...had, credit: body.credit })); }
+  if (body.text !== undefined) {
+    if (e.secret && e.secret.status === "approved") return { ok: false, status: 409, error: "Your secret is already in the game." };
+    const text = secretText(body.text); if (text.length < 3) return { ok: false, status: 400, error: "Write a little more." };
+    e.secret = { text, status: "waiting", at: Date.now() };
+  }
+  await env.PROFILES.put("ring:list", JSON.stringify(L));
+  return { ok: true, credit: e.credit !== false, secret: e.secret || null };
+}
+export async function ringPublic(env, kind, rand = Math.random) {
+  const L = await ringList(env), all = Object.values(L.e).sort((a, b) => a.at - b.at);
+  if (kind === "credits") return { names: all.filter((x) => x.credit !== false).map((x) => x.n) };
+  const lines = all.filter((x) => x.secret && x.secret.status === "approved").map((x) => ({ text: x.secret.text, by: x.credit !== false ? x.n : "a stagehand" }));
+  return { line: lines.length ? lines[Math.floor(rand() * lines.length)] : null }; // one at a time: they're meant to be found
+}
+export async function ringStaff(env, req) {
+  if (!env.WALLET_KEY || req.headers.get("x-wallet-key") !== env.WALLET_KEY) return { ok: false, status: 403, error: "not allowed" };
+  const L = await ringList(env);
+  if (req.method === "GET") return { ok: true, count: Object.keys(L.e).length, holders: Object.entries(L.e).map(([id, x]) => ({ id, ...x })) };
+  const b = await req.json().catch(() => ({})), e = L.e[String(b.userId || "")];
+  if (!e || !e.secret) return { ok: false, status: 404, error: "no secret for that member" };
+  e.secret.status = b.ok ? "approved" : "declined"; await env.PROFILES.put("ring:list", JSON.stringify(L));
+  return { ok: true, secret: e.secret };
+}
 
 /** ---- One Essence (src/wallet.js) ----
  *  Scholar's Path points come from the bot's Airtable mirror (Members table: Discord id, lifetime points), cached for an
@@ -478,6 +546,18 @@ export default {
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       const { guildId } = await req.json().catch(() => ({}));
       return json(await levelSync(env, me.id, guildId));
+    }
+    if (path.startsWith("/api/ring")) {
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      if (path === "/api/ring/credits" || path === "/api/ring/whispers") return json(await ringPublic(env, path.slice(10)));
+      if (path === "/api/ring/ledger" || path === "/api/ring/approve") { const r = await ringStaff(env, req); return json(r, r.status || 200); }
+      if (req.method !== "POST" || !["/api/ring", "/api/ring/secret"].includes(path)) return json({ error: "not found" }, 404);
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      const b = await req.json().catch(() => ({}));
+      const r = path === "/api/ring" ? await takeRing(env, me, b) : await ringSecret(env, me, b); return json(r, r.status || 200);
     }
     if (path === "/api/share") {
       if (req.method !== "POST") return json({ error: "POST only" }, 405);
