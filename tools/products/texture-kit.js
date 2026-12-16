@@ -26,6 +26,8 @@ function vnoise(x, y, s, P) { // tileable value noise, period P
     "gradient": (x, y) => 255 * (x / W),
     "radial": (x, y) => { const dx = x / W - 0.5, dy = y / H - 0.5; return 255 * Math.max(0, 1 - Math.hypot(dx, dy) * 1.7); },
     "clouds": (x, y) => { let v = 0, a = 0.5, f = 4; for (let o = 0; o < 4; o++, a *= 0.5, f *= 2) v += a * vnoise(x / W * f, y / H * f, o + 1, f); return 255 * Math.min(1, Math.max(0, (v - 0.2) * 1.6)); },
+    "marble": (x, y) => { let v = 0, a = 0.5, f = 3; for (let o = 0; o < 4; o++, a *= 0.5, f *= 2) v += a * vnoise(x / W * f, y / H * f, o + 21, f); return 255 * (0.5 + 0.5 * Math.sin((x / W + y / H) * 9 + v * 9)); },
+    "vignette": (x, y) => { const dx = x / W - 0.5, dy = y / H - 0.5; return 255 * Math.min(1, Math.hypot(dx, dy) * 1.5); },
   };
   const screens = [["round", 24, 45], ["line", 18, 30], ["diamond", 22, 15], ["hex", 20, 0], ["ellipse", 22, 60], ["cross", 20, 45], ["rings", 26, 0], ["wave", 20, 0]];
   for (const [fname, fn] of Object.entries(fields)) {

@@ -2,10 +2,9 @@
 # Builds every Lab digital product pack, its previews, store covers and zips.
 #   tools/products/build-all.sh <work dir> <release dir>
 # Needs: node, python3 with numpy + Pillow + trimesh. Takes about 3 minutes.
-# 3D models come from asset pack prototype 02 (made by make-3d-assets.py); pass its folder as PROTO2=...
+# Look packs ship as one bundle (single-pack zips were dropped 2026-12-16).
 set -euo pipefail
 W="$1"; OUT="$2"; T="$(cd "$(dirname "$0")" && pwd)"; R="$(cd "$T/../.." && pwd)"; P="$R/products/packs"
-PROTO2="${PROTO2:-/mnt/project-files/asset-packs/prototype-02}"
 mkdir -p "$W" "$OUT"
 echo "1/8 preview photos (own ray-traced scene)"
 python3 "$T/hero-scene.py" "$W/hero.png" 1600 1000; python3 "$T/hero-scene.py" "$W/hero-day.png" 1600 1000 day
@@ -21,10 +20,10 @@ node "$T/render-looks.js" "$T/looks/chroma-lab.js" "$W/heroday800.rgba" 800 500 
 node "$T/render-looks.js" "$T/looks/glow.js" "$W/hero800.rgba" 800 500 "$W/looks/glow"
 node "$T/render-looks.js" "$T/looks/ascii-lab.js" "$W/hero800.rgba" 800 500 "$W/looks/ascii-lab"
 echo "3/8 texture kit"
-node "$T/texture-kit.js" "$W/texture-kit"; python3 "$T/recompress.py" "$W/texture-kit"
+node "$T/texture-kit.js" "$W/texture-kit"; python3 "$T/texture-extras.py" "$W/texture-kit"; python3 "$T/recompress.py" "$W/texture-kit"
 python3 "$T/kit-previews.py" "$W/texture-kit" "$W/hero.png" "$W/hero-day.png" "$W/kitprev"
 echo "4/8 3D kit"
-mkdir -p "$W/3d/glb" "$W/3d/previews"; cp "$PROTO2"/models/*.glb "$W/3d/glb/"; cp "$PROTO2"/previews/*.png "$W/3d/previews/"
+rm -rf "$W/3d"; python3 "$T/make-3d-assets.py" "$W/3d/src" >/dev/null; mkdir -p "$W/3d/glb" "$W/3d/previews"; cp "$W"/3d/src/models/*.glb "$W/3d/glb/"; cp "$W"/3d/src/previews/*.png "$W/3d/previews/"
 python3 - "$W/3d" <<'PY'
 import sys, glob, os, trimesh
 d = sys.argv[1]
@@ -43,14 +42,10 @@ node "$R/tools/build-obs.js"
 echo "6/8 sheets and covers"
 "$T/sheets.sh" "$W"; "$T/covers.sh" "$W"
 echo "7/8 assemble folders"
-A="$W/assembled"; rm -rf "${A:?}"; mkdir -p "$A"
+A="$W/assembled"; rm -rf "${A:?}"; mkdir -p "$A"; rm -f "$OUT"/zips/Lab-Looks-{Dithers-Print-Shop,Glow-Night-Lights,ASCII-Terminal-Colours,Chroma-Metal-Shop}.zip "$OUT"/store-images/{dithers-print-shop,glow-night-lights,ascii-terminal-colours,chroma-metal-shop}*.jpg
 K="$A/Lab-Texture-Kit-Vol1"; mkdir -p "$K"; cp -r "$W/texture-kit/"* "$K/"; cp "$P/texture-kit-README.txt" "$K/README.txt"; cp "$P/LICENSE.txt" "$K/"
 mkdir -p "$K/previews"; cp "$W"/sheets/tex-*.jpg "$K/previews/"
 D="$A/Lab-LowPoly-3D-Kit-Vol1"; mkdir -p "$D"; cp -r "$W/3d/glb" "$W/3d/obj" "$W/3d/previews" "$D/"; cp "$W/sheets/3d-kit.jpg" "$D/previews/contact-sheet.jpg"; cp "$P/3d-kit-README.txt" "$D/README.txt"; cp "$P/LICENSE.txt" "$D/"
-for spec in "dithers-lab:Lab-Looks-Dithers-Print-Shop" "glow:Lab-Looks-Glow-Night-Lights" "ascii-lab:Lab-Looks-ASCII-Terminal-Colours" "chroma-lab:Lab-Looks-Chroma-Metal-Shop"; do
-  id=${spec%%:*}; dir="$A/${spec#*:}"; mkdir -p "$dir"; cp "$W/looks/$id/"*.json "$dir/"; cp "$W/sheets/looks-$id.jpg" "$dir/preview.jpg"
-  cp "$P/look-packs-README.txt" "$dir/README.txt"; cp "$P/LICENSE.txt" "$dir/"
-done
 B="$A/Lab-Looks-Bundle"; mkdir -p "$B/previews"; cp "$W"/looks/*/*.json "$B/"; cp "$W"/sheets/looks-*.jpg "$B/previews/"; cp "$P/look-packs-README.txt" "$B/README.txt"; cp "$P/LICENSE.txt" "$B/"
 S="$A/Lab-Stream-Pack"; mkdir -p "$S/stream-screens" "$S/crt-overlays"
 (cd "$S" && unzip -q "$R"/dist/lab-console-obs-*.zip)   # adds "Lab Console OBS/"

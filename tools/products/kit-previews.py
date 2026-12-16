@@ -27,6 +27,27 @@ for f in sorted(glob.glob(kit + "/crt-overlays/*.png")):
 p = mk("grain")
 for f in sorted(glob.glob(kit + "/grain-tiles/*.png")):
     Image.open(f).convert("RGB").crop((0, 0, 320, 200)).resize((TW, TH), Image.NEAREST).save(os.path.join(p, os.path.basename(f)[:-4] + ".jpg"), quality=90)
+# paper: centre crop at 1:1
+p = mk("paper")
+for f in sorted(glob.glob(kit + "/paper-textures/*.png")):
+    Image.open(f).convert("RGB").crop((704, 824, 704 + TW, 824 + TH)).save(os.path.join(p, os.path.basename(f)[:-4] + ".jpg"), quality=90)
+# dither patterns: 4x zoom so the cells read
+p = mk("dither")
+for f in sorted(glob.glob(kit + "/dither-patterns/*.png")):
+    Image.open(f).convert("RGB").crop((0, 0, TW // 4, TH // 4)).resize((TW, TH), Image.NEAREST).save(os.path.join(p, os.path.basename(f)[:-4] + ".jpg"), quality=90)
+# light leaks: Screen blend on the night photo
+p = mk("leak")
+Nb = np.asarray(Image.fromarray((N * 255).astype(np.uint8)).resize((TW, TH), Image.LANCZOS), dtype=np.float32) / 255
+for f in sorted(glob.glob(kit + "/light-leaks/*.png")):
+    o = np.asarray(Image.open(f).convert("RGB").resize((TW, TH), Image.LANCZOS), dtype=np.float32) / 255
+    Image.fromarray((np.clip(1 - (1 - Nb) * (1 - o), 0, 1) * 255).astype(np.uint8)).save(os.path.join(p, os.path.basename(f)[:-4] + ".jpg"), quality=90)
+# dust: normal blend on the night photo, cropped at 1:1 so specks show
+p = mk("dust")
+for f in sorted(glob.glob(kit + "/dust-scratches/*.png")):
+    o = np.asarray(Image.open(f).crop((640, 340, 640 + TW, 340 + TH)), dtype=np.float32) / 255
+    bg = N[340:340 + TH, 640:640 + TW] * 0.6
+    im = bg * (1 - o[..., 3:4]) + o[..., :3] * o[..., 3:4]
+    Image.fromarray((np.clip(im, 0, 1) * 255).astype(np.uint8)).save(os.path.join(p, os.path.basename(f)[:-4] + ".jpg"), quality=90)
 # LUTs on the day photo (trilinear)
 p = mk("lut")
 for f in sorted(glob.glob(kit + "/luts/*.cube")):
