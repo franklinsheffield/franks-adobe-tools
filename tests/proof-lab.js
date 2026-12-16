@@ -170,7 +170,11 @@ module.exports = async function (t) {
       h.uxp.storage = { formats: { binary: "binary" }, localFileSystem: {
         async getDataFolder() { return folder("data/"); },
         async getFileForSaving(name) { return { name, nativePath: "/out/" + name, async write(d) { saves.push({ name, d }); } }; },
-        async getFileForOpening() { return null; } } };
+        async getFileForOpening() { return null; },
+        async getFolder() { return folder("picked/"); },
+        async createPersistentToken(e) { return "tok:" + (e.name || "picked"); },
+        async getEntryForPersistentToken(t) { return t === "tok:picked" ? folder("picked/") : null; } } };
+      const ls = {}; Object.defineProperty(global, "localStorage", { configurable: true, writable: true, value: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } } });
     } });
     const d = P.document, T = P.mod._test;
     assert.ok(/PF-13/.test(d.querySelector(".rack").textContent), "header code");
@@ -194,6 +198,20 @@ module.exports = async function (t) {
     assert.ok(res.manifest.steps.some((x) => x.name === "Brush Tool"));
     assert.ok(!disk["data/journal/manifest.json"], "journal cleared after finish");
     assert.strictEqual(T.recorder.session, null);
+    // "Save to: My Proof Lab folder": no Save window, both files land in the folder picked once
+    T.state.saveTo = "folder"; const before = saves.length;
+    await T.start();
+    P.host.doc.historyStates.push({}); P.host.doc.activeHistoryState = { name: "Smudge Tool" };
+    await T.recorder.tick(true);
+    await T.finish();
+    assert.strictEqual(saves.length, before, "no Save window in folder mode");
+    const inFolder = Object.keys(disk).filter((k) => k.startsWith("picked/"));
+    const fp = inFolder.find((k) => /^picked\/moth-\d{4}-.*\.proof$/.test(k)), fi = inFolder.find((k) => /\.png$/.test(k));
+    assert.ok(fp && fi, "folder saves: " + inFolder  + " / " + T.refs.status.textContent);
+    const fr = R.verify(disk[fp], disk[fi]);
+    assert.ok(fr.ok, "folder record verifies");
+    assert.deepStrictEqual(fr.manifest.steps.filter((x) => x.kind === "step").map((x) => x.name), ["Brush Tool", "Smudge Tool"], "Finish adds no duplicate step");
+    delete global.localStorage;
   });
 
   await t("Proof Lab: committed Verify page matches its sources (node tools/build-proof-verify.js)", () => {
