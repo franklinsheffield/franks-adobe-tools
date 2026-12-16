@@ -31,7 +31,9 @@
     const m = res.manifest, st = res.stats;
     $("stats").innerHTML = "";
     [["Title", m.title], ["Artist key", m.artistId, "id"], ["Steps", st.steps], ["Active time", R.fmtDuration(st.activeSeconds)],
-      ["Sessions", st.sessions], ["Most layers", st.maxLayers], ["Started", m.startedAt.replace("T", " ").slice(0, 16) + " UTC"],
+      ["Sessions", st.sessions], ["Most layers", st.maxLayers],
+      ["Undos", st.process.undos == null ? "not tracked" : st.process.undos], ["Erases", st.process.erases], ["Paint steps", st.process.paint],
+      ["Layer changes", st.process.layerChanges], ["Different steps", st.process.tools], ["Started", m.startedAt.replace("T", " ").slice(0, 16) + " UTC"],
       ["Finished", m.final ? m.final.t.replace("T", " ").slice(0, 16) + " UTC" : "not finished"], ["Recorded in", (m.host || m.app) + " · " + m.app + " " + m.appVersion],
       ["Final size", m.final && m.final.w ? m.final.w + " × " + m.final.h : "-"]]
       .forEach(([k, val, cls]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = val; if (cls) dd.className = cls; $("stats").append(dt, dd); });
@@ -72,6 +74,18 @@
     const imgs = await Promise.all(Card.pickStages(steps, 8).map((s) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.src = s._url; })));
     const cv = Card.draw($("cardCanvas"), res.manifest, imgs, res.stats);
     cv.toBlob((b) => save(b, slug() + "-process-card.png"), "image/png");
+  };
+  $("replayBtn").onclick = async () => {
+    if (!res || !res.manifest) return;
+    const steps = res.manifest.steps.filter((s) => s._url), btn = $("replayBtn");
+    if (!steps.length) return;
+    btn.disabled = true;
+    try {
+      const load = (s) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error("snapshot " + (s.i + 1) + " cannot be shown")); im.src = s._url; });
+      const blob = await window.ProofReplay.render($("replayCanvas"), res.manifest, load, { onProgress: (f) => (btn.textContent = "Recording " + Math.round(f * 100) + "%") });
+      save(blob, slug() + "-replay.webm");
+    } catch (e) { $("stepInfo").textContent = "Replay failed: " + e.message; }
+    btn.disabled = false; btn.textContent = "Save replay video";
   };
   $("jsonBtn").onclick = () => {
     if (!res || !res.manifest) return;

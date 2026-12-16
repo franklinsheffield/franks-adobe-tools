@@ -7,7 +7,7 @@
 const fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, ".."), PL = path.join(ROOT, "plugins/proof-lab");
 const OUT = path.join(PL, "verify/proof-lab-verify.html");
-const SCRIPTS = ["js/sha256.js", "js/zipstore.js", "js/nacl-fast.js", "js/record.js", "js/card.js", "verify/verify.js"];
+const SCRIPTS = ["js/sha256.js", "js/zipstore.js", "js/nacl-fast.js", "js/record.js", "js/card.js", "js/replay.js", "verify/verify.js"];
 
 function build() {
   const src = fs.readFileSync(path.join(PL, "verify/verify.src.html"), "utf8");

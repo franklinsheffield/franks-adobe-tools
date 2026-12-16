@@ -633,7 +633,9 @@ async function proofSelftest(o) {
   for (let i = 1; i <= 2; i++) { fs.copyFileSync(img, path.join(dir, "piece.png")); fs.writeFileSync(path.join(dir, "piece.kra"), "krita " + i); await new Promise((r) => setTimeout(r, 1800)); }
   const res = await Proof.finish(img, path.join(dir, "piece.proof"));
   const card = await Proof.saveCard(path.join(dir, "piece-process-card.png"));
-  return "ok proof " + (res && res.ok) + " steps=" + (res && res.stats.steps) + " snaps=" + (res && res.stats.snapshots) + " card=" + !!card + " " + $("status").textContent;
+  const replay = await Proof.saveReplay(path.join(dir, "piece-replay.webm"));
+  const rsize = replay && fs.existsSync(replay) ? fs.statSync(replay).size : 0;
+  return "ok proof " + (res && res.ok) + " steps=" + (res && res.stats.steps) + " snaps=" + (res && res.stats.snapshots) + " card=" + !!card + " replay=" + rsize + " " + $("status").textContent;
 }
 
 // headless check used by main.js (LS_SELFTEST)

@@ -10,6 +10,7 @@ const ENG = path.join(__dirname, "..", "engines", "proof-lab");
 const R = require(path.join(ENG, "record.js"));
 const SHA = require(path.join(ENG, "sha256.js"));
 const Card = require(path.join(ENG, "card.js"));
+const Replay = require(path.join(ENG, "replay.js"));
 const IMG = /\.(png|jpe?g|webp)$/i;
 const $ = (id) => document.getElementById(id);
 
@@ -69,7 +70,7 @@ function createProofMode(env) {
     dir = typeof dir === "string" ? dir : await ipcRenderer.invoke("dlg:dir", { title: "Choose the folder your drawing app saves this piece to" });
     if (!dir) return;
     st.dir = dir; st.finished = null;
-    st.session = R.createSession({ key: st.key, title: $("proofTitle").value.trim() || path.basename(dir), app: "Lab Studio Proof", appVersion: "1.0.0", host: "Lab Studio " + process.platform, onStep });
+    st.session = R.createSession({ key: st.key, title: $("proofTitle").value.trim() || path.basename(dir), app: "Lab Studio Proof", appVersion: "2.0.0", host: "Lab Studio " + process.platform, onStep });
     st.session.step({ name: "Started watching " + path.basename(dir) });
     st.startedMs = Date.now();
     await ipcRenderer.invoke("proofwatch:start", dir);
@@ -115,6 +116,22 @@ function createProofMode(env) {
     env.status("Saved process card " + path.basename(outFile), "ok");
     return outFile;
   }
+  // 2.0: signed replay video (every frame stamped with its step code, end card with the record's hashes)
+  async function saveReplay(outFile) {
+    if (!st.finished) return env.status("Finish a record first.", "err");
+    const { res } = st.finished;
+    outFile = typeof outFile === "string" ? outFile : await ipcRenderer.invoke("dlg:save", { title: "Save replay video", name: st.finished.outFile.split(path.sep).pop().replace(/\.proof$/, "") + "-replay.webm", filters: [{ name: "WebM video", extensions: ["webm"] }] });
+    if (!outFile) return;
+    const btn = $("proofReplay"); btn.disabled = true;
+    try {
+      const blob = await Replay.render(document.createElement("canvas"), res.manifest, (s) => createImageBitmap(new Blob([res.files[s.snap]])),
+        { onProgress: (f) => env.status("Recording replay " + Math.round(f * 100) + "%", "busy") });
+      fs.writeFileSync(outFile, Buffer.from(await blob.arrayBuffer()));
+      env.status("Saved replay " + path.basename(outFile) + ". Every frame carries its step code from the .proof record.", "ok");
+      return outFile;
+    } catch (e) { env.status("Replay failed: " + e.message, "err"); }
+    finally { btn.disabled = false; }
+  }
   async function continueJournal() {
     const j = st.journal; if (!j) return;
     try {
@@ -135,7 +152,7 @@ function createProofMode(env) {
     $("proofInfo").textContent = m ? (st.dir || "") + "  ·  " + m.steps.filter((x) => x.kind === "step").length + " steps, " + Object.keys(s.snaps).length + " snapshots" : "Choose the folder your drawing app saves to, then press Start.";
     $("proofStart").disabled = !!s; $("proofPause").disabled = !s; $("proofFinish").disabled = !s;
     $("proofPause").textContent = s && s.paused ? "Resume" : "Pause";
-    $("proofCard").disabled = !st.finished;
+    $("proofCard").disabled = !st.finished; $("proofReplay").disabled = !st.finished;
     $("proofId").textContent = st.key ? R.artistId(st.key.publicKey) : "...";
     $("proofResume").hidden = !(st.journal && !s);
     if (st.journal) $("proofResumeTxt").textContent = "“" + st.journal.manifest.title + "”, " + st.journal.manifest.steps.length + " entries, started " + st.journal.manifest.startedAt.slice(0, 16).replace("T", " ") + " UTC.";
@@ -144,7 +161,7 @@ function createProofMode(env) {
   async function init() {
     $("proofLimits").textContent = "A record shows each save and snapshot made while you worked, linked in order and signed with your key. It is evidence of your process, not a certificate. " + R.LIMITS.join(" ") + " Nothing is uploaded.";
     $("proofStart").onclick = () => start(); $("proofPause").onclick = pause; $("proofFinish").onclick = () => finish();
-    $("proofCard").onclick = () => saveCard(); $("proofVerify").onclick = () => ipcRenderer.invoke("proof:verifyWindow");
+    $("proofCard").onclick = () => saveCard(); $("proofReplay").onclick = () => saveReplay(); $("proofVerify").onclick = () => ipcRenderer.invoke("proof:verifyWindow");
     $("proofContinue").onclick = continueJournal; $("proofDiscard").onclick = discardJournal;
     $("proofSize").onchange = () => { st.maxPx = +$("proofSize").value; };
     $("proofKeyOut").onclick = async () => {
@@ -164,6 +181,6 @@ function createProofMode(env) {
     setInterval(() => { if (st.session && !st.session.paused) refresh(); }, 1000);
     refresh();
   }
-  return { st, init, start, pause, finish, saveCard, onFile, refresh };
+  return { st, init, start, pause, finish, saveCard, saveReplay, onFile, refresh };
 }
 module.exports = { createProofMode };

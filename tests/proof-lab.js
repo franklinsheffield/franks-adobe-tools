@@ -214,6 +214,34 @@ module.exports = async function (t) {
     delete global.localStorage;
   });
 
+  await t("Proof Lab 2.0: process stats count undos, erases, paint steps and layer changes; 1.0 records still verify", () => {
+    const g = rig();
+    const s = R.createSession({ key: g.key, title: "Stats", host: "test", now: g.now });
+    const seq = [["Brush Tool", 1, 3], ["Brush Tool", 1, 4], ["Eraser", 1, 5], ["New Layer", 2, 6], ["Brush Tool", 2, 7], ["Brush Tool", 2, 6], ["Smudge Tool", 2, 7], ["Delete Layer", 1, 8]];
+    seq.forEach(([name, layers, hist], k) => s.step({ name, layers, hist, back: k === 6 ? 2 : 0 }, { bytes: Uint8Array.from([k]), type: "image/png" }));
+    s.finish(Uint8Array.from([1, 2, 3]));
+    const res = R.verify(s.pack());
+    assert.ok(res.ok, failed(res));
+    const p = res.stats.process;
+    assert.strictEqual(p.erases, 1); assert.strictEqual(p.paint, 5); assert.strictEqual(p.layerAdds, 1); assert.strictEqual(p.layerRemoves, 1);
+    assert.strictEqual(p.undos, 3, "1 seen by history drop + 2 reported between snapshots");
+    const old = sample();   // no hist: undos are not tracked, hashes unchanged
+    assert.ok(R.verify(old.proof, old.art).ok);
+    assert.strictEqual(R.verify(old.proof).stats.process.undos, null);
+  });
+
+  await t("Proof Lab 2.0: replay plan stamps every snapshot frame with its step hash and fits about a minute", () => {
+    const Replay = require("../plugins/proof-lab/js/replay.js");
+    const { s } = sample();
+    const m = s.manifest, p = Replay.plan(m);
+    const snaps = m.steps.filter((x) => x.snap);
+    assert.strictEqual(p.frames.length, snaps.length);
+    p.frames.forEach((f, k) => assert.strictEqual(f.code, "step " + snaps[k].hash.slice(0, 8)));
+    assert.ok(p.end.lines[0].includes(m.chainHead.slice(0, 16)) && p.end.lines[1].includes(m.final.hash.slice(0, 16)));
+    const big = { ...m, steps: Array.from({ length: 2000 }, (_, i) => ({ ...snaps[0], i, hash: "ab" + i })) };
+    assert.ok(Replay.plan(big).seconds <= Replay.MAX_SECONDS + 3 * 1.2, "long records are compressed");
+  });
+
   await t("Proof Lab: committed Verify page matches its sources (node tools/build-proof-verify.js)", () => {
     const B = require("../tools/build-proof-verify.js"), fs = require("fs");
     assert.ok(fs.existsSync(B.OUT) && fs.readFileSync(B.OUT, "utf8") === B.build(), "run node tools/build-proof-verify.js");
