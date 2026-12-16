@@ -39,6 +39,8 @@ Every model gets Figure Lab's own auto rig (16 bones for a full figure).
 
 ## Run and build
 
+Use Node 22 (`nvm use`, see `.nvmrc`). Under Node 24, Electron's install step can stop silently and `npx electron` then says it failed to install.
+
 ```
 npm ci            # also copies three.js addons into renderer/vendor
 npm start
