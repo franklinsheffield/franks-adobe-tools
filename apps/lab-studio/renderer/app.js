@@ -10,6 +10,7 @@ const Raster = require(path.join(SRC, "raster.js"));
 const Print = require(path.join(SRC, "print.js"));
 const Riso = require(path.join(SRC, "riso.js"));
 const Pixel = require(path.join(SRC, "pixel.js"));
+const { createProofMode } = require(path.join(__dirname, "proof.js"));
 
 const $ = (id) => document.getElementById(id);
 const PREVIEW_MAX = 1100, FULL_MAX = 10000, OUT_DIR = "Lab Studio";
@@ -75,7 +76,7 @@ async function loop() {
     const t0 = performance.now();
     status("Rendering...", "busy");
     try {
-      if (st.mode === "effects") await renderEffects(); else if (st.mode === "pixel") await renderPixel(); else await renderPrint();
+      if (st.mode === "effects") await renderEffects(); else if (st.mode === "pixel") await renderPixel(); else if (st.mode === "print") await renderPrint();
       status(previewNote() + " in " + Math.round(performance.now() - t0) + " ms", "ok");
     } catch (e) { console.error(e); status("Render failed: " + e.message, "err"); }
   }
@@ -479,14 +480,16 @@ function scaleJson(j, s, image) {
 function setMode(m) {
   st.mode = m;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
-  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("pixelPanel").hidden = m !== "pixel";
+  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("pixelPanel").hidden = m !== "pixel"; $("proofPanel").hidden = m !== "proof";
+  ["openBtn", "exportBtn"].forEach((id) => { $(id).disabled = m === "proof"; });
   $("exportBtn").textContent = m === "print" ? "Export plates" : "Export";
   $("layersBtn").textContent = m === "pixel" ? "Export pack" : "Export layers";
-  $("layersBtn").disabled = m === "print";
+  $("layersBtn").disabled = m === "print" || m === "proof";
   $("plates").hidden = true;
   $("view").classList.toggle("pixel", m === "pixel");
   if (m !== "pixel") $("view").style.width = $("view").style.height = "";
-  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : Tools.tool(st.tool).glow);
+  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff5a6e" : Tools.tool(st.tool).glow);
+  if (m === "proof") { $("drop").classList.add("hidden"); if (!st.proofShown) { const cv = $("view"); cv.width = 1; cv.height = 1; } }
   schedule();
 }
 
@@ -517,6 +520,7 @@ async function exportPlates(src, dir, base) {
   return files;
 }
 async function doExport() {
+  if (st.mode === "proof") return;
   if (st.mode === "pixel") return pixelExport(false);
   if (!st.img) return status("Open an image first.", "err");
   await whenIdle();
@@ -617,13 +621,26 @@ function wire() {
   });
 }
 
-wire(); buildPrintPanel(); buildPixelPanel(); selectTool("dithers-brew");
+const Proof = createProofMode({ status, drawSnapshot(bm) { st.proofShown = true; const cv = $("view"); cv.width = bm.width; cv.height = bm.height; cv.getContext("2d").drawImage(bm, 0, 0); } });
+wire(); buildPrintPanel(); buildPixelPanel(); selectTool("dithers-brew"); Proof.init();
 status("Open or drop an image to start.", "");
+
+// Proof mode check: record two saves in a watch folder, finish, save the .proof + card, verify (LS_MODE=proof LS_WATCH=<dir>)
+async function proofSelftest(o) {
+  const fs = require("fs"), dir = o.watchDir, img = o.image;
+  setMode("proof"); $("proofTitle").value = "Self-test piece";
+  await Proof.start(dir);
+  for (let i = 1; i <= 2; i++) { fs.copyFileSync(img, path.join(dir, "piece.png")); fs.writeFileSync(path.join(dir, "piece.kra"), "krita " + i); await new Promise((r) => setTimeout(r, 1800)); }
+  const res = await Proof.finish(img, path.join(dir, "piece.proof"));
+  const card = await Proof.saveCard(path.join(dir, "piece-process-card.png"));
+  return "ok proof " + (res && res.ok) + " steps=" + (res && res.stats.steps) + " snaps=" + (res && res.stats.snapshots) + " card=" + !!card + " " + $("status").textContent;
+}
 
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
-  st,
+  st, Proof,
   async selftest(o) {
+    if (o.mode === "proof") return proofSelftest(o);
     if (o.image) await openImage(o.image); else setImage(Tools.demoImage(1200, 800), "demo");
     if (o.tool) { const t = Tools.TOOLS.find((x) => x.id === o.tool || x.name.toLowerCase().startsWith(o.tool.toLowerCase())); if (t) selectTool(t.id); }
     if (o.look) { const l = Tools.looks(st.tool).find((x) => x.name.toLowerCase().includes(o.look.toLowerCase())); if (l) { st.look = l.i; $("look").value = l.i; st.P = Tools.settingsFor(st.tool, l.i); buildSettings(); schedule(); } }

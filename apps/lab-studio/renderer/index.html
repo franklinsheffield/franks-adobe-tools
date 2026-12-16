@@ -13,6 +13,7 @@
     <button data-mode="effects" class="on">Effects</button>
     <button data-mode="print">Print Lab</button>
     <button data-mode="pixel">Pixel Lab</button>
+    <button data-mode="proof">Proof</button>
   </nav>
   <div class="row file-actions">
     <button id="openBtn">Open</button>
@@ -95,6 +96,33 @@
         <div class="swatches" id="pxSwatches"></div>
         <div class="row"><button id="pxLoadPal">Load palette</button><button id="pxSavePal">Export palette</button></div>
       </div>
+    </section>
+
+    <!-- Proof mode (Proof Lab PF-13): process record of work made in other apps -->
+    <section id="proofPanel" hidden>
+      <div class="card">
+        <h2>Process record</h2>
+        <div class="proof-state" id="proofState">Not recording</div>
+        <div class="proof-info" id="proofInfo"></div>
+        <label class="field"><span>Title</span><input type="text" id="proofTitle" placeholder="Name of the piece"></label>
+        <label class="field"><span>Snapshot size</span><select id="proofSize"><option value="512">512 px</option><option value="768">768 px</option><option value="1024" selected>1024 px</option></select></label>
+        <div class="row"><button id="proofStart">Start</button><button id="proofPause">Pause</button><button id="proofFinish">Finish</button></div>
+      </div>
+      <div class="card" id="proofResume" hidden>
+        <h2>Unfinished record</h2>
+        <div class="proof-info" id="proofResumeTxt"></div>
+        <div class="row"><button id="proofContinue">Continue</button><button id="proofDiscard">Discard</button></div>
+      </div>
+      <div class="card">
+        <h2>Share</h2>
+        <div class="row"><button id="proofCard">Save process card</button><button id="proofVerify">Verify a .proof</button></div>
+      </div>
+      <div class="card">
+        <h2>Artist key</h2>
+        <div class="proof-id" id="proofId">...</div>
+        <div class="row"><button id="proofKeyOut">Back up key</button><button id="proofKeyIn">Use a saved key</button></div>
+      </div>
+      <details class="card"><summary>What a record shows</summary><div class="proof-info" id="proofLimits"></div></details>
     </section>
   </aside>
 

@@ -95,3 +95,8 @@ body.dragging .drop { display: grid; border-color: var(--select); box-shadow: in
 .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
 .swatches i { aspect-ratio: 1; border: 1px solid var(--faint); border-radius: 2px; }
 .hint-line { color: var(--soft); font-size: 11px; min-height: 14px; }
+
+/* Proof mode (Proof Lab PF-13) */
+.proof-state { font: 600 16px ui-monospace, Menlo, monospace; color: #ff5a6e; }
+.proof-info { color: rgba(255, 255, 255, 0.75); font-size: 11px; overflow-wrap: anywhere; }
+.proof-id { font: 600 14px ui-monospace, Menlo, monospace; color: #ff5a6e; letter-spacing: 0.06em; }

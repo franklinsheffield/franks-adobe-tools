@@ -1,0 +1,10 @@
+/* Proof Lab overrides on top of core/panel.css. */
+.pl-id { font-family: monospace; font-size: 13px; color: var(--glow); letter-spacing: 1px; }
+.pl-big { font-family: monospace; font-size: 20px; }
+.pl-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 11px; }
+.pl-stats .k { opacity: 0.6; text-transform: uppercase; font-size: 10px; }
+.pl-snap { width: 100%; border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; background: #0a0a0a; min-height: 60px; }
+.led.rec { background: var(--glow); box-shadow: 0 0 8px var(--glow); }
+.pl-limits { font-size: 10px; opacity: 0.75; line-height: 1.4; }
+/* Plugin neon (coral): title text and every glow use this colour. */
+:root { --glow: #ff5a6e; --glowbg: #2e0a10; }

@@ -36,6 +36,16 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     }
   });
 
+  await t("Proof mode: synced Proof Lab engine records, signs and verifies; Verify page is bundled", () => {
+    const path = require("path"), fs = require("fs"), E = path.join(__dirname, "..", "engines", "proof-lab");
+    const R = require(path.join(E, "record.js")), key = R.newKey(new Uint8Array(32).fill(4));
+    const s = R.createSession({ key, title: "LS test" });
+    s.step({ name: "Saved a.kra" }); s.step({ name: "Saved a.png" }, { bytes: Uint8Array.from([1, 2]), type: "image/png" });
+    s.finish(Uint8Array.from([9]));
+    assert.ok(R.verify(s.pack(), Uint8Array.from([9])).ok);
+    assert.ok(fs.existsSync(path.join(E, "proof-lab-verify.html")));
+  });
+
   await t("raster: fit, resize and mix", () => {
     const a = art(300, 200), f = Raster.fit(a, 100);
     assert.deepStrictEqual([f.w, f.h], [100, 67]);

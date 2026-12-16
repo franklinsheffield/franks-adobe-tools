@@ -301,6 +301,25 @@
             "glowbg": "#1f2b05"
           }
         }
+      },
+      "proof-lab": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1.0,
+            0.3529,
+            0.4314
+          ],
+          "hex": "#ff5a6e"
+        },
+        "$description": "Proof Lab neon (PF-13)",
+        "$extensions": {
+          "brew": {
+            "code": "PF-13",
+            "glowbg": "#2e0a10"
+          }
+        }
       }
     },
     "arcade": {

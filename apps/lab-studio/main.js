@@ -64,5 +64,31 @@ ipcMain.handle("watch:start", (e, dir, skip) => {
 });
 ipcMain.handle("watch:stop", () => { if (watcher) watcher.close(); watcher = null; return true; });
 
+// Proof mode: its own watcher on the artist's working folder. Every save of an image or a working file
+// (Procreate, Krita, Affinity, Clip Studio, PSD) becomes a step in the process record.
+const WORK_RE = /\.(png|jpe?g|webp|psd|psb|kra|procreate|afphoto|afdesign|clip|tiff?|xcf|ora)$/i;
+let proofWatcher = null; const proofPending = new Map();
+ipcMain.handle("proofwatch:start", (e, dir) => {
+  if (proofWatcher) proofWatcher.close();
+  proofWatcher = fs.watch(dir, (ev, name) => {
+    if (!name || !WORK_RE.test(name) || name.startsWith(".") || name.startsWith("Lab Studio")) return;
+    const full = path.join(dir, name);
+    clearTimeout(proofPending.get(full));
+    proofPending.set(full, setTimeout(() => { proofPending.delete(full); if (fs.existsSync(full) && win) win.webContents.send("proofwatch:file", full); }, 900));
+  });
+  return true;
+});
+ipcMain.handle("proofwatch:stop", () => { if (proofWatcher) proofWatcher.close(); proofWatcher = null; return true; });
+ipcMain.handle("app:userData", () => app.getPath("userData"));
+ipcMain.handle("dlg:openAny", async (e, o) => {
+  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Open", properties: ["openFile"], filters: (o && o.filters) || [] });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle("proof:verifyWindow", () => {
+  const v = new BrowserWindow({ width: 1180, height: 900, backgroundColor: "#000000", title: "Proof Lab Verify", webPreferences: { contextIsolation: true, sandbox: true } });
+  v.loadFile(path.join(__dirname, "engines", "proof-lab", "proof-lab-verify.html"));
+  return true;
+});
+
 app.whenReady().then(createWindow);
 app.on("window-all-closed", () => app.quit());
