@@ -26,6 +26,11 @@ test("layer card controls get help text", () => {
   for (const k of ["amount", "residual", "block", "repeat", "decay", "lo", "hi"]) assert(new RegExp('dial\\("' + k + '",[^\\n]*"[^"]{12,}"\\)').test(js), k);
   assert(/toggle\("Liquid",[^\n]*"[^"]{12,}"/.test(js));
 });
+test("2.0 strength and mask controls carry help text", () => {
+  for (const k of ["add", "fin", "fout", "beat", "clear"]) assert(new RegExp("data-k=" + k + " data-help='[^']{12,}'").test(js), k);
+  assert(/dial\("lo", "From", 0.45, "[^"]{12,}"\)/.test(js) && /toggle\("Invert",[^\n]*"[^"]{12,}"/.test(js));
+  for (const id of Object.keys(M.MASKS)) assert(M.MASKS[id].name, id);
+});
 test("every effect has a name, help and defaults", () => {
   for (const [id, e] of Object.entries(M.EFFECTS)) { assert(e.name && e.help.length > 15 && e.defaults, id); }
 });

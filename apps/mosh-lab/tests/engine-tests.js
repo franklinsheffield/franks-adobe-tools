@@ -54,6 +54,35 @@ test("renders are deterministic and seed-dependent", () => {
   const a = render(clip, L, 5).map(hash).join(), b = render(clip, L, 5).map(hash).join(), c = render(clip, L, 6).map(hash).join();
   assert.strictEqual(a, b); assert.notStrictEqual(a, c);
 });
+test("2.0 keyframes: envelope interpolates and a zero key leaves the real frame", () => {
+  assert.strictEqual(M.envelope(null, 5), 1);
+  assert.strictEqual(M.envelope([[10, 0], [20, 1]], 15), 0.5);
+  assert.strictEqual(M.envelope([[20, 1], [10, 0]], 0), 0);
+  const out = render(clip, [{ fx: "melt", in: CUT, out: N, keys: [[CUT, 0], [N, 0]] }]);
+  for (const i of [CUT, CUT + 3, N - 1]) assert(diff(out[i], clip[i]) < 0.5, "frame " + i + " should be untouched");
+  const half = render(clip, [{ fx: "rot", in: 0, out: N, params: { amount: 1 }, keys: [[0, 0.3]] }]);
+  const full = render(clip, [{ fx: "rot", in: 0, out: N, params: { amount: 1 } }]);
+  assert(diff(half[8], clip[8]) < diff(full[8], clip[8]), "lower key = less glitch");
+});
+test("2.0 mosh masks: centre mask keeps the edges clean, invert keeps the centre clean", () => {
+  const L = (mask) => [{ fx: "melt", in: CUT, out: N, params: { residual: 0 }, mask }];
+  const c = render(clip, L({ kind: "centre", size: 0.2, soft: 0.05 })), e = render(clip, L({ kind: "centre", size: 0.2, soft: 0.05, invert: true }));
+  const i = CUT + 4, f = clip[i], px = (fr, x, y) => { const j = (y * fr.w + x) * 4; return [fr.data[j], fr.data[j + 1], fr.data[j + 2]]; };
+  assert.deepStrictEqual(px(c[i], 1, 1), px(f, 1, 1), "corner untouched with centre mask");
+  const cx = f.w >> 1, cy = f.h >> 1;
+  assert.deepStrictEqual(px(e[i], cx, cy), px(f, cx, cy), "centre untouched with inverted mask");
+  const m = M.maskFor({ kind: "map", picture: { w: 2, h: 1, data: Float32Array.from([0, 1]) } }, f);
+  assert.strictEqual(m[0], 0); assert.strictEqual(m[f.w - 1], 1);
+  assert.strictEqual(M.maskFor({ kind: "none" }, f), null);
+});
+test("2.0 follow the beat: keys jump on loud frames and fall back", () => {
+  const level = new Float32Array(40); level[10] = 1; level[30] = 1;
+  const keys = M.beatKeys(level, 0, 40);
+  assert.strictEqual(keys.length, 40);
+  const v = (i) => keys[i][1];
+  assert(v(10) > 0.9 && v(30) > 0.9, "beats hit full strength");
+  assert(v(9) < 0.2 && v(20) < v(12), "quiet between beats");
+});
 test("seeking restarts clean (no stale motion)", () => {
   const m = M.createMosher({ layers: [{ fx: "melt", in: 0, out: N }], seed: 1 });
   m.step(clip[0], 0); m.step(clip[1], 1);

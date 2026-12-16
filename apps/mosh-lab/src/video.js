@@ -48,6 +48,25 @@ async function swapSource(bytes, frames) {
   return px.frames.map(Mosh.analyse);
 }
 
+// 2.0 follow the beat: loudness per video frame (RMS of the first audio channel, 0..1 after normalising).
+async function audioLevels(bytes, info) {
+  const input = open(bytes), at = await input.getPrimaryAudioTrack();
+  if (!at) throw new Error("this clip has no sound");
+  if (!(await at.canDecode())) throw new Error("this computer can't decode the clip's sound");
+  const sink = new MB.AudioSampleSink(at), sum = new Float64Array(info.frames), cnt = new Float64Array(info.frames);
+  for await (const smp of sink.samples()) {
+    const n = smp.numberOfFrames, buf = new Float32Array(n);
+    smp.copyTo(buf, { planeIndex: 0, format: "f32-planar" });
+    const t0 = smp.timestamp - info.start, rate = smp.sampleRate;
+    for (let k = 0; k < n; k += 4) { const f = Math.floor((t0 + k / rate) * info.fps); if (f >= 0 && f < sum.length) { sum[f] += buf[k] * buf[k]; cnt[f]++; } }
+    smp.close();
+  }
+  const lv = new Float32Array(info.frames); let mx = 1e-9;
+  for (let i = 0; i < lv.length; i++) { lv[i] = cnt[i] ? Math.sqrt(sum[i] / cnt[i]) : 0; if (lv[i] > mx) mx = lv[i]; }
+  for (let i = 0; i < lv.length; i++) lv[i] /= mx;
+  return lv;
+}
+
 function plan(layers, seed, scale) { return Mosh.createMosher({ layers, seed, scale }); }
 function swapExtra(swap, i) { if (!swap || !swap.length) return null; const k = i % swap.length; return { swapA: swap[k], swapPrevA: swap[(k - 1 + swap.length) % swap.length] }; }
 
@@ -120,4 +139,4 @@ async function exportFrames(bytes, o) {
   return { pngs, frames: i, w: size.w, h: size.h, fps };
 }
 
-module.exports = { probe, proxy, swapSource, exportVideo, exportFrames, fitSize, MB };
+module.exports = { probe, proxy, swapSource, audioLevels, exportVideo, exportFrames, fitSize, MB };

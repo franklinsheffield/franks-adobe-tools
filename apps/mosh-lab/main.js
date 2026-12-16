@@ -22,7 +22,7 @@ function createWindow() {
     try {
       ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({
         video: process.env.ML_VIDEO || "", swap: process.env.ML_SWAP || "", look: process.env.ML_LOOK || "",
-        exportTo: process.env.ML_EXPORT || "", format: process.env.ML_FORMAT || "", frame: +(process.env.ML_FRAME || -1)
+        exportTo: process.env.ML_EXPORT || "", format: process.env.ML_FORMAT || "", frame: +(process.env.ML_FRAME || -1), v2: process.env.ML_V2 || ""
       }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 500));
@@ -35,7 +35,8 @@ function createWindow() {
 }
 
 ipcMain.handle("dlg:open", async (e, o) => {
-  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Open video", properties: ["openFile"], filters: VIDEOS });
+  const filters = o && o.image ? [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp"] }] : VIDEOS;
+  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Open video", properties: ["openFile"], filters });
   return r.canceled ? null : r.filePaths[0];
 });
 ipcMain.handle("dlg:save", async (e, o) => {

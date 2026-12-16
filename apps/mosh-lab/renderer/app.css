@@ -82,3 +82,11 @@ body.dragging .drop { display: grid; border-color: var(--select); background: rg
 .help { position: fixed; z-index: 10; max-width: 280px; padding: 6px 8px; background: #000; border: 1px solid var(--select); border-radius: var(--radius);
   box-shadow: 0 0 10px rgba(143, 216, 255, 0.4); font-size: 11px; pointer-events: none; }
 .help.short { border-color: var(--soft); box-shadow: none; color: rgba(255, 255, 255, 0.8); }
+
+/* 2.0: strength over time + mask, inside a layer card */
+.sub { display: grid; gap: 6px; border-top: 1px solid var(--faint, rgba(255,255,255,.12)); padding-top: 7px; }
+.subhead { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); display: flex; justify-content: space-between; }
+.subhead output { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.sub > * { min-width: 0; }
+.sub .row > button { min-width: 0; padding-left: 4px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub select { width: 100%; }
