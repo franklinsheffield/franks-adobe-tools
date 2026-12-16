@@ -113,4 +113,8 @@ test("the castle plan draws every place: crests where open, seals where locked",
   assert.match(CASTLE_PLAN_CSS, /prefers-reduced-motion/);
   const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
   assert.match(js, /castlePlanSvg\(places, kesc\)/);
+  // 🕹️ The Arcade's own entrance in the Common Grounds (2026-12-16): always open, never "here", travels via the Board Room hall
+  const ar = ps.find((p) => p.id === "arcade"); assert.ok(ar && ar.open && ar.hall && ar.room === "arcade" && !ar.here);
+  assert.match(svg, /data-place="arcade"/); assert.match(svg, /I\.<\/tspan> Arcade/);
+  assert.match(js, /u\.searchParams\.set\("room", p\.room\)/); assert.match(js, /get\("room"\); if \(r === "arcade"\) return openRoom\("arcade"\)/);
 });

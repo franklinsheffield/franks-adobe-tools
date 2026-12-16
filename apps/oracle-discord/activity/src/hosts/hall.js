@@ -8,6 +8,8 @@
 //                 neutral arbiter twin: calls matches, holds the stakes, never teaches, never takes a side. Crimson + Halo Magenta.
 // Both wear the same Honey Gold trim and an octagonal Morrow seal on the hood, mirrored: ♟ for Ilsa, ⚔ for Kael.
 // Brand: brand/brand-bible.md (Night Arcade). Rank names (Seeker…Oracle-touched, Neophyte…Magus) are never reused here.
+import { ARCADE_GAMES } from "../arcade/room.js";
+const ARCADE_ROOM_IDS = ["arcade", ...ARCADE_GAMES.map((g) => g.id)];
 import { turntableSvg } from "../player.js";
 import { BOARD_GAMES } from "../boardroom/room.js";
 import { PARTY_ROOMS } from "../party/hub.js";
@@ -84,7 +86,7 @@ body[data-house="board"] .o-ball>:not(.h-prop):not(defs),body[data-house="battle
 @media (prefers-reduced-motion: reduce){.kl-pen,.kl-beam,.hl-piece,.jn-flame{animation:none}}`;
 
 /** Every board game room, and the hub itself. */
-const ROOMS = [...BOARD_GAMES.map((g) => g.room).filter(Boolean), "boardroom"];
+const ROOMS = [...BOARD_GAMES.map((g) => g.room).filter(Boolean), "boardroom", ...ARCADE_ROOM_IDS]; // the Arcade is next door to the Board Room
 /** Ilsa's tips for each game (casual, teaching), and Kael's call for each (ranked, neutral). Real rules and real history only. */
 const ILSA_TIPS = {
   codexclash: ["Claim the categories you know cold first, then gamble on the rest.", "Flashcards work best when you say the answer before you flip."],
