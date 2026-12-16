@@ -16,13 +16,13 @@ function createWindow() {
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
   win.once("ready-to-show", () => win.show());
   // container / packaged-build check: ML_SELFTEST=<out.png> [ML_IMAGE=file] [ML_VIEW=maps|sphere|tile|albedo...] [ML_LOOK=Brick]
-  // [ML_EXPORT=dir] [ML_TARGET=unreal] [ML_DOCS=dir (stands in for Documents, for the Pixel Scape send)] saves a screenshot and quits
+  // [ML_EXPORT=dir] [ML_TARGET=unreal] [ML_SET='{"source":{"mix":60}}'] [ML_DOCS=dir (stands in for Documents, for the Pixel Scape send)] saves a screenshot and quits
   if (process.env.ML_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
     win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
     let ok = "no";
     try {
-      ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "" }) + ")");
+      ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "", set: process.env.ML_SET ? JSON.parse(process.env.ML_SET) : null }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 400));
     const img = await win.webContents.capturePage();

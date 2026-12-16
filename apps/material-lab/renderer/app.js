@@ -11,7 +11,7 @@ const Sphere = require(path.join(SRC, "sphere.js"));
 
 const $ = (id) => document.getElementById(id);
 const PREVIEW = 512, FULL_MAX = 8192, OUT_DIR = "Material Lab";
-const VIEWS = [["maps", "Maps"], ["albedo", "Albedo"], ["normal", "Normal"], ["height", "Height"], ["rough", "Rough"], ["metal", "Metal"], ["ao", "AO"], ["tile", "Tile 2x2"], ["sphere", "Sphere"], ["flat", "Lit tile"]];
+const VIEWS = [["maps", "Maps"], ["albedo", "Albedo"], ["normal", "Normal"], ["height", "Height"], ["rough", "Rough"], ["metal", "Metal"], ["ao", "AO"], ["curv", "Curve"], ["tile", "Tile 3x3"], ["sphere", "Sphere"], ["flat", "Lit tile"]];
 const st = { img: null, look: 0, P: M.lookSettings(0), view: "maps", maps: null, light: { x: -0.5, y: -0.6 }, target: "blender", size: 1024, holding: false };
 
 function status(msg, kind) { $("status").textContent = msg; $("led").className = "led" + (kind ? " " + kind : ""); }
@@ -42,7 +42,11 @@ async function loop() {
     if (!st.img) break;
     status("Rendering...", "busy"); await tick();
     const t0 = performance.now();
-    try { st.maps = M.make(st.img.full, st.P, PREVIEW); draw(); status(st.P.look + " - " + st.img.name + " (" + st.img.full.w + " x " + st.img.full.h + ") in " + Math.round(performance.now() - t0) + " ms", "ok"); }
+    try {
+      st.maps = M.make(st.img.full, st.P, PREVIEW); draw();
+      const seam = st.P.source.tile > 0 ? M.seamScore({ w: st.maps.w, h: st.maps.h, rgb: st.maps.albedo }) : 0;
+      status(st.P.look + " - " + st.img.name + " (" + st.img.full.w + " x " + st.img.full.h + ") in " + Math.round(performance.now() - t0) + " ms" + (seam ? " - seam " + seam.toFixed(1) + "x (1.0 = invisible)" : ""), "ok");
+    }
     catch (e) { console.error(e); status("Render failed: " + e.message, "err"); }
   }
   running = false;
@@ -70,9 +74,10 @@ function draw() {
       f.onclick = () => setView(d.id); grid.appendChild(f);
     }
   } else if (st.view === "tile") {
-    const one = mapRGBA("albedo"), w = m.w, h = m.h, out = new Uint8ClampedArray(w * h * 4);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = (((y * 2) % h) * w + ((x * 2) % w)) * 4, o = (y * w + x) * 4; out.set(one.subarray(s, s + 4), o); }   // 2x2 at half size
-    put(cv, out, w, h);
+    // 3x3 at full preview size (2.0): a repeat that shows in 9 copies is easy to spot; the seam is under the eye in the middle
+    const one = mapRGBA("albedo"), w = m.w, h = m.h, W = w * 3, H = h * 3, out = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) { const r = (y % h) * w * 4; out.set(one.subarray(r, r + w * 4), y * W * 4); out.set(one.subarray(r, r + w * 4), (y * W + w) * 4); out.set(one.subarray(r, r + w * 4), (y * W + 2 * w) * 4); }
+    put(cv, out, W, H);
   } else if (st.view === "sphere" || st.view === "flat") {
     put(cv, Sphere.shade(m, 512, { light: st.light, shape: st.view === "flat" ? "flat" : "sphere", tiles: st.view === "flat" ? 1 : 2 }), 512, 512);
   } else put(cv, mapRGBA(st.view), m.w, m.h);
@@ -141,7 +146,7 @@ async function writeSet(full, name, target, dir) {
     const file = path.join(dir, Targets.fileName(target, name, suffix));
     await ipcRenderer.invoke("fs:write", file, PNG.encode(fn(m, n), m.w, m.h, ch, bits)); files.push(file); await tick();
   }
-  const info = { app: "Material Lab 0.1", source: path.basename(st.img ? st.img.file || "" : ""), target: T.name, size: [m.w, m.h], normal: target === "unreal" ? "DirectX" : "OpenGL", settings: P };
+  const info = { app: "Material Lab 2.0", source: path.basename(st.img ? st.img.file || "" : ""), target: T.name, size: [m.w, m.h], normal: target === "unreal" ? "DirectX" : "OpenGL", settings: P };
   await ipcRenderer.invoke("fs:write", path.join(dir, Targets.TARGETS[target].plain ? "material.json" : Targets.slug(name) + "_material.json"), JSON.stringify(info, null, 2));
   return files;
 }
@@ -204,6 +209,7 @@ window.__ml = {
   async selftest(o) {
     if (o.image) await openImage(o.image);
     if (o.look) { const i = M.LOOKS.findIndex(([n]) => n.toLowerCase() === o.look.toLowerCase()); if (i >= 0) selectLook(i); }
+    if (o.set) { for (const k of Object.keys(o.set)) Object.assign(st.P[k], o.set[k]); buildCards(); schedule(); }
     await whenIdle();
     if (o.target) { st.target = o.target; $("target").value = o.target; }
     if (o.exportDir) await exportTo(o.exportDir);

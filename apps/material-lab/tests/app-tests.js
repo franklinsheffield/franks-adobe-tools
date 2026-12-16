@@ -12,7 +12,7 @@ const inRange = (f) => { for (let i = 0; i < f.length; i++) if (!(f[i] >= 0 && f
 const photo = bricks(240, 200);
 const lit = bricks(240, 240, { light: 0.6, seed: 3 });
 
-t("12 looks, each renders 6 maps of the right size, values 0..1", () => {
+t("12 looks, each renders every map of the right size, values 0..1", () => {
   assert.strictEqual(M.LOOKS.length, 12);
   for (let i = 0; i < M.LOOKS.length; i++) {
     const m = M.make(photo, M.lookSettings(i), 96);
@@ -133,6 +133,58 @@ t("every control has a label, help text, a valid range and a matching setting", 
     if (it.kind === "choice") assert.ok(it.options.includes(P[c.id][it.k]));
   }
   for (let i = 0; i < M.LOOKS.length; i++) { const L = M.lookSettings(i); for (const c of CARDS) for (const it of c.items) if (it.kind === "num") assert.ok(L[c.id][it.k] >= it.min && L[c.id][it.k] <= it.max, M.LOOKS[i][0] + " " + it.k); }
+});
+
+// ---------- 2.0 ----------
+const flat = (w, h, fn) => { const rgb = new Float32Array(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = fn(x, y); rgb.set(v, (y * w + x) * 3); } return { w, h, rgb }; };
+
+t("2.0 remove shine: glare hotspots pulled down, the rest left alone", () => {
+  const img = flat(96, 96, (x, y) => (Math.hypot(x - 48, y - 48) < 6 ? [1, 1, 1] : [0.4, 0.3, 0.25]));
+  const out = M.highlights(img, 100, true), c = (48 * 96 + 48) * 3, e = (10 * 96 + 10) * 3;
+  assert.ok(out.rgb[c] < 0.7, "hotspot " + out.rgb[c]);
+  assert.ok(Math.abs(out.rgb[e] - 0.4) < 1e-6, "base untouched");
+  assert.strictEqual(M.highlights(img, 0, true), img, "0 = off");
+});
+
+t("2.0 even out colour: a big tint blotch is removed, small detail kept", () => {
+  const img = flat(96, 96, (x, y) => [0.5 + (x < 48 ? 0.2 : 0) + ((x + y) % 2 ? 0.05 : -0.05), 0.4, 0.3]);
+  const out = M.evenColour(img, 100, true), side = (o, x0) => { let s = 0; for (let y = 0; y < 96; y++) for (let x = x0; x < x0 + 20; x++) s += o.rgb[(y * 96 + x) * 3]; return s / 1920; };
+  assert.ok(Math.abs(side(out, 14) - side(out, 62)) < 0.6 * Math.abs(side(img, 14) - side(img, 62)), "blotch " + side(out, 14).toFixed(3) + " vs " + side(out, 62).toFixed(3));
+  const i = (40 * 96 + 40) * 3; assert.ok(Math.abs(Math.abs(out.rgb[i] - out.rgb[i + 3]) - 0.1) < 0.02, "checker detail kept");
+});
+
+t("2.0 break up repeats: changes the texture but it still tiles (seam score stays low)", () => {
+  const P = M.lookSettings(0); P.source.tile = 40;
+  const a = M.make(lit, P, 128); P.source.mix = 80; P.source.seed = 5; const b = M.make(lit, P, 128);
+  let diff = 0; for (let i = 0; i < a.albedo.length; i++) diff += Math.abs(a.albedo[i] - b.albedo[i]);
+  assert.ok(diff / a.albedo.length > 0.005, "mix changes the colour map");
+  const sa = M.seamScore({ w: 128, h: 128, rgb: a.albedo }), sb = M.seamScore({ w: 128, h: 128, rgb: b.albedo });
+  assert.ok(sb < sa * 1.3 + 0.1, "seam " + sa.toFixed(2) + " -> " + sb.toFixed(2));
+  P.source.seed = 6; const c = M.make(lit, P, 128); let d2 = 0; for (let i = 0; i < c.albedo.length; i++) d2 += Math.abs(c.albedo[i] - b.albedo[i]);
+  assert.ok(d2 > 0, "another pattern number gives another mix");
+  P.source.tile = 0; P.source.square = false; const raw = M.make(lit, P, 128);
+  assert.ok(M.seamScore({ w: raw.w, h: raw.h, rgb: raw.albedo }) > sb, "untiled seam is worse");
+});
+
+t("2.0 curvature: brick edges lighter than brick middles and mortar, flat = mid grey", () => {
+  const P = M.lookSettings(1); P.source.tile = 0; P.source.square = false;
+  const m = M.make(photo, P, 240); assert.ok(inRange(m.curv));
+  const f = M.curvatureMap(new Float32Array(64).fill(0.3), 8, 8, { radius: 10, strength: 100 }, true);
+  for (const v of f) assert.ok(Math.abs(v - 0.5) < 1e-6);
+  const ref = photo.height; let edge = 0, ne = 0, mid = 0, nm = 0;
+  for (let y = 2; y < 198; y++) for (let x = 2; x < 238; x++) {
+    const i = y * 240 + x, isEdge = ref[i] === 1 && (ref[i - 2] === 0 || ref[i + 2] === 0 || ref[i - 480] === 0 || ref[i + 480] === 0);
+    if (isEdge) { edge += m.curv[i]; ne++; } else if (ref[i] === 0) { mid += m.curv[i]; nm++; }
+  }
+  assert.ok(edge / ne > mid / nm + 0.05, "edges " + (edge / ne).toFixed(3) + " mortar " + (mid / nm).toFixed(3));
+});
+
+t("2.0 Unity HDRP mask map: R metallic, G AO, B detail 1, A smoothness; curvature in every engine target", () => {
+  const m = M.make(photo, M.lookSettings(10), 32), n = 32 * 32;
+  const mk = T.TARGETS.unityhdrp.files.find((f) => f[0] === "MaskMap")[3](m, n);
+  for (let i = 0; i < n; i++) { assert.strictEqual(mk[i * 4], m.metal[i]); assert.strictEqual(mk[i * 4 + 1], m.ao[i]); assert.strictEqual(mk[i * 4 + 2], 1); assert.ok(Math.abs(mk[i * 4 + 3] - (1 - m.rough[i])) < 1e-6); }
+  for (const k of ["blender", "unity", "unityhdrp", "unreal", "godot"]) assert.ok(T.TARGETS[k].files.some((f) => /curv/i.test(f[0])), k);
+  assert.ok(!T.TARGETS.pixelscape.files.some((f) => /curv/i.test(f[0])), "Pixel Scape folder unchanged");
 });
 
 console.log(failed ? failed + " test(s) failed" : "all tests passed");

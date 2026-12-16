@@ -1,27 +1,41 @@
-# Material Lab (ML-14)
+# Material Lab 2.0 (ML-14)
 
 One photo of a surface in, a full tileable PBR material out: albedo, normal, height, roughness, metallic and ambient
-occlusion. Mac + Windows desktop app. Spec (gate 1, approved 2026-12-16): https://claude.ai/artifact/JMWQATZrELa8B5ivC97VEb
+occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approved 2026-12-16): https://claude.ai/artifact/JMWQATZrELa8B5ivC97VEb
 
 ## Use
 
 1. **Open photo** (or drop one): a surface shot straight on in even light. PNG, JPEG or WebP.
 2. Pick a **Material look** (Stone, Brick, Concrete, Plaster, Wood, Bark, Soil, Sand, Fabric, Leather, Metal plate, Tiles).
-3. Tune the cards: **Photo clean-up** (crop to square, make tileable, remove lighting, colour), **Height**, **Normal**,
-   **Roughness**, **Metallic**, **Ambient occlusion**. Height is guessed from brightness: if gaps look raised, turn on Invert.
-4. Check it: **Maps** grid, each map full size, **Tile 2x2** (seams), **Sphere** and **Lit tile** (drag to move the light).
+3. Tune the cards: **Photo clean-up** (crop to square, make tileable, break up repeats, remove lighting, remove shine, even out colour, colour), **Height**, **Normal**,
+   **Roughness**, **Metallic**, **Ambient occlusion**, **Curvature**. Height is guessed from brightness: if gaps look raised, turn on Invert.
+4. Check it: **Maps** grid, each map full size, **Tile 3x3** (seams and repeats; the status bar shows a seam score, 1.0 = invisible), **Sphere** and **Lit tile** (drag to move the light).
 5. **Export maps** for an app, at source size, 512, 1K, 2K or 4K. Height is always a 16-bit PNG. A `material.json` with
    the settings goes alongside.
 
 | Target | Files | Normal |
 | --- | --- | --- |
 | Pixel Scape | albedo, normal, height, roughness, metallic, ao in `Documents/Pixel Scape/Library/Shaders/<name>/` (the **Send to Pixel Scape** button) | OpenGL |
-| Blender / glTF | BaseColor, Normal, Height, Roughness, Metallic, AO, glTF_MetallicRoughness (G rough, B metal) | OpenGL |
-| Unity | Albedo, Normal, MetallicSmoothness (A = 1 - roughness), Height, Occlusion | OpenGL |
-| Unreal | BaseColor, Normal, ORM (R AO, G rough, B metal), Height | DirectX |
-| Godot 4 | albedo, normal, orm, height | OpenGL |
+| Blender / glTF | BaseColor, Normal, Height, Roughness, Metallic, AO, Curvature, glTF_MetallicRoughness (G rough, B metal) | OpenGL |
+| Unity (URP) | Albedo, Normal, MetallicSmoothness (A = 1 - roughness), Height, Occlusion, Curvature |
+| Unity HDRP | BaseMap, Normal, MaskMap (R metal, G AO, B detail mask, A smoothness), Height, Curvature | OpenGL |
+| Unreal | BaseColor, Normal, ORM (R AO, G rough, B metal), Height, Curvature | DirectX |
+| Godot 4 | albedo, normal, orm, height, curvature | OpenGL |
 
 **Batch folder** makes a material for every photo in a folder with the current settings, into `<folder>/Material Lab/`.
+
+## New in 2.0
+
+- **Remove shine**: pulls glare and flash hotspots down to their surroundings, so shine comes from the roughness map.
+- **Even out colour**: removes big colour blotches (damp patches, tint drift) that make tiling obvious.
+- **Break up repeats** + **Repeat pattern**: mixes in a shifted copy through a soft random mask; still tiles. Best on
+  stone, soil, sand, bark; it can break the lines of bricks and tiles.
+- **Tile 3x3** view and a seam score in the status bar.
+- **Curvature** map (edges light, cavities dark) for wear and dirt masks; in every engine export.
+- **Unity HDRP** target with a packed MaskMap.
+
+Not in 2.0: AI depth (Smart depth needs Photoshop's subject mask, so it cannot run in the standalone app), multi-light
+capture, a material-ball .glb export. Pixel Scape's folder is unchanged.
 
 ## How it works
 
