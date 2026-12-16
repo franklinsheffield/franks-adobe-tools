@@ -2,7 +2,7 @@
   "name": "material-lab",
   "productName": "Material Lab",
   "version": "0.1.0",
-  "description": "Material Lab (ML-12): one photo of a surface to tileable PBR maps (albedo, normal, height, roughness, metallic, AO)",
+  "description": "Material Lab (ML-14): one photo of a surface to tileable PBR maps (albedo, normal, height, roughness, metallic, AO)",
   "main": "main.js",
   "private": true,
   "scripts": {

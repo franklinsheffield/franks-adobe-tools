@@ -1,5 +1,5 @@
 "use strict";
-// Material Lab (ML-12) engine: one photo -> tileable PBR maps (albedo, height, normal, roughness, metallic, AO).
+// Material Lab (ML-14) engine: one photo -> tileable PBR maps (albedo, height, normal, roughness, metallic, AO).
 // Pure JS, no DOM: the app, batch mode and the tests all call make(src, P).
 // Images in: { w, h, data: RGBA Uint8 }. Maps out: Float32Array 0..1 per pixel (albedo / normal are 3 per pixel).
 

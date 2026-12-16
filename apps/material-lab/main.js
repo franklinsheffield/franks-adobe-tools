@@ -1,5 +1,5 @@
 "use strict";
-// Material Lab (ML-12) desktop app: Electron main process. File dialogs, reads / writes and paths go over IPC.
+// Material Lab (ML-14) desktop app: Electron main process. File dialogs, reads / writes and paths go over IPC.
 const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");

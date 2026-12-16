@@ -1,4 +1,4 @@
-# Material Lab (ML-12)
+# Material Lab (ML-14)
 
 One photo of a surface in, a full tileable PBR material out: albedo, normal, height, roughness, metallic and ambient
 occlusion. Mac + Windows desktop app. Spec (gate 1, approved 2026-12-16): https://claude.ai/artifact/JMWQATZrELa8B5ivC97VEb

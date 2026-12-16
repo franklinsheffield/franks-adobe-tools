@@ -1,4 +1,4 @@
-/* Material Lab (ML-12): Hardware Console style. Black, thin white strokes, light-blue press glow, vertical scroll. */
+/* Material Lab (ML-14): Hardware Console style. Black, thin white strokes, light-blue press glow, vertical scroll. */
 :root {
   --ink: #000; --stroke: rgba(255, 255, 255, 0.85); --soft: rgba(255, 255, 255, 0.35); --faint: rgba(255, 255, 255, 0.12);
   --select: #8fd8ff; --accent: #ff7eb6; --tool: #ff7eb6; --busy: #ffb020; --err: #ff7a6b;
