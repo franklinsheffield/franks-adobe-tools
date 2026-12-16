@@ -43,7 +43,7 @@ async function openImage(file) {
     setImage(full, path.basename(file).replace(/\.[^.]+$/, ""), file);
   } catch (e) { status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
 }
-function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : openImage(file); }
+function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && st.mode === "pixel") ? openClip(file) : openImage(file); }
 function setImage(full, name, file) {
   st.img = { full, name, file, prev: Raster.fit(full, PREVIEW_MAX) };
   // print size starts at the picture's size at 300 PPI (rounded to 1/4 in), so plates are a sensible size
@@ -72,7 +72,7 @@ async function loop() {
   running = true;
   while (dirty) {
     dirty = false;
-    if (!st.img && !(st.mode === "pixel" && st.px.source === "model" && st.px.model)) break;
+    if (!st.img && !(st.mode === "pixel" && ((st.px.source === "model" && st.px.model) || (st.px.source === "clip" && st.px.clip)))) break;
     const t0 = performance.now();
     status("Rendering...", "busy");
     try {
@@ -264,7 +264,8 @@ const PX_GROUPS = [
     { k: "orphans", label: "Remove lone pixels", kind: "bool" },
     { k: "pixelPerfect", label: "Pixel-perfect lines", kind: "bool" },
     { k: "outline", label: "Outline", kind: "choice", options: [["none", "None"], ["outer", "Outer (1 px)"], ["inner", "Inner (edge)"]] },
-    { k: "outlineColor", label: "Outline colour", kind: "outline" }] }
+    { k: "outlineColor", label: "Outline colour", kind: "outline" },
+    { k: "steady", label: "Steady colours (animation)", kind: "number", min: 0, max: 100, step: 1 }] }
 ];
 function buildPixelPanel() {
   const sel = $("pxLook"); sel.innerHTML = "";
@@ -277,7 +278,10 @@ function buildPixelPanel() {
   sel.onchange = () => pixelLook(+sel.value);
   $("pxReset").onclick = () => pixelLook(st.px.look);
   const cmp = $("pxCompare"); cmp.onmousedown = () => pixelOriginal(); cmp.onmouseup = cmp.onmouseleave = () => drawPixelResult();
-  $("pxSrcImage").onclick = () => pixelSource("image"); $("pxSrcModel").onclick = () => pixelSource("model");
+  $("pxSrcImage").onclick = () => pixelSource("image"); $("pxSrcModel").onclick = () => pixelSource("model"); $("pxSrcClip").onclick = () => pixelSource("clip");
+  $("pxOpenClip").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Open clip (video or GIF)", filters: [{ name: "Video or GIF", extensions: ["mp4", "m4v", "mov", "webm", "gif"] }] }); if (f) openClip(f[0]); };
+  const reclip = () => { st.px.clipOpt = { fps: +$("pxClipFps").value, max: +$("pxClipMax").value, start: Math.max(0, +$("pxClipStart").value || 0) }; $("pxClipMaxOut").textContent = $("pxClipMax").value; if (st.px.clip) openClip(st.px.clip.file); };
+  $("pxClipFps").onchange = reclip; $("pxClipMax").oninput = () => { $("pxClipMaxOut").textContent = $("pxClipMax").value; }; $("pxClipMax").onchange = reclip; $("pxClipStart").onchange = reclip;
   $("pxOpenModel").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Open 3D model", filters: [{ name: "3D model", extensions: ["glb", "gltf"] }] }); if (f) openModel(f[0]); };
   const cam = $("pxCam"); cam.innerHTML = "";
   for (const [id, label] of [["side", "Side"], ["three-quarter", "Three-quarter"], ["iso", "Isometric (2:1)"], ["top", "Top-down"]]) { const o = document.createElement("option"); o.value = id; o.textContent = label; cam.appendChild(o); }
@@ -326,11 +330,13 @@ function pxControl(it) {
 }
 function pixelSource(src) {
   st.px.source = src;
-  $("pxSrcImage").classList.toggle("on", src === "image"); $("pxSrcModel").classList.toggle("on", src === "model");
-  $("pxTurntable").hidden = src !== "model";
+  $("pxSrcImage").classList.toggle("on", src === "image"); $("pxSrcModel").classList.toggle("on", src === "model"); $("pxSrcClip").classList.toggle("on", src === "clip");
+  $("pxTurntable").hidden = src !== "model"; $("pxClipCard").hidden = src !== "clip";
+  $("pxOpenModel").hidden = src === "clip"; $("pxOpenClip").hidden = src !== "clip";
+  if (src === "clip") $("pxModelInfo").textContent = st.px.clip ? st.px.clip.info : "Open a video (MP4, MOV, WebM) or an animated GIF.";
   const m = st.px.m3; $("pxDirs").value = m.directions; $("pxCam").value = m.camera; $("pxLight").value = m.light; $("pxLightOut").textContent = m.light;
   $("pxToon").value = m.toon; $("pxToonOut").textContent = m.toon; $("pxClip").value = m.clip; $("pxFrames").value = m.frames; $("pxFramesOut").textContent = m.frames;
-  if (src === "model" && !st.px.model) $("pxModelInfo").textContent = "Open a GLB or glTF file.";
+  if (src === "model") $("pxModelInfo").textContent = st.px.model ? st.px.model.infoText || st.px.model.name : "Open a GLB or glTF file.";
   schedule();
 }
 function px3d() {
@@ -345,7 +351,9 @@ async function openModel(file) {
     const clip = $("pxClip"); clip.innerHTML = '<option value="-1">None (still)</option>';
     info.clips.forEach((n, i) => { const o = document.createElement("option"); o.value = i; o.textContent = n; clip.appendChild(o); });
     st.px.m3.clip = info.clips.length ? 0 : -1; clip.value = st.px.m3.clip;
-    $("pxModelInfo").textContent = st.px.model.name + ": " + info.triangles.toLocaleString() + " triangles, " + (info.clips.length ? info.clips.length + " animation(s)" : "no animation");
+    if (info.clips.length > 1) { const o = document.createElement("option"); o.value = -2; o.textContent = "All animations (" + info.clips.length + ")"; clip.appendChild(o); }
+    st.px.model.infoText = st.px.model.name + ": " + info.triangles.toLocaleString() + " triangles, " + (info.clips.length ? info.clips.length + " animation(s)" : "no animation");
+    $("pxModelInfo").textContent = st.px.model.infoText;
     $("drop").classList.add("hidden");
     if (st.mode !== "pixel") setMode("pixel");
     pixelSource("model");
@@ -355,17 +363,64 @@ async function openModel(file) {
 async function modelFrames() {
   const m = st.px.m3, size = Math.max(128, Math.min(1024, st.px.P.width * 4)), key = JSON.stringify([st.px.model.file, m, size]);
   if (key !== st.px.framesKey) {
-    st.px.frames = await (await px3d()).render({ size, directions: m.directions, camera: m.camera, light: m.light, toon: m.toon, clip: m.clip, frames: m.clip >= 0 ? m.frames : 1 });
+    const X = await px3d(), clips = m.clip === -2 ? st.px.model.info.clips.map((n, i) => i) : [m.clip], all = [], tags = [];
+    for (const ci of clips) {
+      const fr = await X.render({ size, directions: m.directions, camera: m.camera, light: m.light, toon: m.toon, clip: ci, frames: ci >= 0 ? m.frames : 1 });
+      const cname = ci >= 0 ? slug(st.px.model.info.clips[ci]) || "clip" + ci : "turntable";
+      if (ci >= 0) { const per = m.frames; for (let d = 0; d < fr.length / per; d++) tags.push({ name: cname + (fr.length > per ? "_" + fr[d * per].name.slice(0, 6) : ""), from: all.length + d * per, to: all.length + d * per + per - 1 }); }
+      else tags.push({ name: "turntable", from: all.length, to: all.length + fr.length - 1 });
+      fr.forEach((f) => { f.name = (clips.length > 1 ? cname + "_" : "") + f.name; all.push(f); });
+    }
+    st.px.frames = all; st.px.tags = tags;
     st.px.framesKey = key;
   }
   return st.px.frames;
+}
+// 2.0: a video or animated GIF becomes the frames of a pixel animation
+async function openClip(file) {
+  const o = st.px.clipOpt || { fps: 8, max: 32, start: 0 }, name = path.basename(file).replace(/\.[^.]+$/, "");
+  status("Reading " + path.basename(file) + "...", "busy");
+  try {
+    const bytes = new Uint8Array(await ipcRenderer.invoke("fs:read", file)), frames = [];
+    const grab = (src, w, h) => { const k = Math.min(1, 512 / Math.max(w, h)), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)); const c = new OffscreenCanvas(W, H), g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(src, 0, 0, W, H); return { w: W, h: H, c: 4, data: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer) }; };
+    let fps = o.fps;
+    if (/\.gif$/i.test(file)) {
+      const dec = new ImageDecoder({ data: bytes, type: "image/gif" }); await dec.tracks.ready;
+      const n = dec.tracks.selectedTrack.frameCount; let t = 0, next = o.start * 1e6;
+      for (let i = 0; i < n && frames.length < o.max; i++) {
+        const { image } = await dec.decode({ frameIndex: i }); const d = image.duration || 100000;
+        if (t + d > next) { frames.push(grab(image, image.displayWidth, image.displayHeight)); next += 1e6 / fps; }
+        t += d; image.close();
+      }
+      dec.close();
+    } else {
+      const v = document.createElement("video"); v.muted = true; v.src = URL.createObjectURL(new Blob([bytes]));
+      await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("this video can't be played here")); });
+      for (let t = o.start; t < v.duration && frames.length < o.max; t += 1 / fps) {
+        await new Promise((ok) => { v.onseeked = ok; v.currentTime = t; });
+        frames.push(grab(v, v.videoWidth, v.videoHeight));
+      }
+      URL.revokeObjectURL(v.src);
+    }
+    if (!frames.length) throw new Error("no frames found");
+    frames.forEach((f, i) => (f.name = "f" + String(i).padStart(3, "0")));
+    st.px.clip = { file, name, frames, fps, info: name + ": " + frames.length + " frames at " + fps + " fps (" + frames[0].w + " x " + frames[0].h + " before pixelating)" };
+    $("drop").classList.add("hidden");
+    if (st.mode !== "pixel") setMode("pixel");
+    pixelSource("clip");
+  } catch (e) { console.error(e); status("Could not read " + path.basename(file) + ": " + e.message, "err"); }
 }
 async function pixelBuild(src) {
   if (st.px.source === "model" && st.px.model) {
     const frames = Pixel.trimFrames(await modelFrames(), 2), P = Object.assign({}, st.px.P, { removeBg: false }), pal = Pixel.sharedPalette(frames, P);
     const res = frames.map((f) => Pixel.pixelate(f, P, pal)), perDir = st.px.m3.clip >= 0 ? st.px.m3.frames : st.px.m3.directions;
     const sh = Pixel.sheet(res, perDir, frames.map((f) => f.name), slug(st.px.model.name) + "-sheet.png");
-    return { img: sh.img, json: sh.json, palette: res[0].palette, frames: res, model: true };
+    return { img: sh.img, json: sh.json, palette: res[0].palette, frames: res, model: true, name: st.px.model.name, anim: { fps: Math.max(1, Math.round(st.px.m3.frames * 1.5)), tags: st.px.tags || [] } };
+  }
+  if (st.px.source === "clip" && st.px.clip) {
+    const c = st.px.clip, P = st.px.P, res = Pixel.pixelateFrames(c.frames, P, Pixel.sharedPalette(c.frames, P));
+    const sh = Pixel.sheet(res, Math.min(8, res.length), c.frames.map((f) => f.name), slug(c.name) + "-sheet.png");
+    return { img: sh.img, json: sh.json, palette: res[0].palette, frames: res, model: true, name: c.name, anim: { fps: c.fps, tags: [{ name: slug(c.name) || "clip", from: 0, to: res.length - 1 }] } };
   }
   const r = Pixel.pixelate(src || st.img.prev, st.px.P);
   return { img: r, palette: r.palette, used: r.used, model: false };
@@ -441,7 +496,7 @@ async function writePalette(file, cols) {
 async function pixelExport(pack, givenDir) {
   if (!st.px.result) return status(st.px.source === "model" ? "Open a 3D model first." : "Open an image first.", "err");
   await whenIdle();
-  const r = st.px.result, k = st.px.P.exportScale, base = slug(r.model ? st.px.model.name : st.img.name) || "pixel";
+  const r = st.px.result, k = st.px.P.exportScale, base = slug(r.model ? r.name : st.img.name) || "pixel";
   const png = (img, s) => { const u = Pixel.upscale(img, s); return Print.png(u.data, u.w, u.h, 4); };
   try {
     if (!pack) {
@@ -449,7 +504,8 @@ async function pixelExport(pack, givenDir) {
       if (!file) return;
       await ipcRenderer.invoke("fs:write", file, png(r.img, k));
       if (r.model) { const j = JSON.parse(JSON.stringify(r.json)); scaleJson(j, k, path.basename(file)); await ipcRenderer.invoke("fs:write", file.replace(/\.png$/i, ".json"), JSON.stringify(j, null, 2)); }
-      status("Saved " + path.basename(file) + (r.model ? " + .json" : ""), "ok"); if (!givenDir) ipcRenderer.invoke("shell:show", file);
+      if (r.anim && r.frames.length > 1) await ipcRenderer.invoke("fs:write", file.replace(/\.png$/i, ".gif"), animGif(r, k));
+      status("Saved " + path.basename(file) + (r.model ? " + .json" : "") + (r.anim && r.frames.length > 1 ? " + .gif" : ""), "ok"); if (!givenDir) ipcRenderer.invoke("shell:show", file);
       return file;
     }
     const dir = givenDir || await ipcRenderer.invoke("dlg:dir", { title: "Choose a folder for the pixel pack" });
@@ -463,6 +519,11 @@ async function pixelExport(pack, givenDir) {
       for (const s of k > 1 ? [1, k] : [1]) { const j = JSON.parse(JSON.stringify(r.json)); scaleJson(j, s, stem + "-x" + s + ".png"); await put(stem + "-x" + s + ".json", JSON.stringify(j, null, 2)); }
       const names = Object.keys(r.json.frames);
       for (let i = 0; i < r.frames.length; i++) await put("frames/" + names[i] + ".png", png(r.frames[i], k));
+      if (r.anim) {   // 2.0: Aseprite JSON with tags, Godot 4 SpriteFrames, animated GIF
+        await put(stem + "-x" + k + "-aseprite.json", JSON.stringify(Object.assign(Pixel.asepriteJson(r.json, r.anim.tags, r.anim.fps, k), {}), (key, v) => (key === "image" ? stem + "-x" + k + ".png" : v), 1));
+        await put(stem + "-x" + k + ".tres", Pixel.godotTres(r.json, r.anim.tags, r.anim.fps, stem + "-x" + k + ".png", k));
+        if (r.frames.length > 1) await put(base + "-x" + k + ".gif", animGif(r, k));
+      }
     }
     const cols = r.used || r.palette;
     for (const ext of ["gpl", "hex", "pal"]) await put("palette." + ext, Pixel.paletteFile(cols, ext, base));
@@ -471,6 +532,8 @@ async function pixelExport(pack, givenDir) {
     return files;
   } catch (e) { console.error(e); status("Export failed: " + e.message, "err"); }
 }
+// frames of one animation share a palette; GIF scale is capped so big exports stay small
+function animGif(r, k) { const s = Math.max(1, Math.min(k, Math.floor(1024 / Math.max(r.frames[0].w, r.frames[0].h)))); return Pixel.gif(r.frames, r.palette, Math.round(1000 / r.anim.fps), s); }
 function scaleJson(j, s, image) {
   for (const f of Object.values(j.frames)) { for (const o of [f.frame, f.spriteSourceSize, f.sourceSize]) for (const key of Object.keys(o)) o[key] *= s; }
   j.meta.size.w *= s; j.meta.size.h *= s; j.meta.image = image;
@@ -594,7 +657,7 @@ ipcRenderer.on("watch:file", async (e, file) => {
 function wire() {
   document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
   $("openBtn").onclick = async () => {
-    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images and 3D models", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf"] }] } : {});
+    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images, 3D models and clips", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf", "gif", "mp4", "m4v", "mov", "webm"] }] } : {});
     if (f) openAny(f[0]);
   };
   $("exportBtn").onclick = doExport; $("layersBtn").onclick = doExportLayers;
@@ -649,7 +712,8 @@ window.__ls = {
     if (o.mode === "pixel") {
       setMode("pixel");
       if (o.look) { const i = Pixel.LOOKS.findIndex((l) => l.name.toLowerCase().includes(o.look.toLowerCase())); if (i >= 0) pixelLook(i); }
-      if (o.model) { if (o.m3) Object.assign(st.px.m3, JSON.parse(o.m3)); await openModel(o.model); }
+      if (o.model) { if (o.m3) Object.assign(st.px.m3, JSON.parse(o.m3)); await openModel(o.model); if (o.m3 && JSON.parse(o.m3).clip != null) { st.px.m3.clip = JSON.parse(o.m3).clip; schedule(); } }
+      if (o.clip) await openClip(o.clip);
       await tick(); await whenIdle();
       if (o.exportDir) { const files = await pixelExport(true, o.exportDir); await pixelExport(false, o.exportDir); return "ok pixel export " + (files || []).length + " " + $("status").textContent; }
       if (o.batchDir) { const n = await doBatch(o.batchDir); return "ok batch " + n + " " + $("status").textContent; }

@@ -72,9 +72,17 @@
     <section id="pixelPanel" hidden>
       <div class="card">
         <h2>Source</h2>
-        <div class="row"><button id="pxSrcImage" class="on">Image</button><button id="pxSrcModel">3D model</button></div>
+        <div class="row"><button id="pxSrcImage" class="on">Image</button><button id="pxSrcModel">3D model</button><button id="pxSrcClip">Clip</button></div>
         <button id="pxOpenModel">Open 3D model (GLB / glTF)</button>
+        <button id="pxOpenClip" hidden>Open clip (video or GIF)</button>
         <div id="pxModelInfo" class="hint-line"></div>
+      </div>
+      <div class="card" id="pxClipCard" hidden>
+        <h2>Clip</h2>
+        <label class="field"><span>Frames / sec</span><select id="pxClipFps"><option>6</option><option selected>8</option><option>12</option><option>15</option><option>24</option></select></label>
+        <label class="field"><span>Max frames</span><input type="range" id="pxClipMax" min="4" max="96" step="4" value="32"><output id="pxClipMaxOut">32</output></label>
+        <label class="field"><span>Start (s)</span><input type="number" id="pxClipStart" min="0" step="0.5" value="0"></label>
+        <div id="pxClipInfo" class="hint-line">Video frames turn into a pixel animation with one shared palette. Raise Steady colours (Clean up) if flat areas flicker.</div>
       </div>
       <div class="card" id="pxTurntable" hidden>
         <h2>Turntable</h2>

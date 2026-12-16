@@ -36,6 +36,14 @@ pick a tool and look, tweak the auto-built Settings panel, set Mix, then:
 - **Export:** PNG at x1-x16 (nearest neighbour); for 3D a sprite sheet + TexturePacker "hash" JSON (Phaser and others).
   **Export pack:** x1 + scaled art, palette .gpl / .hex / .pal / swatch PNG, and every 3D frame on its own.
   Batch folder and Watch folder work in Pixel Lab too.
+- **Pixel Lab 2.0:**
+  - **Clip** source: a video (MP4 / MOV / WebM, through the built-in video player) or an animated GIF (WebCodecs
+    ImageDecoder) becomes a pixel animation: Frames / sec, Max frames (up to 96), Start. One shared palette for all frames.
+  - **Steady colours** (Clean up, 0-100): a pixel whose source colour is still close to last frame's colour keeps it, so
+    flat areas stop flickering between two palette colours (`Pixel.pixelateFrames`).
+  - **All animations** for 3D models with more than one clip: every clip and direction becomes a tagged row of one sheet.
+  - Animations export an **animated GIF** (own encoder, loops), and Export pack adds **Aseprite JSON** (frame tags, frame
+    durations) and a **Godot 4 SpriteFrames .tres** (one animation per tag) next to the TexturePacker JSON.
 
 Engine: `src/pixel.js` (pure JS, no DOM). 3D: `renderer/model3d.mjs` (three.js 0.180, loaded through the import map).
 
@@ -63,8 +71,8 @@ Headless check (container): `LS_SELFTEST=out.png [LS_IMAGE=file] [LS_MODE=effect
 - Windows: GitHub Actions workflow "Lab Studio" uploads `lab-studio-windows` (zip).
 - Mac: on a Mac, `npm ci && npm run dist:mac` makes arm64 + x64 zips in `dist/` (ad-hoc, unsigned: right-click > Open the first time).
 
-## Not in 1.0
+## Not yet
 
-Pixel Lab: GIF / video export, a drawing canvas, AI upscaling, tile-map export.
+Pixel Lab: a drawing canvas, AI upscaling, tile-map export, lit sprites (normal maps), video file export (GIF and sheets only).
 
 Screen-print underbase / choke / trap, video and GIF export, PSD export, licence check (the selling plan's licence module is on hold).
