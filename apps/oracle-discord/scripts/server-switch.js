@@ -7,9 +7,11 @@
 import { CLASSES, HOUSE_IDS, HOUSE_ROLES } from "../activity/src/levels.js";
 
 const mode = process.argv[2], GUILD = process.env.GUILD_ID || "1530029383404884069", token = process.env.DISCORD_BOT_TOKEN;
-if (!["plan2", "stage2"].includes(mode)) { console.error("usage: server-switch.js plan2|stage2"); process.exit(2); }
+//   node scripts/server-switch.js backstage-plan | backstage   only the 🎭 Backstage permissions (hidden roles), nothing else:
+//                                          safe to run after the switch-on, unlike a full stage2 re-run.
+if (!["plan2", "stage2", "backstage-plan", "backstage"].includes(mode)) { console.error("usage: server-switch.js plan2|stage2|backstage-plan|backstage"); process.exit(2); }
 if (!token) { console.error("DISCORD_BOT_TOKEN missing"); process.exit(1); }
-const dry = mode === "plan2", REASON = { "x-audit-log-reason": "House gate rework, stage 2 (switch-on)" };
+const dry = mode === "plan2" || mode === "backstage-plan", REASON = { "x-audit-log-reason": "House gate rework, stage 2 (switch-on)" };
 const api = async (path, o = {}) => {
   for (let i = 0; i < 6; i++) {
     const r = await fetch("https://discord.com/api/v10" + path, { ...o, headers: { authorization: "Bot " + token, ...(o.body ? { "content-type": "application/json" } : {}), ...(o.headers || {}) } });
@@ -43,6 +45,22 @@ const move = (c, parent, why) => c && c.parent_id !== parent.id && steps.push({ 
 const rename = (c, name) => c && c.name !== name && steps.push({ k: "rename", c, name });
 const gated = (allowIds) => [ow(GUILD, "0", B(10)), ow(STAFF, TALK), ...allowIds.map((id) => ow(id, TALK))];
 
+// Backstage stays hidden. The hidden roles (levels.js roleSpecs, made by the House gate workflow) open their rooms:
+// ½ the Dressing Room, the Proprietor's Ring (level 11) the workshop, both together (11.5) the Green Room. Missing roles = staff only.
+function backstage() {
+  const back = cat("🎭 Backstage"), opt = (name) => roles.find((r) => r.name === name)?.id, HALF = opt("½"), RING = opt("Proprietor's Ring"), GREEN = opt("Green Room");
+  const BACK_WHO = { "the-green-room": [GREEN], "Dressing Room": [HALF, GREEN], "the-workshop": [RING] };
+  perms(back, gated([]), "Backstage: staff only (each room opens to its hidden role)");
+  back && kids(back).forEach((c) => { const who = (BACK_WHO[c.name] || []).filter(Boolean); perms(c, gated(who), who.length ? `  #${c.name}: its hidden role` : "  staff only for now"); });
+  if (!back) console.warn("::warning::🎭 Backstage category not found");
+}
+if (mode.startsWith("backstage")) {
+  backstage();
+  console.log(`== Backstage ${dry ? "PLAN (nothing changes)" : "RUN"} ==`);
+  for (const s of steps) { console.log(`perms #${s.c.name}: ${s.why}`); if (!dry) await api(`/channels/${s.c.id}`, { method: "PATCH", headers: REASON, body: JSON.stringify({ permission_overwrites: s.list }) }); }
+  process.exit(0);
+}
+
 // 1. Wings: hidden except to members who opened that House (home role or Key), Founding Members and staff.
 //    The House's game channel moves in and stays readable by everyone, so visitors can still open /play for a taster.
 for (const h of HOUSE_IDS) {
@@ -75,12 +93,7 @@ perms(guild, gated(classRoles.map(([, id]) => id)), "Guild Halls: any class role
 classRoles.forEach(([id, role]) => perms(C(`🏛-${id}`, 0), gated([role]), `  #🏛-${id}: that class only`));
 const sealed = cat("🕯 The Sealed Path");
 perms(sealed, gated(LV(6)), "Sealed Path: level 6+"); sealed && kids(sealed).forEach((c) => perms(c, gated(LV(6)), "  same"));
-// Backstage stays hidden. The hidden roles (levels.js roleSpecs, made by the House gate workflow) open their rooms:
-// ½ the Dressing Room, the Proprietor's Ring (level 11) the workshop, both together (11.5) the Green Room. Missing roles = staff only.
-const back = cat("🎭 Backstage"), opt = (name) => roles.find((r) => r.name === name)?.id, HALF = opt("½"), RING = opt("Proprietor's Ring"), GREEN = opt("Green Room");
-const BACK_WHO = { "the-green-room": [GREEN], "Dressing Room": [HALF, GREEN], "the-workshop": [RING] };
-perms(back, gated([]), "Backstage: staff only (each room opens to its hidden role)");
-back && kids(back).forEach((c) => { const who = (BACK_WHO[c.name] || []).filter(Boolean); perms(c, gated(who), who.length ? `  #${c.name}: its hidden role` : "  staff only for now"); });
+backstage();
 // Pixel Scape: level 6+ or Founding (Frank 01:58Z); #🧪-pixel-scape keeps its own Pixel Scape Access list.
 const px = cat("🧪 Pixel Scape"), pxWho = [...LV(6), FOUND, R("Pixel Scape Access")];
 perms(px, gated(pxWho), "Pixel Scape: level 6+, Founding, Pixel Scape Access");

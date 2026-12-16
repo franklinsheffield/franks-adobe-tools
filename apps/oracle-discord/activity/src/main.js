@@ -127,6 +127,7 @@ import { findSecret as findHouseSecret, secretsPanelHtml, secretCount, secretsOf
 import { clueEvent, clueCount, dossierHtml, leftBehindHtml, CLUES, PAYOFF, HOST_IDS, HOUSE as HOUSE_OF } from "./hosts/disguise.js";
 import { stage as trickStage, ACTS as TRICK_ACTS, OFFER as TRICK_OFFER, NEAR as TRICK_NEAR, WAIT_WORD, WRONG as TRICK_WRONG, REVEAL as TRICK_REVEAL, openAct, checkWord,
   recordAct, actsDone, hasRing, trickOf, trickHtml, ringHtml, TRICK_CSS } from "./hosts/lasttrick.js";
+import { STEPS as GK_STEPS, MIN_LEVEL as GK_LEVEL, greenToday, done as gkDone, greenKeyHtml, GREENKEY_CSS } from "./greenkey.js";
 import { PREFS_AT, stampPrefs, applyPrefs } from "./prefs.js";
 import { HOSTS, host as HOST, hostFor, setHost, hasRoom, rename, hostLine, hostBanter, dressHouse, paintHost, houseChip, hostScene, hostReact, hostEmote, tokenIcon, hostStreak, personaHouseLine } from "./hosts/index.js";
 import { houseLevelTokens, dailyVisit, strayFind, strayLine, relicPanelHtml, buyHouseRelic, tokensLeft, walletOf } from "./hosts/tokens.js"; // each House's luxury token + strays sent home // the Houses engine: one host per channel
@@ -206,6 +207,7 @@ const mood = initMood($("teller"), { reduced, name: () => state.name, onChange: 
 /** What a House host needs to react on the figure: the teller, the backdrop (for the fume hood) and her gestures. */
 /** A House's hidden finds (hosts/secrets.js): pass an event to the House; a find pays once, chimes and says why. */
 function secretEvent(kind, data = {}) {
+  if (kind === "poke" && data.zone === "eye" && Date.now() < gk.greenUntil) greenDoor();
   disguiseEvent(kind, data); hiddenRecordEvent(kind, data);
   const H = HOST(); if (!H.secrets || !H.secrets.event || !state.prog) return;
   const api = { prog: state.prog, at: Date.now(), say: (line) => line && mood.bubble(String(line), 5200), found: (id) => (((state.prog.houses || {})[H.id] || {}).sec || []).includes(id),
@@ -292,6 +294,35 @@ function openRing() {
     leave.disabled = true; const r = await authJson("/api/ring/secret", { text: box.value }); leave.disabled = false;
     if (r && r.ok) { p.ring.secret = r.secret; saveProgress(); openRing(); say("Noted. The proprietor reads every one before it goes anywhere."); }
     else say((r && r.error) || "That needs the Chamber open inside Discord."); };
+}
+// ---- the Watcher's Green Key (greenkey.js, greenkey-kv.js): the hidden ½ ----
+{ const st = document.createElement("style"); st.id = "gkey-css"; st.textContent = GREENKEY_CSS; document.head.appendChild(st); }
+const gk = { state: null, greenUntil: 0, busy: false };
+async function gkLoad() { if (!state.token || levelOf(state.prog) < GK_LEVEL) return null; const r = await authJson("/api/gkey", null, "GET"); if (r && r.steps) gk.state = r; return gk.state; }
+/** On the member's green day, the eye blinks green a few seconds after the House menu opens (step 1 is poking it then). */
+function greenBlink() {
+  if (levelOf(state.prog) < GK_LEVEL || !greenToday(state.userId) || (gk.state && gk.state.steps && gk.state.steps.door)) return;
+  setTimeout(() => { if (reduced) { gk.greenUntil = Date.now() + 4000; document.body.classList.add("gk-green"); setTimeout(() => document.body.classList.remove("gk-green"), 4000); return; }
+    let n = 0; const f = () => { document.body.classList.toggle("gk-green", n % 2 === 0); if (++n < 4) setTimeout(f, 260); }; gk.greenUntil = Date.now() + 1800; f(); }, 4200);
+}
+async function greenDoor() {
+  if (gk.busy) return; gk.busy = true; gk.greenUntil = 0; document.body.classList.remove("gk-green");
+  const r = await authJson("/api/gkey/door"); gk.busy = false;
+  if (!r) return mood.bubble("👁️ The eye was green. The Watcher noticed you noticed. (Open the Chamber inside Discord to keep it.)", 5600, "👁️");
+  if (!r.ok) return; gk.state = r; logEvent("secret", "👁️", "The Watcher's eye blinked green");
+  chime(2); mood.emote("wow", { quiet: true }); mood.bubble(`👁️ Green. Just for a moment. You saw it. 🗝️ Letter 1: ${r.letters.door}. Look under Your things.`, 7000, "🗝️");
+}
+async function openGreenKey() {
+  state.inRoom = null; delete document.body.dataset.room; clearReading(); table.idle(); cap("🗝️ The Watcher's Green Key");
+  const g = (await gkLoad()) || gk.state || { steps: {}, letters: {} };
+  ui(greenKeyHtml(g, esc)); $("gk-back").onclick = greet;
+  say(g.half ? "Half in the act. Mind the green door." : gkDone(g.steps || {}) === GK_STEPS.length ? "Four letters. Say them in the order you found them." : "Read something, make something, play someone. The Watcher keeps count.");
+  const sp = $("gk-speak"), w = $("gk-word");
+  if (sp && w) { const go = async () => { if (!w.value.trim()) return; sp.disabled = true; const r = await authJson("/api/gkey/speak", { word: w.value }); sp.disabled = false;
+      if (!r || !r.ok) { mood.emote("flinch", { quiet: true }); return say((r && r.error) || "The Watcher can't hear you from here. Open the Chamber in Discord."); }
+      state.prog.half = true; saveProgress(); logEvent("secret", "🗝️", "Took the Watcher's Green Key"); chime(3); mood.gesture("snap");
+      mood.emote("cheer", { say: "You saw the seam. Don't tell the others." }); syncLevel(); openGreenKey(); };
+    sp.onclick = go; w.onkeydown = (e) => { if (e.key === "Enter") go(); }; w.focus(); }
 }
 function openDossier() {
   state.inRoom = null; delete document.body.dataset.room; clearReading(); table.idle(); cap("🎭 The Dossier");
@@ -542,6 +573,7 @@ function greet() {
     ...(C.length ? [{ id: "crate", emoji: "🎵", label: "Record crate", hint: "This House's own records", badge: `${C.filter((t) => hasTrack(state.prog, t)).length}/${C.length}` }] : []),
     ...(H.secrets ? [{ id: "secrets", emoji: "🔍", label: H.secrets.label.replace(/^\S+\s/, ""), hint: "Hidden things to find in this House", badge: `${secretCount(state.prog, H)}/${secretsOf(H).length}` }] : []),
     ...(clueCount(state.prog) ? [{ id: "dossier", emoji: "🎭", label: "Dossier", hint: "Clues about who the hosts really are", badge: `${clueCount(state.prog)}/${CLUES.length}` }] : []),
+    ...(state.prog.half || (gk.state && gkDone(gk.state.steps || {})) ? [{ id: "gkey", emoji: "🗝️", label: "Green Key", hint: "Read something, make something, play someone", badge: state.prog.half ? "" : `${gkDone((gk.state || {}).steps || {})}/${GK_STEPS.length}` }] : []),
     ...(hasRing(state.prog) ? [{ id: "trick", emoji: "💍", label: "The ring", hint: "Backstage, the credits and your one secret" }]
       : (state.prog.trick || {}).offered && trickStage(state.prog) !== "locked" ? [{ id: "trick", emoji: "🎩", label: "The Last Trick", hint: "Five acts, one word", badge: `${actsDone(state.prog)}/5` }] : []),
     { id: "credits", emoji: "🎬", label: "Credits", hint: "Roll the end credits for this House" },
@@ -552,12 +584,12 @@ function greet() {
   ui(homeHtml(items, savedTab(), esc)); wireHome($("ui"), { reduced });
   $("ui").querySelector(".hm-quick")?.insertAdjacentHTML("beforebegin", eventBanner(esc));
   const ACT = { store: () => $("store-btn").click(), trophies: () => $("trophy-btn").click(), grimoire: () => $("grimoire-btn").click(), library: () => openLibrary(),
-    relics: () => openHouseRelics(), crate: () => openRecordCrate(), secrets: () => openHouseSecrets(), dossier: () => openDossier(), trick: () => openTrick(), credits: () => rollCredits(false), card: () => showProfile(), invite: () => inviteFriend(), doors: () => showDoors() };
+    relics: () => openHouseRelics(), crate: () => openRecordCrate(), secrets: () => openHouseSecrets(), dossier: () => openDossier(), trick: () => openTrick(), gkey: () => openGreenKey(), credits: () => rollCredits(false), card: () => showProfile(), invite: () => inviteFriend(), doors: () => showDoors() };
   $("ui").querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => ACT[b.dataset.act]?.()));
   hallMode();
   { const dv = dailyVisit(state.prog, HOST(), new Date().toISOString().slice(0, 10)); if (dv) { saveProgress(); showStats(); setTimeout(() => mood.bubble(`First visit today: +${HOST().token.emoji} 1 ${HOST().token.name}.`, 3600, HOST().token.emoji), reduced ? 0 : 2600); } }
   if (HOST().menuBg) { $("ui").classList.add("has-mbg"); $("ui").insertAdjacentHTML("afterbegin", HOST().menuBg.html(Date.now(), { prog: state.prog })); }
-  secretEvent("home", { at: Date.now() });
+  secretEvent("home", { at: Date.now() }); greenBlink();
   $("hm-daily").onclick = () => (HOST().daily ? openRoom(HOST().daily) : choose(systemByKey("tarot")));
   if ($("hm-map")) $("hm-map").onclick = () => openMap();
   $("hm-surprise").onclick = () => { const all = [...items.question, ...items.cards, ...items.birth, ...items.play], it = all[Math.floor(Math.random() * all.length)];
@@ -1748,7 +1780,9 @@ async function checkLevel() {
   const j = await fetch(api("/api/level"), { method: "POST", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify({ guildId: state.guildId }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   if (j) { state.gate = state.gate || !!j.gate; state.scholar = Number(j.scholar) || 0; const p = state.prog;
     if ((j.grant || 0) !== (p.grant || 0) || !!j.founding !== !!p.founding) { p.grant = j.grant || 0; p.founding = !!j.founding; saveProgress(); }
-    if (j.ring && j.ring.at && !hasRing(p)) { p.ring = { ...(p.ring || {}), ...j.ring }; saveProgress(); } } // the ring is kept by the Worker
+    if (j.ring && j.ring.at && !hasRing(p)) { p.ring = { ...(p.ring || {}), ...j.ring }; saveProgress(); }
+    if (j.half && !p.half) { p.half = true; saveProgress(); }
+    if (!gk.state) gkLoad().catch(() => {}); } // the ring is kept by the Worker
   state.level = levelOf(state.prog); showStats();
 }
 /** Save now (not debounced), then ask the bot to re-sync roles from the saved copy. */

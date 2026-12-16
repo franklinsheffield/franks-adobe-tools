@@ -19,6 +19,7 @@
 //   POST /api/ring/secret  Bearer <access_token> { text } -> { ok, secret }  (a ring holder's one secret, waits for staff)
 //   GET  /api/ring/credits -> { names }  ·  GET /api/ring/whispers -> { line }  (approved names and secrets, for the game)
 //   GET  /api/ring/ledger, POST /api/ring/approve { userId, ok }  x-wallet-key: WALLET_KEY  (staff only: holders, secrets)
+//   GET  /api/gkey, POST /api/gkey/door, POST /api/gkey/speak { word }  Bearer <access_token>  (the Watcher's Green Key, the ½)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
@@ -31,6 +32,7 @@ import { partyKey, addToParty, partyView } from "./src/starparty/shared.js";
 import { grantFor, rolesWanted, rolesDiff, levelOf } from "./src/levels.js";
 import { checkWord, actsDone, secretText } from "./src/hosts/lasttrick.js";
 import { clueCount, CLUES } from "./src/hosts/disguise.js";
+import { gkeyState, gkeyDoor, gkeySpeak } from "./src/greenkey-kv.js";
 import { liveJob, overCap, monthOf, dayOf, LIVE_MODEL } from "./src/livevoice.js";
 import { castOf } from "./src/voices.js";
 import CAST from "./voice/cast.json" with { type: "json" };
@@ -173,6 +175,8 @@ export async function levelSync(env, userId, guildId, fetchImpl = fetch) {
   const scholar = env.PROFILES ? await env.PROFILES.get("scholar:" + userId, "json").catch(() => null) : null;
   const ringRec = env.PROFILES ? await env.PROFILES.get("ring:" + userId, "json").catch(() => null) : null;
   if (ringRec && ringRec.at) out.ring = { at: ringRec.at, credit: ringRec.credit !== false }; // the game restores the ring on a new device
+  const halfRec = env.PROFILES ? await env.PROFILES.get("half:" + userId, "json").catch(() => null) : null;
+  if (halfRec && halfRec.at) out.half = true;
   out.scholar = Number(scholar) || 0; // Scholar's Path points: Magus (MAGUS_POINTS) opens every House in the Board Room
   Object.assign(out, grantFor({ userId, joinedAt: member.joined_at, switchAt: env.SWITCH_AT, scholarPoints: Number(scholar) || 0, grants: parse(env.LEVEL_GRANTS, {}) }));
   const ids = parse(env.ROLE_IDS, null);
@@ -546,6 +550,19 @@ export default {
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       const { guildId } = await req.json().catch(() => ({}));
       return json(await levelSync(env, me.id, guildId));
+    }
+    if (path === "/api/gkey" || path.startsWith("/api/gkey/")) {
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      if (path === "/api/gkey") return json(await gkeyState(env, me.id));
+      if (req.method !== "POST") return json({ error: "POST only" }, 405);
+      if (path === "/api/gkey/door") { const r = await gkeyDoor(env, me.id); return json(r, r.status || 200); }
+      if (path === "/api/gkey/speak") { const b = await req.json().catch(() => ({}));
+        const r = await gkeySpeak(env, me.id, b && b.word, (text) => dmMember(env, me.id, text)); return json(r, r.status || 200); }
+      return json({ error: "not found" }, 404);
     }
     if (path.startsWith("/api/ring")) {
       if (!env.PROFILES) return json({ error: "storage not set up" }, 503);

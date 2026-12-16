@@ -8,6 +8,7 @@
 // Outbound sockets keep a Durable Object alive (Cloudflare changelog 2026-06-19).
 import { handle } from "./src/gifts.js";
 import { GUILD } from "./src/library.js";
+import { gkeyMark, gkeySpeak } from "./src/greenkey-kv.js";
 
 const API = "https://discord.com/api/v10", GW = "https://gateway.discord.gg/?v=10&encoding=json";
 export const INTENTS = { GUILDS: 1, GUILD_MESSAGES: 1 << 9, DIRECT_MESSAGES: 1 << 12, MESSAGE_CONTENT: 1 << 15 };
@@ -98,8 +99,36 @@ export class Gateway {
     if (g && g.owner_id) { this.owner = String(g.owner_id); this.ownerAt = Date.now(); }
     return this.owner;
   }
+  /** The Green Key (src/greenkey.js): what kind of place a channel is. "read" = a thread of the 📚 Machine Mind forum,
+   *  "make" = #showcase. Cached in storage by channel id. */
+  async placeOf(id) {
+    const ck = "place:" + id, had = await this.state.storage.get(ck); if (had !== undefined) return had;
+    const get = async (c) => { const r = await this.api("GET", `/channels/${c}`).catch(() => null); return r && r.ok ? r.json().catch(() => null) : null; };
+    const ch = await get(id); let kind = null;
+    if (ch && /showcase/i.test(ch.name || "") && ch.type === 0) kind = "make";
+    else if (ch && ch.parent_id && [11, 12].includes(ch.type)) { const par = await get(ch.parent_id); if (par && par.type === 15 && /machine-mind/i.test(par.name || "")) kind = "read"; }
+    await this.state.storage.put(ck, kind); return kind;
+  }
+  async greenKey(m) {
+    if (!this.env.PROFILES) return false;
+    if (!m.guild_id) { // DM: "greenroom ABCD"
+      const w = /^\s*\/?\s*green\s*room\s+([A-Za-z][A-Za-z\s-]{2,20})$/i.exec(m.content || ""); if (!w) return false;
+      const self = this, r = await gkeySpeak(this.env, String(m.author.id), w[1]);
+      const text = r.ok ? (r.fresh ? "🗝️ The Watcher blinks. Once. Green. Check the server: something backstage has your name on it now. Tell no one." : "🗝️ You already hold the Green Key.") : "👁️ " + (r.error || "Nothing happens.");
+      await self.api("POST", `/channels/${m.channel_id}/messages`, { content: text, allowed_mentions: { parse: [] } }).catch(() => null);
+      return true;
+    }
+    const kind = await this.placeOf(m.channel_id).catch(() => null); if (!kind) return false;
+    const has = (a) => Array.isArray(a) && a.length > 0;
+    if (kind === "read" && m.content && m.content.trim().length < 20) return false; // a thought, not a "nice"
+    if (kind === "make" && m.content && !has(m.attachments) && !has(m.embeds) && !/https?:\/\//.test(m.content)) return false; // something made, shown
+    await gkeyMark(this.env, String(m.author.id), kind); return false; // never swallows the message: gifts may still read it
+  }
   async message(m) {
-    if (!m || !m.author || m.author.bot || !m.content) return;
+    if (!m || !m.author || m.author.bot) return;
+    if (m.guild_id && String(m.guild_id) !== String(this.env.GUILD_ID || GUILD)) return;
+    if (await this.greenKey(m).catch((e) => { console.log("gkey", String(e)); return false; })) return;
+    if (!m.content) return;
     if (m.guild_id && String(m.guild_id) !== String(this.env.GUILD_ID || GUILD)) return;
     const kv = this.env.PROFILES, owner = await this.ownerId();
     const extra = (kv && (await kv.get("gifts:granters", "json"))) || [];
