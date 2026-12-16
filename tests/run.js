@@ -335,6 +335,7 @@ async function t(name, fn) {
   await require("./ae-uxp-console.js")(t);
   await require("./obs.js")(t);
   await require("./proof-lab.js")(t);
+  await require("./products.js")(t);
 
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");
   process.exit(failed ? 1 : 0);

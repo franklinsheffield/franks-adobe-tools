@@ -73,7 +73,7 @@ body.online .local-only, body.online [data-local] { display: none !important; }
       <span class="label">Mode</span>
       <div class="seg"><button id="mClassic" aria-pressed="true">Classic</button><button id="mMystic" aria-pressed="false">Mystical</button></div>
       <span class="label">Board</span>
-      <div class="seg"><button id="s9" aria-pressed="true">9x9</button><button id="s13" aria-pressed="false">13x13</button><button id="s19" aria-pressed="false">19x19</button></div>
+      <div class="seg"><button id="s9" aria-pressed="true">9x9</button><button id="s13" aria-pressed="false">13x13</button><button id="s19" aria-pressed="false">19x19</button><button id="s3l" aria-pressed="false">3 Layers</button></div>
       <span class="label">Opponent</span>
       <div class="seg"><button id="oPass" aria-pressed="true">Pass and play</button><button id="oAI" aria-pressed="false">The Watcher</button></div>
       <div class="seg" id="youSeg" hidden><button id="youB" aria-pressed="true">You play Black Holes</button><button id="youW" aria-pressed="false">You play Stars</button></div>
@@ -1089,19 +1089,47 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
     svg = el('svg', { viewBox: `0 0 ${TW} ${TH}`, role: 'grid', 'aria-label': 'Three layer tower' });
     wrap.appendChild(chips); wrap.appendChild(svg); box.appendChild(wrap); svg.addEventListener('click', onClick);
   }
+  // Layer Lens (Frank 2026-11-30 found the floating tower hard to read): the three 9x9 layers laid flat side by side
+  // (stacked on phones), the Heavens first. Pointing at a point lights the same point on the other two layers, the two
+  // it also touches, and the last move's column stays faintly lit.
+  const LC = 40, LM = 30, LBS = LC * 8 + 2 * LM, LGAP = 26, LLAB = 38;
+  let lensTall = false;
+  const lensOrigin = z => { const k = 2 - z; return lensTall ? [0, k * (LBS + LLAB + LGAP) + LLAB] : [k * (LBS + LGAP), LLAB]; };
+  const lensPt = (x, y, z) => { const [ox, oy] = lensOrigin(z); return [ox + LM + x * LC, oy + LM + y * LC]; };
+  const LTINT = ['#7A4BD1', '#4C6FE0', '#22B8E8'];
+  function buildLens() {
+    C = LC; lensTall = window.matchMedia('(max-width: 760px)').matches;
+    const W = lensTall ? LBS : 3 * LBS + 2 * LGAP, H = lensTall ? 3 * (LBS + LLAB) + 2 * LGAP : LBS + LLAB; SIZE = W;
+    const box = $('planes'); box.textContent = ''; box.style.setProperty('--np', 1);
+    const wrap = document.createElement('div'); wrap.className = 'plane lens';
+    svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'grid', 'aria-label': 'Three layers, side by side', style: `aspect-ratio:${W}/${H};max-width:${lensTall ? 460 : 1180}px` });
+    wrap.appendChild(svg); box.appendChild(wrap); svg.addEventListener('click', onClick);
+    svg.addEventListener('pointerover', e => { const t = e.target.closest('[data-i]'); lens(t ? +t.getAttribute('data-i') : null); });
+    svg.addEventListener('pointerleave', () => lens(null));
+  }
+  /** Ring the points that touch i through the layers (same x, y on the other layers). */
+  function lens(i) {
+    const g = svg && svg.querySelector('#ww-lens'); if (!g) return; g.textContent = '';
+    const ring = (j, strong) => { const [x, y, z] = WW.xyz(9, j);
+      for (const oz of [0, 1, 2]) { if (oz === z || Math.abs(oz - z) > 1) continue; const [cx, cy] = lensPt(x, y, oz);
+        g.appendChild(el('circle', { cx, cy, r: LC * .5, fill: 'none', stroke: LTINT[oz], 'stroke-width': strong ? 3 : 1.6, opacity: strong ? .95 : .45, 'stroke-dasharray': strong ? '' : '4 4' }));
+        if (strong) { const t = el('text', { x: cx + LC * .38, y: cy - LC * .32, fill: '#22E5FF', 'font-size': 14, 'font-weight': 700 }); t.textContent = oz > z ? '↑' : '↓'; g.appendChild(t); } } };
+    if (G.last != null && G.last !== i) ring(G.last, false);
+    if (i != null) { const [cx, cy] = pt(i); g.appendChild(el('circle', { cx, cy, r: LC * .5, fill: 'none', stroke: '#F4F1FF', 'stroke-width': 2 })); ring(i, true); }
+  }
   function build() {
-    if (layers === 3) return buildTower();
+    if (layers === 3) return buildLens();
     C = size === 9 ? 60 : size === 13 ? 44 : 32; M = Math.max(C * 0.8, 34); SIZE = C * (size - 1) + 2 * M;
     const box = $('planes'); box.textContent = ''; box.style.setProperty('--np', 1);
     const wrap = document.createElement('div'); wrap.className = 'plane';
     svg = el('svg', { viewBox: `0 0 ${SIZE} ${SIZE}`, role: 'grid', 'aria-label': 'Go board' });
     wrap.appendChild(svg); box.appendChild(wrap); svg.addEventListener('click', onClick);
   }
-  const pt = i => { if (layers === 3) { const [x, y, z] = WW.xyz(9, i); return corner(x, y, z); } return [M + (i % size) * C, M + ((i / size) | 0) * C]; };
-  const R = () => (layers === 3 ? 13 : C * 0.45);
+  const pt = i => { if (layers === 3) { const [x, y, z] = WW.xyz(9, i); return lensPt(x, y, z); } return [M + (i % size) * C, M + ((i / size) | 0) * C]; };
+  const R = () => (layers === 3 ? LC * 0.43 : C * 0.45);
   const stones = {};
   function stone(i, c) {
-    const [cx, cy0] = pt(i), cy = layers === 3 ? cy0 - 6 : cy0;
+    const [cx, cy] = pt(i);
     if (G.mystical) return (stones[i] = Pieces.draw(svg, cx, cy, R(), lookOf(c), RIM[c]));
     const g = el('g', {}), r = R();
     if (c === 'b') { g.appendChild(el('circle', { cx, cy, r, fill: 'url(#ww-hole)', stroke: '#7A4BD1', 'stroke-width': 1.5 })); g.appendChild(el('circle', { cx, cy, r: r * .45, fill: '#000' })); }
@@ -1125,7 +1153,7 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
   }
   function render(anim) {
     for (const k in stones) delete stones[k];
-    if (layers === 3) { renderTower(); if (anim) animate(anim); status(); panels(); return; }
+    if (layers === 3) { renderLens(); if (anim) animate(anim); status(); panels(); return; }
     svg.textContent = ''; Pieces.defs(svg);
     const d = el('defs', {}); d.innerHTML = '<radialGradient id="ww-hole" cx="40%" cy="35%"><stop offset="0" stop-color="#3A2766"/><stop offset=".7" stop-color="#120A24"/><stop offset="1" stop-color="#05030B"/></radialGradient><radialGradient id="ww-star" cx="35%" cy="30%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#F4F1FF"/><stop offset="1" stop-color="#BDB3E0"/></radialGradient>'; svg.appendChild(d);
     const TH = Boards.THEMES.watchersWeb; Boards.backdrop(svg, 0, 0, SIZE, SIZE, TH);
@@ -1153,6 +1181,36 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
     status(); panels();
   }
 
+  function renderLens() {
+    svg.textContent = ''; Pieces.defs(svg);
+    const d = el('defs', {}); d.innerHTML = '<radialGradient id="ww-hole" cx="40%" cy="35%"><stop offset="0" stop-color="#3A2766"/><stop offset=".7" stop-color="#120A24"/><stop offset="1" stop-color="#05030B"/></radialGradient><radialGradient id="ww-star" cx="35%" cy="30%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#F4F1FF"/><stop offset="1" stop-color="#BDB3E0"/></radialGradient>'; svg.appendChild(d);
+    const TH = Boards.THEMES.watchersWeb, hot = hotSet(), terr = G.result && G.result.score ? G.result.score.terr : null;
+    const prot = G.horizon ? new Set(WW.group(G.n, G.board, G.links, G.horizon.i).stones) : new Set();
+    for (let z = 2; z >= 0; z--) {
+      const [ox, oy] = lensOrigin(z), a = (v) => v + LM, zz = (v) => v + LM + LC * 8;
+      Boards.backdrop(svg, ox, oy, LBS, LBS, TH); Boards.watermark(svg, ox + LBS / 2, oy + LBS / 2, LBS * .22, 'eye', '#9FB4FF', .1); Boards.frame(svg, ox, oy, LBS, LBS, TH);
+      svg.appendChild(el('rect', { x: ox - 3, y: oy - 3, width: LBS + 6, height: LBS + 6, rx: 14, fill: 'none', stroke: LTINT[z], 'stroke-width': 2, opacity: .7 }));
+      const t = el('text', { x: ox + LBS / 2, y: oy - 12, fill: LTINT[z] === '#7A4BD1' ? '#B79BFF' : LTINT[z], 'text-anchor': 'middle', 'font-family': 'Uncial Antiqua, serif', 'font-size': 22 }); t.textContent = (z === 2 ? '▲ ' : z === 0 ? '▼ ' : '● ') + LAYER[z]; svg.appendChild(t);
+      for (let k = 0; k < 9; k++) { const q = LM + k * LC, e = k === 0 || k === 8;
+        svg.appendChild(el('line', { x1: a(ox), y1: oy + q, x2: zz(ox), y2: oy + q, stroke: e ? '#8FB0FF' : '#5D80E0', 'stroke-width': e ? 2 : 1.2 }));
+        svg.appendChild(el('line', { x1: ox + q, y1: a(oy), x2: ox + q, y2: zz(oy), stroke: e ? '#8FB0FF' : '#5D80E0', 'stroke-width': e ? 2 : 1.2 })); }
+      for (const [x, y] of [[2, 2], [6, 2], [4, 4], [2, 6], [6, 6]]) { const [cx, cy] = lensPt(x, y, z); svg.appendChild(el('path', { d: Boards.starPath(cx, cy, 4, LC * .14, LC * .04), fill: '#F2B63C', opacity: .85 })); }
+    }
+    for (const l of G.links) { const [x1, y1] = pt(l[0]), [x2, y2] = pt(l[1]); svg.appendChild(el('line', { x1, y1, x2, y2, stroke: '#F2B63C', 'stroke-width': 2.5, 'stroke-dasharray': '6 5', opacity: .85, 'pointer-events': 'none' })); }
+    for (let i = 0; i < G.board.length; i++) {
+      const p = G.board[i], [cx, cy] = pt(i);
+      if (p === 'v') { svg.appendChild(el('circle', { cx, cy, r: R(), fill: '#05030B', stroke: '#FF3DB8', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' })); svg.appendChild(el('circle', { cx, cy, r: R() * .35, fill: 'none', stroke: '#FF3DB8', opacity: .6 })); }
+      else if (p) stone(i, p);
+      if (terr && terr[i] && !p) svg.appendChild(el('rect', { x: cx - LC * .14, y: cy - LC * .14, width: LC * .28, height: LC * .28, fill: terr[i] === 'b' ? '#7A4BD1' : '#F4F1FF', opacity: .85 }));
+      if (prot.has(i)) svg.appendChild(el('circle', { cx, cy, r: R() + 4, fill: 'none', stroke: '#22E5FF', 'stroke-width': 2, 'stroke-dasharray': '4 4' }));
+      if (G.last === i) svg.appendChild(el('circle', { cx, cy, r: R() * .35, fill: 'none', stroke: '#22E5FF', 'stroke-width': 2.5 }));
+      if (pFrom === i) svg.appendChild(el('circle', { cx, cy, r: R() + 3, fill: 'none', stroke: '#F4F1FF', 'stroke-width': 3 }));
+      if (hot.has(i)) svg.appendChild(el('circle', { cx, cy, r: p ? R() + 3 : LC * .14, fill: p ? 'none' : '#FF3DB8', stroke: '#FF3DB8', 'stroke-width': 3, class: 'hint' }));
+    }
+    svg.appendChild(el('g', { id: 'ww-lens', 'pointer-events': 'none' }));
+    for (let i = 0; i < G.board.length; i++) { const [cx, cy] = pt(i); svg.appendChild(el('rect', { x: cx - LC / 2, y: cy - LC / 2, width: LC, height: LC, fill: 'transparent', 'data-i': i, style: 'cursor:pointer', role: 'gridcell' })); }
+    lens(null);
+  }
   function renderTower() {
     if (!focusPinned) { if (pFrom != null) focus = WW.xyz(9, pFrom)[2]; else if (G.last != null) focus = WW.xyz(9, G.last)[2]; }
     svg.textContent = ''; Pieces.defs(svg);
@@ -1209,7 +1267,7 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
     } else if (casting) s.innerHTML = pFrom != null ? 'Pick the second point.' : 'Pick a glowing point. Tap the power again to cancel.';
     else s.innerHTML = `<span class="side">${dot(G.turn)} ${sideName(G.turn)} to play${aiTurn() ? ' · The Watcher is thinking' : ''}</span>` + (G.passes ? '<br><small style="color:var(--magenta)">The last move was a pass. Pass again to end and score.</small>' : '');
     $('caps').textContent = `Captured: Black Holes ${G.caps.b} · Stars ${G.caps.w}`;
-    const RL = [...(layers === 3 ? ['Three Layers: three 9x9 boards stacked. A stone also touches the same point on the layer above and below, so groups and liberties run up and down. Use the Lift buttons to bring a layer forward.'] : []), 'Black Holes play first. Place one stone per turn on an empty point, or pass.', 'A group with no empty point next to it (no liberties) is captured.', 'You may not fill your own last liberty, or recreate an earlier board position (ko).', 'Two passes in a row end the game. Score = your stones + empty areas only you surround. Stars get 7.5 komi.', 'Dead stones are not removed for you: capture them before you pass.'];
+    const RL = [...(layers === 3 ? ['Three Layers: three 9x9 boards, shown side by side (the Heavens, the Veil, the Deep). A stone also touches the same point on the layer above and below, so groups and liberties run between neighbouring layers. Point at a spot to see the points it touches on the other layers; the last move keeps its column faintly lit.'] : []), 'Black Holes play first. Place one stone per turn on an empty point, or pass.', 'A group with no empty point next to it (no liberties) is captured.', 'You may not fill your own last liberty, or recreate an earlier board position (ko).', 'Two passes in a row end the game. Score = your stones + empty areas only you surround. Stars get 7.5 komi.', 'Dead stones are not removed for you: capture them before you pass.'];
     if (G.mystical) RL.push(`Each power is used once and replaces your stone that turn. Powers wake on your ${WW.wake(G)}th move.`);
     $('rules').innerHTML = RL.map(t => `<li>${t}</li>`).join('');
   }
@@ -1220,6 +1278,7 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
     $('youSeg').hidden = !vsAI;
     $('mClassic').setAttribute('aria-pressed', mode === 'classic'); $('mMystic').setAttribute('aria-pressed', mode === 'mystic');
     for (const n of [9, 13, 19]) $('s' + n).setAttribute('aria-pressed', layers === 1 && size === n);
+    $('s3l').setAttribute('aria-pressed', layers === 3);
     $('oPass').setAttribute('aria-pressed', !vsAI); $('oAI').setAttribute('aria-pressed', vsAI);
     $('youB').setAttribute('aria-pressed', you === 'b'); $('youW').setAttribute('aria-pressed', you === 'w');
     if (mode === 'mystic') {
@@ -1281,6 +1340,7 @@ body.ag-lobby .board-box{opacity:.28;pointer-events:none;filter:blur(1px)}
   $('mClassic').onclick = () => { mode = 'classic'; start(); };
   $('mMystic').onclick = () => { mode = 'mystic'; start(); };
   for (const n of [9, 13, 19]) $('s' + n).onclick = () => { size = n; layers = 1; start(); };
+  $('s3l').onclick = () => { size = 9; layers = 3; start(); };
   $('oPass').onclick = () => { vsAI = false; start(); };
   $('oAI').onclick = () => { vsAI = true; start(); };
   $('youB').onclick = () => { you = 'b'; start(); };

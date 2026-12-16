@@ -97,3 +97,20 @@ test("the castle map lights what you can reach and keeps Discord's query when tr
   const svg = castleSvg(ps, esc); assert.match(svg, /COMMON GROUNDS/); assert.match(svg, /🔒 Observatory/);
   assert.equal(travelUrl("https://x.test/?frame_id=1&instance_id=2", "party"), "https://x.test/?frame_id=1&instance_id=2&house=party");
 });
+
+// The engraved castle plan (Frank 2026-12-02, v3) replaces the castle drawing on the map: open places float a House crest,
+// locked ones sit under a wax seal, and "you are here" rides on top of your crest.
+import { castlePlanSvg, PLAN_PLACES, CASTLE_PLAN_CSS } from "../activity/src/castleplan.js";
+test("the castle plan draws every place: crests where open, seals where locked", () => {
+  const ps = placesFor({ here: "parlour", canEnter: (id) => ["parlour", "oracle"].includes(id), hint: () => "" });
+  assert.deepEqual(PLAN_PLACES.map((p) => p.id).sort(), PLACES.map((p) => p.id).sort(), "the plan and the place list agree");
+  const svg = castlePlanSvg(ps, esc);
+  const open = ps.filter((p) => p.open).length;
+  assert.equal((svg.match(/class="cp-crest"/g) || []).length, open);
+  assert.equal((svg.match(/class="cp-seal"/g) || []).length, ps.length - open);
+  assert.match(svg, /class="cp-hot open here" data-place="parlour"/);
+  assert.match(svg, /data-place="observatory" tabindex="-1"[^>]*aria-label="The Observatory, locked"/);
+  assert.match(CASTLE_PLAN_CSS, /prefers-reduced-motion/);
+  const js = readFileSync(new URL("../activity/src/main.js", import.meta.url), "utf8");
+  assert.match(js, /castlePlanSvg\(places, kesc\)/);
+});
