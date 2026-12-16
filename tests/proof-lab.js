@@ -181,6 +181,9 @@ module.exports = async function (t) {
     assert.deepStrictEqual([T.refs.start, T.refs.pause, T.refs.finish].map((b) => b.textContent), ["Start", "Pause", "Finish"]);
     assert.ok(/^PF-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(T.refs.idTxt.textContent), "artist id shown");
     assert.ok(disk["data/artist-key.json"], "key kept in data folder");
+    // 2.0 Licence card: shipped OFF until the Lab Store's public key is filled in, so Start is never blocked yet
+    assert.strictEqual(T.licState().status, "off"); assert.ok(/Lab Store opens/.test(T.refs.licTxt.textContent), T.refs.licTxt.textContent);
+    assert.strictEqual(T.refs.licRem.style.display, "none");
     await T.start();
     assert.strictEqual(T.recorder.session.manifest.title, "moth");
     assert.ok(/REC/.test(d.querySelector(".ledtxt").textContent));

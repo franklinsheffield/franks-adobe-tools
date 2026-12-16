@@ -393,11 +393,11 @@ async function doExport(target, fmt) {
   try {
     let msg;
     if (fmt === "mp4" || fmt === "webm") {
-      const r = await Video.exportVideo(st.bytes, { info: st.info, container: fmt, max, layers, seed: st.seed, swap, audio: $("audio").checked, onFrame });
+      const r = await Video.exportVideo(st.bytes, { info: st.info, container: fmt, max, layers, seed: st.seed, swap, audio: $("audio").checked, onFrame, mark: markFn() });
       await ipcRenderer.invoke("fs:write", target, r.bytes);
       msg = r.frames + " frames, " + r.w + " x " + r.h + ", " + r.codec.toUpperCase() + (r.audio ? " + audio" : "");
     } else {
-      const r = await Video.exportFrames(st.bytes, { info: st.info, kind: fmt, max: +$("size").value || (fmt === "gif" ? 480 : 100000), fps: +$("gifFps").value, layers, seed: st.seed, swap, onFrame });
+      const r = await Video.exportFrames(st.bytes, { info: st.info, kind: fmt, max: +$("size").value || (fmt === "gif" ? 480 : 100000), fps: +$("gifFps").value, layers, seed: st.seed, swap, onFrame, mark: markFn() });
       if (fmt === "gif") { await ipcRenderer.invoke("fs:write", target, r.bytes); msg = r.w + " x " + r.h + " at " + r.fps + " fps"; }
       else {
         for (let k = 0; k < r.pngs.length; k++) await ipcRenderer.invoke("fs:write", path.join(target, st.name + "_" + String(k).padStart(5, "0") + ".png"), r.pngs[k]);
@@ -419,6 +419,10 @@ addEventListener("drop", (e) => {
   const f = e.dataTransfer.files[0]; if (f && f.path) openFile(f.path);
 });
 
+// ---------- Lab licence (2.0): Licence button + trial banner; past the trial, exports carry a small mark ----------
+const LIC = require(path.join(SRC, "licence", "licence-ui.js")).mount({ app: "mosh", parent: document.querySelector(".file-actions"), accent: "#ff2a55" });
+const markFn = () => (LIC.marking() ? (px, w, h) => LIC.markRGBA(px, w, h) : null);
+
 // ---------- self-test hook (ML_SELFTEST, see main.js) ----------
 window.__ml = {
   st,
@@ -436,7 +440,7 @@ window.__ml = {
       buildLayers(); rerender();
     }
     await wait();
-    const res = { ...res0, frames: frames(), cuts: st.cuts, layers: st.layers.length, info: st.info, keys: st.layers[0] && st.layers[0].keys ? st.layers[0].keys.length : 0, mask: st.layers[0] && st.layers[0].mask ? st.layers[0].mask.kind : "none" };
+    const res = { ...res0, licence: LIC.state().status, marking: LIC.marking(), frames: frames(), cuts: st.cuts, layers: st.layers.length, info: st.info, keys: st.layers[0] && st.layers[0].keys ? st.layers[0].keys.length : 0, mask: st.layers[0] && st.layers[0].mask ? st.layers[0].mask.kind : "none" };
     if (o.exportTo) { const r = await doExport(o.exportTo, o.format || "mp4"); res.export = r; }
     seek(o.frame >= 0 ? o.frame : (st.layers[0] ? Math.min(frames() - 1, st.layers[0].in + 12) : 0));
     drawTimeline();

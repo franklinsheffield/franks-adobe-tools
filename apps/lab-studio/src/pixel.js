@@ -408,7 +408,7 @@ function godotTres(tp, tags, fps, imageName, scale) {
   return lines.join("\n");
 }
 // animated GIF from indexed frames sharing one palette (<= 255 colours; index -1 = transparent). delay in ms.
-function gif(frames, pal, delayMs, scale) {
+function gif(frames, pal, delayMs, scale, mark) {   // mark(px, w, h): optional hook on each scaled palette-index frame (trial mark)
   const k = Math.max(1, Math.round(scale || 1)), w = frames[0].w * k, h = frames[0].h * k;
   const hasT = frames.some((f) => f.index.some((v) => v < 0)), n = pal.length + (hasT ? 1 : 0);
   let bits = 1; while ((1 << bits) < Math.max(2, n)) bits++;
@@ -423,6 +423,7 @@ function gif(frames, pal, delayMs, scale) {
     b(0x2c); w16(0); w16(0); w16(w); w16(h); b(0);
     const px = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = f.index[((y / k) | 0) * f.w + ((x / k) | 0)]; px[y * w + x] = v < 0 ? T : v; }
+    if (mark) mark(px, w, h);
     lzw(px, Math.max(2, bits), out);
   }
   b(0x3b);
