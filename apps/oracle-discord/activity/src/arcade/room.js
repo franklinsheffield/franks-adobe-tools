@@ -1,4 +1,5 @@
-// 🕹️ The Arcade (2026-12-16): arcade-style games next door to the Board Room in ⛲ The Common Grounds. Quick solo score
+// 🕹️ The Arcade (2026-12-16): arcade-style games with their own entrance in ⛲ The Common Grounds (castle map; not inside
+// the Board Room, whose rooms show only multiplayer games). Quick solo score
 // runs, each shipped as its own page (arcade/pages/, copied to games/ by build.mjs) and shown in a frame (?embed=1).
 // The page reports every finished run with the arcade end-of-game contract (arcade-kit.js: window.onGameEnd, the
 // 'arcade:gameend' event, and postMessage { ag: 1, t: "end", payload } here). Rewards: ✦ only, never 💎 (no Essence,
@@ -59,17 +60,17 @@ export const arcade = {
     styleOnce(); clearReading(); cap("🕹️ The Arcade");
     try { dispatchEvent(new CustomEvent("chamber:music", { detail: { mode: "board" } })); } catch { /* not in a page */ }
     tableEl.className = "table arcade";
-    tableEl.innerHTML = `<div class="ac-sign">THE ARCADE</div><div class="ac-sub">Next door to the Board Room. Quick rounds, one player, high scores. Every run pays ✦, never 💎.</div>
+    tableEl.innerHTML = `<div class="ac-sign">THE ARCADE</div><div class="ac-sub">In the Common Grounds. Quick rounds, one player, high scores. Every run pays ✦, never 💎.</div>
       <div class="ac-row">${ARCADE_GAMES.map((g) => `<div class="ac-cab" data-cab="${g.id}" role="button" tabindex="0" aria-label="${esc(g.name)}"><div class="e">${g.emoji}</div><b>${esc(g.name)}</b><i>${esc(bestLine(state.prog, g))}</i></div>`).join("")}</div>`;
     say(`The lights are on in the Arcade, ${state.name}. Three cabinets tonight. Beat your own best and I'll notice.`);
     ui(`<div class="cx-top"><b>🕹️ The Arcade</b> · ${ARCADE_GAMES.length} cabinets</div>
       <div class="choices col">${ARCADE_GAMES.map((g) => `<button class="c main" type="button" data-ag="${g.id}"><b>${g.emoji} ${esc(g.name)}</b> <span class="note">${esc(g.how)} · ${esc(bestLine(state.prog, g))}</span><br><small>${esc(g.blurb)}</small></button>`).join("")}</div>
       <div class="note">The first ${RUNS_PAID} runs of each game a day pay ✦ (${ARCADE_PAY.run}, plus ${ARCADE_PAY.best} for beating your best). The Arcade never pays 💎 Essence.</div>
-      <div class="choices"><button class="c" type="button" id="ac-board">♟️ The Board Room</button>${ctx.map ? `<button class="c" type="button" id="ac-map">🏰 Castle map</button>` : ""}</div>`);
+      <div class="choices"><button class="c" type="button" id="ac-board">✦ Back</button>${ctx.map ? `<button class="c" type="button" id="ac-map">🏰 Castle map</button>` : ""}</div>`);
     const go = (id) => { const g = ARCADE_GAMES.find((x) => x.id === id); if (g) ctx.go(g.id); };
     $("ui").querySelectorAll("[data-ag]").forEach((b) => (b.onclick = () => go(b.dataset.ag)));
     tableEl.querySelectorAll("[data-cab]").forEach((t) => { t.onclick = () => go(t.dataset.cab); t.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(t.dataset.cab); } }; });
-    $("ac-board").onclick = () => ctx.go("boardroom");
+    $("ac-board").onclick = () => ctx.greet();
     if ($("ac-map")) $("ac-map").onclick = () => ctx.map();
   },
 };

@@ -34,7 +34,9 @@ const HALL_LINE = {
   party: (n) => `Welcome to the Party Room, ${n}! Grab a seat: everyone who opens this table in the call plays together.`,
 };
 export const hallLine = (hall, name) => (HALL_LINE[hall] ? HALL_LINE[hall](name) : null);
-export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "live", blurb: "Arcade-style games next door: Orbit Keeper, Sigil Snap, Moth and Flame. Quick solo rounds and high scores." };
+/** 🕹️ The Arcade has its own entrance in ⛲ The Common Grounds (castle map, 2026-12-16): the Board Room and Battle Grounds
+ *  show only multiplayer games (Frank 2026-11-30), so the twins' rooms carry no Arcade door. */
+export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "live", blurb: "Arcade-style games: Orbit Keeper, Sigil Snap, Moth and Flame. Quick solo rounds and high scores." };
 
 /** The last Board Room game this device opened (the hub's Play now strip starts with it). */
 const LAST = "oracle-br-last";
@@ -72,7 +74,7 @@ export function boardHtml(esc, twin = null, ranked = twin === "battle") {
   const T = twin ? TWIN[ranked ? "battle" : "board"] : ranked ? TWIN.battle : null;
   return `<div class="br-sign">${T ? T.sign : "♟️ THE BOARD ROOM"}</div>${T ? `<div class="br-host">${esc(T.host)}</div>` : ""}<div class="br-sub">${T ? esc(T.sub) : "Board games for the Five Houses. Play in a call, on one screen, or against the Oracle."}</div>
     <div class="br-grid">${BOARD_GAMES.map((g) => `<div class="br-g ${g.status}" data-tile="${g.id}" role="button" tabindex="0"><div class="e">${g.emoji}</div><b>${esc(g.name)}</b><i>${g.status === "live" ? "Open" : "Coming soon"}</i></div>`).join("")}</div>
-    ${ranked ? "" : `<div class="br-door" data-arcade role="button" tabindex="0"><b>${ARCADE.emoji} ${esc(ARCADE.name.toUpperCase())}</b><div class="br-sub">${esc(ARCADE.blurb)} The lights are on.</div></div>`}`;
+    ${twin ? "" : `<div class="br-door" data-arcade role="button" tabindex="0"><b>${ARCADE.emoji} ${esc(ARCADE.name.toUpperCase())}</b><div class="br-sub">${esc(ARCADE.blurb)} The lights are on.</div></div>`}`;
 }
 
 export const boardroom = {
@@ -107,7 +109,7 @@ export const boardroom = {
         <div class="choices"><button class="c${how === "solo" ? " main" : ""}" type="button" data-how="solo">🕯️ ${twin ? "Practise against The Watcher" : "On my own"}</button><button class="c${how === "call" ? " main" : ""}" type="button" data-how="call">⚔️ With someone in this call</button></div>`}
         ${how === "call" && !battle ? `<div class="note">Pick a game: it opens a table everyone in this Activity can sit at or watch.${twin ? " Casual: nothing here is ranked or staked. For ranked games, turn on Ranked above." : ""}</div>` : ""}
         <div class="choices col">${BOARD_GAMES.map((g) => `<button class="c${g.status === "live" ? " main" : ""}" type="button" data-g="${g.id}"><b>${g.emoji} ${esc(g.name)}</b>${g.status === "live" ? "" : " <span class=\"note\">coming soon</span>"}<br><small>${esc(g.blurb)} ${esc(g.players)}.</small></button>`).join("")}
-        ${battle ? "" : `<button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">open</span><br><small>${esc(ARCADE.blurb)}</small></button>`}</div>
+        ${twin ? "" : `<button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">open</span><br><small>${esc(ARCADE.blurb)}</small></button>`}</div>
         <div class="note">Board Room games pay ✦ for playing. They never pay 💎 Essence.</div>
         <div class="choices">${twin ? "" : `<button class="c" type="button" id="back">✦ Back</button>`}${ctx.map ? `<button class="c" type="button" id="br-map">🏰 Castle map</button>` : ""}</div>`);
       const play = (g, arg) => { remember(g.id); return ctx.go(g.room, arg); };
