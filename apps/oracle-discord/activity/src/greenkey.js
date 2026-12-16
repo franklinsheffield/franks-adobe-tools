@@ -35,13 +35,35 @@ export const blinkDay = (userId) => [...String(userId || "guest")].reduce((a, c)
 export const greenToday = (userId, now = new Date()) => now.getUTCDay() === blinkDay(userId);
 export const done = (st = {}) => STEPS.filter((s) => st[s.id]).length;
 
+/** The Lantern (store doc: optional, 💎 50 Essence, unmonetized): shows WHERE the next unfound step is, never the answer.
+ *  Lit once per step; the lit line stays on the panel. */
+export const LANTERN_COST = 50;
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const nextStep = (st = {}) => (STEPS.find((s) => !st[s.id]) || {}).id || null;
+export function lanternFor(step, userId) {
+  return ({
+    door: `Here, in the Chamber, on ${DAYS[blinkDay(userId)]} (UTC). Open the House menu and keep your eyes on the Watcher's for a few breaths.`,
+    read: "The Library, on the 📚 Machine Mind shelf. Pick a thread and leave a thought of your own, a sentence or more.",
+    make: "#showcase. Post a thing you made yourself, with a picture or a link.",
+    play: "The Board Room or Battle Grounds. Beat another member, not the machine.",
+  })[step] || null;
+}
+
 /** The Chamber panel. g: the Worker's answer { steps, letters, half }. */
 export function greenKeyHtml(g, esc) {
   const st = (g && g.steps) || {}, L = (g && g.letters) || {}, all = done(st) === STEPS.length;
   if (g && g.half) return `<div class="note box-note">🗝️ The Green Key is yours. Backstage, past the Dressing Room, someone has left a green door ajar.</div><div class="choices"><button class="c" type="button" id="gk-back">✦ Back</button></div>`;
   return `<div class="note box-note">🗝️ The Watcher's Green Key: ${done(st)} of ${STEPS.length} found. Read something, make something, play someone.</div>
   <div class="sec-grid">${STEPS.map((s, i) => `<div class="sec-card${st[s.id] ? " got" : ""}"><span class="sec-e" aria-hidden="true">${st[s.id] ? s.e : "❔"}</span><b>${i + 1} ${esc(s.name)}</b><small>${esc(s.hint)}</small>${st[s.id] ? `<i>Letter ${i + 1}: <code>${esc(L[s.id] || "?")}</code></i>` : ""}</div>`).join("")}</div>
+  ${!all ? lanternHtml(g, esc) : ""}
   ${all ? `<div class="dg-note"><b>5 Speak the word</b><small>${esc(SPEAK_HINT)}</small><div class="lt-row"><input id="gk-word" type="text" maxlength="12" autocomplete="off" spellcheck="false" aria-label="The word" placeholder="The word"><button class="c small" type="button" id="gk-speak">👁️ Speak</button></div></div>` : ""}
   <div class="choices"><button class="c" type="button" id="gk-back">✦ Back</button></div>`;
+}
+function lanternHtml(g, esc) {
+  const st = (g && g.steps) || {}, step = nextStep(st), lit = ((g && g.lit) || {})[step];
+  if (!step) return "";
+  const i = STEPS.findIndex((s) => s.id === step) + 1;
+  if (lit) return `<div class="dg-note"><b>🏮 Lantern · step ${i}</b><small>${esc(lit)}</small></div>`;
+  return `<div class="dg-note"><b>🏮 A Lantern</b><small>Lights the way to step ${i}. Where, never the answer.</small><div class="lt-row"><button class="c small" type="button" id="gk-lantern">🏮 Light it · 💎 ${LANTERN_COST}</button></div></div>`;
 }
 export const GREENKEY_CSS = `body.gk-green #teller .o-eye,body.gk-green #teller .o-peye{filter:sepia(1) saturate(7) hue-rotate(75deg) brightness(1.15);transition:filter .12s}`;

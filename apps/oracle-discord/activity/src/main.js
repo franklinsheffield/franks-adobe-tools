@@ -318,6 +318,13 @@ async function openGreenKey() {
   const g = (await gkLoad()) || gk.state || { steps: {}, letters: {} };
   ui(greenKeyHtml(g, esc)); $("gk-back").onclick = greet;
   say(g.half ? "Half in the act. Mind the green door." : gkDone(g.steps || {}) === GK_STEPS.length ? "Four letters. Say them in the order you found them." : "Read something, make something, play someone. The Watcher keeps count.");
+  const lb = $("gk-lantern");
+  if (lb) lb.onclick = async () => { lb.disabled = true; clearTimeout(pushT);
+    await fetch(api("/api/progress"), { method: "PUT", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify(state.prog) }).catch(() => {});
+    const r = await authJson("/api/gkey/lantern"); lb.disabled = false;
+    if (!r || !r.ok) { mood.emote("flinch", { quiet: true }); return say((r && r.error) || "The Lantern won't light from here. Open the Chamber in Discord."); }
+    if (r.progress) { state.prog = { ...state.prog, ...r.progress }; saveLocal(state.userId, state.prog); showStats(); }
+    gk.state = null; chime(1); logEvent("secret", "🏮", "Lit a Lantern"); openGreenKey(); };
   const sp = $("gk-speak"), w = $("gk-word");
   if (sp && w) { const go = async () => { if (!w.value.trim()) return; sp.disabled = true; const r = await authJson("/api/gkey/speak", { word: w.value }); sp.disabled = false;
       if (!r || !r.ok) { mood.emote("flinch", { quiet: true }); return say((r && r.error) || "The Watcher can't hear you from here. Open the Chamber in Discord."); }
