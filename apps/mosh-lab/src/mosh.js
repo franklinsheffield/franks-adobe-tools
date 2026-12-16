@@ -1,5 +1,5 @@
 "use strict";
-// Mosh Lab (ML-12) engine. Pure JS, no DOM: the same code runs in the app, the export and the tests.
+// Mosh Lab (MO-15) engine. Pure JS, no DOM: the same code runs in the app, the export and the tests.
 //
 // How the mosh works (codec-style, but in our own engine):
 //   1. analyse: luma at a small size, block motion between the previous and current REAL frame (like codec macroblocks)

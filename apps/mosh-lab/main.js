@@ -1,5 +1,5 @@
 "use strict";
-// Mosh Lab (ML-12) desktop app: Electron main process. One window; dialogs and file IO for the renderer go over IPC.
+// Mosh Lab (MO-15) desktop app: Electron main process. One window; dialogs and file IO for the renderer go over IPC.
 const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
