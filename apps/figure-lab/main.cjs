@@ -20,7 +20,7 @@ function createWindow() {
     const log = [];
     win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
     let ok = "no";
-    const o = {}; for (const k of ["TAB", "ENGINE", "LOOK", "CLIP", "TIME", "EXPORT", "IMAGE", "VIEW", "PUPPET", "AIGLB", "SHEET", "CHECK", "CLEAN", "CLEANSYM", "AIPANEL"]) o[k.toLowerCase()] = process.env["FL_" + k] || "";
+    const o = {}; for (const k of ["TAB", "ENGINE", "LOOK", "CLIP", "TIME", "EXPORT", "IMAGE", "VIEW", "PUPPET", "AIGLB", "SHEET", "CHECK", "CLEAN", "CLEANSYM", "AIPANEL", "HANDS", "FACE"]) o[k.toLowerCase()] = process.env["FL_" + k] || "";
     try { ok = await win.webContents.executeJavaScript("window.__fl.selftest(" + JSON.stringify(o) + ")"); } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 500));
     const img = await win.webContents.capturePage();

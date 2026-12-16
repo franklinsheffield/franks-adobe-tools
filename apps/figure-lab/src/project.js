@@ -10,7 +10,9 @@ const pow2 = (n) => 2 ** Math.ceil(Math.log2(n));
 
 // mesh: { pos, idx } in the figure frame (metres, feet at y = 0, facing +z)
 // frame: { s, cx, ground, w, h }; boxes: { front: bbox, side: bbox|null, top: bbox|null } of each view's drawing
-export function projectViews(mesh, frame, boxes = {}) {
+// anchors (optional): [{ center: [x,y,z], radius }]: vertices inside take the drawing's colour at the anchor
+// (seen from the front), e.g. new hands, whose fingers reach past what was drawn.
+export function projectViews(mesh, frame, boxes = {}, anchors = []) {
   const { s, cx, ground, w: W, h: H } = frame, texW = pow2(W * 2), texH = pow2(H * 2);
   const P = mesh.pos, n = P.length / 3;
   let z0 = Infinity, z1 = -Infinity, y1 = -Infinity, x0 = Infinity, x1 = -Infinity;
@@ -41,6 +43,13 @@ export function projectViews(mesh, frame, boxes = {}) {
     const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
     // the side drawing is the figure's right (-x); its left (+x) uses the same drawing (mirror symmetry)
     let view = az >= ax * 0.8 && az >= ay ? (nz > 0 ? 0 : 1) : ax >= ay ? (sb ? 2 : nz >= 0 ? 0 : 1) : tb && ny > 0 ? 3 : nz >= 0 ? 0 : 1;
+    const cen = [(A[0][0] + A[1][0] + A[2][0]) / 3, (A[0][1] + A[1][1] + A[2][1]) / 3, (A[0][2] + A[1][2] + A[2][2]) / 3];
+    const an = anchors.findIndex((q) => Math.hypot(cen[0] - q.center[0], cen[1] - q.center[1], cen[2] - q.center[2]) < q.radius);
+    if (an >= 0) {
+      const auv = uvOf(anchors[an].center, 0);
+      for (let k = 0; k < 3; k++) { const key = -1 - (v[k] * 64 + an); let id = keyMap.get(key); if (id === undefined) { id = pos.length / 3; keyMap.set(key, id); pos.push(...A[k]); uv.push(...auv); nrm.push(smoothN[v[k] * 3], smoothN[v[k] * 3 + 1], smoothN[v[k] * 3 + 2]); src.push(v[k]); } idx.push(id); }
+      continue;
+    }
     for (let k = 0; k < 3; k++) {
       const key = v[k] * 4 + view; let id = keyMap.get(key);
       if (id === undefined) { id = pos.length / 3; keyMap.set(key, id); pos.push(...A[k]); uv.push(...uvOf(A[k], view)); nrm.push(smoothN[v[k] * 3], smoothN[v[k] * 3 + 1], smoothN[v[k] * 3 + 2]); src.push(v[k]); }

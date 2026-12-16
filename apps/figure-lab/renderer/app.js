@@ -13,6 +13,7 @@ import { PROVIDERS } from "../src/ai.js";
 import { guideLines, aPoseGhost, check as checkViews, splitSheet, SHEET_ORDER } from "../src/turnaround.js";
 import * as Clean from "../src/clean.js";
 import { projectViews } from "../src/project.js";
+import { fixHands, addFingerBones, fingerWeights, fixFace } from "../src/fix.js";
 
 const req = window.require;
 const { ipcRenderer } = req ? req("electron") : { ipcRenderer: null };
@@ -617,9 +618,9 @@ let cleanStack = [], builtMesh = null;
 const rawOf = (m) => Clean.weld({ pos: m.pos, idx: m.idx }, 1e-6);
 function viewBoxes() { const b = (v) => { const m = unionMask(v); return m ? bbox(m) : null; }; return { front: b("front"), side: b("side"), top: b("top") }; }
 function setCleanMesh(raw) {
-  const mesh = projectViews(raw, fig.mesh.frame, viewBoxes());
+  const mesh = projectViews(raw, fig.mesh.frame, viewBoxes(), fig.anchors || []);
   const parts = frontParts(); assignParts(mesh, parts.length ? parts : [{ mask: unionMask("front") || makeMask(W, H), kind: "body", name: "Body" }]);
-  const skin = fig.rig ? skinWeights(mesh, fig.rig) : null;
+  const skin = fig.rig ? fingerWeights(mesh, fig.rig, skinWeights(mesh, fig.rig)) : null;
   fig = { ...fig, mesh, skin, texture: composeTexture(mesh.frame, false), cleaned: true };
   vp.setFigure(fig); vp.applyPose(pose = emptyPose());
 }
@@ -634,9 +635,10 @@ async function cleanOp(label, fn) {
   await new Promise((r) => setTimeout(r, 20));
   try {
     if (!builtMesh) builtMesh = fig.mesh;
-    const before = rawOf(fig.mesh), t0 = performance.now(), out = fn(before);
-    cleanStack.push(fig.mesh); if (cleanStack.length > 12) cleanStack.shift();
-    setCleanMesh(out); cleanInfo(label + " " + Math.round(performance.now() - t0) + " ms");
+    const prev = { mesh: fig.mesh, rig: fig.rig }, before = rawOf(fig.mesh), t0 = performance.now();
+    let out; try { out = fn(before); } catch (e) { fig.rig = prev.rig; throw e; }
+    cleanStack.push(prev); if (cleanStack.length > 12) cleanStack.shift();
+    setCleanMesh(out); renderRigInfo(); cleanInfo(label + " " + Math.round(performance.now() - t0) + " ms");
     msg(label + " done. Colours come from your drawings (Draw tab).");
     return true;
   } catch (e) { st.className = "status err"; st.textContent = e.message; return false; }
@@ -648,8 +650,16 @@ $("cRemesh").onclick = () => cleanOp("Remesh", (m) => Clean.remesh(m, +$("cDetai
 $("cDecimate").onclick = () => cleanOp("Reduce", (m) => Clean.decimate(m, +$("cTarget").value || Math.round(m.idx.length / 6)));
 $("cSmoothBtn").onclick = () => cleanOp("Smooth", (m) => Clean.smooth(m, Math.max(1, +$("cSmooth").value)));
 $("cMirror").onclick = () => cleanOp("Mirror", (m) => Clean.symmetrize(m, $("cSym").value || "both"));
+$("handFix").onclick = () => cleanOp("Fix hands", (m) => {
+  if (!fig.rig) throw new Error("Hands need a rig: draw two arms in the Front view.");
+  const base = fig.rig.baseCount ? { ...fig.rig, joints: fig.rig.joints.slice(0, fig.rig.baseCount), fingerSegs: null } : fig.rig;
+  const r = fixHands(m, base, $("handStyle").value, Math.max(128, +$("cDetail").value));
+  fig.rig = addFingerBones(base, r.fingers, fig.mesh.frame); fig.anchors = r.anchors;
+  const t = +$("cTarget").value; return t ? Clean.decimate(r.mesh, t) : r.mesh;
+});
+$("faceFix").onclick = () => cleanOp("Fix face", (m) => { if (!fig.rig) throw new Error("Face fix needs a rig with a head."); return fixFace(m, fig.rig); });
 $("cRepaint").onclick = () => cleanOp("Re-paint", (m) => m);
-$("cUndo").onclick = () => { if (!cleanStack.length) return; const m = cleanStack.pop(); fig = { ...fig, mesh: m, skin: fig.rig ? skinWeights(m, fig.rig) : null, texture: m.frame.layout === "turnaround" ? composeTexture(m.frame, false) : fig.texture }; vp.setFigure(fig); cleanInfo("undone"); };
+$("cUndo").onclick = () => { if (!cleanStack.length) return; const u = cleanStack.pop(), m = u.mesh; fig = { ...fig, mesh: m, rig: u.rig, skin: u.rig ? fingerWeights(m, u.rig, skinWeights(m, u.rig)) : null, texture: m.frame.layout === "turnaround" ? composeTexture(m.frame, false) : fig.texture }; vp.setFigure(fig); cleanInfo("undone"); };
 $("cReset").onclick = async () => { cleanStack = []; builtMesh = null; await build(); cleanInfo(); };
 slider("cDetail", () => {}); slider("cSmooth", () => {});
 $("sheetBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Turnaround sheet: front, side and back side by side" }); if (f) importSheet(f[0]); };
@@ -685,6 +695,8 @@ window.__fl = {
     if (o.clean) {
       if (o.cleansym) $("cSym").value = o.cleansym;
       if (!(await cleanOp("Clean up", (m) => Clean.cleanUp(m, cOpts())))) return "clean failed: " + $("cleanStatus").textContent;
+      if (o.hands) { $("handStyle").value = o.hands; await $("handFix").onclick(); if (!fig.rig.fingerSegs) return "hand fix failed: " + $("cleanStatus").textContent; }
+      if (o.face) { await $("faceFix").onclick(); }
       setTab(o.tab === "motion" ? "motion" : "clean");
     }
     if (o.look) { currentLook = o.look; for (const b of $("looks").children) b.classList.toggle("on", b.dataset.look === o.look); vp.setLook(o.look); }
