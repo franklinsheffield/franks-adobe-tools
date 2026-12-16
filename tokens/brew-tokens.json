@@ -308,16 +308,16 @@
           "colorSpace": "srgb",
           "components": [
             1.0,
-            0.3529,
-            0.4314
+            0.4941,
+            0.7137
           ],
-          "hex": "#ff5a6e"
+          "hex": "#ff7eb6"
         },
         "$description": "Proof Lab neon (PF-13)",
         "$extensions": {
           "brew": {
             "code": "PF-13",
-            "glowbg": "#2e0a10"
+            "glowbg": "#2e0a1e"
           }
         }
       }

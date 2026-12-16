@@ -6,5 +6,5 @@
 .pl-snap { width: 100%; border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; background: #0a0a0a; min-height: 60px; }
 .led.rec { background: var(--glow); box-shadow: 0 0 8px var(--glow); }
 .pl-limits { font-size: 10px; opacity: 0.75; line-height: 1.4; }
-/* Plugin neon (coral): title text and every glow use this colour. */
-:root { --glow: #ff5a6e; --glowbg: #2e0a10; }
+/* Plugin neon (rose): title text and every glow use this colour. */
+:root { --glow: #ff7eb6; --glowbg: #2e0a1e; }

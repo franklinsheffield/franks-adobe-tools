@@ -488,7 +488,7 @@ function setMode(m) {
   $("plates").hidden = true;
   $("view").classList.toggle("pixel", m === "pixel");
   if (m !== "pixel") $("view").style.width = $("view").style.height = "";
-  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff5a6e" : Tools.tool(st.tool).glow);
+  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff7eb6" : Tools.tool(st.tool).glow);
   if (m === "proof") { $("drop").classList.add("hidden"); if (!st.proofShown) { const cv = $("view"); cv.width = 1; cv.height = 1; } }
   schedule();
 }

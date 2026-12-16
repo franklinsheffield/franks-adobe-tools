@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proof Lab · Verify a process record</title>
 <style>
-/* Proof Lab (PF-13) Verify page: Hardware Console style, coral neon. Works offline from one file. */
+/* Proof Lab (PF-13) Verify page: Hardware Console style, rose neon. Works offline from one file. */
 @font-face { font-family: Orbitron; src: url(data:font/ttf;base64,/*ORBITRON_BOLD*/) format("truetype"); font-weight: 700; }
 :root { --ink: #000; --stroke: rgba(255,255,255,.85); --soft: rgba(255,255,255,.35); --faint: rgba(255,255,255,.12);
-  --select: #8fd8ff; --glow: #ff5a6e; --ok: #5dff9e; --bad: #ff5a6e; --r: 4px; --ui: -apple-system, "Helvetica Neue", "Segoe UI", sans-serif; }
+  --select: #8fd8ff; --glow: #ff7eb6; --ok: #5dff9e; --bad: #ff7eb6; --r: 4px; --ui: -apple-system, "Helvetica Neue", "Segoe UI", sans-serif; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: var(--ink); color: #fff; font: 14px/1.45 var(--ui); }
@@ -18,7 +18,7 @@ header.rack { display: flex; align-items: center; gap: 14px; border: 1px solid v
 header.rack::before, header.rack::after { content: ""; position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -4px; border-radius: 50%; border: 1px solid var(--soft); }
 header.rack::before { left: 5px; } header.rack::after { right: 5px; }
 .code { color: var(--glow); font: 700 12px/1 Orbitron, Menlo, monospace; letter-spacing: .1em; margin-left: 8px; }
-.word { font: 700 20px/1 Orbitron, sans-serif; letter-spacing: .22em; color: var(--glow); text-shadow: 0 0 10px rgba(255,90,110,.55); }
+.word { font: 700 20px/1 Orbitron, sans-serif; letter-spacing: .22em; color: var(--glow); text-shadow: 0 0 10px rgba(255,126,182,.55); }
 .sub { color: var(--soft); flex: 1; }
 .led { display: flex; align-items: center; gap: 6px; font: 11px Menlo, monospace; color: var(--soft); margin-right: 10px; }
 .led i { width: 9px; height: 9px; border-radius: 50%; background: #333; box-shadow: none; }
@@ -54,7 +54,7 @@ button:hover { border-color: #fff; }
 button:active { border-color: var(--select); box-shadow: 0 0 0 1px var(--select), 0 0 10px rgba(143,216,255,.55); }
 ol.timeline { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; font: 12px Menlo, monospace; }
 ol.timeline li { display: grid; grid-template-columns: 54px 90px 1fr 60px; gap: 8px; padding: 3px 4px; border-bottom: 1px solid var(--faint); cursor: pointer; }
-ol.timeline li.on { background: rgba(255,90,110,.18); }
+ol.timeline li.on { background: rgba(255,126,182,.18); }
 ol.timeline li.pause { color: #ffd9a0; }
 .limits { color: rgba(255,255,255,.75); font-size: 13px; }
 .limits li { margin-bottom: 4px; }
