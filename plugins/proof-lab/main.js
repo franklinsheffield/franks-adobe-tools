@@ -15,7 +15,7 @@ const { splitLayout } = require("./core/layout.js");
 const BRAND = require("./brand.js");
 const { SUITE } = require("./core/brand.js");
 const HELP = require("./help.js");
-const TITLE = BRAND.NAME, CODE = "PF-13", GLOW = "#ff5a6e";
+const TITLE = BRAND.NAME, CODE = "PF-13", GLOW = "#ff7eb6";
 PS.configure({ appName: TITLE, presetFile: "settings.json", exportName: "proof-lab-settings.json" });
 
 const DEFAULTS = { gapS: 20, maxPx: 1024, finishWith: "png" };

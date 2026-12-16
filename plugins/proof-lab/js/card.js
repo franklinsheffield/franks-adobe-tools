@@ -4,7 +4,7 @@
 (function (root) {
   const req = typeof require === "function" && typeof module !== "undefined";
   const R = req ? require("./record.js") : root.ProofRecord;
-  const CORAL = "#ff5a6e";
+  const CORAL = "#ff7eb6";
 
   // pick n evenly spaced items, always keeping the first and last
   function pickStages(list, n) {
