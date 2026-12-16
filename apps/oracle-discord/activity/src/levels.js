@@ -21,6 +21,8 @@ export const LEVELS = [
   { n: 10, at: 24900, name: "Magister" },
 ];
 export const IMPOSSIBLE = { n: 12, name: "The Impossible", color: "#F2B63C" }; // Frank only (01:47Z)
+/** Hidden level 11 (hosts/lasttrick.js): level 10 + the whole Dossier + the Last Trick. Never listed, never announced. */
+export const PROPRIETOR = { n: 11, name: "Proprietor" };
 /** House picks a member is owed at each level (level 4 adds none: the Common Grounds opens instead). */
 const PICKS = [0, 1, 2, 3, 3, 4, 5];
 export const picksFor = (n) => PICKS[Math.max(0, Math.min(6, n))];
@@ -70,12 +72,15 @@ export const HOUSE_ROLES = {
 };
 
 export const xpLevel = (xp = 0) => LEVELS.reduce((a, l) => ((xp || 0) >= l.at ? l : a), LEVELS[0]).n;
-/** The member's Server level: earned ✦, or a grant (Founding 4, dev.n 6, Frank 12), whichever is higher. */
+/** The member's Server level: earned ✦, or a grant (Founding 4, dev.n 6, Frank 12), whichever is higher. The Proprietor's
+ *  Ring (p.ring, set by the Worker from KV "ring:<id>") lifts level 10 to the hidden 11; grants never reach 11. */
 export function levelOf(p = {}) {
   const g = Number(p.grant) || 0;
-  return g >= 12 ? 12 : Math.max(xpLevel(p.xp), Math.min(10, g));
+  if (g >= 12) return 12;
+  const n = Math.max(xpLevel(p.xp), Math.min(10, g));
+  return n >= 10 && p.ring && p.ring.at ? 11 : n;
 }
-export const levelName = (n) => (n >= 12 ? IMPOSSIBLE.name : (LEVELS.find((l) => l.n === n) || LEVELS[0]).name);
+export const levelName = (n) => (n >= 12 ? IMPOSSIBLE.name : n === 11 ? PROPRIETOR.name : (LEVELS.find((l) => l.n === n) || LEVELS[0]).name);
 /** Progress to the next level: { n, name, next: { n, name, at } | null, toNext } (null next at 10 and above). */
 export function levelInfo(p = {}) {
   const n = levelOf(p), next = n < 10 ? LEVELS.find((l) => l.n === n + 1) : null;
@@ -159,6 +164,10 @@ export function roleSpecs() {
     ...LEVELS.map((l) => ({ key: "lv:" + l.n, name: `Lv ${l.n} ${l.name}`, color: 0 })),
     { key: "lv:12", name: `Lv 12 ${IMPOSSIBLE.name}`, color: hex(IMPOSSIBLE.color) },
     { key: "founding", name: "Founding Member", color: 0 },
+    // Hidden (no colour, not hoisted): the ½, the Proprietor's Ring (level 11) and the Green Room (both: 11.5).
+    { key: "half", name: "½", color: 0 },
+    { key: "ring", name: "Proprietor's Ring", color: 0 },
+    { key: "greenroom", name: "Green Room", color: 0 },
   ];
 }
 /** The role keys this member should hold right now. */
@@ -168,7 +177,8 @@ export function rolesWanted(p = {}) {
   path.slice(1).forEach((h) => out.push("open:" + h));
   const c = classOf(path), s = subclassOf(path), o = n >= 5 ? orderOf(path) : null;
   if (c) out.push("class:" + c.id); if (s) out.push("sub:" + s.id); if (o) out.push("order:" + o.id);
-  out.push("lv:" + n); if (p.founding) out.push("founding");
+  out.push("lv:" + (n === 11 ? 10 : n)); if (p.founding) out.push("founding"); // level 11 keeps the public Lv 10 role
+  if (p.half) out.push("half"); if (n === 11) out.push("ring"); if (n === 11 && p.half) out.push("greenroom");
   return out;
 }
 /** Diff the member's Discord roles against what the game says. Only roles in `ids` ({ key: roleId }) are touched,

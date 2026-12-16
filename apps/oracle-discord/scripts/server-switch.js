@@ -75,8 +75,12 @@ perms(guild, gated(classRoles.map(([, id]) => id)), "Guild Halls: any class role
 classRoles.forEach(([id, role]) => perms(C(`🏛-${id}`, 0), gated([role]), `  #🏛-${id}: that class only`));
 const sealed = cat("🕯 The Sealed Path");
 perms(sealed, gated(LV(6)), "Sealed Path: level 6+"); sealed && kids(sealed).forEach((c) => perms(c, gated(LV(6)), "  same"));
-// Backstage keeps stage 1's hidden state (half-step and level 11 have no roles yet); staff can see it.
-const back = cat("🎭 Backstage"); perms(back, gated([]), "Backstage: staff only for now"); back && kids(back).forEach((c) => perms(c, gated([]), "  same"));
+// Backstage stays hidden. The hidden roles (levels.js roleSpecs, made by the House gate workflow) open their rooms:
+// ½ the Dressing Room, the Proprietor's Ring (level 11) the workshop, both together (11.5) the Green Room. Missing roles = staff only.
+const back = cat("🎭 Backstage"), opt = (name) => roles.find((r) => r.name === name)?.id, HALF = opt("½"), RING = opt("Proprietor's Ring"), GREEN = opt("Green Room");
+const BACK_WHO = { "the-green-room": [GREEN], "Dressing Room": [HALF, GREEN], "the-workshop": [RING] };
+perms(back, gated([]), "Backstage: staff only (each room opens to its hidden role)");
+back && kids(back).forEach((c) => { const who = (BACK_WHO[c.name] || []).filter(Boolean); perms(c, gated(who), who.length ? `  #${c.name}: its hidden role` : "  staff only for now"); });
 // Pixel Scape: level 6+ or Founding (Frank 01:58Z); #🧪-pixel-scape keeps its own Pixel Scape Access list.
 const px = cat("🧪 Pixel Scape"), pxWho = [...LV(6), FOUND, R("Pixel Scape Access")];
 perms(px, gated(pxWho), "Pixel Scape: level 6+, Founding, Pixel Scape Access");

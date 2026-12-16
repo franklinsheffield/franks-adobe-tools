@@ -123,7 +123,9 @@ import { cabinetHtml } from "./curios.js";
 import { dmy } from "../../src/birthplace.js";
 import { chartData, chartsHtml, storedRows } from "./mycharts.js"; // "My charts": the member's personal data, storage and delete
 import { findSecret as findHouseSecret, secretsPanelHtml, secretCount, secretsOf, tapCount, payLabel } from "./hosts/secrets.js";
-import { clueEvent, clueCount, dossierHtml, leftBehindHtml, CLUES, PAYOFF } from "./hosts/disguise.js";
+import { clueEvent, clueCount, dossierHtml, leftBehindHtml, CLUES, PAYOFF, HOST_IDS, HOUSE as HOUSE_OF } from "./hosts/disguise.js";
+import { stage as trickStage, ACTS as TRICK_ACTS, OFFER as TRICK_OFFER, NEAR as TRICK_NEAR, WAIT_WORD, WRONG as TRICK_WRONG, REVEAL as TRICK_REVEAL, openAct, checkWord,
+  recordAct, actsDone, hasRing, trickOf, trickHtml, ringHtml, TRICK_CSS } from "./hosts/lasttrick.js";
 import { PREFS_AT, stampPrefs, applyPrefs } from "./prefs.js";
 import { HOSTS, host as HOST, hostFor, setHost, hasRoom, rename, hostLine, hostBanter, dressHouse, paintHost, houseChip, hostScene, hostReact, hostEmote, tokenIcon, hostStreak, personaHouseLine } from "./hosts/index.js";
 import { houseLevelTokens, dailyVisit, strayFind, strayLine, relicPanelHtml, buyHouseRelic, tokensLeft, walletOf } from "./hosts/tokens.js"; // each House's luxury token + strays sent home // the Houses engine: one host per channel
@@ -221,7 +223,8 @@ function hiddenRecordEvent(kind, data) {
 }
 // ---- the one-person gimmick (hosts/disguise.js): every host is secretly the same person, and slips ----
 function disguiseEvent(kind, data) {
-  if (!state.prog) return; const r = clueEvent(kind, data, { p: state.prog, host: HOST() }); if (!r) return;
+  if (!state.prog) return; const r = clueEvent(kind, data, { p: state.prog, host: HOST() });
+  if (!r) { if (kind === "tap" && data && data.tap === "ring") trickTap(); return; }
   logEvent("secret", r.clue.e, `Dossier: ${r.clue.name}`, null, [["Clue", r.clue.name], ["Found", `${r.n} of ${CLUES.length}`], ["Reward", "💎 15"]]); saveProgress(); showStats();
   if (r.clue.id === "quickchange" && !reduced) { document.body.classList.add("dg-quick"); setTimeout(() => document.body.classList.remove("dg-quick"), 950); }
   const wait = kind === "home" ? (reduced ? 0 : 4200) : (reduced ? 0 : 300);
@@ -229,6 +232,65 @@ function disguiseEvent(kind, data) {
   if (r.all) setTimeout(() => mood.bubble(PAYOFF, 8000, "🎭"), wait + 6800);
   trophyNews(recordClues(state.prog, r.n));
   const b = $("hm-dossier"); if (b) b.querySelector("small").textContent = `${r.n}/${CLUES.length}`;
+}
+// ---- the Last Trick (hosts/lasttrick.js): level 10 + the whole Dossier, five acts, then the Proprietor's Ring (hidden level 11) ----
+{ const st = document.createElement("style"); st.id = "trick-css"; st.textContent = TRICK_CSS; document.head.appendChild(st); }
+const authJson = (path, body, method = "POST") => (state.token ? fetch(api(path), { method, headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })
+  .then(async (x) => ({ status: x.status, ...(await x.json().catch(() => ({}))) })).catch(() => null) : Promise.resolve(null));
+let whisperAt = 0;
+/** The ring after its clue is found: a whisper now and then, the offer once the member is ready, then the trick itself. */
+function trickTap() {
+  const p = state.prog, st = trickStage(p);
+  if (st === "locked" || st === "ring") return whisper(st === "ring" ? 0.5 : 0.2);
+  if (st === "near") { mood.bubble(TRICK_NEAR, 5600, "💍"); return; }
+  const t = trickOf(p), first = !t.offered; if (first) { t.offered = Date.now(); saveProgress(); logEvent("secret", "🎩", "The ring turned. One trick left in the show."); }
+  openTrick(); if (first) { mood.emote("wink", { quiet: true }); say(TRICK_OFFER); }
+}
+/** Now and then a host passes on an approved secret left by a ring holder (/api/ring/whispers). */
+async function whisper(chance) {
+  if (Date.now() - whisperAt < 60000 || Math.random() > chance) return; whisperAt = Date.now();
+  const j = await fetch(api("/api/ring/whispers")).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  if (j && j.line && j.line.text) mood.bubble(`Psst. Someone backstage left this: “${j.line.text}” (${j.line.by})`, 7000, "🗝️");
+}
+function openTrick() {
+  const p = state.prog; state.inRoom = null; delete document.body.dataset.room; clearReading(); table.idle();
+  if (hasRing(p)) return openRing();
+  const here = HOST_IDS.includes(HOST().id) ? HOST().id : null; cap("🎩 The Last Trick");
+  ui(trickHtml(p, here, esc)); $("lt-back").onclick = greet;
+  if (here && !trickOf(p).acts[here]) say(TRICK_ACTS[here].ask);
+  else if (trickStage(p) === "word") say(WAIT_WORD);
+  const go = $("lt-go"), ans = $("lt-ans");
+  if (go && ans) { let busy = false;
+    const tryIt = async () => { if (busy || !ans.value.trim()) return; busy = true; go.disabled = true;
+      const piece = await openAct(here, ans.value); busy = false; go.disabled = false;
+      if (!piece) { mood.emote("flinch", { quiet: true }); say(TRICK_WRONG[Math.floor(Math.random() * TRICK_WRONG.length)]); ans.select(); return; }
+      recordAct(p, here, piece); saveProgress(); chime(2); mood.emote("wow", { quiet: true });
+      logEvent("secret", "🎩", `The Last Trick: a piece from ${HOUSE_OF[here].replace("\u2060", "")}`);
+      openTrick(); say(TRICK_ACTS[here].got + (actsDone(p) === 5 ? " " + WAIT_WORD : "")); };
+    go.onclick = tryIt; ans.onkeydown = (e) => { if (e.key === "Enter") tryIt(); }; ans.focus(); }
+  const speak = $("lt-speak"), word = $("lt-word");
+  if (speak && word) { let busy = false;
+    const sayIt = async () => { if (busy || !word.value.trim()) return; busy = true; speak.disabled = true;
+      if (!(await checkWord(word.value))) { busy = false; speak.disabled = false; mood.emote("flinch", { quiet: true }); say("The ring stays cold. Read the pieces again."); return; }
+      if (state.token) { // the Worker checks again from the saved copy, then records the ring and sends the private note
+        await fetch(api("/api/progress"), { method: "PUT", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify(p) }).catch(() => {});
+        const r = await authJson("/api/ring", { word: word.value, credit: true });
+        if (!r || !r.ok) { busy = false; speak.disabled = false; say((r && r.error) || "The ring hums, but nothing happens. Try again in a moment."); return; }
+        p.ring = { at: (r.ring && r.ring.at) || Date.now(), credit: !(r.ring && r.ring.credit === false) };
+      } else p.ring = { at: Date.now(), credit: true }; // preview and local play
+      state.level = levelOf(p); saveProgress(); logEvent("secret", "💍", "Took the Proprietor's Ring");
+      document.body.classList.add("lt-ring"); setTimeout(() => document.body.classList.remove("lt-ring"), 4000); chime(3);
+      openRing(); mood.gesture("snap"); mood.emote("cheer", { say: TRICK_REVEAL }); syncLevel(); };
+    speak.onclick = sayIt; word.onkeydown = (e) => { if (e.key === "Enter") sayIt(); }; word.focus(); }
+}
+function openRing() {
+  const p = state.prog; cap("💍 The Proprietor's Ring"); ui(ringHtml(p, esc)); $("lt-back").onclick = greet;
+  const credit = $("lt-credit"); if (credit) credit.onchange = async () => { p.ring.credit = credit.checked; saveProgress(); await authJson("/api/ring/secret", { credit: credit.checked }); };
+  const leave = $("lt-leave"), box = $("lt-secret");
+  if (leave && box) leave.onclick = async () => { if (box.value.trim().length < 3) return say("Write a little more. Something worth finding.");
+    leave.disabled = true; const r = await authJson("/api/ring/secret", { text: box.value }); leave.disabled = false;
+    if (r && r.ok) { p.ring.secret = r.secret; saveProgress(); openRing(); say("Noted. The proprietor reads every one before it goes anywhere."); }
+    else say((r && r.error) || "That needs the Chamber open inside Discord."); };
 }
 function openDossier() {
   state.inRoom = null; delete document.body.dataset.room; clearReading(); table.idle(); cap("🎭 The Dossier");
@@ -479,6 +541,8 @@ function greet() {
     ...(C.length ? [{ id: "crate", emoji: "🎵", label: "Record crate", hint: "This House's own records", badge: `${C.filter((t) => hasTrack(state.prog, t)).length}/${C.length}` }] : []),
     ...(H.secrets ? [{ id: "secrets", emoji: "🔍", label: H.secrets.label.replace(/^\S+\s/, ""), hint: "Hidden things to find in this House", badge: `${secretCount(state.prog, H)}/${secretsOf(H).length}` }] : []),
     ...(clueCount(state.prog) ? [{ id: "dossier", emoji: "🎭", label: "Dossier", hint: "Clues about who the hosts really are", badge: `${clueCount(state.prog)}/${CLUES.length}` }] : []),
+    ...(hasRing(state.prog) ? [{ id: "trick", emoji: "💍", label: "The ring", hint: "Backstage, the credits and your one secret" }]
+      : (state.prog.trick || {}).offered && trickStage(state.prog) !== "locked" ? [{ id: "trick", emoji: "🎩", label: "The Last Trick", hint: "Five acts, one word", badge: `${actsDone(state.prog)}/5` }] : []),
     { id: "credits", emoji: "🎬", label: "Credits", hint: "Roll the end credits for this House" },
     { id: "card", emoji: "🪪", label: "My card", hint: "Your rank, streak and Houses" },
     { id: "invite", emoji: "💌", label: "Invite a friend", hint: "Bring someone to the server", badge: state.prog.invited ? "" : `+💎${INVITE_REWARD}` },
@@ -487,7 +551,7 @@ function greet() {
   ui(homeHtml(items, savedTab(), esc)); wireHome($("ui"), { reduced });
   $("ui").querySelector(".hm-quick")?.insertAdjacentHTML("beforebegin", eventBanner(esc));
   const ACT = { store: () => $("store-btn").click(), trophies: () => $("trophy-btn").click(), grimoire: () => $("grimoire-btn").click(), library: () => openLibrary(),
-    relics: () => openHouseRelics(), crate: () => openRecordCrate(), secrets: () => openHouseSecrets(), dossier: () => openDossier(), credits: () => rollCredits(false), card: () => showProfile(), invite: () => inviteFriend(), doors: () => showDoors() };
+    relics: () => openHouseRelics(), crate: () => openRecordCrate(), secrets: () => openHouseSecrets(), dossier: () => openDossier(), trick: () => openTrick(), credits: () => rollCredits(false), card: () => showProfile(), invite: () => inviteFriend(), doors: () => showDoors() };
   $("ui").querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => ACT[b.dataset.act]?.()));
   hallMode();
   { const dv = dailyVisit(state.prog, HOST(), new Date().toISOString().slice(0, 10)); if (dv) { saveProgress(); showStats(); setTimeout(() => mood.bubble(`First visit today: +${HOST().token.emoji} 1 ${HOST().token.name}.`, 3600, HOST().token.emoji), reduced ? 0 : 2600); } }
@@ -1682,7 +1746,8 @@ async function checkLevel() {
   if (!state.token || !state.guildId) { state.level = levelOf(state.prog); return; }
   const j = await fetch(api("/api/level"), { method: "POST", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify({ guildId: state.guildId }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   if (j) { state.gate = state.gate || !!j.gate; state.scholar = Number(j.scholar) || 0; const p = state.prog;
-    if ((j.grant || 0) !== (p.grant || 0) || !!j.founding !== !!p.founding) { p.grant = j.grant || 0; p.founding = !!j.founding; saveProgress(); } }
+    if ((j.grant || 0) !== (p.grant || 0) || !!j.founding !== !!p.founding) { p.grant = j.grant || 0; p.founding = !!j.founding; saveProgress(); }
+    if (j.ring && j.ring.at && !hasRing(p)) { p.ring = { ...(p.ring || {}), ...j.ring }; saveProgress(); } } // the ring is kept by the Worker
   state.level = levelOf(state.prog); showStats();
 }
 /** Save now (not debounced), then ask the bot to re-sync roles from the saved copy. */
@@ -1881,6 +1946,8 @@ function rollCredits(auto, kind = "crown") {
         <button class="c main" type="button" id="cr-done">${esc(T.back)}</button></section>
     </div>`;
   document.body.append(el);
+  fetch(api("/api/ring/credits")).then((x) => (x.ok ? x.json() : null)).then((j) => { const n = (j && j.names) || []; const at = el.querySelector(".cr-thanks");
+    if (n.length && at) at.insertAdjacentHTML("beforebegin", `<section class="cr-sec"><h3>Stagehands</h3><div class="cr-row solo"><b>${esc(n.join(" · "))}</b></div></section>`); }).catch(() => {});
   const roll = $("cr-roll"), song = new Audio(`music/${CREDITS_SONG}.mp3`), m = musicOf(p), t0 = performance.now();
   el.song = song; song.volume = Math.max(0.2, m.vol || 0.45); player.hold(true); song.play().catch(() => {});
   let raf = 0, over = false;
