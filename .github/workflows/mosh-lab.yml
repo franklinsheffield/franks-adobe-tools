@@ -1,0 +1,31 @@
+# Mosh Lab: runs the app tests on every change, and builds the Windows zip (artifact "mosh-lab-windows").
+# The Mac zip is built on Frank's Mac (this account has no macOS runners): cd apps/mosh-lab && npm ci && npm run dist:mac
+name: Mosh Lab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["apps/mosh-lab/**", "shared/png.js", ".github/workflows/mosh-lab.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/mosh-lab/**", ".github/workflows/mosh-lab.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/mosh-lab } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm test
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults: { run: { working-directory: apps/mosh-lab } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with: { name: mosh-lab-windows, path: "apps/mosh-lab/dist/*.zip" }
