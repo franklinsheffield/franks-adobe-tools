@@ -19,15 +19,40 @@
   "build": {
     "appId": "com.franks.labstudio.app",
     "productName": "Lab Studio",
-    "files": ["main.js", "renderer/**", "src/**", "engines/**"],
+    "files": [
+      "main.js",
+      "renderer/**",
+      "src/**",
+      "engines/**",
+      "node_modules/three/build/**",
+      "node_modules/three/examples/jsm/loaders/GLTFLoader.js",
+      "node_modules/three/examples/jsm/utils/BufferGeometryUtils.js",
+      "node_modules/three/package.json",
+      "node_modules/three/LICENSE"
+    ],
     "mac": {
       "category": "public.app-category.graphics-design",
       "icon": "build/icon.png",
       "identity": null,
-      "target": [{ "target": "zip", "arch": ["arm64", "x64"] }]
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
     },
-    "win": { "icon": "build/icon.png" },
-    "directories": { "output": "dist" },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "directories": {
+      "output": "dist"
+    },
     "publish": []
+  },
+  "dependencies": {
+    "three": "0.180.0"
   }
 }
