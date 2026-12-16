@@ -29,7 +29,7 @@ const VIEW_HINT = {
 const ENGINE_HINT = {
   inflate: "Puffs each front-view part into a rounded shape. Instant, keeps the hand-drawn look.",
   turnaround: "Carves the front, side (and top) outlines into one shape. Best for depth: noses, bellies, hats.",
-  ai: "Free AI from Hugging Face: up to 4 photos or drawings of one character. Rigged here like any drawing."
+  ai: "Free AI: on this Mac (full quality, no quota) or on Hugging Face. Uses your drawings or up to 4 photos. Rigged here like any drawing."
 };
 
 // ---------- state ----------
@@ -41,6 +41,8 @@ let view = "front", tool = "part", color = PALETTE[1], lineW = 5, selPart = null
 let undo = [], redo = [];
 let fig = null; // { mesh, rig, skin, texture, engine }
 let ai = { images: [], turns: { y: 0, x: 0 }, glb: null };
+let localReady = false;
+const LOCAL_LABELS = { hunyuan2mv: "Hunyuan3D-2mv on this Mac (front/side/back)", trellis2: "TRELLIS.2 on this Mac (one image, most detail)" };
 let clipIdx = 0, time = 0, playing = false, loop = true, recording = false, lastRec = -1, pose = emptyPose();
 let tab = "draw", filePath = null;
 
@@ -323,8 +325,19 @@ async function aiGuideFromMesh(mesh) {
 
 // ---------- AI Sculpt panel ----------
 function renderAI() {
-  const sel = $("aiProvider"); if (!sel.options.length) for (const [k, p] of Object.entries(PROVIDERS)) sel.add(new Option(p.label, k));
-  const P = PROVIDERS[sel.value]; const box = $("aiSlots"); box.innerHTML = "";
+  const sel = $("aiProvider");
+  if (!sel.options.length) {
+    const g1 = document.createElement("optgroup"); g1.label = "On this computer (free, full quality, private)";
+    g1.appendChild(new Option(LOCAL_LABELS.hunyuan2mv, "local:hunyuan2mv")); g1.appendChild(new Option(LOCAL_LABELS.trellis2, "local:trellis2"));
+    const g2 = document.createElement("optgroup"); g2.label = "Cloud (free Hugging Face Spaces, daily quota)";
+    for (const [k, p] of Object.entries(PROVIDERS)) g2.appendChild(new Option(p.label, k));
+    sel.append(g1, g2); sel.value = "local:hunyuan2mv";
+    if (ipcRenderer) ipcRenderer.invoke("ai:local-status").then((st) => { localReady = st.installed; renderAI(); }).catch(() => {});
+  }
+  const isLocal = sel.value.startsWith("local:");
+  $("hfRow").hidden = isLocal; $("localRow").hidden = !isLocal;
+  $("localHint").textContent = localReady ? "Runs on your Mac: about 5 min (Fast) or 19 min (Best). No quota; drawings stay on this computer." : "Not installed yet: run local-ai/install.sh once (about 15 minutes, 12 GB, no admin password).";
+  const P = isLocal ? { views: sel.value === "local:trellis2" ? ["front"] : ["front", "side", "back", "right"] } : PROVIDERS[sel.value]; const box = $("aiSlots"); box.innerHTML = "";
   for (let i = 0; i < 4; i++) {
     const im = ai.images[i], slot = document.createElement("div"); slot.className = "slot";
     slot.innerHTML = im ? `<img><select>${P.views.map((v) => `<option>${v}</option>`).join("")}</select>` : `<span class="plus">+ ${["front", "side", "back", "top"][i]} view</span>`;
@@ -342,12 +355,28 @@ async function addAIImage(path, i) {
   if (i === 0 && !doc.views.front.photo) { doc.views.front.photo = (await fitToPage(ai.images[0].url)).toDataURL("image/jpeg", 0.9); }
   renderAI();
 }
+// No images added: send the Draw tab's front / side / back views (flat colours on white, one shared scale)
+async function aiImagesFromDrawings() {
+  for (const [i, v] of ["front", "side", "back"].entries()) {
+    const V = doc.views[v]; if (!V.parts.length && !V.photo) continue;
+    const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+    const im = V.photo ? await loadImage(V.photo) : null;
+    if (im && V.usePhoto) g.drawImage(im, 0, 0, W, H);
+    else { for (const p of ordered(V.parts)) { g.drawImage(maskCanvas(p, p.color), 0, 0); if (p.outline) { pathOf(g, p.outline, true); g.lineWidth = 3; g.strokeStyle = "#101418"; g.stroke(); } } for (const d of V.details) { pathOf(g, d.pts, false); g.lineWidth = d.width; g.strokeStyle = d.color; g.stroke(); } }
+    const bytes = await canvasPNG(c); ai.images[i] = { view: v, bytes, url: c.toDataURL() };
+  }
+  renderAI();
+}
 async function runAI() {
+  if (!ai.images.some(Boolean)) await aiImagesFromDrawings();
   const imgs = ai.images.filter(Boolean); const st = $("aiStatus"); st.className = "status";
   if (!imgs.length) { st.textContent = "Add at least one view."; return; }
   const token = $("hfToken").value.trim(); try { localStorage.setItem("fl.hf", token); } catch {}
   $("aiGo").disabled = true; st.textContent = "Starting…";
-  const r = await ipcRenderer.invoke("ai:sculpt", { provider: $("aiProvider").value, token: token || undefined, images: imgs.map((x) => ({ view: x.view, bytes: x.bytes })) });
+  const prov = $("aiProvider").value, images = imgs.map((x) => ({ view: x.view, bytes: x.bytes }));
+  const r = prov.startsWith("local:")
+    ? await ipcRenderer.invoke("ai:local", { model: prov.slice(6), images, opts: $("localQuality").value === "fast" ? { turbo: true, steps: 10 } : {} })
+    : await ipcRenderer.invoke("ai:sculpt", { provider: prov, token: token || undefined, images });
   $("aiGo").disabled = false;
   if (!r.ok) { st.className = "status err"; st.textContent = r.error; return; }
   ai.glb = new Uint8Array(r.glb); st.textContent = "Model received. Building…"; await build();
@@ -478,7 +507,7 @@ function setTab(t) {
   $("draw2d").hidden = t !== "draw"; $("view3d").hidden = t === "draw"; $("timeline").hidden = t !== "motion";
   vp.showHandles = t === "motion"; vp.setLook(t === "motion" ? currentLook : "solid");
   if (t === "draw") { $("overlay").textContent = ""; sizeCanvas(); } else { vp.resize(); $("overlay").textContent = t === "motion" ? "Drag joints to pose · Shift-drag bends the whole limb · right-drag orbits" : "Drag to orbit · scroll to zoom"; }
-  if (t !== "draw" && !fig && doc.views.front.parts.length) build();
+  if (t !== "draw" && !fig && doc.views.front.parts.length && (doc.build.engine !== "ai" || ai.glb)) build();
   if (t === "motion") { renderClips(); renderRigInfo(); renderLib(); ghosts(); }
   if (t === "clean" && fig) cleanInfo();
 }
@@ -650,6 +679,7 @@ window.__fl = {
     if (o.engine) doc.build.engine = o.engine;
     if (o.aiglb) { ai.glb = await readFile(o.aiglb); doc.build.engine = "ai"; }
     syncBuildControls();
+    if (o.aipanel) { doc.build.engine = "ai"; syncBuildControls(); setTab("build"); await aiImagesFromDrawings(); await new Promise((r) => setTimeout(r, 300)); return "ok aipanel " + $("aiProvider").value + " slots " + ai.images.filter(Boolean).length; }
     if (o.tab && o.tab !== "draw") { const ok = await build(); if (!ok) return "build failed: " + $("buildStatus").textContent; }
     setTab(o.tab || "draw");
     if (o.clean) {

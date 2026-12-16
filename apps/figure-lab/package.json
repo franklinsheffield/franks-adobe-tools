@@ -33,6 +33,7 @@
       "src/**",
       "build/icon.png"
     ],
+    "extraResources": [{ "from": "local-ai", "to": "local-ai" }],
     "mac": {
       "category": "public.app-category.graphics-design",
       "icon": "build/icon.png",
