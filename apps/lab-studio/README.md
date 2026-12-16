@@ -1,4 +1,4 @@
-# Lab Studio (LS-11)
+# Lab Studio 2.0 (LS-11)
 
 The Lab effects as a standalone desktop app (Mac + Windows), for artists who work in Affinity, Procreate, Krita or
 Clip Studio and can't run Photoshop plugins. Spec: https://claude.ai/artifact/BXxogwPBuyKRk1oi5tvNHW
