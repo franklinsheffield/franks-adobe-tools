@@ -55,3 +55,14 @@ test("Star Pilgrimage: Shifting Rings without Chaos never turns a ring by itself
   assert.match(p, /function ringTurn\(k, dir\)/);
   assert.match(p, /grind: \(\) =>/);
 });
+
+// Layer Lens (2026-12-16): Three Layers is back on the Watcher's Web board picker, drawn as three flat boards side by side
+// (stacked on phones) with a lens that lights the touching points on the neighbouring layers, instead of the floating tower.
+test("Watcher's Web: 3 Layers uses the flat Layer Lens view", () => {
+  const html = readFileSync(new URL("../activity/src/boardroom/pages/watchers-web.html", import.meta.url), "utf8");
+  assert.match(html, /<button id="s3l" aria-pressed="false">3 Layers<\/button>/);
+  assert.match(html, /if \(layers === 3\) return buildLens\(\);/);
+  assert.match(html, /if \(layers === 3\) \{ renderLens\(\);/);
+  assert.match(html, /return lensPt\(x, y, z\);/);
+  assert.match(html, /Math\.abs\(oz - z\) > 1/, "only the layer directly above and below touch");
+});
