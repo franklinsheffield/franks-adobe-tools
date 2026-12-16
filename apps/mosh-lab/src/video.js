@@ -1,0 +1,123 @@
+"use strict";
+// Mosh Lab video in/out (renderer only: uses WebCodecs through Mediabunny, canvases and gifenc).
+//   probe(bytes)                      -> { w, h, fps, frames, duration, hasAudio, codec }
+//   proxy(bytes, max, cap, onFrame)   -> decoded frames at preview size (RGBA), every frame up to `cap`
+//   exportVideo(bytes, opts)          -> MP4 / WebM bytes with the mosh applied (audio carried over when it can be)
+//   exportFrames(bytes, opts)         -> GIF bytes or PNG blobs
+const path = require("path");
+const MB = require(path.join(__dirname, "..", "node_modules", "mediabunny", "dist", "bundles", "mediabunny.cjs"));
+const GIF = require(path.join(__dirname, "..", "node_modules", "gifenc", "dist", "gifenc.js"));
+const Mosh = require(path.join(__dirname, "mosh.js"));
+
+function open(bytes) { return new MB.Input({ source: new MB.BufferSource(bytes), formats: MB.ALL_FORMATS }); }
+
+async function probe(bytes) {
+  const input = open(bytes), vt = await input.getPrimaryVideoTrack();
+  if (!vt) throw new Error("no video track in this file");
+  if (!(await vt.canDecode())) throw new Error("this computer can't decode " + (vt.codec || "this video") + " video");
+  const stats = await vt.computePacketStats(240), duration = await input.computeDuration(), at = await input.getPrimaryAudioTrack();
+  const fps = Math.min(120, Math.max(1, Math.round((stats.averagePacketRate || 30) * 1000) / 1000));
+  return { w: vt.displayWidth, h: vt.displayHeight, fps, duration, frames: Math.max(1, Math.round(duration * fps)), hasAudio: !!at, codec: vt.codec, start: await vt.getFirstTimestamp() };
+}
+
+function fitSize(w, h, max) { const k = Math.min(1, max / Math.max(w, h)); return { w: Math.max(2, Math.round(w * k / 2) * 2), h: Math.max(2, Math.round(h * k / 2) * 2) }; }
+
+function toFrame(canvas, w, h) {
+  const g = canvas.getContext("2d", { willReadFrequently: true }), d = g.getImageData(0, 0, w, h);
+  return { w, h, data: new Uint8Array(d.data.buffer) };
+}
+
+// decode every frame (up to cap) at preview size. Frame i = the frame shown at time start + i / fps.
+async function proxy(bytes, info, max, cap, onFrame) {
+  const input = open(bytes), vt = await input.getPrimaryVideoTrack(), sz = fitSize(info.w, info.h, max);
+  const sink = new MB.CanvasSink(vt, { width: sz.w, height: sz.h, fit: "fill", poolSize: 2 });
+  const n = Math.min(cap, info.frames), times = [];
+  for (let i = 0; i < n; i++) times.push(info.start + (i + 0.5) / info.fps);
+  const frames = []; let last = null;
+  for await (const wc of sink.canvasesAtTimestamps(times)) {
+    const f = wc ? toFrame(wc.canvas, sz.w, sz.h) : (last ? Mosh.copy(last) : Mosh.blank(sz.w, sz.h));
+    frames.push(f); last = f;
+    if (onFrame && onFrame(frames.length, n) === false) break;
+  }
+  return { frames, w: sz.w, h: sz.h, scale: sz.w / info.w };
+}
+
+// second clip for Vector swap: its analysed frames (motion only), looped to the main clip's length
+async function swapSource(bytes, frames) {
+  const info = await probe(bytes), px = await proxy(bytes, info, 320, frames);
+  return px.frames.map(Mosh.analyse);
+}
+
+function plan(layers, seed, scale) { return Mosh.createMosher({ layers, seed, scale }); }
+function swapExtra(swap, i) { if (!swap || !swap.length) return null; const k = i % swap.length; return { swapA: swap[k], swapPrevA: swap[(k - 1 + swap.length) % swap.length] }; }
+
+async function pickCodec(container) {
+  const want = container === "webm" ? ["vp9", "av1", "vp8"] : ["avc", "hevc", "vp9", "av1"];
+  const ok = await MB.getEncodableVideoCodecs(want);
+  if (!ok.length) throw new Error("this computer can't encode " + container.toUpperCase() + " video");
+  return ok[0];
+}
+
+// MP4 / WebM through Mediabunny's Conversion: decode, mosh each frame in order, encode; audio copied or re-encoded
+async function exportVideo(bytes, o) {
+  const info = o.info, size = fitSize(info.w, info.h, o.max || 100000), container = o.container;
+  const codec = await pickCodec(container), mosher = plan(o.layers, o.seed, size.w / info.w);
+  const cv = new OffscreenCanvas(size.w, size.h), g = cv.getContext("2d", { willReadFrequently: true });
+  const target = new MB.BufferTarget();
+  const output = new MB.Output({ format: container === "webm" ? new MB.WebMOutputFormat() : new MB.Mp4OutputFormat({ fastStart: "in-memory" }), target });
+  let i = 0;
+  const conv = await MB.Conversion.init({
+    input: open(bytes), output,
+    video: {
+      width: size.w, height: size.h, fit: "fill", frameRate: info.fps, codec, bitrate: MB.QUALITY_HIGH, forceTranscode: true,
+      process: (sample) => {
+        sample.draw(g, 0, 0, size.w, size.h);
+        const f = toFrame(cv, size.w, size.h), out = mosher.step(f, i, swapExtra(o.swap, i));
+        g.putImageData(new ImageData(new Uint8ClampedArray(out.data.buffer), size.w, size.h), 0, 0);
+        i++;
+        if (o.onFrame) o.onFrame(i, info.frames);
+        return cv;
+      }
+    },
+    audio: o.audio === false ? { discard: true } : {}
+  });
+  if (!conv.isValid) throw new Error("can't convert: " + conv.discardedTracks.map((t) => t.reason).join(", "));
+  if (o.signal) o.signal.cancel = () => conv.cancel();
+  await conv.execute();
+  return { bytes: new Uint8Array(target.buffer), codec, frames: i, w: size.w, h: size.h, audio: conv.utilizedTracks.some((t) => t.type === "audio") };
+}
+
+// GIF or PNG sequence: frames decoded at the output fps, moshed in order
+async function exportFrames(bytes, o) {
+  const info = o.info, size = fitSize(info.w, info.h, o.max || (o.kind === "gif" ? 480 : 100000));
+  const fps = o.kind === "gif" ? Math.min(info.fps, o.fps || 15) : info.fps, step = info.fps / fps;
+  const input = open(bytes), vt = await input.getPrimaryVideoTrack();
+  const sink = new MB.CanvasSink(vt, { width: size.w, height: size.h, fit: "fill", poolSize: 2 });
+  const mosher = plan(o.layers, o.seed, size.w / info.w);
+  // mosh runs on every source frame so the motion matches the video export; only every `step`th frame is kept
+  const times = []; for (let i = 0; i < info.frames; i++) times.push(info.start + (i + 0.5) / info.fps);
+  const gif = o.kind === "gif" ? GIF.GIFEncoder() : null, pngs = [];
+  let i = 0, next = 0, palette = null;
+  for await (const wc of sink.canvasesAtTimestamps(times)) {
+    if (o.signal && o.signal.stop) break;
+    if (!wc) { i++; continue; }
+    const out = mosher.step(toFrame(wc.canvas, size.w, size.h), i, swapExtra(o.swap, i));
+    if (i >= next - 1e-6) {
+      next += step;
+      if (gif) {
+        const rgba = new Uint8ClampedArray(out.data.buffer);
+        if (!palette || o.palette !== "global") palette = GIF.quantize(rgba, 256);
+        gif.writeFrame(GIF.applyPalette(rgba, palette), size.w, size.h, { palette, delay: Math.round(1000 / fps) });
+      } else {
+        const c = new OffscreenCanvas(size.w, size.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(out.data), size.w, size.h), 0, 0);
+        pngs.push(new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()));
+      }
+    }
+    i++;
+    if (o.onFrame) o.onFrame(i, info.frames);
+  }
+  if (gif) { gif.finish(); return { bytes: gif.bytes(), frames: i, w: size.w, h: size.h, fps }; }
+  return { pngs, frames: i, w: size.w, h: size.h, fps };
+}
+
+module.exports = { probe, proxy, swapSource, exportVideo, exportFrames, fitSize, MB };
