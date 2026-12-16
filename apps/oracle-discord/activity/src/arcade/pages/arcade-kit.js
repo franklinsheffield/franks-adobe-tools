@@ -54,7 +54,7 @@
     const card = document.getElementById("card"), hud = document.getElementById("hud"), muteBtn = document.getElementById("mute");
     const BEST = "arcade-best-" + game.id;
     let best = 0; try { best = +localStorage.getItem(BEST) || 0; } catch { /* storage blocked */ }
-    let st = null, phase = "start", last = 0, t = 0, seed = 0, runs = 0;
+    let st = null, phase = "start", last = 0, t = 0, seed = 0, runs = 0, playT = 0;
     const input = { x: W / 2, y: H / 2, down: false, tapped: false, keys: new Set(), pressed: new Set() };
     function fit() {
       const r = Math.min(innerWidth / W, (innerHeight - 4) / H), dpr = Math.min(devicePixelRatio || 1, 2);
@@ -83,7 +83,7 @@
     function pause() { phase = "paused"; show(`<h1>Paused</h1><p class="tag">Score ${game.score(st).toLocaleString()}</p><button type="button" id="resume">▶ Resume</button>`);
       card.querySelector("#resume").onclick = () => { card.hidden = true; phase = "play"; last = performance.now(); }; }
     function start() {
-      seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0; runs++;
+      seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0; runs++; playT = 0;
       st = game.init(api); card.hidden = true; phase = "play"; last = performance.now(); input.tapped = false; input.pressed.clear(); api.shake = 0;
     }
     function over() {
@@ -91,7 +91,7 @@
       const score = Math.floor(game.score(st)), isBest = score > best;
       if (isBest) { best = score; try { localStorage.setItem(BEST, String(best)); } catch { /* storage blocked */ } }
       const payload = { matchId: `${game.id}-${seed.toString(36)}-${runs}`, game: game.id, mode: "arcade", vsAI: false, result: "score", winner: null, draw: false,
-        winnerHouse: null, loserHouse: null, moves: game.moves ? game.moves(st) : 0, score, best, newBest: isBest, seed };
+        winnerHouse: null, loserHouse: null, moves: game.moves ? game.moves(st) : 0, score, best, newBest: isBest, seed, secs: Math.round(playT * 10) / 10 };
       try { if (typeof window.onGameEnd === "function") window.onGameEnd(payload); } catch { /* host hook failed */ }
       dispatchEvent(new CustomEvent("arcade:gameend", { detail: payload }));
       if (embed && parent !== window) { try { parent.postMessage({ ag: 1, t: "end", payload }, location.origin); } catch { /* no parent */ } }
@@ -101,7 +101,7 @@
     }
     function frame(now) {
       const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; t += dt;
-      if (phase === "play") { game.update(st, dt, input, api); input.tapped = false; input.pressed.clear(); }
+      if (phase === "play") { playT += dt; game.update(st, dt, input, api); input.tapped = false; input.pressed.clear(); }
       c.save();
       if (api.shake > 0 && !reduced) { c.translate((Math.random() - 0.5) * api.shake, (Math.random() - 0.5) * api.shake); api.shake = Math.max(0, api.shake - dt * 40); }
       if (st) game.draw(c, st, api); else { drawSky(c, game._sky || (game._sky = sky()), dt, t); }

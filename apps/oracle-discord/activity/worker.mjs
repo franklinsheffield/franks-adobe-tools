@@ -10,6 +10,7 @@
 //   POST /api/level  Bearer <access_token> { guildId } -> { gate, grant, founding, roles }  (House gate + bot role sync, src/levels.js)
 //   GET  /api/wallet  Bearer <access_token> -> { credits }  (Essence earned outside the game: Scholar's Path, Trial prizes; src/wallet.js)
 //   POST /api/wallet/grant  x-wallet-key: WALLET_KEY { userId, key, amount } -> { ok, fresh }  (Trial runner and staff)
+//   GET/POST /api/arcade/<game>  Bearer <access_token> [{ score, secs, house }] -> this week's Arcade board (src/arcade/board.js)
 //   POST /api/pass  Bearer <access_token> { item, guildId } -> { ok, until, progress }  (buy a pass, e.g. Pixel Scape, with Essence)
 //   GET  /api/board-want  Bearer <access_token> -> { game }  (the game picked in the forum, opened once in #board-room; then forgotten)
 //   GET  /api/forum-game?channel=<thread id>  Bearer <access_token> -> { game }  (the ♟-board-room-games post the Activity was launched from)
@@ -21,6 +22,7 @@
 //   GET  /api/ring/ledger, POST /api/ring/approve { userId, ok }  x-wallet-key: WALLET_KEY  (staff only: holders, secrets)
 //   GET  /api/gkey, POST /api/gkey/door, POST /api/gkey/speak { word }, POST /api/gkey/lantern  Bearer <access_token>  (the Watcher's Green Key, the ½)
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
+import { ARCADE_BOARD_GAMES, plausible, addRun, arcadeView, weekOf, BOARD_TTL } from "./src/arcade/board.js";
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
 import { loadProfile, deleteProfile } from "../src/profiles.js";
 import { Tables, tableRoute } from "./tables.mjs";
@@ -87,6 +89,24 @@ async function daily(req, env, game, url) {
     await env.PROFILES.put(key, JSON.stringify(doc), { expirationTtl: 60 * 60 * 24 * 8 });
   }
   return json(boardView(doc, me.id, day));
+}
+
+/** 🕹️ Arcade weekly boards (src/arcade/board.js): GET this week's board, POST { score, secs, house } a finished run. */
+async function arcadeBoard(req, env, game) {
+  if (!ARCADE_BOARD_GAMES.includes(game)) return json({ error: "unknown game" }, 404);
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+  if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+  const me = await whoIs(token);
+  if (!me || !me.id) return json({ error: "sign in first" }, 401);
+  const week = weekOf(), key = `arcade:${game}:${week}`;
+  if (req.method === "GET") return json(arcadeView(await env.PROFILES.get(key, "json"), me.id, week));
+  if (req.method !== "POST") return json({ error: "GET or POST" }, 405);
+  const b = await req.json().catch(() => null);
+  if (!b || !plausible(game, b.score, b.secs)) return json({ error: "that run doesn't add up" }, 400);
+  const doc = (await env.PROFILES.get(key, "json")) || { e: {} };
+  if (addRun(doc, me, b.house, b.score)) await env.PROFILES.put(key, JSON.stringify(doc), { expirationTtl: BOARD_TTL });
+  return json(arcadeView(doc, me.id, week));
 }
 
 /** The Decks of Fate Exchange board: KV "fate:exchange" = the board, "fate:mail:<id>" = cards waiting for a member.
@@ -481,6 +501,7 @@ export default {
     if (path === "/api/voice") return liveVoice(req, env);
     if (path.startsWith("/api/voice/")) return keptVoice(path, env);
     if (path.startsWith("/api/daily/")) return daily(req, env, path.slice(11), url);
+    if (path.startsWith("/api/arcade/")) return arcadeBoard(req, env, path.slice(12));
     if (path === "/api/fate/exchange") return fateExchange(req, env);
     if (path.startsWith("/api/party/")) return party(req, env, path.slice(11));
     if (path === "/api/wallet/grant") {

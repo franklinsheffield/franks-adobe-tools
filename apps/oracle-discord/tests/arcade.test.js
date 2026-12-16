@@ -47,3 +47,25 @@ test("the Arcade has its own Common Grounds entrance: no door in the twins' mult
   assert.match(hall, /\.\.\.ARCADE_ROOM_IDS\]/);
   assert.ok(existsSync(new URL("../activity/src/arcade/pages/arcade-kit.js", import.meta.url)));
 });
+
+// Weekly boards (2026-12-16): best run of the week per member, under their sworn House; impossible runs are refused.
+test("Arcade weekly boards: weeks, plausibility, best-only, House bests", async () => {
+  const { weekOf, plausible, addRun, arcadeView, RATE, ARCADE_BOARD_GAMES } = await import("../activity/src/arcade/board.js");
+  assert.deepEqual(ARCADE_BOARD_GAMES, ARCADE_GAMES.map((g) => g.game));
+  assert.equal(weekOf(Date.UTC(2026, 11, 16, 12)), "2026-12-14"); assert.equal(weekOf(Date.UTC(2026, 11, 20, 23)), "2026-12-14"); assert.equal(weekOf(Date.UTC(2026, 11, 21, 0)), "2026-12-21");
+  assert.ok(plausible("orbit-keeper", 500, 30)); assert.ok(!plausible("orbit-keeper", 1e6, 30)); assert.ok(!plausible("orbit-keeper", 100, -1)); assert.ok(!plausible("nope", 1, 1));
+  assert.ok(plausible("sigil-snap", RATE["sigil-snap"].base + RATE["sigil-snap"].perSec * 10, 10));
+  const doc = { e: {} };
+  assert.ok(addRun(doc, { id: "1", username: "ana" }, "seance", 300, 1));
+  assert.ok(!addRun(doc, { id: "1", username: "ana" }, "seance", 200, 2), "a worse run changes nothing");
+  assert.ok(addRun(doc, { id: "1", username: "ana" }, "seance", 400, 3));
+  addRun(doc, { id: "2", global_name: "Bo" }, "oracle", 350, 4); addRun(doc, { id: "3", username: "cy" }, "nowhere", 900, 5);
+  const v = arcadeView(doc, "2", "2026-12-14");
+  assert.deepEqual(v.top.map((r) => [r.name, r.score, r.house]), [["cy", 900, null], ["ana", 400, "seance"], ["Bo", 350, "oracle"]]);
+  assert.equal(v.me.rank, 3); assert.equal(v.houses[0].house, "seance"); assert.equal(v.houses[0].best, 400); assert.equal(v.houses[0].who, "ana");
+  const kit = page("arcade-kit.js"); assert.match(kit, /secs: Math\.round\(playT \* 10\) \/ 10/);
+  const worker = readFileSync(new URL("../activity/worker.mjs", import.meta.url), "utf8");
+  assert.match(worker, /path\.startsWith\("\/api\/arcade\/"\)\) return arcadeBoard/); assert.match(worker, /plausible\(game, b\.score, b\.secs\)/);
+  const { swornOf } = await import("../activity/src/arcade/room.js");
+  assert.equal(swornOf({ path: ["parlour", "oracle"] }), "seance"); assert.equal(swornOf({}), null);
+});
