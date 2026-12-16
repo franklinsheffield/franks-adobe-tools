@@ -83,7 +83,14 @@ export const MIXAMO = {
   leftUpperArm: "LeftArm", leftLowerArm: "LeftForeArm", leftHand: "LeftHand", rightUpperArm: "RightArm", rightLowerArm: "RightForeArm", rightHand: "RightHand",
   leftUpperLeg: "LeftUpLeg", leftLowerLeg: "LeftLeg", leftFoot: "LeftFoot", rightUpperLeg: "RightUpLeg", rightLowerLeg: "RightLeg", rightFoot: "RightFoot"
 };
-export const boneName = (j, names) => (names === "mixamo" && j.role && MIXAMO[j.role] ? "mixamorig:" + MIXAMO[j.role] : j.name);
+const FINGER = /^(left|right)(Thumb|Index|Middle|Ring|Little)(Metacarpal|Proximal|Intermediate|Distal)$/;
+function mixamoOf(role) {
+  if (MIXAMO[role]) return MIXAMO[role];
+  const f = FINGER.exec(role || ""); if (!f) return null;
+  const n = f[2] === "Little" ? "Pinky" : f[2], k = f[2] === "Thumb" ? { Metacarpal: 1, Proximal: 2, Distal: 3 }[f[3]] : { Proximal: 1, Intermediate: 2, Distal: 3 }[f[3]];
+  return (f[1] === "left" ? "Left" : "Right") + "Hand" + n + k;
+}
+export const boneName = (j, names) => { const m = names === "mixamo" && j.role ? mixamoOf(j.role) : null; return m ? "mixamorig:" + m : j.name; };
 
 // opts: { name, texture: Uint8Array PNG, clips: [], vrm: { author } , fps, boneNames: "figure" | "mixamo" }
 export function writeGLB(mesh, rig, skin, opts = {}) {
@@ -159,7 +166,7 @@ export function writeGLB(mesh, rig, skin, opts = {}) {
   }
   if (opts.vrm) {
     const humanBones = {};
-    rig.joints.forEach((j, i) => { if (j.role && (HUMANOID_REQUIRED.includes(j.role) || j.role === "chest")) humanBones[j.role] = { node: JB + i }; });
+    rig.joints.forEach((j, i) => { if (j.role && (HUMANOID_REQUIRED.includes(j.role) || j.role === "chest" || FINGER.test(j.role))) humanBones[j.role] = { node: JB + i }; });
     gltf.extensionsUsed = ["VRMC_vrm"];
     gltf.extensions = { VRMC_vrm: {
       specVersion: "1.0",

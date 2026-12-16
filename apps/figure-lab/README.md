@@ -14,7 +14,9 @@ Four steps, all free, all in the app: **Draw for 3D -> Build 3D -> Clean -> Rig 
 
 **Local AI (new).** AI Sculpt can run free models on your own Mac: Hunyuan3D-2mv (front + side + back, tested on an M1 Max: ~19 min at Best, 50 steps, 11 GB peak) and TRELLIS.2 (one image). No quota, drawings stay on the computer. With no views added, Sculpt sends the Draw tab's front, side and back. One-time setup: `local-ai/install.sh` (no sudo, ~12 GB in ~/FigureLab-LocalAI). Hunyuan3D-2 is under the Tencent Hunyuan 3D community licence (not the EU, UK or South Korea); TRELLIS.2 is MIT. The models are never bundled with the app.
 
-Coming next: Hand fix and Face fix.
+**Hands and face (new, Clean tab).** *Fix hands* cuts away each blobby hand at the wrist and fuses on a clean one (Mitten, Cartoon 4-finger or Natural 5-finger), coloured from your drawn hand, with two bones per finger (Mixamo `LeftHandIndex1`..., VRM `leftIndexProximal`...). *Fix face* smooths the head (most on the face) and mirrors it left/right, leaving the body untouched.
+
+Known limit: after Clean up, arms that touch the body in the drawing fuse at the armpit, and raising the arm stretches a strip of the torso. Draw a gap under the arms in the A-pose.
 
 ## Version 0.1 (phases 1 + 2)
 
