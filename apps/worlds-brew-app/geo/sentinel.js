@@ -30,15 +30,23 @@ function tilesFor(box) {
     for (const [de, dn] of [[0, 0], [-100000, 0], [0, 100000], [-100000, 100000]]) {
       const e0 = Math.floor((u.e + de) / 100000) * 100000, n0 = Math.floor((u.n + dn) / 100000) * 100000;
       if (e0 < 100000 || e0 > 800000) continue;
-      const sq = P.square(zone, e0 + 1, n0 + 1), id = String(zone).padStart(2, "0") + P.band(p.lat) + sq.col + sq.row;
+      const sq = P.square(zone, e0 + 1, n0 + 1);
       // UTM extent of the tile: x from e0 to e0 + 109800, y from n0 + 100000 - 109800 to n0 + 100000
       const ext = { e0, e1: e0 + 109800, n0: n0 + 100000 - 109800, n1: n0 + 100000 };
       // share of the box this tile covers (corner test + a 5 x 5 sample)
       let inside = 0; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const g = F.at(i / 4, j / 4), q = P.toUTM(g.lon, g.lat, zone, south); if (q.e >= ext.e0 && q.e <= ext.e1 && q.n >= ext.n0 && q.n <= ext.n1) inside++; }
-      if (inside && (!cand.has(id) || cand.get(id).cover < inside / 25)) cand.set(id, { id, zone, south, ext, cover: inside / 25, home: zoneLonOff === 0 });
+      if (!inside) continue;
+      // a 100 km square near a latitude-band edge (every 8 degrees, e.g. 40 N: Denver, Philadelphia, Beijing) is filed
+      // under its own band, which can differ from the box's: try the bands at the square's south and north edges too
+      const bands = new Set([P.band(p.lat)]);
+      for (const nn of [n0 + 1, n0 + 99999]) { const g = P.fromUTM(e0 + 50000, nn, zone, south); bands.add(P.band(g.lat)); }
+      for (const b of bands) {
+        const id = String(zone).padStart(2, "0") + b + sq.col + sq.row, alt = b !== P.band(p.lat);
+        if (!cand.has(id) || cand.get(id).cover < inside / 25) cand.set(id, { id, zone, south, ext, cover: inside / 25, home: zoneLonOff === 0, alt });
+      }
     }
   }
-  return [...cand.values()].sort((a, b) => b.cover - a.cover || (b.home - a.home));
+  return [...cand.values()].sort((a, b) => b.cover - a.cover || (b.home - a.home) || (a.alt - b.alt));
 }
 
 // the scenes of one tile, newest first, for the last `months` months before `until` (Date)
@@ -77,12 +85,16 @@ const pickScore = (f) => (f.cloud + f.gap) * 300 + sunCost(f.sun);              
 // find the clearest scene for a box -> [{ scene, tile, cloud, gap }] best first
 async function findScenes(box, opt) {
   opt = Object.assign({ months: 12, season: "Any", until: null, tries: 6 }, opt || {});
-  const tiles = tilesFor(box).slice(0, 2), season = SEASONS[opt.season] || null, found = [];
+  const tiles = tilesFor(box), season = SEASONS[opt.season] || null, found = [];
   if (!tiles.length) throw new Error("No Sentinel-2 tile covers this place.");
   const prog = opt.progress || (() => {});
+  let used = 0;   // up to four tiles that exist (a band letter can be one ESA does not use; a tile can hold no data over the box)
   for (const tile of tiles) {
+    if (used >= 4) break;
     prog(0.05, "Looking for pictures of " + tile.id);
     let scenes = await listScenes(tile.id, opt.months, opt.until ? new Date(opt.until) : null);
+    if (!scenes.length) continue;
+    used++;
     if (season) scenes = scenes.filter((s) => season.includes(s.month));
     if (opt.date) scenes = scenes.filter((s) => s.date === opt.date);
     const infos = await NET.pool(scenes.slice(0, 60), 8, (s) => sceneInfo(s).catch(() => null));
