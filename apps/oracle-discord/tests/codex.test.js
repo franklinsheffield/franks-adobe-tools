@@ -54,9 +54,9 @@ test("Codex Clash pays ✦ only, never Essence, and keeps progress small", () =>
   assert.equal(r.games, 3); assert.equal(r.wins, 1); assert.ok(JSON.stringify(p).length < 200);
 });
 
-test("The Board Room lists its games with Codex Clash live and the Arcade coming soon, on its own home tab", () => {
+test("The Board Room lists its games with Codex Clash live and the Arcade open, on its own home tab", () => {
   assert.ok(BOARD_GAMES.find((g) => g.id === "codexclash" && g.status === "live" && g.room === "codexclash"));
-  assert.ok(BOARD_GAMES.every((g) => g.status === "soon" || (g.status === "live" && g.room))); assert.equal(ARCADE.status, "soon");
+  assert.ok(BOARD_GAMES.every((g) => g.status === "soon" || (g.status === "live" && g.room))); assert.equal(ARCADE.status, "live");
   const html = boardHtml((s) => String(s)); assert.match(html, /THE BOARD ROOM/); assert.match(html, /THE ARCADE/);
   assert.ok(HOME_TABS.some((t) => t.id === "board"));
   const it = homeItems([], [{ id: "boardroom", label: "The Board Room", emoji: "♟️", row: "board" }, { id: "codexclash", label: "Codex Clash", emoji: "🗂️", row: "board" }], []);

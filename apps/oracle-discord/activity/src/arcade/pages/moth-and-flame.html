@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Moth and Flame · The Arcade · Science is Magic</title>
+<style>
+html,body{margin:0;height:100%;background:#07050f;color:#F4F1FF;font:15px/1.45 "Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#wrap{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+#stage{display:block;border-radius:14px;box-shadow:0 0 0 1px #3A2766,0 0 40px #22E5FF22;touch-action:none;cursor:crosshair}
+#hud{position:absolute;top:10px;left:50%;transform:translateX(-50%);font:700 15px Cinzel,Georgia,serif;letter-spacing:.06em;color:#F2B63C;text-shadow:0 0 8px #F2B63C88;pointer-events:none;white-space:nowrap}
+#mute{position:absolute;top:8px;right:10px;background:#140d2ccc;border:1px solid #3A2766;color:#F4F1FF;border-radius:999px;width:36px;height:36px;font-size:16px;cursor:pointer}
+#card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,86vw);padding:20px 20px 16px;border-radius:16px;background:#140d2cee;border:1px solid #E2B04A99;box-shadow:0 10px 40px #000a,0 0 30px #FF3DB822;text-align:center}
+#card h1{margin:0 0 4px;font:700 26px Cinzel,Georgia,serif;letter-spacing:.04em;color:#22E5FF;text-shadow:0 0 14px #22E5FF66}
+#card .tag{margin:0 0 10px;color:#A79CC9;font-style:italic}
+#card ul{text-align:left;margin:0 0 12px;padding-left:18px;color:#E8E2FF;font-size:14px}#card li{margin:3px 0}
+#card .score{margin:4px 0;font:700 44px Cinzel,Georgia,serif;color:#F2B63C;text-shadow:0 0 16px #F2B63C77}
+#card .best{margin:0 0 12px;color:#F4F1FF}
+#card button{font:700 16px Cinzel,Georgia,serif;letter-spacing:.06em;padding:10px 26px;border-radius:999px;border:1px solid #22E5FF;background:linear-gradient(#22E5FF22,#22E5FF0a);color:#F4F1FF;cursor:pointer}
+#card button:focus-visible,#mute:focus-visible{outline:2px solid #FF3DB8;outline-offset:2px}
+#card .hint{margin:8px 0 0;font-size:12px;color:#A79CC9}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="stage" width="360" height="640" aria-label="Moth and Flame game"></canvas><div id="hud" aria-live="off"></div>
+<button id="mute" type="button">🔊</button><div id="card" role="dialog" aria-live="polite"></div></div>
+<script src="arcade-kit.js"></script>
+<script>
+// 🕯️ Moth and Flame (Arcade game 3, 2026-12-16): you are a moth of the Séance Parlour, lit only by the flames you
+// gather. Your light burns down every second; drink a candle flame to brighten it. Shadow wisps drift in from the
+// dark and drain your light if they touch you, and you only see them inside your own glow. The run ends in darkness.
+(function () {
+  const { W, H, PAL, sky, drawSky } = ArcadeKit, TAU = Math.PI * 2;
+  const stars = sky(50, 41);
+  ArcadeKit.run({
+    id: "moth-and-flame", title: "Moth and Flame", tagline: "Stay in the light as long as you can.",
+    how: ["Drag, or move the pointer, to fly. Arrow keys or WASD work too.", "Your light burns down. Drink candle flames to brighten it.", "Shadow wisps drain your light. You only see them inside your glow.", "Blue flames are rare: they light the whole room for a moment."],
+    init(api) {
+      const r = api.rng(api.seed);
+      return { r, x: W / 2, y: H * 0.6, vx: 0, vy: 0, light: 100, time: 0, flames: [], wisps: [], drunk: 0, hits: 0, nextF: 0, nextW: 4, flare: 0, trail: [], deadT: -1, moves: 0 };
+    },
+    update(s, dt, inp, api) {
+      if (s.deadT >= 0) { s.deadT += dt; if (s.deadT > 0.9) api.end(); return; }
+      s.time += dt;
+      // Flight: toward the pointer while it is down (or on mouse move), else by keys.
+      let ax = 0, ay = 0; const k = inp.keys;
+      if (k.has("arrowleft") || k.has("a")) ax -= 1; if (k.has("arrowright") || k.has("d")) ax += 1; if (k.has("arrowup") || k.has("w")) ay -= 1; if (k.has("arrowdown") || k.has("s")) ay += 1;
+      if (ax || ay) { const m = Math.hypot(ax, ay); s.vx += (ax / m) * 900 * dt; s.vy += (ay / m) * 900 * dt; }
+      else { const dx = inp.x - s.x, dy = inp.y - s.y; s.vx += dx * 9 * dt; s.vy += dy * 9 * dt; }
+      const damp = Math.pow(0.02, dt); s.vx *= damp; s.vy *= damp;
+      const sp = Math.hypot(s.vx, s.vy), max = 320; if (sp > max) { s.vx *= max / sp; s.vy *= max / sp; }
+      s.x = Math.max(12, Math.min(W - 12, s.x + s.vx * dt)); s.y = Math.max(40, Math.min(H - 12, s.y + s.vy * dt));
+      if (sp > 30) s.moves++;
+      s.trail.push([s.x, s.y]); if (s.trail.length > 12) s.trail.shift();
+      // The light burns down faster as the night goes on.
+      s.light -= dt * Math.min(14, 4 + s.time * 0.1);
+      s.inv = Math.max(0, (s.inv || 0) - dt);
+      s.flare = Math.max(0, s.flare - dt);
+      // Candles.
+      s.nextF -= dt;
+      if (s.nextF <= 0 && s.flames.length < 4) { s.nextF = 1.1 + s.r() * 1.2; s.flames.push({ x: 30 + s.r() * (W - 60), y: 80 + s.r() * (H - 140), blue: s.r() < 0.08, age: 0 }); }
+      for (const f of s.flames) {
+        f.age += dt;
+        if (Math.hypot(f.x - s.x, f.y - s.y) < 20) { f.gone = true; s.drunk++; s.light = Math.min(100, s.light + (f.blue ? 35 : 22)); if (f.blue) { s.flare = 2.5; api.SFX.up(); } else api.SFX.pick(); }
+        if (f.age > 9) f.gone = true;
+      }
+      s.flames = s.flames.filter((f) => !f.gone);
+      // Wisps: more of them, and faster, as the night deepens; each drifts toward the moth with a wobble.
+      s.nextW -= dt;
+      const cap = Math.min(9, 1 + Math.floor(s.time / 12));
+      if (s.nextW <= 0 && s.wisps.length < cap) { s.nextW = Math.max(1.2, 4 - s.time * 0.03); const side = Math.floor(s.r() * 4);
+        s.wisps.push({ x: side === 0 ? -20 : side === 1 ? W + 20 : s.r() * W, y: side === 2 ? -20 : side === 3 ? H + 20 : 60 + s.r() * (H - 120), ph: s.r() * TAU, v: 38 + Math.min(70, s.time * 0.9) + s.r() * 20 }); }
+      for (const w of s.wisps) {
+        w.ph += dt * 2.2; const dx = s.x - w.x, dy = s.y - w.y, d = Math.hypot(dx, dy) || 1;
+        w.x += ((dx / d) * w.v + Math.cos(w.ph) * 40) * dt; w.y += ((dy / d) * w.v + Math.sin(w.ph * 1.3) * 40) * dt;
+        if (d < 18 && !s.inv) { s.inv = 1; s.light -= 18; s.hits++; api.SFX.bad(); api.shake = 9; s.vx -= (dx / d) * 380; s.vy -= (dy / d) * 380; w.x -= (dx / d) * 90; w.y -= (dy / d) * 90; }
+      }
+      if (s.light <= 0) { s.light = 0; s.deadT = 0; }
+    },
+    draw(c, s, api) {
+      drawSky(c, stars, 1 / 60, api.t);
+      // Candles (always visible: they are light).
+      for (const f of s.flames) {
+        const fl = 1 + Math.sin(api.t * 12 + f.x) * 0.15, col = f.blue ? PAL.cyan : PAL.gold, fade = Math.min(1, (9 - f.age) * 1.5);
+        c.globalAlpha = fade; c.fillStyle = "#E8E2FF"; c.fillRect(f.x - 4, f.y + 2, 8, 16);
+        api.glow(c, col, 22); c.fillStyle = col; c.beginPath(); c.moveTo(f.x, f.y - 14 * fl); c.quadraticCurveTo(f.x + 7, f.y - 2, f.x, f.y + 2); c.quadraticCurveTo(f.x - 7, f.y - 2, f.x, f.y - 14 * fl); c.fill(); c.shadowBlur = 0; c.globalAlpha = 1;
+      }
+      // Wisps.
+      for (const w of s.wisps) {
+        c.fillStyle = "#05030B"; c.strokeStyle = PAL.magenta; c.lineWidth = 1.5; c.beginPath();
+        c.moveTo(w.x - 12, w.y + 10); for (let i = 0; i <= 6; i++) { const a = Math.PI + (i / 6) * Math.PI; c.lineTo(w.x + Math.cos(a) * 12, w.y + Math.sin(a) * 14); }
+        c.lineTo(w.x + 12, w.y + 10); for (let i = 0; i < 4; i++) c.lineTo(w.x + 12 - (i + 1) * 6, w.y + 10 + (i % 2 ? -4 : 4) + Math.sin(api.t * 8 + i) * 2); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = PAL.magenta; c.fillRect(w.x - 5, w.y - 3, 3, 3); c.fillRect(w.x + 2, w.y - 3, 3, 3);
+      }
+      // The darkness, with a hole of light around the moth (wider during a blue flare).
+      const rad = 40 + s.light * 1.7 + (s.flare > 0 ? 260 * Math.min(1, s.flare) : 0);
+      const g = c.createRadialGradient(s.x, s.y, rad * 0.35, s.x, s.y, rad);
+      g.addColorStop(0, "rgba(7,5,15,0)"); g.addColorStop(0.8, "rgba(7,5,15,0.86)"); g.addColorStop(1, "rgba(7,5,15,0.97)");
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      // Candles still glint through the dark.
+      for (const f of s.flames) { c.fillStyle = f.blue ? PAL.cyan : PAL.gold; c.globalAlpha = 0.85; c.beginPath(); c.arc(f.x, f.y - 5, 3, 0, TAU); c.fill(); } c.globalAlpha = 1;
+      // The moth and its trail.
+      for (let i = 0; i < s.trail.length; i++) { const [tx, ty] = s.trail[i]; c.globalAlpha = (i / s.trail.length) * 0.3; c.fillStyle = PAL.gold; c.beginPath(); c.arc(tx, ty, 3, 0, TAU); c.fill(); }
+      c.globalAlpha = 1;
+      if (s.deadT < 0 && !(s.inv > 0 && Math.floor(api.t * 16) % 2)) { const flap = Math.sin(api.t * 28) * 0.5 + 0.6;
+        api.glow(c, "#FFE7A8", 16); c.fillStyle = "#F4E6C8";
+        for (const sx of [-1, 1]) { c.beginPath(); c.ellipse(s.x + sx * 7, s.y - 2, 8 * flap + 2, 10, sx * 0.5, 0, TAU); c.fill(); }
+        c.fillStyle = "#6B5634"; c.beginPath(); c.ellipse(s.x, s.y, 2.6, 7, 0, 0, TAU); c.fill(); c.shadowBlur = 0; }
+      // The light bar.
+      c.fillStyle = "#140d2c"; c.fillRect(60, 620, W - 120, 8); const lg = c.createLinearGradient(60, 0, W - 60, 0); lg.addColorStop(0, PAL.magenta); lg.addColorStop(1, PAL.gold);
+      c.fillStyle = lg; c.fillRect(60, 620, (W - 120) * s.light / 100, 8); c.strokeStyle = "#3A2766"; c.strokeRect(60, 620, W - 120, 8);
+    },
+    score: (s) => s.drunk * 100 + Math.floor(s.time * 5),
+    moves: (s) => s.drunk + s.hits,
+    hud: (s) => `🕯️ ${s.drunk} · ✦ ${(s.drunk * 100 + Math.floor(s.time * 5)).toLocaleString()}`,
+    overTitle: () => "The light goes out",
+    overLine: (s) => `${s.drunk} flames · ${Math.floor(s.time)} seconds of light`,
+  });
+})();
+</script>
+</body>
+</html>
