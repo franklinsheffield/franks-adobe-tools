@@ -128,7 +128,7 @@ import { findSecret as findHouseSecret, secretsPanelHtml, secretCount, secretsOf
 import { clueEvent, clueCount, dossierHtml, leftBehindHtml, CLUES, PAYOFF, HOST_IDS, HOUSE as HOUSE_OF } from "./hosts/disguise.js";
 import { stage as trickStage, ACTS as TRICK_ACTS, OFFER as TRICK_OFFER, NEAR as TRICK_NEAR, WAIT_WORD, WRONG as TRICK_WRONG, REVEAL as TRICK_REVEAL, openAct, checkWord,
   recordAct, actsDone, hasRing, trickOf, trickHtml, ringHtml, TRICK_CSS } from "./hosts/lasttrick.js";
-import { STEPS as GK_STEPS, MIN_LEVEL as GK_LEVEL, greenToday, done as gkDone, greenKeyHtml, GREENKEY_CSS } from "./greenkey.js";
+import { STEPS as GK_STEPS, MIN_LEVEL as GK_LEVEL, greenToday, done as gkDone, greenKeyHtml, GREENKEY_CSS, clueFor } from "./greenkey.js";
 import { PREFS_AT, stampPrefs, applyPrefs } from "./prefs.js";
 import { HOSTS, host as HOST, hostFor, setHost, hasRoom, rename, hostLine, hostBanter, dressHouse, paintHost, houseChip, hostScene, hostReact, hostEmote, tokenIcon, hostStreak, personaHouseLine } from "./hosts/index.js";
 import { houseLevelTokens, dailyVisit, strayFind, strayLine, relicPanelHtml, buyHouseRelic, tokensLeft, walletOf } from "./hosts/tokens.js"; // each House's luxury token + strays sent home // the Houses engine: one host per channel
@@ -737,7 +737,7 @@ function openRoom(id, arg = null) {
   const quiet = r.row === "board" && id !== "boardroom" && quietGames(); // the hub still talks; the games keep quiet document.body.classList.toggle("oracle-quiet", quiet);
   const roomAward = (xp, es) => { const eb = eventBoost(id, xp, es); xp = eb.xp; es = eb.es; const r = award(xp, es); if (!mood.mood() && (xp || es)) mood.emote(r.rankUp ? "cheer" : "joy", { quiet: true }); if (xp || es) strayCheck(); return r; };
   r.open({ $, esc, say, ui, talkThrough, cap, clearReading, table, tableEl: $("table"), state, saveProgress, showStats, chime, applyLook, greet, wait, reduced, award: roomAward, trophy, logEvent, emote: quiet ? () => {} : mood.emote, bubble: quiet ? () => {} : mood.bubble, banter: quiet ? () => {} : roomBanter, quiet: { on: quietGames, set: setQuietGames }, invite: roomInvite, study: (rid = id, back) => openStudy(rid, back),
-    arg, go: (rid, a) => openRoom(rid, a), map: () => openMap(), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
+    arg, go: (rid, a) => openRoom(rid, a), map: () => openMap(), gclue: () => clueFor(gk.state || (state.prog.half ? { half: true } : null), levelOf(state.prog)), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
 }
 
 function choose(sys) {
@@ -1192,7 +1192,8 @@ function drawBook() {
   document.querySelectorAll("#book [data-bsec]").forEach((t) => { t.classList.toggle("on", t.dataset.bsec === BK.sec); t.setAttribute("aria-selected", String(t.dataset.bsec === BK.sec)); });
   const sys = available(MODULES), [lh, rh] = BK.sec === "journal" ? journalPages(p) : BK.sec === "patterns" ? patternPages(p, sys) : BK.sec === "secrets" ? secretPages(p) : BK.sec === "charts" ? chartsPages(p) : BK.sec === "notebook" ? notebookPages(p, esc, BK.nb) : BK.sec === "diary" ? diaryPages(p) : BK.sec === "cabinet" ? cabinetPages(p) : BK.sec === "rivals" ? rivalPages(p, esc, state.name, pageHead) : codexPages(p, sys);
   const mg = CIPHER.find((c) => c.sec === BK.sec);
-  L.innerHTML = lh + (INK[BK.sec] ? inkHtml(BK.sec) : ""); R.innerHTML = rh + (mg ? `<div class="bk-margin" aria-label="Runes in the margin">${mg.n} · ${toRunes(mg.w)}</div>` : ""); R.scrollTop = 0;
+  const gc = BK.sec === "journal" ? clueFor(gk.state || (p.half ? { half: true } : null), levelOf(p)) : null; // level 11 only: a footer line toward the ½
+  L.innerHTML = lh + (INK[BK.sec] ? inkHtml(BK.sec) : ""); R.innerHTML = rh + (mg ? `<div class="bk-margin" aria-label="Runes in the margin">${mg.n} · ${toRunes(mg.w)}</div>` : "") + (gc ? `<div class="bk-margin bk-gfoot">🜂 ${esc(gc)}</div>` : ""); R.scrollTop = 0;
   bookCodes(p, L, R);
   bookExtras(p);
   const on = (sel, fn) => document.querySelectorAll("#book " + sel).forEach((b) => (b.onclick = () => fn(b)));

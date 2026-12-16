@@ -46,6 +46,7 @@ const CSS = () => `
 .ac-cab:hover,.ac-cab:focus-visible{outline:none;border-color:#22E5FF;box-shadow:0 0 18px #22E5FF44,inset 0 0 0 1px #22E5FF66}
 .ac-cab .e{font-size:34px}.ac-cab b{display:block;font:700 15px Cinzel,Georgia,serif;color:#F4F1FF;margin-top:4px}.ac-cab i{display:block;font-style:normal;color:#F2B63C;font-size:12px;margin-top:4px}
 .table.arcadegame{padding:0;overflow:hidden;background:#07050f}.table.arcadegame iframe{border:0;width:100%;height:100%;min-height:560px;display:block;background:#07050f}
+.ac-whisper{color:#7CFFB2;font-style:italic;text-align:center;max-width:520px;text-shadow:0 0 8px #2bd67b88}.ac-scratch{opacity:.7}
 @media (prefers-reduced-motion: reduce){.ac-sign{animation:none}}
 `;
 const styleOnce = () => { if (document.getElementById("ac-style")) return; const s = document.createElement("style"); s.id = "ac-style"; s.textContent = CSS(); document.head.append(s); };
@@ -70,6 +71,11 @@ export const arcade = {
     const go = (id) => { const g = ARCADE_GAMES.find((x) => x.id === id); if (g) ctx.go(g.id); };
     $("ui").querySelectorAll("[data-ag]").forEach((b) => (b.onclick = () => go(b.dataset.ag)));
     tableEl.querySelectorAll("[data-cab]").forEach((t) => { t.onclick = () => go(t.dataset.cab); t.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(t.dataset.cab); } }; });
+    // Secret spot (level 11 only): tap the neon sign three times and a line flickers out of it.
+    const sign = tableEl.querySelector(".ac-sign"); let taps = 0, tapT = 0;
+    if (sign && ctx.gclue) sign.onclick = () => { clearTimeout(tapT); tapT = setTimeout(() => (taps = 0), 1500);
+      if (++taps < 3) return; taps = 0; const c = ctx.gclue(); if (!c) return;
+      let el = tableEl.querySelector(".ac-whisper"); if (!el) { el = document.createElement("div"); el.className = "ac-whisper"; sign.after(el); } el.textContent = "🜂 " + c; };
     $("ac-board").onclick = () => ctx.greet();
     if ($("ac-map")) $("ac-map").onclick = () => ctx.map();
   },
@@ -102,8 +108,9 @@ export function arcadeRoom(g) {
       }
       window.addEventListener("message", onMsg);
       function menu() {
+        const clue = ctx.gclue ? ctx.gclue() : null; // secret spot (level 11 only)
         ui(`<div class="cx-top"><b>${g.emoji} ${esc(g.name)}</b> · ${esc(bestLine(state.prog, g))}</div>
-          <details class="fr-fold"><summary>How to play</summary><div class="note">${esc(g.blurb)}</div></details>
+          <details class="fr-fold"><summary>How to play</summary><div class="note">${esc(g.blurb)}</div>${clue ? `<div class="note ac-scratch">Scratched inside the cabinet: <i>${esc(clue)}</i></div>` : ""}</details>
           <div class="choices"><button class="c" type="button" id="ac-back">🕹️ The Arcade</button></div>`);
         $("ac-back").onclick = () => ctx.go("arcade");
       }

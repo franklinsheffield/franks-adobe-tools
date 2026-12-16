@@ -35,6 +35,22 @@ export const blinkDay = (userId) => [...String(userId || "guest")].reduce((a, c)
 export const greenToday = (userId, now = new Date()) => now.getUTCDay() === blinkDay(userId);
 export const done = (st = {}) => STEPS.filter((s) => st[s.id]).length;
 
+/** Clue lines for members at Server level 11 (the Proprietor's Ring), clearer than the Monday whisper, softer than the
+ *  Lantern. Shown in Your Grimoire's Journal footer and the Arcade's secret spots. st: the member's found steps. */
+export const CLUES = {
+  door: "Once a week, a few breaths after the House menu opens, the Watcher's eye turns green. Poke it while it's green.",
+  read: "The Machine Mind shelf. Don't only read: answer one of its threads with a real thought.",
+  make: "Show the Common Grounds something you made, in #showcase.",
+  play: "Beat a member at any multiplayer game. The machine doesn't count.",
+  speak: "Four letters, in the order of the steps. Say them in the Green Key panel, or DM the Oracle bot: greenroom, then the word.",
+  half: "Ring and key both. Look for a green door backstage.",
+};
+export function clueFor(g, level) {
+  if (!(Number(level) >= 11)) return null;
+  if (g && g.half) return CLUES.half;
+  return CLUES[nextStep((g && g.steps) || {}) || "speak"];
+}
+
 /** The Lantern (store doc: optional, 💎 50 Essence, unmonetized): shows WHERE the next unfound step is, never the answer.
  *  Lit once per step; the lit line stays on the panel. */
 export const LANTERN_COST = 50;
