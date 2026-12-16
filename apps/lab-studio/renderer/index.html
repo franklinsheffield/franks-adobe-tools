@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Lab Studio</title>
 <link rel="stylesheet" href="app.css">
+<script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }</script>
 </head>
 <body>
 <header class="top">
@@ -11,6 +12,7 @@
   <nav class="tabs row" id="tabs">
     <button data-mode="effects" class="on">Effects</button>
     <button data-mode="print">Print Lab</button>
+    <button data-mode="pixel">Pixel Lab</button>
     <button data-mode="proof">Proof</button>
   </nav>
   <div class="row file-actions">
@@ -66,6 +68,36 @@
       </div>
     </section>
 
+    <!-- Pixel mode -->
+    <section id="pixelPanel" hidden>
+      <div class="card">
+        <h2>Source</h2>
+        <div class="row"><button id="pxSrcImage" class="on">Image</button><button id="pxSrcModel">3D model</button></div>
+        <button id="pxOpenModel">Open 3D model (GLB / glTF)</button>
+        <div id="pxModelInfo" class="hint-line"></div>
+      </div>
+      <div class="card" id="pxTurntable" hidden>
+        <h2>Turntable</h2>
+        <label class="field"><span>Directions</span><select id="pxDirs"><option>1</option><option>4</option><option selected>8</option><option>16</option></select></label>
+        <label class="field"><span>Camera</span><select id="pxCam"></select></label>
+        <label class="field"><span>Light angle</span><input type="range" id="pxLight" min="-180" max="180" step="5" value="45"><output id="pxLightOut">45</output></label>
+        <label class="field"><span>Toon steps</span><input type="range" id="pxToon" min="0" max="6" value="3"><output id="pxToonOut">3</output></label>
+        <label class="field"><span>Animation</span><select id="pxClip"><option value="-1">None (still)</option></select></label>
+        <label class="field"><span>Frames / dir</span><input type="range" id="pxFrames" min="1" max="16" value="6"><output id="pxFramesOut">6</output></label>
+      </div>
+      <div class="card">
+        <h2>Look</h2>
+        <select id="pxLook"></select>
+        <div class="row"><button id="pxReset">Reset look</button><button id="pxCompare" title="Hold to see the original">Hold: original</button></div>
+      </div>
+      <div id="pxSettings"></div>
+      <div class="card">
+        <h2>Palette in use</h2>
+        <div class="swatches" id="pxSwatches"></div>
+        <div class="row"><button id="pxLoadPal">Load palette</button><button id="pxSavePal">Export palette</button></div>
+      </div>
+    </section>
+
     <!-- Proof mode (Proof Lab PF-13): process record of work made in other apps -->
     <section id="proofPanel" hidden>
       <div class="card">
@@ -110,5 +142,6 @@
 </footer>
 
 <script>require(require("path").join(__dirname, "app.js"));</script>
+<script type="module" src="model3d.mjs"></script>
 </body>
 </html>

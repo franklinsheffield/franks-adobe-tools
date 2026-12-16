@@ -3,7 +3,7 @@
 // Lab Studio tests (no Electron needed):  npm test   (run npm run sync first)
 const assert = require("assert");
 const T = require("../src/tools.js"), Schema = require("../src/schema.js"), Raster = require("../src/raster.js");
-const Print = require("../src/print.js"), Riso = require("../src/riso.js"), { art } = require("./art.js");
+const Pixel = require("../src/pixel.js"), Print = require("../src/print.js"), Riso = require("../src/riso.js"), { art } = require("./art.js");
 let failed = 0;
 async function t(name, fn) { try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.stack || e).split("\n").slice(0, 4).join("\n     ")); } }
 
@@ -110,6 +110,90 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
   await t("print notes list every ink and its file", () => {
     const n = Print.notes({ w: 1200, h: 900, dpi: 600, paper: Riso.PAPERS[1], screen: "round", lpi: 45, warnings: ["x"], inks: [{ name: "Blue", hex: "#0078BF", angle: 75, density: 100, file: "01-blue.png" }] });
     assert.ok(/Blue #0078BF\s+angle 75/.test(n) && /01-blue\.png/.test(n) && /! x/.test(n));
+  });
+
+
+  // ---------- Pixel Lab ----------
+  await t("pixel: palettes are valid, unique ids, community palettes credited", () => {
+    assert.strictEqual(new Set(Pixel.PALETTES.map((p) => p.id)).size, Pixel.PALETTES.length);
+    for (const p of Pixel.PALETTES) { assert.ok(p.colors.length >= 2, p.id); for (const c of p.colors) assert.ok(/^#[0-9A-F]{6}$/.test(c), p.id + " " + c); if (p.group === "Community") assert.ok(p.credit, p.id); }
+    assert.strictEqual(Pixel.palette("pico8").colors.length, 16); assert.strictEqual(Pixel.palette("gb").colors.length, 4);
+  });
+  await t("pixel: every look renders at its width using only palette colours", () => {
+    const a = art(400, 300);
+    Pixel.LOOKS.forEach((l, i) => {
+      const P = Pixel.settings(i), r = Pixel.pixelate(a, P), pad = P.outline === "outer" ? 2 : 0;
+      assert.strictEqual(r.w, Math.min(400, P.width) + pad, l.name + " width");
+      const pal = new Set(r.palette.map((c) => c.join()));
+      for (let p = 0; p < r.w * r.h; p++) if (r.data[p * 4 + 3]) assert.ok(pal.has([r.data[p * 4], r.data[p * 4 + 1], r.data[p * 4 + 2]].join()), l.name + " off-palette pixel");
+      if (P.palette !== "auto") assert.ok(r.used.length <= Pixel.palette(P.palette).colors.length + (/^#/.test(P.outlineColor) ? 1 : 0), l.name);
+    });
+    assert.ok(Pixel.LOOKS.length >= 16);
+  });
+  await t("pixel: OKLab round-trips and the matcher picks the exact palette colour", () => {
+    for (const c of [[0, 0, 0], [255, 255, 255], [255, 0, 77], [41, 173, 255]]) assert.deepStrictEqual(Pixel.fromOklab(...Pixel.oklab(...c)), c);
+    const pal = Pixel.palette("pico8").colors.map(Pixel.hex), near = Pixel._internal.matcher(pal);
+    pal.forEach((c, k) => assert.strictEqual(near(c[0], c[1], c[2]), k));
+  });
+  await t("pixel: auto palette finds the colours of a flat image", () => {
+    const img = { w: 30, h: 10, c: 4, data: new Uint8Array(300 * 4) }, cols = [[255, 0, 0], [0, 128, 255], [250, 240, 40]];
+    for (let i = 0; i < 300; i++) img.data.set(cols[Math.floor((i % 30) / 10)].concat(255), i * 4);
+    const pal = Pixel.autoPalette(img, 3);
+    for (const c of cols) assert.ok(pal.some((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < 6), "missing " + c);
+  });
+  await t("pixel: dominant downscale keeps hard edges; dithers mix two colours on mid grey", () => {
+    const img = { w: 8, h: 8, c: 4, data: new Uint8Array(256) };
+    for (let p = 0; p < 64; p++) { const v = (p % 8) < 3 ? 0 : 255; img.data.set([v, v, v, 255], p * 4); }
+    const d = Pixel._internal.downscale(img, 1, 1, "dominant"); assert.strictEqual(d.data[0], 255, "majority colour, not the average");
+    const grey = { w: 16, h: 16, c: 4, data: new Uint8Array(1024).fill(128) };
+    for (const dither of ["bayer4", "fs", "atkinson"]) {
+      const r = Pixel.pixelate(grey, { width: 16, palette: "bw", autoTone: false, orphans: false, dither, ditherAmount: 100 });
+      assert.strictEqual(r.used.length, 2, dither);
+    }
+    assert.strictEqual(Pixel.pixelate(grey, { width: 16, palette: "bw", autoTone: false }).used.length, 1, "no dither = flat");
+  });
+  await t("pixel: background removal, outer outline, inner outline, lone pixels", () => {
+    const img = { w: 20, h: 20, c: 4, data: new Uint8Array(1600) };
+    for (let p = 0; p < 400; p++) { const x = p % 20, y = (p / 20) | 0, inside = x >= 6 && x < 14 && y >= 6 && y < 14; img.data.set(inside ? [255, 0, 77, 255] : [255, 241, 232, 255], p * 4); }
+    img.data.set([0, 0, 0, 255], (2 * 20 + 2) * 4);    // a speck in the background
+    const r = Pixel.pixelate(img, { width: 20, palette: "pico8", removeBg: true, outline: "outer", outlineColor: "darkest", autoTone: false });
+    assert.deepStrictEqual([r.w, r.h], [22, 22]);
+    const at = (x, y) => Array.from(r.data.subarray((y * 22 + x) * 4, (y * 22 + x) * 4 + 4));
+    assert.strictEqual(at(0, 0)[3], 0, "background removed");
+    assert.deepStrictEqual(at(6, 10), [0, 0, 0, 255], "outline left of the square");
+    assert.deepStrictEqual(at(10, 10), [255, 0, 77, 255], "fill kept");
+    assert.strictEqual(at(3, 3)[3], 0, "speck dropped");
+    const inner = Pixel.pixelate(img, { width: 20, palette: "pico8", removeBg: true, outline: "inner", autoTone: false });
+    assert.deepStrictEqual([inner.w, inner.h], [20, 20]);
+    assert.deepStrictEqual(Array.from(inner.data.subarray((10 * 20 + 6) * 4, (10 * 20 + 6) * 4 + 4)), [0, 0, 0, 255], "inner edge");
+  });
+  await t("pixel: pixel-perfect removes the corner of a 1 px stair line only", () => {
+    const w = 6, idx = new Int16Array(36).fill(-1);
+    [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [3, 2]].forEach(([x, y]) => (idx[y * w + x] = 1));
+    const out = Pixel._internal.pixelPerfect(idx, w, 6);
+    assert.ok(out[1 * w + 1] === -1 || out[1] === -1, "an L corner is removed");
+    const sq = new Int16Array(36).fill(-1); [[1, 1], [2, 1], [1, 2], [2, 2]].forEach(([x, y]) => (sq[y * w + x] = 1));
+    assert.deepStrictEqual(Array.from(Pixel._internal.pixelPerfect(sq, w, 6)), Array.from(sq), "2x2 block untouched");
+  });
+  await t("pixel: palette files round-trip (.gpl, .hex, .pal) and PNG strips", () => {
+    const cols = Pixel.palette("sweetie16").colors;
+    for (const f of ["gpl", "hex", "pal"]) assert.deepStrictEqual(Pixel.parsePalette(Pixel.paletteFile(cols, f, "S")), cols, f);
+    const sw = Pixel.swatch(cols, 4); assert.deepStrictEqual([sw.w, sw.h], [32, 8]);
+    assert.deepStrictEqual(Pixel.paletteFromImage(sw), cols);
+  });
+  await t("pixel: upscale, trim and sprite sheet + TexturePacker JSON", () => {
+    const f = (x) => { const img = { w: 10, h: 10, c: 4, data: new Uint8Array(400) }; img.data.set([255, 0, 0, 255], (5 * 10 + x) * 4); return img; };
+    const tr = Pixel.trimFrames([f(2), f(7)], 0); assert.deepStrictEqual([tr[0].w, tr[0].h], [6, 1], "union of opaque areas");
+    const u = Pixel.upscale(f(2), 3); assert.deepStrictEqual([u.w, u.h], [30, 30]); assert.strictEqual(u.data[(16 * 30 + 7) * 4], 255);
+    const sh = Pixel.sheet([f(1), f(2), f(3), f(4), f(5)], 2, null, "s.png");
+    assert.deepStrictEqual([sh.img.w, sh.img.h], [20, 30]);
+    assert.deepStrictEqual(sh.json.frames.frame_003.frame, { x: 10, y: 10, w: 10, h: 10 });
+    assert.strictEqual(sh.json.meta.image, "s.png");
+  });
+  await t("pixel: shared palette is the same for every frame of a sheet", () => {
+    const frames = [art(120, 90), art(90, 120)], P = Object.assign(Pixel.settings(14), { width: 32 });
+    const pal = Pixel.sharedPalette(frames, P), a = Pixel.pixelate(frames[0], P, pal), b = Pixel.pixelate(frames[1], P, pal);
+    assert.deepStrictEqual(a.palette.slice(0, pal.length), pal); assert.deepStrictEqual(b.palette.slice(0, pal.length), pal);
   });
 
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");

@@ -16,13 +16,13 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
   win.once("ready-to-show", () => win.show());
-  // packaged-build / container check: LS_SELFTEST=<out.png> [LS_IMAGE=<file>] [LS_MODE=print] saves a screenshot and quits
+  // packaged-build / container check: LS_SELFTEST=<out.png> [LS_IMAGE=<file>] [LS_MODE=print|pixel] [LS_MODEL=<glb>] saves a screenshot and quits
   if (process.env.LS_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
     win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
     let ok = "no";
     try {
-      ok = await win.webContents.executeJavaScript("window.__ls.selftest(" + JSON.stringify({ image: process.env.LS_IMAGE || "", mode: process.env.LS_MODE || "effects", tool: process.env.LS_TOOL || "", look: process.env.LS_LOOK || "", exportDir: process.env.LS_EXPORT || "", batchDir: process.env.LS_BATCH || "", watchDir: process.env.LS_WATCH || "" }) + ")");
+      ok = await win.webContents.executeJavaScript("window.__ls.selftest(" + JSON.stringify({ image: process.env.LS_IMAGE || "", mode: process.env.LS_MODE || "effects", model: process.env.LS_MODEL || "", m3: process.env.LS_M3 || "", tool: process.env.LS_TOOL || "", look: process.env.LS_LOOK || "", exportDir: process.env.LS_EXPORT || "", batchDir: process.env.LS_BATCH || "", watchDir: process.env.LS_WATCH || "" }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 400));
     const img = await win.webContents.capturePage();
@@ -34,7 +34,7 @@ function createWindow() {
 }
 
 ipcMain.handle("dlg:open", async (e, o) => {
-  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Open image", properties: ["openFile"].concat(o && o.multi ? ["multiSelections"] : []), filters: IMAGES });
+  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Open image", properties: ["openFile"].concat(o && o.multi ? ["multiSelections"] : []), filters: (o && o.filters) || IMAGES });
   return r.canceled ? null : r.filePaths;
 });
 ipcMain.handle("dlg:dir", async (e, o) => {

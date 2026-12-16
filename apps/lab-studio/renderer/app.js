@@ -1,5 +1,6 @@
 "use strict";
-// Lab Studio renderer: Effects mode (7 Lab tools on any image) and Print Lab (Riso / screen-print plates).
+// Lab Studio renderer: Effects mode (Lab tools on any image), Print Lab (Riso / screen-print plates) and
+// Pixel Lab (photos, artwork and 3D models -> pixel art with game palettes, sprite sheets).
 const { ipcRenderer } = require("electron");
 const path = require("path");
 const SRC = path.join(__dirname, "..", "src");
@@ -8,6 +9,7 @@ const Schema = require(path.join(SRC, "schema.js"));
 const Raster = require(path.join(SRC, "raster.js"));
 const Print = require(path.join(SRC, "print.js"));
 const Riso = require(path.join(SRC, "riso.js"));
+const Pixel = require(path.join(SRC, "pixel.js"));
 const { createProofMode } = require(path.join(__dirname, "proof.js"));
 
 const $ = (id) => document.getElementById(id);
@@ -16,8 +18,11 @@ const PREVIEW_MAX = 1100, FULL_MAX = 10000, OUT_DIR = "Lab Studio";
 const st = {
   mode: "effects", img: null, tool: "dithers-brew", look: 0, P: null, mix: 100,
   print: { inks: [], paper: Riso.PAPERS[1], screen: "round", lpi: 45, dpi: 600, widthIn: 0, view: "proof" },
+  px: { look: 0, P: Pixel.settings(0), source: "image", grid: true, result: null, sheet: null, loaded: null,
+    model: null, m3: { directions: 8, camera: "three-quarter", light: 45, toon: 3, clip: -1, frames: 6 }, frames: null, framesKey: "" },
   watchDir: null, last: null
 };
+const PX_GLOW = "#ff5c8a";
 
 // ---------- status ----------
 function status(msg, kind) { $("status").textContent = msg; $("led").className = "led" + (kind ? " " + kind : ""); }
@@ -38,11 +43,13 @@ async function openImage(file) {
     setImage(full, path.basename(file).replace(/\.[^.]+$/, ""), file);
   } catch (e) { status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
 }
+function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : openImage(file); }
 function setImage(full, name, file) {
   st.img = { full, name, file, prev: Raster.fit(full, PREVIEW_MAX) };
   // print size starts at the picture's size at 300 PPI (rounded to 1/4 in), so plates are a sensible size
   st.print.widthIn = Math.max(1, Math.round(full.w / 300 * 4) / 4); $("widthIn").value = st.print.widthIn;
   $("drop").classList.add("hidden");
+  if (st.mode === "pixel" && st.px.source !== "image") return pixelSource("image");
   schedule();
 }
 
@@ -52,6 +59,7 @@ function draw(rgb, w, h) {
   cv.getContext("2d").putImageData(new ImageData(Raster.rgbToRgba(rgb, w, h), w, h), 0, 0);
 }
 function drawOriginal() {
+  if (st.mode === "pixel") return pixelOriginal();
   if (!st.img) return;
   const s = st.img.prev, cv = $("view"); cv.width = s.w; cv.height = s.h;
   cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(s.data), s.w, s.h), 0, 0);
@@ -64,11 +72,11 @@ async function loop() {
   running = true;
   while (dirty) {
     dirty = false;
-    if (!st.img) break;
+    if (!st.img && !(st.mode === "pixel" && st.px.source === "model" && st.px.model)) break;
     const t0 = performance.now();
     status("Rendering...", "busy");
     try {
-      if (st.mode === "effects") await renderEffects(); else if (st.mode === "print") await renderPrint();
+      if (st.mode === "effects") await renderEffects(); else if (st.mode === "pixel") await renderPixel(); else if (st.mode === "print") await renderPrint();
       status(previewNote() + " in " + Math.round(performance.now() - t0) + " ms", "ok");
     } catch (e) { console.error(e); status("Render failed: " + e.message, "err"); }
   }
@@ -77,6 +85,7 @@ async function loop() {
 }
 const whenIdle = () => (running ? new Promise((r) => idle.push(r)) : Promise.resolve());
 function previewNote() {
+  if (st.mode === "pixel") return pixelNote();
   const f = st.img.full;
   return st.mode === "effects" ? Tools.tool(st.tool).name + " - " + lookName() + " (" + f.w + " x " + f.h + ")" : "Print Lab - " + st.print.inks.length + " ink(s), " + printSize().w + " x " + printSize().h + " px at " + st.print.dpi + " DPI";
 }
@@ -230,16 +239,256 @@ function buildPrintPanel() {
   setInks(Riso.SETS[0].inks);
 }
 
+// ---------- Pixel mode (PX-12) ----------
+const PX_GROUPS = [
+  { group: "Size", open: true, items: [
+    { k: "width", label: "Width (px)", kind: "number", min: 8, max: 512, step: 1 },
+    { k: "downscale", label: "Downscale", kind: "choice", options: [["dominant", "Dominant colour"], ["average", "Average"], ["nearest", "Nearest"]] },
+    { k: "exportScale", label: "Export scale", kind: "choice", options: [1, 2, 3, 4, 6, 8, 10, 12, 16].map((v) => [v, "x" + v]) }] },
+  { group: "Palette", open: true, items: [
+    { k: "palette", label: "Palette", kind: "palette" },
+    { k: "autoColors", label: "Auto colours", kind: "number", min: 2, max: 64, step: 1 },
+    { k: "match", label: "Match by", kind: "choice", options: [["colour", "Colour (OKLab)"], ["tone", "Tone only"]] }] },
+  { group: "Dither", open: true, items: [
+    { k: "dither", label: "Dither", kind: "choice", options: [["none", "None"], ["bayer2", "Ordered 2x2"], ["bayer4", "Ordered 4x4"], ["bayer8", "Ordered 8x8"], ["fs", "Floyd-Steinberg"], ["atkinson", "Atkinson"]] },
+    { k: "ditherAmount", label: "Amount", kind: "number", min: 0, max: 100, step: 1 }] },
+  { group: "Prepare", items: [
+    { k: "autoTone", label: "Auto tone", kind: "bool" },
+    { k: "brightness", label: "Brightness", kind: "number", min: -100, max: 100, step: 1 },
+    { k: "contrast", label: "Contrast", kind: "number", min: -100, max: 100, step: 1 },
+    { k: "saturation", label: "Saturation", kind: "number", min: -100, max: 100, step: 1 },
+    { k: "removeBg", label: "Remove background", kind: "bool" },
+    { k: "bgTol", label: "Bg tolerance", kind: "number", min: 1, max: 40, step: 1 },
+    { k: "alphaCut", label: "Alpha cut-off", kind: "number", min: 1, max: 99, step: 1 }] },
+  { group: "Clean up", items: [
+    { k: "orphans", label: "Remove lone pixels", kind: "bool" },
+    { k: "pixelPerfect", label: "Pixel-perfect lines", kind: "bool" },
+    { k: "outline", label: "Outline", kind: "choice", options: [["none", "None"], ["outer", "Outer (1 px)"], ["inner", "Inner (edge)"]] },
+    { k: "outlineColor", label: "Outline colour", kind: "outline" }] }
+];
+function buildPixelPanel() {
+  const sel = $("pxLook"); sel.innerHTML = "";
+  let grp = null, cat = null;
+  Pixel.LOOKS.forEach((l, i) => {
+    if (l.cat !== cat) { cat = l.cat; grp = document.createElement("optgroup"); grp.label = cat; sel.appendChild(grp); }
+    const o = document.createElement("option"); o.value = i; o.textContent = l.name; grp.appendChild(o);
+  });
+  sel.value = st.px.look;
+  sel.onchange = () => pixelLook(+sel.value);
+  $("pxReset").onclick = () => pixelLook(st.px.look);
+  const cmp = $("pxCompare"); cmp.onmousedown = () => pixelOriginal(); cmp.onmouseup = cmp.onmouseleave = () => drawPixelResult();
+  $("pxSrcImage").onclick = () => pixelSource("image"); $("pxSrcModel").onclick = () => pixelSource("model");
+  $("pxOpenModel").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Open 3D model", filters: [{ name: "3D model", extensions: ["glb", "gltf"] }] }); if (f) openModel(f[0]); };
+  const cam = $("pxCam"); cam.innerHTML = "";
+  for (const [id, label] of [["side", "Side"], ["three-quarter", "Three-quarter"], ["iso", "Isometric (2:1)"], ["top", "Top-down"]]) { const o = document.createElement("option"); o.value = id; o.textContent = label; cam.appendChild(o); }
+  cam.value = st.px.m3.camera;
+  const m3 = (id, key, out) => { $(id).oninput = $(id).onchange = () => { st.px.m3[key] = isNaN(+$(id).value) ? $(id).value : +$(id).value; if (out) $(out).textContent = $(id).value; schedule(); }; };
+  m3("pxDirs", "directions"); m3("pxCam", "camera"); m3("pxLight", "light", "pxLightOut"); m3("pxToon", "toon", "pxToonOut"); m3("pxClip", "clip"); m3("pxFrames", "frames", "pxFramesOut");
+  $("pxLoadPal").onclick = loadPalette; $("pxSavePal").onclick = savePalette;
+  buildPixelSettings();
+}
+function pixelLook(i) { st.px.look = i; const keep = st.px.P.exportScale; st.px.P = Pixel.settings(i); st.px.P.exportScale = keep || st.px.P.exportScale; if (st.px.P.palette === "custom") st.px.P.palette = "pico8"; $("pxLook").value = i; buildPixelSettings(); schedule(); }
+function buildPixelSettings() {
+  const box = $("pxSettings"); box.innerHTML = "";
+  for (const g of PX_GROUPS) {
+    const d = document.createElement("details"); d.className = "card"; d.open = !!g.open;
+    const s = document.createElement("summary"); s.textContent = g.group; d.appendChild(s);
+    for (const it of g.items) d.appendChild(pxControl(it));
+    box.appendChild(d);
+  }
+}
+function pxControl(it) {
+  const P = st.px.P, row = document.createElement("label"); row.className = "field";
+  const name = document.createElement("span"); name.textContent = it.label; row.appendChild(name);
+  const change = (v) => { P[it.k] = v; schedule(); };
+  const select = (opts, cur, on) => { const s = document.createElement("select"); for (const o of opts) { if (o.group) { const g = document.createElement("optgroup"); g.label = o.group; s.appendChild(g); continue; } const e = document.createElement("option"); e.value = o[0]; e.textContent = o[1]; (s.lastElementChild && s.lastElementChild.tagName === "OPTGROUP" ? s.lastElementChild : s).appendChild(e); } s.value = String(cur); s.onchange = () => on(s.value); return s; };
+  if (it.kind === "number") {
+    const r = document.createElement("input"); r.type = "range"; r.min = it.min; r.max = it.max; r.step = it.step; r.value = P[it.k];
+    const o = document.createElement("output"); o.textContent = P[it.k];
+    r.oninput = () => { o.textContent = r.value; change(+r.value); }; row.append(r, o);
+  } else if (it.kind === "bool") {
+    const c = document.createElement("input"); c.type = "checkbox"; c.checked = !!P[it.k]; c.onchange = () => change(c.checked); row.appendChild(c);
+  } else if (it.kind === "choice") {
+    row.appendChild(select(it.options, P[it.k], (v) => change(isNaN(+v) ? v : +v)));
+  } else if (it.kind === "palette") {
+    const opts = [["auto", "Auto (from the image)"]];
+    if (st.px.loaded) opts.push(["custom", "Loaded: " + st.px.loaded.name + " (" + st.px.loaded.colors.length + ")"]);
+    for (const grp of ["Hardware", "Community"]) { opts.push({ group: grp }); for (const p of Pixel.PALETTES.filter((x) => x.group === grp)) opts.push([p.id, p.name + " (" + p.colors.length + ")"]); }
+    row.appendChild(select(opts, P.palette, (v) => { P.palette = v; if (v === "custom") P.colors = st.px.loaded.colors; const pal = Pixel.palette(v); if (pal) P.match = /^(gb|gbp|bw|paper)$/.test(v) ? "tone" : "colour"; buildPixelSettings(); schedule(); }));
+  } else if (it.kind === "outline") {
+    const isHex = /^#/.test(P.outlineColor);
+    const s = select([["darkest", "Darkest palette colour"], ["shade", "Darker shade (sel-out)"], ["pick", "Pick a colour"]], isHex ? "pick" : P.outlineColor, (v) => { if (v === "pick") { P.outlineColor = c.value.toUpperCase(); c.hidden = false; } else { P.outlineColor = v; c.hidden = true; } schedule(); });
+    const c = document.createElement("input"); c.type = "color"; c.value = isHex ? P.outlineColor.toLowerCase() : "#1a1c2c"; c.hidden = !isHex;
+    c.oninput = () => { P.outlineColor = c.value.toUpperCase(); schedule(); };
+    row.append(s, c);
+  }
+  return row;
+}
+function pixelSource(src) {
+  st.px.source = src;
+  $("pxSrcImage").classList.toggle("on", src === "image"); $("pxSrcModel").classList.toggle("on", src === "model");
+  $("pxTurntable").hidden = src !== "model";
+  const m = st.px.m3; $("pxDirs").value = m.directions; $("pxCam").value = m.camera; $("pxLight").value = m.light; $("pxLightOut").textContent = m.light;
+  $("pxToon").value = m.toon; $("pxToonOut").textContent = m.toon; $("pxClip").value = m.clip; $("pxFrames").value = m.frames; $("pxFramesOut").textContent = m.frames;
+  if (src === "model" && !st.px.model) $("pxModelInfo").textContent = "Open a GLB or glTF file.";
+  schedule();
+}
+function px3d() {
+  if (window.PX3D) return Promise.resolve(window.PX3D);
+  return new Promise((res, rej) => { window.addEventListener("px3d-ready", () => res(window.PX3D), { once: true }); setTimeout(() => rej(new Error("3D module did not load")), 15000); });
+}
+async function openModel(file) {
+  status("Opening " + path.basename(file) + "...", "busy");
+  try {
+    const info = await (await px3d()).load(new Uint8Array(await ipcRenderer.invoke("fs:read", file)));
+    st.px.model = { name: path.basename(file).replace(/\.[^.]+$/, ""), file, info }; st.px.framesKey = "";
+    const clip = $("pxClip"); clip.innerHTML = '<option value="-1">None (still)</option>';
+    info.clips.forEach((n, i) => { const o = document.createElement("option"); o.value = i; o.textContent = n; clip.appendChild(o); });
+    st.px.m3.clip = info.clips.length ? 0 : -1; clip.value = st.px.m3.clip;
+    $("pxModelInfo").textContent = st.px.model.name + ": " + info.triangles.toLocaleString() + " triangles, " + (info.clips.length ? info.clips.length + " animation(s)" : "no animation");
+    $("drop").classList.add("hidden");
+    if (st.mode !== "pixel") setMode("pixel");
+    pixelSource("model");
+  } catch (e) { console.error(e); status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
+}
+// 3D frames are cached: only turntable changes (or a bigger width) re-render the model
+async function modelFrames() {
+  const m = st.px.m3, size = Math.max(128, Math.min(1024, st.px.P.width * 4)), key = JSON.stringify([st.px.model.file, m, size]);
+  if (key !== st.px.framesKey) {
+    st.px.frames = await (await px3d()).render({ size, directions: m.directions, camera: m.camera, light: m.light, toon: m.toon, clip: m.clip, frames: m.clip >= 0 ? m.frames : 1 });
+    st.px.framesKey = key;
+  }
+  return st.px.frames;
+}
+async function pixelBuild(src) {
+  if (st.px.source === "model" && st.px.model) {
+    const frames = Pixel.trimFrames(await modelFrames(), 2), P = Object.assign({}, st.px.P, { removeBg: false }), pal = Pixel.sharedPalette(frames, P);
+    const res = frames.map((f) => Pixel.pixelate(f, P, pal)), perDir = st.px.m3.clip >= 0 ? st.px.m3.frames : st.px.m3.directions;
+    const sh = Pixel.sheet(res, perDir, frames.map((f) => f.name), slug(st.px.model.name) + "-sheet.png");
+    return { img: sh.img, json: sh.json, palette: res[0].palette, frames: res, model: true };
+  }
+  const r = Pixel.pixelate(src || st.img.prev, st.px.P);
+  return { img: r, palette: r.palette, used: r.used, model: false };
+}
+async function renderPixel() {
+  const r = await pixelBuild();
+  st.px.result = r; st.last = null;
+  drawPixelResult();
+  showSwatches(r.used || r.palette);
+}
+function pixelZoom(img) {
+  const stage = $("stage"), k = Math.floor(Math.min((stage.clientWidth - 40) / img.w, (stage.clientHeight - 40) / img.h));
+  return Math.max(1, Math.min(32, k || 1));
+}
+function drawPixelResult() {
+  const r = st.px.result; if (!r) return;
+  const img = r.img, k = pixelZoom(img), cv = $("view");
+  cv.width = img.w * k; cv.height = img.h * k; cv.style.width = cv.width + "px"; cv.style.height = cv.height + "px";
+  const g = cv.getContext("2d"), small = new OffscreenCanvas(img.w, img.h);
+  small.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(img.data), img.w, img.h), 0, 0);
+  g.imageSmoothingEnabled = false; g.clearRect(0, 0, cv.width, cv.height); g.drawImage(small, 0, 0, cv.width, cv.height);
+  if (st.px.grid && k >= 6) {
+    g.strokeStyle = "rgba(255,255,255,0.10)"; g.lineWidth = 1; g.beginPath();
+    for (let x = 0; x <= img.w; x++) { g.moveTo(x * k + 0.5, 0); g.lineTo(x * k + 0.5, cv.height); }
+    for (let y = 0; y <= img.h; y++) { g.moveTo(0, y * k + 0.5); g.lineTo(cv.width, y * k + 0.5); }
+    g.stroke();
+  }
+  if (r.model && r.json) {   // frame borders on sprite sheets
+    g.strokeStyle = "rgba(255,92,138,0.55)"; g.lineWidth = 1;
+    for (const f of Object.values(r.json.frames)) g.strokeRect(f.frame.x * k + 0.5, f.frame.y * k + 0.5, f.frame.w * k - 1, f.frame.h * k - 1);
+  }
+}
+function pixelOriginal() {
+  if (st.px.source === "model" && st.px.frames) { const f = st.px.frames[0], cv = $("view"); cv.width = f.w; cv.height = f.h; cv.style.width = cv.style.height = ""; cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(f.data), f.w, f.h), 0, 0); return; }
+  if (!st.img) return;
+  const s = st.img.prev, cv = $("view"); cv.width = s.w; cv.height = s.h; cv.style.width = cv.style.height = "";
+  cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(s.data), s.w, s.h), 0, 0);
+}
+function showSwatches(cols) {
+  const box = $("pxSwatches"); box.innerHTML = "";
+  for (const c of cols || []) { const i = document.createElement("i"); i.style.background = Pixel.toHex(c); i.title = Pixel.toHex(c); box.appendChild(i); }
+}
+function pixelNote() {
+  const r = st.px.result; if (!r) return "Pixel Lab";
+  const n = (r.used || r.palette).length;
+  return "Pixel Lab - " + (Pixel.LOOKS[st.px.look] || { name: "Custom" }).name + ", " + (r.model ? r.frames.length + " frame(s), sheet " : "") + r.img.w + " x " + r.img.h + " px, " + n + " colour(s)";
+}
+async function loadPalette() {
+  const f = await ipcRenderer.invoke("dlg:open", { title: "Load palette (.gpl, .hex, .pal, .txt or a PNG strip)", filters: [{ name: "Palette", extensions: ["gpl", "hex", "pal", "txt", "png"] }] });
+  if (!f) return;
+  try {
+    const bytes = await ipcRenderer.invoke("fs:read", f[0]), name = path.basename(f[0]).replace(/\.[^.]+$/, "");
+    const colors = /\.png$/i.test(f[0]) ? Pixel.paletteFromImage(await decode(bytes)) : Pixel.parsePalette(new TextDecoder().decode(bytes));
+    if (!colors.length) return status("No colours found in " + path.basename(f[0]), "err");
+    st.px.loaded = { name, colors }; st.px.P.palette = "custom"; st.px.P.colors = colors; st.px.P.match = "colour";
+    buildPixelSettings(); schedule(); status("Loaded palette " + name + " (" + colors.length + " colours)", "ok");
+  } catch (e) { status("Could not load palette: " + e.message, "err"); }
+}
+async function savePalette() {
+  const r = st.px.result; if (!r) return status("Nothing to export yet.", "err");
+  const file = await ipcRenderer.invoke("dlg:save", { title: "Export palette", name: "pixel-lab-palette.gpl", filters: [{ name: "GIMP / Aseprite palette", extensions: ["gpl"] }, { name: "Hex list (Lospec)", extensions: ["hex"] }, { name: "JASC palette", extensions: ["pal"] }, { name: "Swatch PNG", extensions: ["png"] }] });
+  if (!file) return;
+  await writePalette(file, r.used || r.palette);
+  status("Saved " + path.basename(file), "ok");
+}
+async function writePalette(file, cols) {
+  const ext = path.extname(file).slice(1).toLowerCase();
+  if (ext === "png") { const sw = Pixel.swatch(cols, 16); return ipcRenderer.invoke("fs:write", file, Print.png(sw.data, sw.w, sw.h, 4)); }
+  return ipcRenderer.invoke("fs:write", file, Pixel.paletteFile(cols, ext === "pal" ? "pal" : ext === "gpl" ? "gpl" : "hex", path.basename(file, path.extname(file))));
+}
+// Export: the art at the export scale (sprite sheet + JSON for 3D). Export pack: a folder with 1x, scaled, palette files
+// and (3D) every frame on its own.
+async function pixelExport(pack, givenDir) {
+  if (!st.px.result) return status(st.px.source === "model" ? "Open a 3D model first." : "Open an image first.", "err");
+  await whenIdle();
+  const r = st.px.result, k = st.px.P.exportScale, base = slug(r.model ? st.px.model.name : st.img.name) || "pixel";
+  const png = (img, s) => { const u = Pixel.upscale(img, s); return Print.png(u.data, u.w, u.h, 4); };
+  try {
+    if (!pack) {
+      const file = givenDir ? path.join(givenDir, base + (r.model ? "-sheet" : "-pixel") + "-x" + k + ".png") : await ipcRenderer.invoke("dlg:save", { title: "Export pixel art", name: base + (r.model ? "-sheet" : "-pixel") + "-x" + k + ".png" });
+      if (!file) return;
+      await ipcRenderer.invoke("fs:write", file, png(r.img, k));
+      if (r.model) { const j = JSON.parse(JSON.stringify(r.json)); scaleJson(j, k, path.basename(file)); await ipcRenderer.invoke("fs:write", file.replace(/\.png$/i, ".json"), JSON.stringify(j, null, 2)); }
+      status("Saved " + path.basename(file) + (r.model ? " + .json" : ""), "ok"); if (!givenDir) ipcRenderer.invoke("shell:show", file);
+      return file;
+    }
+    const dir = givenDir || await ipcRenderer.invoke("dlg:dir", { title: "Choose a folder for the pixel pack" });
+    if (!dir) return;
+    const out = path.join(dir, base + " pixel pack"), files = [];
+    const put = async (name, data) => { await ipcRenderer.invoke("fs:write", path.join(out, name), data); files.push(name); };
+    const stem = r.model ? base + "-sheet" : base;
+    await put(stem + "-x1.png", png(r.img, 1));
+    if (k > 1) await put(stem + "-x" + k + ".png", png(r.img, k));
+    if (r.model) {
+      for (const s of k > 1 ? [1, k] : [1]) { const j = JSON.parse(JSON.stringify(r.json)); scaleJson(j, s, stem + "-x" + s + ".png"); await put(stem + "-x" + s + ".json", JSON.stringify(j, null, 2)); }
+      const names = Object.keys(r.json.frames);
+      for (let i = 0; i < r.frames.length; i++) await put("frames/" + names[i] + ".png", png(r.frames[i], k));
+    }
+    const cols = r.used || r.palette;
+    for (const ext of ["gpl", "hex", "pal"]) await put("palette." + ext, Pixel.paletteFile(cols, ext, base));
+    const sw = Pixel.swatch(cols, 16); await put("palette.png", Print.png(sw.data, sw.w, sw.h, 4));
+    status("Saved " + files.length + " file(s) to " + out, "ok"); if (!givenDir) ipcRenderer.invoke("shell:show", path.join(out, stem + "-x1.png"));
+    return files;
+  } catch (e) { console.error(e); status("Export failed: " + e.message, "err"); }
+}
+function scaleJson(j, s, image) {
+  for (const f of Object.values(j.frames)) { for (const o of [f.frame, f.spriteSourceSize, f.sourceSize]) for (const key of Object.keys(o)) o[key] *= s; }
+  j.meta.size.w *= s; j.meta.size.h *= s; j.meta.image = image;
+}
+
 // ---------- mode ----------
 function setMode(m) {
   st.mode = m;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
-  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("proofPanel").hidden = m !== "proof";
+  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("pixelPanel").hidden = m !== "pixel"; $("proofPanel").hidden = m !== "proof";
   ["openBtn", "exportBtn"].forEach((id) => { $(id).disabled = m === "proof"; });
   $("exportBtn").textContent = m === "print" ? "Export plates" : "Export";
-  $("layersBtn").disabled = m !== "effects";
+  $("layersBtn").textContent = m === "pixel" ? "Export pack" : "Export layers";
+  $("layersBtn").disabled = m === "print" || m === "proof";
   $("plates").hidden = true;
-  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "proof" ? "#ff5a6e" : Tools.tool(st.tool).glow);
+  $("view").classList.toggle("pixel", m === "pixel");
+  if (m !== "pixel") $("view").style.width = $("view").style.height = "";
+  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff5a6e" : Tools.tool(st.tool).glow);
   if (m === "proof") { $("drop").classList.add("hidden"); if (!st.proofShown) { const cv = $("view"); cv.width = 1; cv.height = 1; } }
   schedule();
 }
@@ -272,6 +521,7 @@ async function exportPlates(src, dir, base) {
 }
 async function doExport() {
   if (st.mode === "proof") return;
+  if (st.mode === "pixel") return pixelExport(false);
   if (!st.img) return status("Open an image first.", "err");
   await whenIdle();
   try {
@@ -291,6 +541,7 @@ async function doExport() {
   } catch (e) { console.error(e); status("Export failed: " + e.message, "err"); }
 }
 async function doExportLayers() {
+  if (st.mode === "pixel") return pixelExport(true);
   if (!st.img || st.mode !== "effects") return;
   const dir = await ipcRenderer.invoke("dlg:dir", { title: "Choose a folder for the layers" });
   if (!dir) return;
@@ -307,6 +558,7 @@ async function doExportLayers() {
 async function processFile(file, outDir) {
   const src = await decode(await ipcRenderer.invoke("fs:read", file)), base = path.basename(file).replace(/\.[^.]+$/, "");
   if (st.mode === "effects") await exportEffect(src, path.join(outDir, base + "-" + slug(Tools.tool(st.tool).name) + ".png"));
+  else if (st.mode === "pixel") { const r = Pixel.pixelate(Raster.fit(src, PREVIEW_MAX), st.px.P); await ipcRenderer.invoke("fs:write", path.join(outDir, base + "-pixel-x" + st.px.P.exportScale + ".png"), Print.png(Pixel.upscale(r, st.px.P.exportScale).data, r.w * st.px.P.exportScale, r.h * st.px.P.exportScale, 4)); }
   else { const keep = st.img; st.img = { full: src }; try { await exportPlates(src, path.join(outDir, base + " plates"), base); } finally { st.img = keep; } }
 }
 async function doBatch(given) {
@@ -341,7 +593,10 @@ ipcRenderer.on("watch:file", async (e, file) => {
 // ---------- wiring ----------
 function wire() {
   document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
-  $("openBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", {}); if (f) openImage(f[0]); };
+  $("openBtn").onclick = async () => {
+    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images and 3D models", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf"] }] } : {});
+    if (f) openAny(f[0]);
+  };
   $("exportBtn").onclick = doExport; $("layersBtn").onclick = doExportLayers;
   $("batchBtn").onclick = () => doBatch(); $("watchBtn").onclick = () => toggleWatch();
   $("look").onchange = () => { st.look = +$("look").value; st.P = Tools.settingsFor(st.tool, st.look); buildSettings(); schedule(); };
@@ -356,8 +611,9 @@ function wire() {
   window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
   window.addEventListener("drop", (e) => {
     e.preventDefault(); document.body.classList.remove("dragging");
-    const f = e.dataTransfer.files[0]; if (f) openImage(require("electron").webUtils ? require("electron").webUtils.getPathForFile(f) : f.path);
+    const f = e.dataTransfer.files[0]; if (f) openAny(require("electron").webUtils ? require("electron").webUtils.getPathForFile(f) : f.path);
   });
+  let rz = null; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (st.mode === "pixel") drawPixelResult(); }, 120); });
   window.addEventListener("keydown", (e) => {
     if (!(e.metaKey || e.ctrlKey)) return;
     if (e.key === "o") { e.preventDefault(); $("openBtn").click(); }
@@ -366,7 +622,7 @@ function wire() {
 }
 
 const Proof = createProofMode({ status, drawSnapshot(bm) { st.proofShown = true; const cv = $("view"); cv.width = bm.width; cv.height = bm.height; cv.getContext("2d").drawImage(bm, 0, 0); } });
-wire(); buildPrintPanel(); selectTool("dithers-brew"); Proof.init();
+wire(); buildPrintPanel(); buildPixelPanel(); selectTool("dithers-brew"); Proof.init();
 status("Open or drop an image to start.", "");
 
 // Proof mode check: record two saves in a watch folder, finish, save the .proof + card, verify (LS_MODE=proof LS_WATCH=<dir>)
@@ -388,6 +644,15 @@ window.__ls = {
     if (o.image) await openImage(o.image); else setImage(Tools.demoImage(1200, 800), "demo");
     if (o.tool) { const t = Tools.TOOLS.find((x) => x.id === o.tool || x.name.toLowerCase().startsWith(o.tool.toLowerCase())); if (t) selectTool(t.id); }
     if (o.look) { const l = Tools.looks(st.tool).find((x) => x.name.toLowerCase().includes(o.look.toLowerCase())); if (l) { st.look = l.i; $("look").value = l.i; st.P = Tools.settingsFor(st.tool, l.i); buildSettings(); schedule(); } }
+    if (o.mode === "pixel") {
+      setMode("pixel");
+      if (o.look) { const i = Pixel.LOOKS.findIndex((l) => l.name.toLowerCase().includes(o.look.toLowerCase())); if (i >= 0) pixelLook(i); }
+      if (o.model) { if (o.m3) Object.assign(st.px.m3, JSON.parse(o.m3)); await openModel(o.model); }
+      await tick(); await whenIdle();
+      if (o.exportDir) { const files = await pixelExport(true, o.exportDir); await pixelExport(false, o.exportDir); return "ok pixel export " + (files || []).length + " " + $("status").textContent; }
+      if (o.batchDir) { const n = await doBatch(o.batchDir); return "ok batch " + n + " " + $("status").textContent; }
+      return "ok pixel " + $("status").textContent;
+    }
     if (o.mode === "print" || o.mode === "plates") { setMode("print"); if (o.mode === "plates") document.querySelector('[data-view="plates"]').click(); }
     await tick(); await whenIdle();
     if (o.exportDir) {   // also write the real export files (plates or full-size image)
