@@ -23,6 +23,11 @@ pick a tool and look, tweak the auto-built Settings panel, set Mix, then:
 - **Export plates**: one greyscale PNG per ink (black = ink), with margins, registration marks and the ink name,
   plus `proof.png` and `print-notes.txt`. PNGs carry the DPI.
 
+**Proof** (Proof Lab PF-13): a signed process record for work made in other apps. Choose the folder your drawing
+app saves to and press Start; every save becomes a step (images also keep a small snapshot). Finish picks the posted
+image, signs the record and saves a `.proof` file. **Save process card** makes a share image; **Verify a .proof** opens
+the offline Verify page. Details: [plugins/proof-lab/README.md](../../plugins/proof-lab/README.md).
+
 ## Develop
 
 ```

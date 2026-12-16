@@ -129,6 +129,16 @@ def glyph_font(d, s, c):
         rr = s * 0.035
         d.ellipse([x - rr, yy - rr, x + rr, yy + rr], fill=c)
 
+def glyph_proof(d, s, c):
+    # fingerprint whorl inside a console screen (Proof Lab)
+    w = max(1, int(s * 0.04))
+    d.rounded_rectangle([s * 0.14, s * 0.14, s * 0.86, s * 0.86], radius=s * 0.08, outline=c, width=w)
+    cx, cy = s * 0.5, s * 0.54
+    for k in range(4):
+        r = s * (0.07 + 0.065 * k)
+        gap = 40 + 25 * (k % 2)
+        d.arc([cx - r, cy - r * 1.15, cx + r, cy + r * 1.15], start=90 + gap / 2 + 30 * k, end=450 - gap / 2 + 30 * k, fill=c, width=w)
+
 def glyph_worlds(d, s, c):
     # a ringed sun over two peaks on a horizon line (Worlds Brew)
     w = int(s * 0.05)
@@ -149,6 +159,7 @@ TOOLS = {
     "paint-brew": (glyph_paint, "icon_C", "icon_CL"),
     "worlds-brew": (glyph_worlds, "icon_C", "icon_CL"),
     "ascii-lab": (glyph_ascii, "icon_C", "icon_CL"),
+    "proof-lab": (glyph_proof, "icon_C", "icon_CL"),
 }
 
 def draw(glyph, size, color, tile, glow=GLOW):

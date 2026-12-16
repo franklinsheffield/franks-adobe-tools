@@ -88,3 +88,8 @@ body.dragging .drop { display: grid; border-color: var(--select); box-shadow: in
 .led.ok { background: var(--select); box-shadow: 0 0 8px var(--select); }
 .led.err { background: var(--err); box-shadow: 0 0 8px var(--err); }
 #watchBtn.on { color: var(--select); }
+
+/* Proof mode (Proof Lab PF-13) */
+.proof-state { font: 600 16px ui-monospace, Menlo, monospace; color: #ff5a6e; }
+.proof-info { color: rgba(255, 255, 255, 0.75); font-size: 11px; overflow-wrap: anywhere; }
+.proof-id { font: 600 14px ui-monospace, Menlo, monospace; color: #ff5a6e; letter-spacing: 0.06em; }
