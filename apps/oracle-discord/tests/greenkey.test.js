@@ -97,3 +97,12 @@ test("lantern: 💎 50 from saved progress, lights the next unfound step once, s
   assert.match(greenKeyHtml({ steps: { door: 1, read: 1 }, letters: {}, lit: {} }, esc), /gk-lantern/);
   assert.equal((await gkeyLantern({ PROFILES: kvMock({ ["progress:" + ID]: { v: 1, xp: 100, essence: 500 } }), ORACLE_KEY: KEY }, ID)).status, 403);
 });
+
+test("clue lines: level 11 only, follow the next unfound step, then the green door", async () => {
+  const { clueFor, CLUES } = await import("../activity/src/greenkey.js");
+  assert.equal(clueFor({ steps: {} }, 10), null, "nothing below level 11");
+  assert.equal(clueFor(null, 11), CLUES.door);
+  assert.equal(clueFor({ steps: { door: 1, read: 1 } }, 11), CLUES.make);
+  assert.equal(clueFor({ steps: { door: 1, read: 1, make: 1, play: 1 } }, 11), CLUES.speak);
+  assert.equal(clueFor({ half: true }, 11), CLUES.half);
+});
