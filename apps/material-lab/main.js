@@ -1,0 +1,51 @@
+"use strict";
+// Material Lab (ML-12) desktop app: Electron main process. File dialogs, reads / writes and paths go over IPC.
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const path = require("path");
+const fs = require("fs");
+
+const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
+const IMG_RE = /\.(png|jpe?g|webp)$/i;
+let win = null;
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1000, minHeight: 640, backgroundColor: "#000000", title: "Material Lab", show: false,
+    webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
+  });
+  win.loadFile(path.join(__dirname, "renderer", "index.html"));
+  win.once("ready-to-show", () => win.show());
+  // container / packaged-build check: ML_SELFTEST=<out.png> [ML_IMAGE=file] [ML_VIEW=maps|sphere|tile|albedo...] [ML_LOOK=Brick]
+  // [ML_EXPORT=dir] [ML_TARGET=unreal] [ML_DOCS=dir (stands in for Documents, for the Pixel Scape send)] saves a screenshot and quits
+  if (process.env.ML_SELFTEST) win.webContents.once("did-finish-load", async () => {
+    const log = [];
+    win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
+    let ok = "no";
+    try {
+      ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "" }) + ")");
+    } catch (e) { ok = "error " + e.message; }
+    await new Promise((r) => setTimeout(r, 400));
+    const img = await win.webContents.capturePage();
+    fs.writeFileSync(process.env.ML_SELFTEST, img.toPNG());
+    fs.writeFileSync(process.env.ML_SELFTEST + ".txt", "ui " + ok + "\n" + log.join("\n") + "\n");
+    app.quit();
+  });
+  win.on("closed", () => { win = null; });
+}
+
+ipcMain.handle("dlg:open", async (e, o) => {
+  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Open photo", properties: ["openFile"], filters: IMAGES });
+  return r.canceled ? null : r.filePaths;
+});
+ipcMain.handle("dlg:dir", async (e, o) => {
+  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Choose folder", properties: ["openDirectory", "createDirectory"] });
+  return r.canceled ? null : r.filePaths[0];
+});
+ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
+ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
+ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => IMG_RE.test(f) && !f.startsWith(".")).sort().map((f) => path.join(dir, f)));
+ipcMain.handle("app:documents", () => app.getPath("documents"));
+ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
+
+app.whenReady().then(createWindow);
+app.on("window-all-closed", () => app.quit());

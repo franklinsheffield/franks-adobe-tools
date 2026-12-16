@@ -1,0 +1,32 @@
+{
+  "name": "material-lab",
+  "productName": "Material Lab",
+  "version": "0.1.0",
+  "description": "Material Lab (ML-12): one photo of a surface to tileable PBR maps (albedo, normal, height, roughness, metallic, AO)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/app-tests.js",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win zip --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "38.2.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.franks.materiallab.app",
+    "productName": "Material Lab",
+    "files": ["main.js", "renderer/**", "src/**"],
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "icon": "build/icon.png",
+      "identity": null,
+      "target": [{ "target": "zip", "arch": ["arm64", "x64"] }]
+    },
+    "win": { "icon": "build/icon.png" },
+    "directories": { "output": "dist" },
+    "publish": []
+  }
+}

@@ -1,0 +1,31 @@
+# Material Lab: runs the app tests on every change, and builds the Windows zip (artifact "material-lab-windows").
+# The Mac zip is built on Frank's Mac (this account has no macOS runners): cd apps/material-lab && npm ci && npm run dist:mac
+name: Material Lab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["apps/material-lab/**", ".github/workflows/material-lab.yml", "apps/worlds-brew-app/renderer/library-app.js"]
+  push:
+    branches: [main]
+    paths: ["apps/material-lab/**", ".github/workflows/material-lab.yml", "apps/worlds-brew-app/renderer/library-app.js"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/material-lab } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+  windows:
+    needs: test
+    runs-on: windows-latest
+    defaults: { run: { working-directory: apps/material-lab } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with: { name: material-lab-windows, path: "apps/material-lab/dist/*.zip" }

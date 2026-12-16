@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Material Lab</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="mark"><span class="code">ML-12</span><span class="word">MATERIAL LAB</span></div>
+  <div class="row file-actions" style="width:auto">
+    <button id="openBtn" title="Open a photo of a surface (PNG, JPEG or WebP)">Open photo</button>
+    <select id="target" title="Which app the maps are for: sets file names, packing and normal-map direction"></select>
+    <select id="size" title="Export size in pixels (square when Crop to square is on)">
+      <option value="0">Source size</option><option value="512">512</option><option value="1024" selected>1K (1024)</option><option value="2048">2K (2048)</option><option value="4096">4K (4096)</option>
+    </select>
+    <button id="exportBtn" title="Save every map for the chosen app into a folder">Export maps</button>
+  </div>
+</header>
+
+<main class="main">
+  <aside class="side" id="side">
+    <div class="card">
+      <h2>Material look</h2>
+      <select id="look" title="Starting settings for a kind of surface; every dial below can still be changed"></select>
+      <div class="row"><button id="resetBtn" title="Put every dial back to the selected look">Reset look</button><button id="compareBtn" title="Hold to see the original photo">Hold: photo</button></div>
+    </div>
+    <div id="cards"></div>
+  </aside>
+
+  <section class="stage-wrap">
+    <div class="viewbar"><div class="views" id="views"></div></div>
+    <section class="stage" id="stage">
+      <canvas id="view"></canvas>
+      <div class="grid" id="grid" hidden></div>
+      <div class="drop" id="drop"><div>Drop a photo of a surface here<br><span>Stone, brick, wood, fabric, metal... shot straight on, even light</span></div></div>
+    </section>
+  </section>
+</main>
+
+<footer class="bottom">
+  <div class="row batch">
+    <button id="batchBtn" title="Make maps for every photo in a folder with these settings">Batch folder</button>
+    <button id="psBtn" title="Save straight into your Pixel Scape library (Documents/Pixel Scape/Library/Shaders)">Send to Pixel Scape</button>
+  </div>
+  <div class="status"><span class="led" id="led"></span><span id="status">Open or drop a photo to start.</span></div>
+</footer>
+
+<script>require(require("path").join(__dirname, "app.js"));</script>
+</body>
+</html>
