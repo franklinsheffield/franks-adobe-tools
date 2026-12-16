@@ -1,7 +1,7 @@
 {
   "name": "figure-lab",
   "productName": "Figure Lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Figure Lab (FL-12): hand-drawn 2D characters to rigged 3D figures, with wireframe motion",
   "type": "module",
   "main": "main.cjs",

@@ -178,3 +178,49 @@ export function fromRLE(r) {
   for (const n of r.runs) { if (v) m.data.fill(1, i, i + n); i += n; v ^= 1; }
   return m;
 }
+
+// fill the holes of a mask (areas not connected to the image edge), e.g. eyes drawn inside a face
+export function fillHoles(m) {
+  const { comps } = components(m.w, m.h, (i) => !m.data[i]), out = makeMask(m.w, m.h); out.data.set(m.data);
+  for (const c of comps) if (!c.edge) for (const i of c.px) out.data[i] = 1;
+  return out;
+}
+
+// Parts from a flat-colour drawing (Draw for 3D): every connected area of one flat colour becomes a part.
+// Dark ink lines separate areas and are shared out to the parts beside them. The page colour is read from
+// the image border. mode "silhouette": one part for the whole figure.
+export function partsFromColours(rgba, w, h, opts = {}) {
+  const n = w * h, C = (i) => [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]], d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+  const border = []; for (let x = 0; x < w; x += 4) border.push(C(x), C((h - 1) * w + x)); for (let y = 0; y < h; y += 4) border.push(C(y * w), C(y * w + w - 1));
+  const bg = [0, 1, 2].map((k) => border.map((c) => c[k]).sort((a, b) => a - b)[border.length >> 1]);
+  const fg = makeMask(w, h), inkT = opts.ink ?? 40, tol = opts.tolerance ?? 40;
+  const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  for (let i = 0; i < n; i++) if (rgba[i * 4 + 3] > 40 && d2(C(i), bg) > 48 * 48) fg.data[i] = 1;
+  const minArea = opts.minArea ?? Math.max(60, n * 0.0015);
+  if (opts.mode === "silhouette") { const m = fillHoles(fg); return { parts: count(m) >= minArea ? [m] : [], colors: [], bg }; }
+  // palette: greedy clusters of the non-ink figure colours
+  const pal = [];
+  for (let i = 0; i < n; i += 3) {
+    if (!fg.data[i]) continue; const c = C(i); if (lum(c) < inkT) continue;
+    let best = -1, bd = tol * tol; pal.forEach((p, k) => { const d = d2(c, p.c); if (d < bd) { bd = d; best = k; } });
+    if (best < 0) pal.push({ c, s: c.slice(), n: 1 }); else { const p = pal[best]; p.n++; for (let k = 0; k < 3; k++) p.s[k] += c[k]; }
+  }
+  const total = pal.reduce((a, p) => a + p.n, 0), keep = pal.filter((p) => p.n >= total * 0.003).map((p) => p.s.map((v) => v / p.n));
+  const lab = new Int16Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    if (!fg.data[i]) continue; const c = C(i); if (lum(c) < inkT) continue;
+    let best = -1, bd = (tol * 1.6) ** 2; keep.forEach((p, k) => { const d = d2(c, p); if (d < bd) { bd = d; best = k; } });
+    lab[i] = best;
+  }
+  const parts = [], colors = [];
+  keep.forEach((p, k) => {
+    const { comps } = components(w, h, (i) => lab[i] === k);
+    for (const c of comps) {
+      if (c.px.length < minArea) continue;
+      const m = makeMask(w, h); for (const i of c.px) m.data[i] = 1;
+      parts.push(fillHoles(dilate(m, opts.lineWidth ?? 2.5))); colors.push("#" + p.map((v) => Math.round(v).toString(16).padStart(2, "0")).join(""));
+    }
+  });
+  const order = parts.map((_, i) => i).sort((a, b) => count(parts[b]) - count(parts[a]));
+  return { parts: order.map((i) => parts[i]), colors: order.map((i) => colors[i]), bg };
+}

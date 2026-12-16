@@ -2,7 +2,7 @@
 // free AI Sculpt), Rig + Motion (auto rig, puppet posing, keyframes, motion library, wireframe looks), export.
 import { Viewport, loadGLBMesh } from "./view3d.js";
 import { PAGE, samplePip } from "../src/sample.js";
-import { fillPolygon, smoothClosed, thin, polygonArea, partsFromDrawing, toRLE, fromRLE, bbox, makeMask } from "../src/mask.js";
+import { fillPolygon, smoothClosed, thin, polygonArea, partsFromDrawing, partsFromColours, toRLE, fromRLE, bbox, makeMask } from "../src/mask.js";
 import { inflateCharacter, normals } from "../src/inflate.js";
 import { carve, assignParts } from "../src/carve.js";
 import { buildRig, skinWeights, humanoidMissing, guessKinds } from "../src/rig.js";
@@ -10,6 +10,9 @@ import { evaluate, setKey, reduceKeys, emptyPose, clonePose, aim, ik2, jointPosi
 import { writeGLB } from "../src/glb.js";
 import { quat, v3 } from "../src/geom.js";
 import { PROVIDERS } from "../src/ai.js";
+import { guideLines, aPoseGhost, check as checkViews, splitSheet, SHEET_ORDER } from "../src/turnaround.js";
+import * as Clean from "../src/clean.js";
+import { projectViews } from "../src/project.js";
 
 const req = window.require;
 const { ipcRenderer } = req ? req("electron") : { ipcRenderer: null };
@@ -20,6 +23,7 @@ const KINDS = ["body", "head", "arm", "leg", "tail", "other"];
 const VIEW_HINT = {
   front: "Front view. One closed outline per body part: body first, then head, arms, legs.",
   side: "Side view, facing right. Draw the whole figure's side outline at the same height as the front.",
+  back: "Back view, seen from behind. Trace over the faint mirrored front so height and width match.",
   top: "Optional. Seen from above, the figure's front toward the bottom of the page."
 };
 const ENGINE_HINT = {
@@ -32,7 +36,7 @@ const ENGINE_HINT = {
 let uid = 1;
 const newView = () => ({ parts: [], details: [], photo: null, usePhoto: false });
 let doc = blankDoc();
-function blankDoc() { return { name: "Untitled figure", views: { front: newView(), side: newView(), top: newView() }, build: { engine: "inflate", puff: 1, back: 1, gap: 0.06, smooth: 2, res: 96, soften: 2 }, clips: [] }; }
+function blankDoc() { return { name: "Untitled figure", views: { front: newView(), side: newView(), back: newView(), top: newView() }, build: { engine: "inflate", puff: 1, back: 1, gap: 0.06, smooth: 2, res: 96, soften: 2 }, clips: [] }; }
 let view = "front", tool = "part", color = PALETTE[1], lineW = 5, selPart = null;
 let undo = [], redo = [];
 let fig = null; // { mesh, rig, skin, texture, engine }
@@ -93,11 +97,14 @@ function draw() {
   // side / top: the front view as a faint guide, plus height guides
   if (view !== "front") {
     const fparts = doc.views.front.parts; g.globalAlpha = 0.18;
+    if (view === "back") { g.save(); g.translate(W, 0); g.scale(-1, 1); } // back: the front, mirrored, to trace over
     for (const p of ordered(fparts)) g.drawImage(maskCanvas(p, "#8fd8ff"), 0, 0);
+    if (view === "back") g.restore();
     g.globalAlpha = 1;
     const fb = unionBox(fparts);
-    if (fb && view === "side") { g.setLineDash([6, 6]); g.strokeStyle = "rgba(143,216,255,0.5)"; g.beginPath(); g.moveTo(0, fb.y0); g.lineTo(W, fb.y0); g.moveTo(0, fb.y1); g.lineTo(W, fb.y1); g.stroke(); g.setLineDash([]); }
+    if (fb && view !== "top" && !$("guides").checked) { g.setLineDash([6, 6]); g.strokeStyle = "rgba(143,216,255,0.5)"; g.beginPath(); g.moveTo(0, fb.y0); g.lineTo(W, fb.y0); g.moveTo(0, fb.y1); g.lineTo(W, fb.y1); g.stroke(); g.setLineDash([]); }
   }
+  drawGuides(g);
   const im = photoImg(V.photo); if (im) { g.globalAlpha = 0.75; g.drawImage(im, 0, 0, W, H); g.globalAlpha = 1; }
   for (const p of ordered(V.parts)) {
     g.globalAlpha = im ? 0.35 : 0.92; g.drawImage(maskCanvas(p, p.color), 0, 0); g.globalAlpha = 1;
@@ -110,6 +117,21 @@ function draw() {
     if (stroke.kind === "part") { const a = stroke.pts[0], b = stroke.pts[stroke.pts.length - 1]; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(a[0], a[1]); g.stroke(); g.setLineDash([]); }
   }
   $("overlay").textContent = view.toUpperCase() + " VIEW  ·  " + V.parts.length + " parts  ·  " + V.details.length + " lines";
+}
+// height lines shared by every view + an A-pose ghost (Draw for 3D)
+function drawGuides(g) {
+  if (!$("guides").checked || view === "top") return;
+  const fb = unionBox(doc.views.front.parts), top = fb ? fb.y0 : H * 0.06, ground = fb ? fb.y1 : H * 0.94, cx = fb ? (fb.x0 + fb.x1) / 2 : W / 2, style = $("guideStyle").value;
+  g.save(); g.lineWidth = 1; g.font = "10px ui-monospace, Menlo, monospace";
+  for (const l of guideLines(top, ground, style)) {
+    g.setLineDash([5, 5]); g.strokeStyle = "rgba(143,216,255,0.42)"; g.beginPath(); g.moveTo(0, l.y); g.lineTo(W, l.y); g.stroke();
+    g.setLineDash([]); g.fillStyle = "rgba(143,216,255,0.7)"; g.fillText(l.name, 4, l.y - 3);
+  }
+  if (!fb || view !== "front" || !doc.views.front.parts.length) {
+    g.strokeStyle = "rgba(94,255,200,0.35)"; g.lineWidth = 2;
+    for (const line of aPoseGhost(view, view === "side" ? W / 2 : cx, top, ground, style)) { pathOf(g, line, false); g.stroke(); }
+  }
+  g.restore();
 }
 function unionBox(parts) {
   let b = null; for (const p of parts) { const q = bbox(maskOf(p)); if (!q) continue; b = b ? { x0: Math.min(b.x0, q.x0), y0: Math.min(b.y0, q.y0), x1: Math.max(b.x1, q.x1), y1: Math.max(b.y1, q.y1) } : q; }
@@ -194,14 +216,14 @@ async function findParts(mode) {
   const V = doc.views[view]; if (!V.photo) { msg("Import a photo of a drawing first.", true); return; }
   const im = await loadImage(V.photo), c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); g.drawImage(im, 0, 0, W, H);
   const data = g.getImageData(0, 0, W, H).data, auto = $("thresh").dataset.auto !== "0";
-  const r = partsFromDrawing(data, W, H, { mode, threshold: auto ? undefined : +$("thresh").value });
-  $("thresh").value = r.threshold; $("threshOut").textContent = auto ? "auto " + r.threshold : r.threshold;
+  const r = mode === "colours" || (mode === "silhouette" && V.flat) ? partsFromColours(data, W, H, { mode: mode === "colours" ? "parts" : mode }) : partsFromDrawing(data, W, H, { mode, threshold: auto ? undefined : +$("thresh").value });
+  if (r.threshold !== undefined) { $("thresh").value = r.threshold; $("threshOut").textContent = auto ? "auto " + r.threshold : r.threshold; }
   if (!r.parts.length) { msg("No closed shapes found. Try a different ink level, or draw outlines by hand.", true); return; }
   pushUndo();
   const kinds = view === "front" ? (mode === "silhouette" ? ["body"] : guessKinds(r.parts)) : [];
   V.parts = r.parts.map((m, i) => {
     let sr = 0, sg = 0, sb = 0, n = 0; for (let k = 0; k < m.data.length; k += 7) if (m.data[k]) { sr += data[k * 4]; sg += data[k * 4 + 1]; sb += data[k * 4 + 2]; n++; }
-    const col = "#" + [sr, sg, sb].map((v) => Math.round(v / Math.max(1, n)).toString(16).padStart(2, "0")).join("");
+    const col = r.colors && r.colors[i] ? r.colors[i] : "#" + [sr, sg, sb].map((v) => Math.round(v / Math.max(1, n)).toString(16).padStart(2, "0")).join("");
     const kind = view === "front" ? kinds[i] || "other" : "other";
     return { id: uid++, name: view === "front" ? cap(kind) + " " + (i + 1) : "Shape " + (i + 1), kind, color: col, layer: 0, puff: 1, rle: toRLE(m), rev: 0 };
   });
@@ -230,7 +252,9 @@ function composeTexture(frame, ink = true) {
     g.restore();
   };
   region("front", 0, 0, false, false);
-  region("front", W, 0, true, true); // back: mirrored colours, no face
+  const bk = doc.views.back;
+  if (bk.parts.length || (bk.usePhoto && bk.photo)) region("back", W, 0, false, false); // a drawn back view
+  else region("front", W, 0, true, true); // no back drawn: mirrored front colours, no face
   if (frame.layout === "turnaround") { region("side", 0, H, false, false); region("top", W, H, false, false); }
   return c;
 }
@@ -276,7 +300,7 @@ async function build() {
     const rigParts = parts.length ? parts : frontParts();
     const rig = rigParts.length ? buildRig(rigParts, mesh.frame, mesh.info) : null;
     const skin = rig ? skinWeights(mesh, rig) : null;
-    fig = { mesh, rig, skin, texture, engine: B.engine };
+    fig = { mesh, rig, skin, texture, engine: B.engine }; cleanStack = []; builtMesh = null;
     vp.setFigure(fig); vp.applyPose(pose = emptyPose());
     const tris = mesh.idx.length / 3;
     st.textContent = `Built: ${tris.toLocaleString()} triangles, ${rig ? rig.joints.length + " bones" : "no rig"}.`;
@@ -421,7 +445,7 @@ async function exportModel(vrm, outPath) {
   if (!fig && !(await build())) return;
   if (!fig.rig) { msg("Nothing to rig: draw parts in the Front view.", true); return; }
   try {
-    const bytes = writeGLB(fig.mesh, fig.rig, fig.skin, { name: doc.name, texture: await canvasPNG(fig.texture), clips: doc.clips, vrm: vrm ? { author: "Figure Lab" } : null });
+    const bytes = writeGLB(fig.mesh, fig.rig, fig.skin, { name: doc.name, texture: await canvasPNG(fig.texture), clips: doc.clips, vrm: vrm ? { author: "Figure Lab" } : null, boneNames: !vrm && $("mixamo").checked ? "mixamo" : "figure" });
     const p = outPath || (await ipcRenderer.invoke("dlg:save", { title: vrm ? "Export VRM avatar" : "Export GLB", name: safeName() + (vrm ? ".vrm" : ".glb"), filters: [vrm ? { name: "VRM avatar", extensions: ["vrm"] } : { name: "glTF binary", extensions: ["glb"] }] }));
     if (!p) return;
     await ipcRenderer.invoke("fs:write", p, bytes); msg("Saved " + p + " (" + Math.round(bytes.length / 1024) + " KB, " + doc.clips.length + " clips).");
@@ -441,7 +465,7 @@ async function open() {
   const j = JSON.parse(new TextDecoder().decode(await readFile(f[0]))); load(j.doc); filePath = f[0];
 }
 function load(d) {
-  doc = Object.assign(blankDoc(), d); for (const V of Object.values(doc.views)) for (const p of V.parts) { p.id = uid++; p.rev = 0; }
+  doc = Object.assign(blankDoc(), d); doc.views = Object.assign(blankDoc().views, doc.views); for (const V of Object.values(doc.views)) for (const p of V.parts) { p.id = uid++; p.rev = 0; }
   maskCache.clear(); tinted.clear(); undo = []; redo = []; selPart = null; fig = null; clipIdx = 0; time = 0; pose = emptyPose();
   syncBuildControls(); renderParts(); renderClips(); draw(); renderRigInfo(); renderLib();
 }
@@ -456,6 +480,7 @@ function setTab(t) {
   if (t === "draw") { $("overlay").textContent = ""; sizeCanvas(); } else { vp.resize(); $("overlay").textContent = t === "motion" ? "Drag joints to pose · Shift-drag bends the whole limb · right-drag orbits" : "Drag to orbit · scroll to zoom"; }
   if (t !== "draw" && !fig && doc.views.front.parts.length) build();
   if (t === "motion") { renderClips(); renderRigInfo(); renderLib(); ghosts(); }
+  if (t === "clean" && fig) cleanInfo();
 }
 let currentLook = "solid";
 function seg(id, attr, cb) { for (const b of $(id).children) b.onclick = () => { for (const x of $(id).children) x.classList.toggle("on", x === b); cb(b.dataset[attr]); }; }
@@ -490,7 +515,7 @@ $("redoBtn").onclick = () => { if (!redo.length) return; undo.push(snapshot()); 
 $("clearBtn").onclick = () => { pushUndo(); doc.views[view] = newView(); selPart = null; renderParts(); draw(); };
 $("photoBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Photo or scan of a drawing" }); if (f) importPhoto(f[0]); };
 $("photoOff").onclick = () => { pushUndo(); doc.views[view].photo = null; doc.views[view].usePhoto = false; draw(); };
-$("findParts").onclick = () => findParts("parts"); $("findShape").onclick = () => findParts("silhouette");
+$("findParts").onclick = () => findParts("parts"); $("findColours").onclick = () => findParts("colours"); $("findShape").onclick = () => findParts("silhouette");
 $("buildBtn").onclick = () => build();
 $("aiProvider").onchange = () => renderAI(); $("aiGo").onclick = runAI;
 $("aiOpen").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Open a GLB model", filters: [{ name: "glTF binary", extensions: ["glb"] }] }); if (f) { ai.glb = await readFile(f[0]); await build(); } };
@@ -521,6 +546,87 @@ addEventListener("keydown", (e) => {
   if (tab === "motion" && (e.key === "k" || e.key === "K")) $("keyBtn").click();
 });
 
+// ---------- Draw for 3D: turnaround sheet import + view check ----------
+async function importSheet(file) {
+  const bytes = await readFile(file), type = /\.png$/i.test(file) ? "image/png" : /\.webp$/i.test(file) ? "image/webp" : "image/jpeg";
+  const im = await loadImage(bytesToDataURL(bytes, type)), c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+  const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data, ink = { w: c.width, h: c.height, data: new Uint8Array(c.width * c.height) };
+  const bg = [d[0], d[1], d[2]]; let y0 = c.height, y1 = -1;
+  for (let i = 0; i < ink.data.length; i++) {
+    if (d[i * 4 + 3] < 40) continue;
+    if (Math.abs(d[i * 4] - bg[0]) + Math.abs(d[i * 4 + 1] - bg[1]) + Math.abs(d[i * 4 + 2] - bg[2]) < 60) continue;
+    ink.data[i] = 1; const y = (i / c.width) | 0; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const runs = splitSheet(ink);
+  if (runs.length < 2) { msg("Couldn't find separate views. Leave a clear gap between front, side and back on the sheet.", true); return 0; }
+  // one scale and one vertical crop for every view, so heads and feet stay on the same lines
+  const cropH = y1 - y0 + 1, maxW = Math.max(...runs.map((r) => r.x1 - r.x0)), sc = Math.min((W - 24) / maxW, (H - 24) / cropH);
+  pushUndo();
+  const keep = view;
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i], name = SHEET_ORDER[i], pc = document.createElement("canvas"); pc.width = W; pc.height = H;
+    const pg = pc.getContext("2d"); pg.fillStyle = "#fff"; pg.fillRect(0, 0, W, H);
+    const w = r.x1 - r.x0; pg.drawImage(c, r.x0, y0, w, cropH, (W - w * sc) / 2, (H - cropH * sc) / 2, w * sc, cropH * sc);
+    doc.views[name] = newView(); doc.views[name].photo = pc.toDataURL("image/jpeg", 0.92); doc.views[name].usePhoto = true;
+    doc.views[name].flat = true; view = name; await findParts(name === "front" ? "colours" : "silhouette");
+  }
+  view = keep; selPart = null; renderParts(); draw(); renderChecks();
+  msg(`Sheet split into ${runs.slice(0, 4).map((r, i) => SHEET_ORDER[i]).join(", ")}. Check each view's parts, then Build 3D.`);
+  return runs.length;
+}
+function viewColors(v) { return doc.views[v].parts.map((p) => p.color); }
+function renderChecks() {
+  const list = checkViews({ front: { mask: unionMask("front"), colors: viewColors("front") }, side: { mask: unionMask("side"), colors: viewColors("side") }, back: { mask: unionMask("back"), colors: viewColors("back") } });
+  $("checks").innerHTML = list.map((c) => `<li class="${c.level}"></li>`).join("");
+  [...$("checks").children].forEach((li, i) => { li.textContent = list[i].text; });
+  return list;
+}
+
+// ---------- Clean tab ----------
+let cleanStack = [], builtMesh = null;
+const rawOf = (m) => Clean.weld({ pos: m.pos, idx: m.idx }, 1e-6);
+function viewBoxes() { const b = (v) => { const m = unionMask(v); return m ? bbox(m) : null; }; return { front: b("front"), side: b("side"), top: b("top") }; }
+function setCleanMesh(raw) {
+  const mesh = projectViews(raw, fig.mesh.frame, viewBoxes());
+  const parts = frontParts(); assignParts(mesh, parts.length ? parts : [{ mask: unionMask("front") || makeMask(W, H), kind: "body", name: "Body" }]);
+  const skin = fig.rig ? skinWeights(mesh, fig.rig) : null;
+  fig = { ...fig, mesh, skin, texture: composeTexture(mesh.frame, false), cleaned: true };
+  vp.setFigure(fig); vp.applyPose(pose = emptyPose());
+}
+function cleanInfo(extra = "") {
+  const st = Clean.stats(rawOf(fig.mesh));
+  $("cleanStatus").className = "status";
+  $("cleanStatus").textContent = `${st.tris.toLocaleString()} triangles · ${st.closed ? "closed" : st.openEdges + " open edges"}${extra ? " · " + extra : ""}`;
+}
+async function cleanOp(label, fn) {
+  if (!fig && !(await build())) return false;
+  const st = $("cleanStatus"); st.className = "status"; st.textContent = label + "…";
+  await new Promise((r) => setTimeout(r, 20));
+  try {
+    if (!builtMesh) builtMesh = fig.mesh;
+    const before = rawOf(fig.mesh), t0 = performance.now(), out = fn(before);
+    cleanStack.push(fig.mesh); if (cleanStack.length > 12) cleanStack.shift();
+    setCleanMesh(out); cleanInfo(label + " " + Math.round(performance.now() - t0) + " ms");
+    msg(label + " done. Colours come from your drawings (Draw tab).");
+    return true;
+  } catch (e) { st.className = "status err"; st.textContent = e.message; return false; }
+}
+const cOpts = () => ({ cells: +$("cDetail").value, target: +$("cTarget").value, smooth: +$("cSmooth").value, symmetry: $("cSym").value || false });
+$("cleanGo").onclick = () => cleanOp("Clean up", (m) => Clean.cleanUp(m, cOpts()));
+$("cRepair").onclick = () => cleanOp("Repair", (m) => Clean.fillHoles(Clean.floaters(m)));
+$("cRemesh").onclick = () => cleanOp("Remesh", (m) => Clean.remesh(m, +$("cDetail").value));
+$("cDecimate").onclick = () => cleanOp("Reduce", (m) => Clean.decimate(m, +$("cTarget").value || Math.round(m.idx.length / 6)));
+$("cSmoothBtn").onclick = () => cleanOp("Smooth", (m) => Clean.smooth(m, Math.max(1, +$("cSmooth").value)));
+$("cMirror").onclick = () => cleanOp("Mirror", (m) => Clean.symmetrize(m, $("cSym").value || "both"));
+$("cRepaint").onclick = () => cleanOp("Re-paint", (m) => m);
+$("cUndo").onclick = () => { if (!cleanStack.length) return; const m = cleanStack.pop(); fig = { ...fig, mesh: m, skin: fig.rig ? skinWeights(m, fig.rig) : null, texture: m.frame.layout === "turnaround" ? composeTexture(m.frame, false) : fig.texture }; vp.setFigure(fig); cleanInfo("undone"); };
+$("cReset").onclick = async () => { cleanStack = []; builtMesh = null; await build(); cleanInfo(); };
+slider("cDetail", () => {}); slider("cSmooth", () => {});
+$("sheetBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Turnaround sheet: front, side and back side by side" }); if (f) importSheet(f[0]); };
+$("checkBtn").onclick = () => renderChecks();
+$("guides").onchange = () => draw(); $("guideStyle").onchange = () => draw();
+
 // ---------- start with the example figure ----------
 function loadSample() {
   const s = samplePip(); const d = blankDoc(); d.name = s.name;
@@ -539,12 +645,18 @@ $("viewHint").textContent = VIEW_HINT.front; syncBuildControls(); sizeCanvas(); 
 window.__fl = {
   async selftest(o) {
     if (o.image) { load(blankDoc()); await importPhoto(o.image); await findParts("parts"); }
-    if (o.view) { view = o.view; renderParts(); draw(); }
+    if (o.sheet) { load(blankDoc()); const n = await importSheet(o.sheet); if (!n) return "sheet failed: " + $("msg").textContent; if (o.check) renderChecks(); }
+    if (o.view) { view = o.view; for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === o.view); renderParts(); draw(); }
     if (o.engine) doc.build.engine = o.engine;
     if (o.aiglb) { ai.glb = await readFile(o.aiglb); doc.build.engine = "ai"; }
     syncBuildControls();
     if (o.tab && o.tab !== "draw") { const ok = await build(); if (!ok) return "build failed: " + $("buildStatus").textContent; }
     setTab(o.tab || "draw");
+    if (o.clean) {
+      if (o.cleansym) $("cSym").value = o.cleansym;
+      if (!(await cleanOp("Clean up", (m) => Clean.cleanUp(m, cOpts())))) return "clean failed: " + $("cleanStatus").textContent;
+      setTab(o.tab === "motion" ? "motion" : "clean");
+    }
     if (o.look) { currentLook = o.look; for (const b of $("looks").children) b.classList.toggle("on", b.dataset.look === o.look); vp.setLook(o.look); }
     if (o.clip) { const c = libraryClip(fig.rig, o.clip); c.name = cap(o.clip); doc.clips.push(c); clipIdx = doc.clips.length - 1; renderClips(); seek(+o.time || 0); }
     if (o.puppet) {
@@ -556,6 +668,6 @@ window.__fl = {
     }
     if (o.export) { const g = await exportModel(false, o.export + "/figure.glb"); const v = await exportModel(true, o.export + "/figure.vrm"); if (!g || !v) return "export failed: " + $("msg").textContent; }
     await new Promise((r) => setTimeout(r, 300));
-    return "ok " + (fig ? fig.mesh.idx.length / 3 + " tris, " + (fig.rig ? fig.rig.joints.length : 0) + " bones" : "draw");
+    return "ok " + (o.check ? "[" + [...$("checks").children].map((li) => li.textContent).join(" | ") + "] " : "") + (fig ? fig.mesh.idx.length / 3 + " tris, " + (fig.rig ? fig.rig.joints.length : 0) + " bones" : "draw");
   }
 };

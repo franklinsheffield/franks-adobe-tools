@@ -12,8 +12,9 @@
   <nav class="tabs row" id="tabs">
     <button data-tab="draw" class="on">1 Draw</button>
     <button data-tab="build">2 Build 3D</button>
-    <button data-tab="motion">3 Rig + Motion</button>
-    <button data-tab="camera" disabled title="Cameras arrive in the next phase">4 Camera</button>
+    <button data-tab="clean">3 Clean</button>
+    <button data-tab="motion">4 Rig + Motion</button>
+    <button data-tab="camera" disabled title="Cameras arrive in the next phase">5 Camera</button>
   </nav>
   <div class="row file-actions">
     <button id="newBtn">New</button>
@@ -30,8 +31,16 @@
     <section data-panel="draw">
       <div class="card">
         <h2>View</h2>
-        <div class="row" id="views"><button data-view="front" class="on">Front</button><button data-view="side">Side</button><button data-view="top">Top</button></div>
+        <div class="row" id="views"><button data-view="front" class="on">Front</button><button data-view="side">Side</button><button data-view="back">Back</button><button data-view="top">Top</button></div>
         <p class="hint" id="viewHint"></p>
+      </div>
+      <div class="card">
+        <h2>Draw for 3D</h2>
+        <p class="hint">Draw the front, side and back in a neutral A-pose with flat colours and clear outlines. Every view on the same guide lines.</p>
+        <label class="field"><span>Guides</span><input type="checkbox" id="guides" checked></label>
+        <select id="guideStyle"><option value="chibi">Chibi (3 heads)</option><option value="stylised" selected>Stylised (6 heads)</option><option value="hero">Realistic (8 heads)</option></select>
+        <div class="row"><button id="sheetBtn" title="One image with the front, side and back side by side">Import sheet</button><button id="checkBtn">Check views</button></div>
+        <ul class="checks" id="checks"></ul>
       </div>
       <div class="card">
         <h2>Tool</h2>
@@ -44,8 +53,8 @@
         <h2>Photo of a drawing</h2>
         <div class="row"><button id="photoBtn">Import photo</button><button id="photoOff">Remove photo</button></div>
         <label class="field"><span>Ink level</span><input type="range" id="thresh" min="40" max="230" value="128"><output id="threshOut">auto</output></label>
-        <div class="row"><button id="findParts">Find parts</button><button id="findShape">One shape</button></div>
-        <p class="hint">Dark lines on light paper. Every area closed by lines becomes a part.</p>
+        <div class="row"><button id="findParts" title="Areas closed by ink lines">Find parts</button><button id="findColours" title="Flat-colour drawings: one part per colour area">By colour</button><button id="findShape">One shape</button></div>
+        <p class="hint">Find parts: dark lines on light paper, every closed area is a part. By colour: flat-colour drawings, every colour area is a part.</p>
       </div>
       <div class="card">
         <h2>Parts <span class="count" id="partCount"></span></h2>
@@ -89,6 +98,30 @@
       </div>
     </section>
 
+    <!-- CLEAN -->
+    <section data-panel="clean" hidden>
+      <div class="card">
+        <h2>Clean up</h2>
+        <p class="hint">Turns a dense, messy mesh (AI, carved or inflated) into one tidy closed shell with even triangles, then paints your drawings back on.</p>
+        <label class="field"><span>Detail</span><input type="range" id="cDetail" min="64" max="256" step="16" value="128"><output id="cDetailOut">128</output></label>
+        <label class="field"><span>Triangles</span><select id="cTarget"><option value="5000">5k (game, phone)</option><option value="12000" selected>12k (game)</option><option value="30000">30k (film, close-ups)</option><option value="0">Keep all</option></select></label>
+        <label class="field"><span>Smooth</span><input type="range" id="cSmooth" min="0" max="10" value="3"><output id="cSmoothOut">3</output></label>
+        <label class="field"><span>Symmetry</span><select id="cSym"><option value="">Off</option><option value="both">Average both sides</option><option value="left">Copy figure's left</option><option value="right">Copy figure's right</option></select></label>
+        <div class="row"><button id="cleanGo" class="go">Clean up</button></div>
+      </div>
+      <div class="card">
+        <h2>One step at a time</h2>
+        <div class="row"><button id="cRepair" title="Weld, remove floating bits, fill holes">Repair</button><button id="cRemesh">Remesh</button><button id="cDecimate">Reduce</button></div>
+        <div class="row"><button id="cSmoothBtn">Smooth</button><button id="cMirror">Mirror</button><button id="cRepaint" title="Project the Draw tab's front, side, back and top views onto the mesh">Re-paint</button></div>
+        <div class="row"><button id="cUndo">Undo</button><button id="cReset">Back to build</button></div>
+        <p class="status" id="cleanStatus"></p>
+      </div>
+      <div class="card">
+        <h2>Hands and face</h2>
+        <p class="hint">Hand fix (clean stylised hands with finger bones) and Face fix arrive in the next update.</p>
+      </div>
+    </section>
+
     <!-- MOTION -->
     <section data-panel="motion" hidden>
       <div class="card">
@@ -110,6 +143,7 @@
       <div class="card">
         <h2>Rig</h2>
         <div id="rigInfo" class="rig-info"></div>
+        <label class="field"><span>Mixamo</span><input type="checkbox" id="mixamo" title="Name bones like Mixamo (mixamorig:Hips...) so Mixamo, Unity, Unreal and Blender retarget animations"></label>
       </div>
     </section>
   </aside>
