@@ -76,7 +76,16 @@ export function tPose(mesh, rig, skin) {
   return { mesh: { ...mesh, pos, nrm }, rig: { ...rig, joints: J, endPos } };
 }
 
-// opts: { name, texture: Uint8Array PNG, clips: [], vrm: { author } , fps }
+// Mixamo bone names (character's own left/right, like VRM), so Mixamo / Unity / Unreal / Blender retargeting
+// recognise the skeleton. Bones without a humanoid role keep Figure Lab's names.
+export const MIXAMO = {
+  hips: "Hips", spine: "Spine", chest: "Spine1", neck: "Neck", head: "Head",
+  leftUpperArm: "LeftArm", leftLowerArm: "LeftForeArm", leftHand: "LeftHand", rightUpperArm: "RightArm", rightLowerArm: "RightForeArm", rightHand: "RightHand",
+  leftUpperLeg: "LeftUpLeg", leftLowerLeg: "LeftLeg", leftFoot: "LeftFoot", rightUpperLeg: "RightUpLeg", rightLowerLeg: "RightLeg", rightFoot: "RightFoot"
+};
+export const boneName = (j, names) => (names === "mixamo" && j.role && MIXAMO[j.role] ? "mixamorig:" + MIXAMO[j.role] : j.name);
+
+// opts: { name, texture: Uint8Array PNG, clips: [], vrm: { author } , fps, boneNames: "figure" | "mixamo" }
 export function writeGLB(mesh, rig, skin, opts = {}) {
   if (opts.vrm) {
     const missing = humanoidMissing(rig);
@@ -100,7 +109,7 @@ export function writeGLB(mesh, rig, skin, opts = {}) {
   const JB = 1, nodes = [{ name: opts.name || "Figure", mesh: 0, skin: 0 }];
   rig.joints.forEach((j) => {
     const t = j.parent >= 0 ? v3.sub(j.pos, rig.joints[j.parent].pos) : j.pos;
-    const node = { name: j.name, translation: t.map((x) => Math.round(x * 1e6) / 1e6) };
+    const node = { name: boneName(j, opts.boneNames), translation: t.map((x) => Math.round(x * 1e6) / 1e6) };
     const kids = rig.joints.map((k, i) => (k.parent === rig.joints.indexOf(j) ? JB + i : -1)).filter((x) => x >= 0);
     if (kids.length) node.children = kids;
     nodes.push(node);
@@ -109,7 +118,7 @@ export function writeGLB(mesh, rig, skin, opts = {}) {
   rig.joints.forEach((j, i) => ibm.set(mat4.fromTR(v3.scale(j.pos, -1), quat.id()), i * 16));
   const IBM = b.accessor(ibm, "MAT4", FLOAT, { count: rig.joints.length });
   const gltf = {
-    asset: { version: "2.0", generator: "Figure Lab 0.1" },
+    asset: { version: "2.0", generator: "Figure Lab 0.2" },
     scene: 0, scenes: [{ name: opts.name || "Figure", nodes: [0, JB + rig.joints.findIndex((j) => j.parent < 0)] }], nodes,
     meshes: [{ name: opts.name || "Figure", primitives: [{ attributes: { POSITION: POS, NORMAL: NRM, TEXCOORD_0: UV, JOINTS_0: JNT, WEIGHTS_0: WGT }, indices: IDX, material: 0 }] }],
     skins: [{ name: "Rig", inverseBindMatrices: IBM, joints: rig.joints.map((_, i) => JB + i), skeleton: JB + rig.joints.findIndex((j) => j.parent < 0) }],

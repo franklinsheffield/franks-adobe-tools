@@ -5,10 +5,11 @@
 //
 // trellis:  TRELLIS (MIT licence). Any 1-4 views in any order, including a top view. Textured GLB.
 // hunyuan:  Hunyuan3D-2mv. Named front / back / left / right views. Shape only (no texture: Figure Lab paints it
-//           from your front view). Tencent's non-commercial licence: personal use only.
+//           from your front view). Tencent Hunyuan 3D community licence: free, commercial use allowed under
+//           1M monthly users, not licensed in the EU, UK or South Korea.
 export const PROVIDERS = {
   trellis: { space: "trellis-community/TRELLIS", label: "TRELLIS (any views, textured, MIT)", views: ["front", "side", "back", "top", "other"], commercial: true },
-  hunyuan: { space: "tencent/Hunyuan3D-2mv", label: "Hunyuan3D-2mv (front/back/left/right, shape only, non-commercial)", views: ["front", "back", "left", "right"], commercial: false }
+  hunyuan: { space: "tencent/Hunyuan3D-2mv", label: "Hunyuan3D-2mv (front/back/left/right, shape only, Tencent community licence)", views: ["front", "back", "left", "right"], commercial: false }
 };
 
 async function client() { return await import("@gradio/client"); }

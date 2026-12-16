@@ -2,6 +2,18 @@
 
 Hand-drawn 2D characters to rigged 3D figures, with wireframe motion. Standalone Electron + three.js app in the Lab family.
 
+## Version 0.2: the full drawing-to-3D pipeline
+
+Four steps, all free, all in the app: **Draw for 3D -> Build 3D -> Clean -> Rig + Motion**.
+
+**Draw for 3D (new).** Front, side **and back** views. Guide lines (top of head, chin, shoulders, waist, crotch, knees, feet) for chibi, stylised or realistic proportions, plus an A-pose ghost to trace. The back view shows the front mirrored to trace over. *Import sheet* splits one turnaround image (front, side, back side by side) into the views at one shared scale, and finds the parts by flat colour. *Check views* lists views that don't line up, differ in size or use different colours. *By colour* finds parts in any flat-colour drawing.
+
+**Clean (new tab).** *Clean up* turns a dense, messy mesh (AI, carved or inflated) into one closed shell: weld, remove floating bits, fill holes, voxel remesh, optional mirror symmetry, Taubin smoothing, then quadric reduction to 5k / 12k / 30k triangles. Each step is also its own button, with Undo. Colours are re-painted from your drawings (front, back, side, top), so they stay crisp. Plain JS, no native code.
+
+**Export.** Optional **Mixamo bone names** (`mixamorig:Hips` ...) so Mixamo, Unity, Unreal and Blender retarget animations.
+
+Coming next: Local AI on your own Mac (Hunyuan3D-2mv, TRELLIS.2) at full quality, then Hand fix and Face fix.
+
 ## Version 0.1 (phases 1 + 2)
 
 **1 Draw.** Draw each body part on its own layer (head, body, arms, legs, extras), or import a photo or scan and press *Find parts*. Views: front, side, top.
@@ -9,7 +21,7 @@ Hand-drawn 2D characters to rigged 3D figures, with wireframe motion. Standalone
 **2 Build 3D.** Three engines, all free:
 - **Inflate**: puffs each drawn part into a soft 3D shape (local, instant).
 - **Turnaround**: carves a solid from front + side (+ optional top) drawings (local).
-- **AI Sculpt**: sends up to 4 views to free Hugging Face Spaces. TRELLIS (MIT, any views) or Hunyuan3D-2mv (front/back/left/right, **personal use only**, Tencent non-commercial licence). An optional free HF token gives more GPU time. *Open GLB* loads any model instead.
+- **AI Sculpt**: sends up to 4 views to free Hugging Face Spaces. TRELLIS (MIT, any views) or Hunyuan3D-2mv (front/back/left/right, Tencent Hunyuan 3D community licence: commercial use allowed under 1M monthly users, not licensed in the EU, UK or South Korea). An optional free HF token gives more GPU time. *Open GLB* loads any model instead.
 
 Every model gets Figure Lab's own auto rig (16 bones for a full figure).
 
@@ -30,7 +42,7 @@ npm test
 npm run dist:mac  # on the Mac; Windows zip comes from the Figure Lab GitHub workflow
 ```
 
-Headless screenshot: `FL_SELFTEST=out.png FL_TAB=motion FL_LOOK=glow xvfb-run -a npx electron . --no-sandbox` (keys: TAB, ENGINE, LOOK, CLIP, TIME, EXPORT, IMAGE, VIEW, PUPPET, AIGLB).
+Headless screenshot: `FL_SELFTEST=out.png FL_TAB=motion FL_LOOK=glow xvfb-run -a npx electron . --no-sandbox` (keys: TAB, ENGINE, LOOK, CLIP, TIME, EXPORT, IMAGE, VIEW, PUPPET, AIGLB, SHEET, CHECK, CLEAN, CLEANSYM; TAB can be clean).
 
 ## Next
 
