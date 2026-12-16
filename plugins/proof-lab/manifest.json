@@ -86,6 +86,11 @@
     }
   ],
   "requiredPermissions": {
-    "localFileSystem": "request"
+    "localFileSystem": "request",
+    "network": {
+      "domains": [
+        "https://shop.stratnavmarketing.com"
+      ]
+    }
   }
 }

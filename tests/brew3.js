@@ -92,7 +92,8 @@ module.exports = async function (t) {
   });
 
   await t("3.0 rule 1: the mouse wheel never changes a value (no wheel listeners in shared code)", async () => {
-    for (const f of fs.readdirSync(path.join(ROOT, "shared"))) {
+    const files = []; (function walk(d, rel) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p, rel + f + "/"); else files.push(rel + f); } })(path.join(ROOT, "shared"), "");
+    for (const f of files) {
       const src = fs.readFileSync(path.join(ROOT, "shared", f), "utf8");
       assert.ok(!/addEventListener\(\s*["']wheel/.test(src) && !/onwheel/i.test(src), "shared/" + f + " listens to the wheel");
       // and no hint or tooltip tells people to use it (the Depthtone Mac test still saw "wheel" in a knob hint)

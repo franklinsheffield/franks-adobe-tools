@@ -15,12 +15,29 @@ const { splitLayout } = require("./core/layout.js");
 const BRAND = require("./brand.js");
 const { SUITE } = require("./core/brand.js");
 const HELP = require("./help.js");
+const LabLicence = require("./js/licence.js");
+const nacl = require("./js/nacl-fast.js");
 const TITLE = BRAND.NAME, CODE = "PF-13", GLOW = "#ff7eb6";
 PS.configure({ appName: TITLE, presetFile: "settings.json", exportName: "proof-lab-settings.json" });
 
 const DEFAULTS = { gapS: 20, maxPx: 1024, finishWith: "png", saveTo: "ask" };
 let state = Object.assign({}, DEFAULTS), key = null, journal = null, built = false, timer = null, clock = null, startedMs = 0, busy = false;
 const refs = {};
+// ---- Lab licence (2.0): a Proof Lab key from the Lab Store. Records are evidence, so they are never marked:
+// past the trial an unlicensed panel can still finish and verify, but cannot start NEW records.
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* no storage */ } }
+function licDevice() {
+  let d = lsGet("proof-lab:device");
+  if (!d) { d = Array.from(nacl.randomBytes(16), (b) => b.toString(16).padStart(2, "0")).join(""); lsSet("proof-lab:device", d); }
+  return d;
+}
+const lic = LabLicence.create({ app: "proof", nacl, device: licDevice(), storage: { get: () => lsGet("lab-licence:proof"), set: (v) => lsSet("lab-licence:proof", v) } });
+function licState() {
+  const s = lic.state();
+  if (s.limited) s.text = s.text.replace(/exports carry a small 'Lab trial' mark\./, "new records need a licence key. Records you already made still finish and verify.");
+  return s;
+}
 const recorder = createRecorder({ readState: PP.readState, snapshot: () => PP.snapshot(state.maxPx), minGapS: state.gapS });
 
 const ui = createUI({ getState: () => state, onChange: () => { recorder.setGap(state.gapS); PS.saveData("settings.json", state).catch(() => {}); refresh(); },
@@ -54,6 +71,12 @@ function refresh() {
   if (journal) refs.resumeTxt.textContent = "“" + journal.manifest.title + "”, " + journal.manifest.steps.length + " entries, started " + journal.manifest.startedAt.slice(0, 16).replace("T", " ") + " UTC.";
   setLed();
 }
+function refreshLic(extra) {
+  if (!refs.licTxt) return;
+  const s = licState();
+  refs.licTxt.textContent = (extra ? extra + " " : "") + s.text;
+  refs.licRem.style.display = s.licensed ? "" : "none";
+}
 function toggle(b, on) { if (on) b.removeAttribute("disabled"); else b.setAttribute("disabled", "true"); }
 function showSnap(bytes) { if (bytes && refs.snap) refs.snap.setAttribute("src", "data:image/png;base64," + PNG.toBase64(bytes)); }
 const onStep = (step, bytes, manifest) => { if (bytes) showSnap(bytes); PP.journalStep(step, bytes, manifest).catch((e) => console.warn("journal: " + e.message)); refresh(); };
@@ -64,6 +87,7 @@ function run() {
   clock = setInterval(refresh, 1000);
 }
 async function start() {
+  if (licState().limited) { setStatus("Your Proof Lab trial has ended: enter a licence key in the Licence card to start new records.", true); return; }
   const st = PP.readState();
   if (!st) return setStatus("Open the document you are working on first.", true);
   if (journal) return setStatus("Continue or discard the unfinished record first.", true);
@@ -167,6 +191,21 @@ function build(root) {
   ui.helpAt(ex, { key: "key.export", name: "Back up key", kind: "button" }); ui.helpAt(im, { key: "key.import", name: "Use a saved key", kind: "button" });
   sc.appendChild(card("Artist key", [el("div", { class: "info", text: "Your records are signed with this key. Use the same key on every computer so all your records match." }), refs.idTxt, el("div", { class: "row even" }, [ex, im])]));
 
+  refs.licTxt = el("div", { class: "info" });
+  refs.licKey = el("input", { type: "text", class: "pl-key", placeholder: "Paste your key (LAB2-...)" });
+  const act = el("button", { class: "btn small", text: "Activate" }), buy = el("button", { class: "btn small", text: "Buy" }), rem = el("button", { class: "btn small", text: "Remove" });
+  act.addEventListener("click", async () => {
+    refs.licTxt.textContent = "Checking...";
+    const r = await lic.enter(refs.licKey.value);
+    const err = { invalid_key: "That is not a valid Lab key. Copy the whole key from your receipt email.", wrong_app: "That key is for another Lab.", device_limit: "This key is already active on 3 computers.", order_not_active: "That order was refunded or disputed." };
+    if (r.ok) refs.licKey.value = "";
+    refreshLic(r.ok ? "Thank you!" : err[r.error] || "The store said no (" + r.error + ").");
+  });
+  buy.addEventListener("click", () => { try { require("uxp").shell.openExternal(lic.buyUrl); } catch (e) { setStatus("Buy Proof Lab at " + lic.buyUrl); } });
+  rem.addEventListener("click", async () => { await lic.remove(); refreshLic("Key removed from this computer."); });
+  refs.licRem = rem;
+  sc.appendChild(card("Licence", [refs.licTxt, refs.licKey, el("div", { class: "row even" }, [act, buy, rem])]));
+
   sc.appendChild(card("What a record shows", [el("div", { class: "pl-limits", text: "A record shows the steps and snapshots made while you worked, linked in order and signed with your key. " +
     "It is evidence of your process, not a certificate. " + R.LIMITS.join(" ") + " Nothing is uploaded: you choose what to share." })]));
   sc.appendChild(el("div", { class: "sub", text: CODE + "  ·  " + SUITE }));
@@ -185,7 +224,8 @@ async function init() {
   if (journal && journal.manifest && journal.manifest.artistKey !== (key && key.publicKey)) journal = null;
   if (journal) setStatus("An unfinished record was found (Photoshop closed while recording). Continue it or discard it.");
   PP.listen(() => { recorder.tick().catch(() => {}); });
-  refresh();
+  refresh(); refreshLic();
+  lic.refresh().then(() => refreshLic()).catch(() => {});
 }
 
 try {
@@ -199,6 +239,6 @@ try {
 } catch (e) { /* older hosts */ }
 setTimeout(() => { init(); }, 0);
 
-const _api = { _test: { get state() { return state; }, refs, recorder, start, pause, finish, init, get key() { return key; } } };
+const _api = { _test: { get state() { return state; }, refs, recorder, start, pause, finish, init, lic, licState, get key() { return key; } } };
 try { window.__proofLab = _api; } catch (e) { /* console access for smoke tests */ }
 if (typeof module !== "undefined" && module && module.exports) module.exports = _api;

@@ -497,7 +497,7 @@ async function pixelExport(pack, givenDir) {
   if (!st.px.result) return status(st.px.source === "model" ? "Open a 3D model first." : "Open an image first.", "err");
   await whenIdle();
   const r = st.px.result, k = st.px.P.exportScale, base = slug(r.model ? r.name : st.img.name) || "pixel";
-  const png = (img, s) => { const u = Pixel.upscale(img, s); return Print.png(u.data, u.w, u.h, 4); };
+  const png = pxPNG;
   try {
     if (!pack) {
       const file = givenDir ? path.join(givenDir, base + (r.model ? "-sheet" : "-pixel") + "-x" + k + ".png") : await ipcRenderer.invoke("dlg:save", { title: "Export pixel art", name: base + (r.model ? "-sheet" : "-pixel") + "-x" + k + ".png" });
@@ -533,7 +533,21 @@ async function pixelExport(pack, givenDir) {
   } catch (e) { console.error(e); status("Export failed: " + e.message, "err"); }
 }
 // frames of one animation share a palette; GIF scale is capped so big exports stay small
-function animGif(r, k) { const s = Math.max(1, Math.min(k, Math.floor(1024 / Math.max(r.frames[0].w, r.frames[0].h)))); return Pixel.gif(r.frames, r.palette, Math.round(1000 / r.anim.fps), s); }
+function animGif(r, k) {
+  const s = Math.max(1, Math.min(k, Math.floor(1024 / Math.max(r.frames[0].w, r.frames[0].h))));
+  let mark = null;
+  if (pixelMarking()) {   // trial mark in the palette's own darkest / lightest colours, so the GIF keeps its palette
+    const l = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
+    let dark = 0, light = 0; r.palette.forEach((c, i) => { if (l(c) < l(r.palette[dark])) dark = i; if (l(c) > l(r.palette[light])) light = i; });
+    mark = (px, w, h) => LicUI.markIndex(px, w, h, dark, light);
+  }
+  return Pixel.gif(r.frames, r.palette, Math.round(1000 / r.anim.fps), s, mark);
+}
+// ---------- Lab licence (2.0): Lab Studio opens with a Pixel Lab or a Proof Lab key; Pixel exports past the trial are marked ----------
+const LicUI = require(path.join(SRC, "licence", "licence-ui.js"));
+const LIC = LicUI.mount({ app: "pixel", also: ["proof"], parent: document.querySelector(".file-actions"), accent: "#ff5c8a" });
+function pixelMarking() { const s = LIC.state(); return LIC.marking() || (s.licensed && s.apps.indexOf("pixel") < 0); }
+function pxPNG(img, s) { const u = Pixel.upscale(img, s), d = new Uint8ClampedArray(u.data); if (pixelMarking()) LicUI.markRGBA(d, u.w, u.h); return Print.png(d, u.w, u.h, 4); }
 function scaleJson(j, s, image) {
   for (const f of Object.values(j.frames)) { for (const o of [f.frame, f.spriteSourceSize, f.sourceSize]) for (const key of Object.keys(o)) o[key] *= s; }
   j.meta.size.w *= s; j.meta.size.h *= s; j.meta.image = image;
@@ -621,7 +635,7 @@ async function doExportLayers() {
 async function processFile(file, outDir) {
   const src = await decode(await ipcRenderer.invoke("fs:read", file)), base = path.basename(file).replace(/\.[^.]+$/, "");
   if (st.mode === "effects") await exportEffect(src, path.join(outDir, base + "-" + slug(Tools.tool(st.tool).name) + ".png"));
-  else if (st.mode === "pixel") { const r = Pixel.pixelate(Raster.fit(src, PREVIEW_MAX), st.px.P); await ipcRenderer.invoke("fs:write", path.join(outDir, base + "-pixel-x" + st.px.P.exportScale + ".png"), Print.png(Pixel.upscale(r, st.px.P.exportScale).data, r.w * st.px.P.exportScale, r.h * st.px.P.exportScale, 4)); }
+  else if (st.mode === "pixel") { const r = Pixel.pixelate(Raster.fit(src, PREVIEW_MAX), st.px.P); await ipcRenderer.invoke("fs:write", path.join(outDir, base + "-pixel-x" + st.px.P.exportScale + ".png"), pxPNG(r, st.px.P.exportScale)); }
   else { const keep = st.img; st.img = { full: src }; try { await exportPlates(src, path.join(outDir, base + " plates"), base); } finally { st.img = keep; } }
 }
 async function doBatch(given) {
@@ -715,7 +729,7 @@ window.__ls = {
       if (o.model) { if (o.m3) Object.assign(st.px.m3, JSON.parse(o.m3)); await openModel(o.model); if (o.m3 && JSON.parse(o.m3).clip != null) { st.px.m3.clip = JSON.parse(o.m3).clip; schedule(); } }
       if (o.clip) await openClip(o.clip);
       await tick(); await whenIdle();
-      if (o.exportDir) { const files = await pixelExport(true, o.exportDir); await pixelExport(false, o.exportDir); return "ok pixel export " + (files || []).length + " " + $("status").textContent; }
+      if (o.exportDir) { const files = await pixelExport(true, o.exportDir); await pixelExport(false, o.exportDir); return "ok pixel export licence=" + LIC.state().status + " mark=" + pixelMarking() + " " + (files || []).length + " " + $("status").textContent; }
       if (o.batchDir) { const n = await doBatch(o.batchDir); return "ok batch " + n + " " + $("status").textContent; }
       return "ok pixel " + $("status").textContent;
     }

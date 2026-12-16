@@ -142,6 +142,7 @@ function exportSize(full) { return st.size || (st.P.source.square ? Math.min(ful
 async function writeSet(full, name, target, dir) {
   const P = JSON.parse(JSON.stringify(st.P)); P.normal.directx = false;   // built OpenGL-style; targets flip green themselves
   const m = M.make(full, P, exportSize(full)), n = m.w * m.h, T = Targets.TARGETS[target], files = [];
+  markAlbedo(m);
   for (const [suffix, ch, bits, fn] of T.files) {
     const file = path.join(dir, Targets.fileName(target, name, suffix));
     await ipcRenderer.invoke("fs:write", file, PNG.encode(fn(m, n), m.w, m.h, ch, bits)); files.push(file); await tick();
@@ -203,6 +204,14 @@ function wire() {
 }
 
 buildLooks(); buildCards(); buildViews(); buildTargets(); wire();
+// Lab licence (2.0): Licence button + trial banner; past the trial the colour map carries a small mark
+const LIC = require(path.join(SRC, "licence", "licence-ui.js")).mount({ app: "material", parent: document.querySelector(".file-actions"), accent: "#ff7eb6" });
+function markAlbedo(m) {
+  if (!LIC.marking()) return;
+  const n = m.w * m.h, px = M.toRGBA(m.albedo, 3, n);
+  LIC.markRGBA(px, m.w, m.h);
+  for (let i = 0; i < n; i++) { m.albedo[i * 3] = px[i * 4] / 255; m.albedo[i * 3 + 1] = px[i * 4 + 1] / 255; m.albedo[i * 3 + 2] = px[i * 4 + 2] / 255; }
+}
 
 // headless self-test (see main.js)
 window.__ml = {
@@ -216,6 +225,6 @@ window.__ml = {
     if (o.docs) await sendPixelScape(o.docs);
     if (o.batchDir) await batch(o.batchDir);
     setView(o.view || "maps"); await tick();
-    return st.img ? "ok " + st.maps.w + "x" + st.maps.h + " " + st.P.look : "ok (no image)";
+    return (LIC.state().status + " ") + (st.img ? "ok " + st.maps.w + "x" + st.maps.h + " " + st.P.look : "ok (no image)");
   }
 };

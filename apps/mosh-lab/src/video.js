@@ -91,8 +91,9 @@ async function exportVideo(bytes, o) {
       width: size.w, height: size.h, fit: "fill", frameRate: info.fps, codec, bitrate: MB.QUALITY_HIGH, forceTranscode: true,
       process: (sample) => {
         sample.draw(g, 0, 0, size.w, size.h);
-        const f = toFrame(cv, size.w, size.h), out = mosher.step(f, i, swapExtra(o.swap, i));
-        g.putImageData(new ImageData(new Uint8ClampedArray(out.data.buffer), size.w, size.h), 0, 0);
+        const f = toFrame(cv, size.w, size.h), out = mosher.step(f, i, swapExtra(o.swap, i)), px = o.mark ? new Uint8ClampedArray(out.data) : new Uint8ClampedArray(out.data.buffer);
+        if (o.mark) o.mark(px, size.w, size.h);   // trial mark (licence) on a copy: the mosher keeps the clean frame as its reference
+        g.putImageData(new ImageData(px, size.w, size.h), 0, 0);
         i++;
         if (o.onFrame) o.onFrame(i, info.frames);
         return cv;
@@ -124,11 +125,12 @@ async function exportFrames(bytes, o) {
     if (i >= next - 1e-6) {
       next += step;
       if (gif) {
-        const rgba = new Uint8ClampedArray(out.data.buffer);
+        const rgba = o.mark ? o.mark(new Uint8ClampedArray(out.data), size.w, size.h) : new Uint8ClampedArray(out.data.buffer);
         if (!palette || o.palette !== "global") palette = GIF.quantize(rgba, 256);
         gif.writeFrame(GIF.applyPalette(rgba, palette), size.w, size.h, { palette, delay: Math.round(1000 / fps) });
       } else {
-        const c = new OffscreenCanvas(size.w, size.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(out.data), size.w, size.h), 0, 0);
+        const px = new Uint8ClampedArray(out.data); if (o.mark) o.mark(px, size.w, size.h);
+        const c = new OffscreenCanvas(size.w, size.h); c.getContext("2d").putImageData(new ImageData(px, size.w, size.h), 0, 0);
         pngs.push(new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()));
       }
     }
