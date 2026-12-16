@@ -86,8 +86,10 @@
         <h2>AI Sculpt (free)</h2>
         <select id="aiProvider"></select>
         <div class="slots" id="aiSlots"></div>
-        <label class="field"><span>HF token</span><input type="text" id="hfToken" placeholder="optional, hf_..."></label>
-        <p class="hint">Free Hugging Face GPUs: a few runs a day, more with a free token. Busy times queue.</p>
+        <div id="localRow"><label class="field"><span>Quality</span><select id="localQuality"><option value="best">Best (50 steps)</option><option value="fast">Fast (turbo)</option></select></label><p class="hint" id="localHint"></p></div>
+        <div id="hfRow"><label class="field"><span>HF token</span><input type="text" id="hfToken" placeholder="optional, hf_..."></label>
+        <p class="hint">Free Hugging Face GPUs: a few runs a day, more with a free token. Busy times queue.</p></div>
+        <p class="hint">No views added? Sculpt uses your Draw tab's front, side and back.</p>
         <div class="row"><button id="aiGo">Sculpt</button><button id="aiOpen">Open GLB</button></div>
         <div class="row"><button id="turnY">Turn 90°</button><button id="turnX">Tip 90°</button></div>
         <p class="status" id="aiStatus"></p>

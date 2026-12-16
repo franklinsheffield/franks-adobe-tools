@@ -12,7 +12,9 @@ Four steps, all free, all in the app: **Draw for 3D -> Build 3D -> Clean -> Rig 
 
 **Export.** Optional **Mixamo bone names** (`mixamorig:Hips` ...) so Mixamo, Unity, Unreal and Blender retarget animations.
 
-Coming next: Local AI on your own Mac (Hunyuan3D-2mv, TRELLIS.2) at full quality, then Hand fix and Face fix.
+**Local AI (new).** AI Sculpt can run free models on your own Mac: Hunyuan3D-2mv (front + side + back, tested on an M1 Max: ~19 min at Best, 50 steps, 11 GB peak) and TRELLIS.2 (one image). No quota, drawings stay on the computer. With no views added, Sculpt sends the Draw tab's front, side and back. One-time setup: `local-ai/install.sh` (no sudo, ~12 GB in ~/FigureLab-LocalAI). Hunyuan3D-2 is under the Tencent Hunyuan 3D community licence (not the EU, UK or South Korea); TRELLIS.2 is MIT. The models are never bundled with the app.
+
+Coming next: Hand fix and Face fix.
 
 ## Version 0.1 (phases 1 + 2)
 

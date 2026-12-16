@@ -20,7 +20,7 @@ function createWindow() {
     const log = [];
     win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
     let ok = "no";
-    const o = {}; for (const k of ["TAB", "ENGINE", "LOOK", "CLIP", "TIME", "EXPORT", "IMAGE", "VIEW", "PUPPET", "AIGLB", "SHEET", "CHECK", "CLEAN", "CLEANSYM"]) o[k.toLowerCase()] = process.env["FL_" + k] || "";
+    const o = {}; for (const k of ["TAB", "ENGINE", "LOOK", "CLIP", "TIME", "EXPORT", "IMAGE", "VIEW", "PUPPET", "AIGLB", "SHEET", "CHECK", "CLEAN", "CLEANSYM", "AIPANEL"]) o[k.toLowerCase()] = process.env["FL_" + k] || "";
     try { ok = await win.webContents.executeJavaScript("window.__fl.selftest(" + JSON.stringify(o) + ")"); } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 500));
     const img = await win.webContents.capturePage();
@@ -52,6 +52,17 @@ ipcMain.handle("ai:sculpt", async (e, req) => {
     const r = await ai.sculpt({ ...req, images: req.images.map((im) => ({ view: im.view, bytes: new Uint8Array(im.bytes) })), onStatus: (s) => e.sender.send("ai:status", s) });
     return { ok: true, glb: r.glb };
   } catch (err) { return { ok: false, error: ai.explain(err) }; }
+});
+
+// Local AI: free models on this computer (local-ai/sculpt.py, installed by local-ai/install.sh)
+const localScript = () => { const p = path.join(__dirname, "local-ai", "sculpt.py"); return fs.existsSync(p) ? p : path.join(process.resourcesPath || "", "local-ai", "sculpt.py"); };
+ipcMain.handle("ai:local-status", async () => (await import(pathToFileURL(path.join(__dirname, "src", "local.js")).href)).status());
+ipcMain.handle("ai:local", async (e, req) => {
+  const L = await import(pathToFileURL(path.join(__dirname, "src", "local.js")).href);
+  try {
+    const r = await L.sculptLocal({ model: req.model, opts: req.opts || {}, script: localScript(), images: req.images.map((im) => ({ view: im.view, bytes: new Uint8Array(im.bytes) })), onStatus: (s) => e.sender.send("ai:status", s) });
+    return { ok: true, glb: r.glb, seconds: r.seconds };
+  } catch (err) { return { ok: false, error: err.message }; }
 });
 
 app.whenReady().then(createWindow);
