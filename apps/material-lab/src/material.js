@@ -1,7 +1,7 @@
 "use strict";
 // Material Lab (ML-14) engine: one photo -> tileable PBR maps (albedo, height, normal, roughness, metallic, AO).
 // Pure JS, no DOM: the app, batch mode and the tests all call make(src, P).
-// Images in: { w, h, data: RGBA Uint8 }. Maps out: Float32Array 0..1 per pixel (albedo / normal are 3 per pixel).
+// 2.0 adds glare removal, colour evening, break-up of repeats, curvature. Images in: { w, h, data: RGBA Uint8 }. Maps out: Float32Array 0..1 per pixel (albedo / normal are 3 per pixel).
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -94,6 +94,56 @@ function tileable(img, blend) {
   }
   return { w, h, rgb: out };
 }
+// 2.0: pull down shiny hotspots (specular glare) towards the local brightness, so the colour map has no baked shine
+function highlights(img, amount, wrap) {
+  if (amount <= 0) return img;
+  const { w, h, rgb } = img, n = w * h, L = luma(rgb, n), r = Math.max(w, h) / 16, t = amount / 100, out = Float32Array.from(rgb);
+  const first = blur(L, w, h, r, wrap), clipped = new Float32Array(n);
+  for (let i = 0; i < n; i++) clipped[i] = Math.min(L[i], first[i]);   // the surroundings without the hotspots themselves
+  const low = blur(clipped, w, h, r, wrap);
+  for (let i = 0; i < n; i++) {
+    const cap = low[i] * (1.25 - 0.2 * t) + 0.02;   // anything brighter than this above its surroundings is glare
+    if (L[i] <= cap) continue;
+    const target = cap + (L[i] - cap) * (1 - t) * 0.35, g = target / L[i];
+    for (let c = 0; c < 3; c++) { const v = rgb[i * 3 + c], grey = L[i]; out[i * 3 + c] = clamp01((grey + (v - grey) * (1 - 0.5 * t)) * g); }   // glare is also desaturated: bring the colour back towards the base
+  }
+  return { w, h, rgb: out };
+}
+// 2.0: even out colour: remove large colour blotches (each channel's large-scale drift from the average), keeping the detail
+function evenColour(img, amount, wrap) {
+  if (amount <= 0) return img;
+  const { w, h, rgb } = img, n = w * h, t = amount / 100, out = new Float32Array(rgb.length);
+  for (let c = 0; c < 3; c++) {
+    const ch = channel(rgb, n, c), low = blur(ch, w, h, Math.max(w, h) / 6, wrap), m = mean(ch);
+    for (let i = 0; i < n; i++) out[i * 3 + c] = clamp01(ch[i] + (m - low[i]) * t);
+  }
+  return { w, h, rgb: out };
+}
+// 2.0: break up repeats: mix in a shifted copy of the (already tileable) texture through a soft random mask, so
+// big recognisable features stop lining up in a grid. Both the copy and the mask wrap, so the result still tiles.
+function noiseMask(w, h, seed, scale, wrap) {
+  let s = (seed | 0) * 2654435761 >>> 0 || 1; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const f = new Float32Array(w * h); for (let i = 0; i < f.length; i++) f[i] = rnd();
+  return normalise(blur(f, w, h, scale, wrap));
+}
+function breakRepeats(img, amount, seed, wrap) {
+  if (amount <= 0) return img;
+  const { w, h, rgb } = img, n = w * h, t = amount / 100, mk = noiseMask(w, h, seed, Math.max(w, h) / 10, wrap), out = new Float32Array(rgb.length);
+  const ox = Math.round(w * 0.381), oy = Math.round(h * 0.618), soft = 0.18, edge = 1 - 0.5 * t;   // more amount = more of the copy shows
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, j = ((y + oy) % h) * w + ((x + ox) % w), k = clamp01((mk[i] - edge) / soft + 0.5), sk = k * k * (3 - 2 * k);
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = rgb[i * 3 + c] * (1 - sk) + rgb[j * 3 + c] * sk;
+  }
+  return { w, h, rgb: out };
+}
+// how visible the wrap seam is: mean step across the wrap edges / mean step between neighbours inside (1 = invisible)
+function seamScore(img) {
+  const { w, h, rgb } = img; let seam = 0, inner = 0, ns = 0, ni = 0;
+  const d = (a, b) => Math.abs(rgb[a * 3] - rgb[b * 3]) + Math.abs(rgb[a * 3 + 1] - rgb[b * 3 + 1]) + Math.abs(rgb[a * 3 + 2] - rgb[b * 3 + 2]);
+  for (let y = 0; y < h; y++) { seam += d(y * w + w - 1, y * w); ns++; for (let x = 0; x < w - 1; x++) { inner += d(y * w + x, y * w + x + 1); ni++; } }
+  for (let x = 0; x < w; x++) { seam += d((h - 1) * w + x, x); ns++; for (let y = 0; y < h - 1; y++) { inner += d(y * w + x, (y + 1) * w + x); ni++; } }
+  return (seam / ns) / Math.max(1e-6, inner / ni);
+}
 function colour(img, bright, sat) {
   if (!bright && !sat) return img;
   const { w, h, rgb } = img, out = new Float32Array(rgb.length), gb = Math.pow(2, -bright / 100), s = 1 + sat / 100;
@@ -160,15 +210,23 @@ function aoMap(height, w, h, A, wrap) {
   return out;
 }
 
+// 2.0: curvature from height: convex edges light, cavities dark, flat = 50% grey (for edge wear / dirt masks in Substance, Blender, Unreal)
+function curvatureMap(height, w, h, C, wrap) {
+  const n = w * h, s = Math.max(w, h) / 512 * C.radius / 10, a = blur(height, w, h, 1.5 * s, wrap), b = blur(height, w, h, 6 * s, wrap), k = C.strength / 100 * 6, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = clamp01(0.5 + k * ((height[i] - a[i]) + 0.6 * (a[i] - b[i])));
+  return out;
+}
+
 // ---------- settings ----------
 function defaults() {
   return {
-    source: { square: true, tile: 30, delight: 60, bright: 0, sat: 0 },
+    source: { square: true, tile: 30, delight: 60, glare: 30, even: 0, mix: 0, seed: 1, bright: 0, sat: 0 },
     height: { fine: 40, medium: 70, large: 60, contrast: 0, soften: 0, invert: false, flat: false },
     normal: { strength: 60, directx: false },
     rough: { level: 75, contrast: 40, fromHeight: 30, invert: false },
     metal: { mode: "Off", level: 100, threshold: 50 },
-    ao: { radius: 10, strength: 60 }
+    ao: { radius: 10, strength: 60 },
+    curv: { radius: 10, strength: 60 }
   };
 }
 // starting points: only the differences from defaults()
@@ -198,7 +256,10 @@ function make(src, P, size) {
   const S = P.source, wrap = S.tile > 0;
   let img = prepare(src, size || 512, S.square);
   img = delight(img, S.delight, wrap);
+  img = highlights(img, S.glare || 0, wrap);
+  img = evenColour(img, S.even || 0, wrap);
   img = tileable(img, S.tile);
+  if (wrap) img = breakRepeats(img, S.mix || 0, S.seed || 1, true);
   img = colour(img, S.bright, S.sat);
   const { w, h, rgb } = img;
   const height = heightMap(rgb, w, h, P.height, wrap);
@@ -207,14 +268,16 @@ function make(src, P, size) {
     normal: normalMap(height, w, h, P.normal, wrap),
     rough: roughnessMap(rgb, height, w, h, P.rough),
     metal: metallicMap(rgb, w, h, P.metal),
-    ao: aoMap(height, w, h, P.ao, wrap)
+    ao: aoMap(height, w, h, P.ao, wrap),
+    curv: curvatureMap(height, w, h, P.curv || { radius: 10, strength: 60 }, wrap)
   };
 }
 
 // ---------- map -> 8-bit pixels for display / export ----------
 const MAPS = [
   { id: "albedo", name: "Albedo", ch: 3 }, { id: "normal", name: "Normal", ch: 3 }, { id: "height", name: "Height", ch: 1 },
-  { id: "rough", name: "Roughness", ch: 1 }, { id: "metal", name: "Metallic", ch: 1 }, { id: "ao", name: "AO", ch: 1 }
+  { id: "rough", name: "Roughness", ch: 1 }, { id: "metal", name: "Metallic", ch: 1 }, { id: "ao", name: "AO", ch: 1 },
+  { id: "curv", name: "Curvature", ch: 1 }
 ];
 function toRGBA(f, ch, n) {
   const out = new Uint8ClampedArray(n * 4);
@@ -226,4 +289,4 @@ function toRGBA(f, ch, n) {
   return out;
 }
 
-module.exports = { make, prepare, blur, delight, tileable, colour, heightMap, normalMap, roughnessMap, metallicMap, aoMap, defaults, lookSettings, LOOKS, MAPS, toRGBA, clamp01, lum };
+module.exports = { make, prepare, blur, delight, tileable, colour, heightMap, normalMap, roughnessMap, metallicMap, aoMap, curvatureMap, highlights, evenColour, breakRepeats, seamScore, defaults, lookSettings, LOOKS, MAPS, toRGBA, clamp01, lum };

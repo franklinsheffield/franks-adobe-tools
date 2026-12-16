@@ -1,4 +1,4 @@
-# Proof Lab 1.0 (PF-13)
+# Proof Lab 2.0 (PF-13)
 
 A **process record** of how a piece was made, for artists who get asked "was this AI?". Spec (gate 1, approved
 2026-12-16): https://claude.ai/artifact/MVkrSk5VaCrMCs6kR4kxKs
@@ -34,4 +34,10 @@ cd apps/lab-studio && npm run sync && npm test
 
 Lab Studio headless check of Proof mode: `LS_SELFTEST=out.png LS_MODE=proof LS_IMAGE=<png> LS_WATCH=<empty dir> xvfb-run -a npx electron . --no-sandbox`.
 
-Not in 1.0: Content Credentials (C2PA) export, hosted verify site, Illustrator/AE recording.
+## New in 2.0
+
+- **Signed replay video** (Verify page and Lab Studio: "Save replay video"): a WebM timelapse made from the record. Every frame shows its step number, time, name and step code (first 8 characters of the step hash); the end card shows the chain head and final-image hash. Anyone can match the frames to the .proof on the Verify page. Long records are sampled to about a minute.
+- **Process stats** on the Verify page and process card: undos (Photoshop history position, counted even between snapshots), erases, paint steps, layer changes, step types. Folder-watch records show undos as not tracked.
+- Records stay format `proof-lab/1`: the new optional step fields (`hist`, `back`) are left out of 1.0 records, so old records hash and verify exactly as before.
+
+Not yet: Content Credentials (C2PA) export (needs a signing certificate), trusted timestamps, hosted verify site, Illustrator/AE recording.

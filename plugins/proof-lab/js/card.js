@@ -36,14 +36,16 @@
       ctx.fillText(k === 0 ? "start" : k === stages.length - 1 ? "final" : "stage " + (k + 1), x, y + gh + 28);
     });
     // stats
-    const y0 = 180 + 2 * (gh + 52) + 40;
+    const y0 = 180 + 2 * (gh + 52) + 24;
+    const pr = stats.process || {};
     const rows = [["Steps recorded", String(stats.steps)], ["Active time", R.fmtDuration(stats.activeSeconds)],
       ["Sessions", String(stats.sessions)], ["Most layers", String(stats.maxLayers)],
+      ["Undos · erases", (pr.undos == null ? "-" : pr.undos) + " · " + (pr.erases || 0)], ["Layer changes · step types", (pr.layerChanges || 0) + " · " + (pr.tools || 0)],
       ["Recorded", stats.first.slice(0, 10) + " → " + stats.last.slice(0, 10)], ["Artist key", manifest.artistId]];
     rows.forEach(([k, v], i) => {
-      const x = 60 + (i % 2) * 560, y = y0 + Math.floor(i / 2) * 84;
-      ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.font = "18px Helvetica, Arial, sans-serif"; ctx.fillText(k.toUpperCase(), x, y);
-      ctx.fillStyle = i === 5 ? CORAL : "#fff"; ctx.font = "600 30px Menlo, monospace"; ctx.fillText(v, x, y + 34);
+      const x = 60 + (i % 2) * 560, y = y0 + Math.floor(i / 2) * 68;
+      ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.font = "16px Helvetica, Arial, sans-serif"; ctx.fillText(k.toUpperCase(), x, y);
+      ctx.fillStyle = i === 7 ? CORAL : "#fff"; ctx.font = "600 26px Menlo, monospace"; ctx.fillText(v, x, y + 30);
     });
     ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.font = "18px Helvetica, Arial, sans-serif";
     ctx.fillText("Signed process record made with Proof Lab: evidence of the steps, not a certificate. Check the .proof file on the Verify page.", 60, H - 60);

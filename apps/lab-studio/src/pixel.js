@@ -323,7 +323,7 @@ function toRGBA(idx, w, h, pal) {
 const DEFAULTS = {
   width: 96, downscale: "dominant", brightness: 0, contrast: 0, saturation: 0, autoTone: true, match: "colour", removeBg: false, bgTol: 8, alphaCut: 50,
   palette: "pico8", autoColors: 16, colors: null, dither: "none", ditherAmount: 50,
-  orphans: true, pixelPerfect: false, outline: "none", outlineColor: "darkest", exportScale: 8
+  orphans: true, pixelPerfect: false, outline: "none", outlineColor: "darkest", exportScale: 8, steady: 40
 };
 const L_ = (name, cat, p) => ({ name, cat, p });
 const LOOKS = [
@@ -349,7 +349,9 @@ function settings(lookIndex) { const l = LOOKS[lookIndex]; return Object.assign(
 
 // ---------- pipeline ----------
 // palOverride: shared palette for a set of frames (sprite sheets)
-function pixelate(src, P, palOverride) {
+// prev (2.0, animations): the previous frame's result; with P.steady > 0, a pixel whose source colour is still close to the
+// colour it had last frame keeps it, so flat areas don't flicker between two palette colours.
+function pixelate(src, P, palOverride, prev) {
   P = Object.assign({}, DEFAULTS, P);
   const { w, h } = targetSize(src, P.width);
   const img = adjust(downscale(src, w, h, P.downscale), P);
@@ -357,10 +359,94 @@ function pixelate(src, P, palOverride) {
   const cut = P.alphaCut * 2.55; for (let p = 0; p < w * h; p++) img.data[p * 4 + 3] = img.data[p * 4 + 3] >= Math.max(1, cut) ? 255 : 0;
   const pal = palOverride || resolvePalette(img, P);
   let idx = quantize(img, pal, P);
+  if (prev && prev.raw && prev.raw.length === idx.length && P.steady > 0 && prev.palette === pal) idx = steady(idx, prev.raw, img, pal, P.steady);
+  const raw = idx;
   if (P.orphans) idx = removeOrphans(idx, w, h);
   if (P.pixelPerfect) idx = pixelPerfect(idx, w, h);
   const o = outline(idx, w, h, pal, P);
-  return { w: o.w, h: o.h, c: 4, data: toRGBA(o.idx, o.w, o.h, o.pal), palette: o.pal, index: o.idx, used: usedColours(o.idx, o.pal) };
+  return { w: o.w, h: o.h, c: 4, data: toRGBA(o.idx, o.w, o.h, o.pal), palette: o.pal, index: o.idx, used: usedColours(o.idx, o.pal), raw };
+}
+// keep last frame's colour where the source still sits close to it (OKLab distance, strength 0..100)
+function steady(idx, prevIdx, img, pal, strength) {
+  const lab = pal.map((c) => oklab(c[0], c[1], c[2])), t = 0.02 + 0.10 * Math.min(100, strength) / 100, d = img.data, out = idx.slice();
+  for (let p = 0; p < idx.length; p++) {
+    const k = prevIdx[p], n = idx[p]; if (k < 0 || n < 0 || k === n) continue;
+    const s = oklab(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]), a = lab[k];
+    const dk = Math.hypot(s[0] - a[0], s[1] - a[1], s[2] - a[2]); if (dk < t) out[p] = k;
+  }
+  return out;
+}
+// a whole animation: one shared palette, each frame steadied against the one before
+function pixelateFrames(frames, P, pal) {
+  pal = pal || sharedPalette(frames, P);
+  const out = []; let prev = null;
+  for (const f of frames) { const r = pixelate(f, P, pal, prev); out.push(r); prev = { raw: r.raw, palette: pal }; }
+  return out;
+}
+
+// ---------- 2.0: engine exports ----------
+// tags: [{ name, from, to }] (frame indices, inclusive) - one per animation / direction row
+function asepriteJson(tp, tags, fps, scale) {
+  const names = Object.keys(tp.frames), dur = Math.round(1000 / Math.max(1, fps || 12)), s = scale || 1;
+  return {
+    frames: names.map((n) => { const f = tp.frames[n].frame; return { filename: n, frame: { x: f.x * s, y: f.y * s, w: f.w * s, h: f.h * s }, rotated: false, trimmed: false, spriteSourceSize: { x: 0, y: 0, w: f.w * s, h: f.h * s }, sourceSize: { w: f.w * s, h: f.h * s }, duration: dur }; }),
+    meta: { app: "Pixel Lab (Lab Studio) 2.0", version: "2.0", image: tp.meta.image, format: "RGBA8888", size: { w: tp.meta.size.w * s, h: tp.meta.size.h * s }, scale: "1",
+      frameTags: (tags || []).map((t) => ({ name: t.name, from: t.from, to: t.to, direction: "forward" })), layers: [{ name: "Pixel Lab", opacity: 255, blendMode: "normal" }] }
+  };
+}
+// Godot 4 SpriteFrames resource (.tres): one animation per tag, AtlasTexture regions on the sheet
+function godotTres(tp, tags, fps, imageName, scale) {
+  const names = Object.keys(tp.frames), s = scale || 1, lines = [];
+  const all = tags && tags.length ? tags : [{ name: "default", from: 0, to: names.length - 1 }];
+  lines.push('[gd_resource type="SpriteFrames" load_steps=' + (names.length + 2) + ' format=3]', "");
+  lines.push('[ext_resource type="Texture2D" path="res://' + imageName + '" id="1_sheet"]', "");
+  names.forEach((n, i) => { const f = tp.frames[n].frame; lines.push('[sub_resource type="AtlasTexture" id="a' + i + '"]', 'atlas = ExtResource("1_sheet")', "region = Rect2(" + f.x * s + ", " + f.y * s + ", " + f.w * s + ", " + f.h * s + ")", ""); });
+  lines.push("[resource]", "animations = [" + all.map((t) => {
+    const fr = []; for (let i = t.from; i <= t.to; i++) fr.push('{\n"duration": 1.0,\n"texture": SubResource("a' + i + '")\n}');
+    return '{\n"frames": [' + fr.join(", ") + '],\n"loop": true,\n"name": &"' + String(t.name).replace(/"/g, "") + '",\n"speed": ' + (fps || 12).toFixed(1) + "\n}";
+  }).join(", ") + "]", "");
+  return lines.join("\n");
+}
+// animated GIF from indexed frames sharing one palette (<= 255 colours; index -1 = transparent). delay in ms.
+function gif(frames, pal, delayMs, scale) {
+  const k = Math.max(1, Math.round(scale || 1)), w = frames[0].w * k, h = frames[0].h * k;
+  const hasT = frames.some((f) => f.index.some((v) => v < 0)), n = pal.length + (hasT ? 1 : 0);
+  let bits = 1; while ((1 << bits) < Math.max(2, n)) bits++;
+  const size = 1 << bits, T = pal.length, out = [];
+  const b = (...v) => { for (const x of v) out.push(x & 255); }, w16 = (v) => b(v, v >> 8);
+  b(71, 73, 70, 56, 57, 97); w16(w); w16(h); b(0xf0 | (bits - 1), 0, 0);
+  for (let i = 0; i < size; i++) { const c = pal[i] || [0, 0, 0]; b(c[0], c[1], c[2]); }
+  b(0x21, 0xff, 11); for (const ch of "NETSCAPE2.0") b(ch.charCodeAt(0)); b(3, 1, 0, 0, 0);   // loop forever
+  const cs = Math.round((delayMs || 100) / 10);
+  for (const f of frames) {
+    b(0x21, 0xf9, 4, hasT ? 0x09 : 0x04, cs, cs >> 8, hasT ? T : 0, 0);
+    b(0x2c); w16(0); w16(0); w16(w); w16(h); b(0);
+    const px = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = f.index[((y / k) | 0) * f.w + ((x / k) | 0)]; px[y * w + x] = v < 0 ? T : v; }
+    lzw(px, Math.max(2, bits), out);
+  }
+  b(0x3b);
+  return Uint8Array.from(out);
+}
+function lzw(px, minSize, out) {
+  out.push(minSize);
+  const clear = 1 << minSize, eoi = clear + 1, bytes = [];
+  let size = minSize + 1, next = eoi + 1, dict = new Map(), cur = 0, nbits = 0;
+  const emit = (code) => { cur |= code << nbits; nbits += size; while (nbits >= 8) { bytes.push(cur & 255); cur >>>= 8; nbits -= 8; } };
+  emit(clear);
+  let prefix = px[0];
+  for (let i = 1; i < px.length; i++) {
+    const c = px[i], key = prefix * 4096 + c, hit = dict.get(key);
+    if (hit !== undefined) { prefix = hit; continue; }
+    emit(prefix);
+    if (next < 4096) { dict.set(key, next++); if (next > (1 << size) && size < 12) size++; }
+    else { emit(clear); dict = new Map(); size = minSize + 1; next = eoi + 1; }
+    prefix = c;
+  }
+  emit(prefix); emit(eoi);
+  if (nbits > 0) bytes.push(cur & 255);
+  for (let i = 0; i < bytes.length; i += 255) { const part = bytes.slice(i, i + 255); out.push(part.length, ...part); }
+  out.push(0);
 }
 // the colours a prepared image will use (before dithering): built-in, custom list or k-means
 function resolvePalette(img, P) {
@@ -418,7 +504,7 @@ function sheet(frames, cols, names, imageName) {
 }
 
 module.exports = {
-  PALETTES, LOOKS, DEFAULTS, palette, settings, pixelate, sharedPalette, resolvePalette, upscale, sheet, trimFrames,
+  PALETTES, LOOKS, DEFAULTS, palette, settings, pixelate, pixelateFrames, asepriteJson, godotTres, gif, sharedPalette, resolvePalette, upscale, sheet, trimFrames,
   parsePalette, paletteFromImage, paletteFile, swatch, autoPalette, hex, toHex, oklab, fromOklab,
-  _internal: { downscale, adjust, removeBackground, quantize, removeOrphans, pixelPerfect, outline, matcher, BAYER, targetSize }
+  _internal: { steady, lzw, downscale, adjust, removeBackground, quantize, removeOrphans, pixelPerfect, outline, matcher, BAYER, targetSize }
 };

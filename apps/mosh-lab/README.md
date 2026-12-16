@@ -43,6 +43,20 @@ renders, optionally exports, saves a screenshot and quits (log in `out.png.txt`)
 
 Mediabunny (MPL-2.0, unmodified, video demux/decode/encode/mux through WebCodecs) and gifenc (MIT).
 
-## Not in 1.0
+## New in 2.0
+
+Each layer card has two new parts:
+
+- **Strength over time**: keyframes that multiply the layer's Amount (white line on the timeline). Key here (at the
+  playhead, with Key value), Fade in / Fade out (one second), Clear keys, and **Follow the beat**: reads the clip's sound
+  (Mediabunny AudioSampleSink), and the strength jumps on every hit and falls back between hits (`Mosh.beatKeys`).
+- **Mask** (like Datamosh "Mosh Maps"): where the layer acts. Bright / dark areas (From, To), Centre or Edges oval (Size,
+  Soft edge), Moving areas (Threshold), or a black-and-white **Mosh map picture** (white = mosh). Invert flips it.
+  The mask is taken from the real frame, so a masked area stays clean through the whole mosh.
+
+Vector swap (motion from a second clip) was already in 1.0 (Second clip button, Vector Dream look).
+Headless 2.0 check: add `ML_V2=1` to the self-test (fade + centre mask, then follow the beat when the clip has sound).
+
+## Not in 2.0
 
 AE / Premiere / OBS versions, true bitstream moshing of the file, audio glitching, licence check.

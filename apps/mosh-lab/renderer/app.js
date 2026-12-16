@@ -51,6 +51,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // ---------- opening ----------
 async function openFile(file) {
+  st.levels = null;
   stop();
   status("Opening " + path.basename(file) + "...", "busy");
   try {
@@ -138,9 +139,79 @@ function buildLayers() {
       card.appendChild(f);
       card.appendChild(toggle("Moving only", P.motionOnly, "Only sort pixels that are moving.", (v) => { L.params = { ...L.params, motionOnly: v }; rerender(); }));
     }
+    card.appendChild(strengthBox(L));
+    card.appendChild(maskBox(L));
     card.querySelector("[data-act=remove]").onclick = () => { st.layers.splice(k, 1); st.sel = Math.min(st.sel, st.layers.length - 1); buildLayers(); rerender(); };
     box.appendChild(card);
   });
+}
+// ---------- 2.0: strength over time (keyframes) ----------
+function strengthBox(L) {
+  const box = document.createElement("div"); box.className = "sub";
+  const n = (L.keys || []).length;
+  box.innerHTML = "<div class=subhead data-help='Strength over time: keyframes multiply this layer\'s Amount. The white line on the timeline shows them.'>Strength over time <output>" + (n ? n + " key" + (n > 1 ? "s" : "") : "steady") + "</output></div>" +
+    "<label class=field data-help='Strength for the next key you add at the playhead.'><span>Key value</span><input type=range min=0 max=1 step=0.01><output></output></label>" +
+    "<div class=row><button data-k=add data-help='Add a key at the playhead with the Key value.'>Key here</button><button data-k=fin data-help='Ramp up from nothing over the first second of the layer.'>Fade in</button><button data-k=fout data-help='Ramp down to nothing over the last second of the layer.'>Fade out</button></div>" +
+    "<div class=row><button data-k=beat data-help='Follow the beat: strength jumps on every hit in the clip\'s sound and falls back between hits.'>Follow the beat</button><button data-k=clear data-help='Remove all keys: full strength for the whole layer.'>Clear keys</button></div>";
+  const r = box.querySelector("input"), o = box.querySelector("label output");
+  r.value = L.keyValue == null ? 1 : L.keyValue; o.textContent = Math.round(r.value * 100) + "%";
+  r.oninput = () => { L.keyValue = +r.value; o.textContent = Math.round(r.value * 100) + "%"; };
+  const set = (keys) => { L.keys = keys; buildLayers(); rerender(); };
+  const others = (keep) => (L.keys || []).filter(keep);
+  const sec = Math.max(2, Math.round(st.info ? st.info.fps : 24));
+  box.querySelector("[data-k=add]").onclick = () => set(others((q) => q[0] !== st.frame).concat([[st.frame, L.keyValue == null ? 1 : L.keyValue]]));
+  box.querySelector("[data-k=fin]").onclick = () => set(others((q) => q[0] < L.in || q[0] > L.in + sec).concat([[L.in, 0], [Math.min(L.out, L.in + sec), 1]]));
+  box.querySelector("[data-k=fout]").onclick = () => set(others((q) => q[0] < L.out - sec || q[0] > L.out).concat([[Math.max(L.in, L.out - sec), 1], [L.out, 0]]));
+  box.querySelector("[data-k=clear]").onclick = () => set([]);
+  box.querySelector("[data-k=beat]").onclick = async () => {
+    try {
+      if (!st.levels) { status("Listening to the clip's sound...", "busy"); st.levels = await Video.audioLevels(st.bytes, st.info); }
+      const to = L.out >= frames() ? st.info.frames : L.out;
+      set(Mosh.beatKeys(st.levels, L.in, to));
+      status("Following the beat: " + L.keys.length + " keys from the clip's sound.", "ok");
+    } catch (e) { status("Follow the beat: " + e.message, "err"); }
+  };
+  return box;
+}
+// ---------- 2.0: mosh mask ----------
+function maskBox(L) {
+  const mk = L.mask || { kind: "none" }, box = document.createElement("div"); box.className = "sub";
+  box.innerHTML = "<div class=subhead data-help='Mosh mask: where this layer acts. Everything outside stays clean, like a mosh map.'>Mask</div><select data-help='Where this layer acts.'></select>";
+  const sel = box.querySelector("select");
+  for (const [id, m] of Object.entries(Mosh.MASKS)) sel.add(new Option(m.name, id, false, id === (mk.kind || "none")));
+  const upd = (patch) => { L.mask = { ...mk, ...patch }; buildLayers(); rerender(); };
+  sel.onchange = () => upd({ kind: sel.value });
+  const dial = (key, label, def, helpTxt) => {
+    const f = document.createElement("label"); f.className = "field"; f.dataset.help = helpTxt;
+    f.innerHTML = "<span>" + label + "</span><input type=range min=0 max=1 step=0.01><output></output>";
+    const r = f.querySelector("input"), o = f.querySelector("output"), v = mk[key] == null ? def : mk[key];
+    r.value = v; o.textContent = Math.round(v * 100) + "%";
+    r.oninput = () => { o.textContent = Math.round(r.value * 100) + "%"; };
+    r.onchange = () => upd({ [key]: +r.value });
+    box.appendChild(f);
+  };
+  if (mk.kind === "bright" || mk.kind === "dark") { dial("lo", "From", 0.45, "Brightness where the mask starts."); dial("hi", "To", 0.75, "Brightness where the mask is full."); }
+  if (mk.kind === "centre" || mk.kind === "edges") { dial("size", "Size", 0.35, "Size of the oval."); dial("soft", "Soft edge", 0.15, "How gently the oval fades."); }
+  if (mk.kind === "moving") dial("lo", "Threshold", 0.5, "How much movement counts as moving.");
+  if (mk.kind === "map") {
+    const b = document.createElement("button"); b.textContent = mk.picture ? "Change map (" + (mk.pictureName || "picture") + ")" : "Load map picture";
+    b.dataset.help = "A black-and-white picture: white = mosh, black = clean. It is stretched to the video.";
+    b.onclick = async () => {
+      const f = await ipcRenderer.invoke("dlg:open", { title: "Mosh map picture (white = mosh)", image: true }); if (!f) return;
+      try { upd({ picture: await loadMap(f), pictureName: path.basename(f) }); } catch (e) { status("Could not read that picture: " + e.message, "err"); }
+    };
+    box.appendChild(b);
+  }
+  if (mk.kind && mk.kind !== "none") box.appendChild(toggle("Invert", mk.invert, "Swap where the mask acts and where it stays clean.", (v) => upd({ invert: v })));
+  return box;
+}
+async function loadMap(file) {
+  const bm = await createImageBitmap(new Blob([await ipcRenderer.invoke("fs:read", file)]));
+  const w = Math.min(512, bm.width), h = Math.max(1, Math.round(bm.height * w / bm.width)), c = new OffscreenCanvas(w, h), g = c.getContext("2d");
+  g.drawImage(bm, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, data = new Float32Array(w * h);
+  for (let i = 0; i < data.length; i++) data[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114) / 255;
+  return { w, h, data };
 }
 function toggle(label, on, helpTxt, cb) {
   const l = document.createElement("label"); l.className = "switch"; l.dataset.help = helpTxt;
@@ -206,6 +277,12 @@ function drawTimeline() {
     g.globalAlpha = 1; g.fillStyle = "#000"; g.font = (10 * s) + "px sans-serif";
     if (x1 - x0 > 60 * s) g.fillText(Mosh.EFFECTS[L.fx].name, x0 + 4 * s, y + 9 * s);
     if (k === st.sel) { g.strokeStyle = "#fff"; g.lineWidth = s; g.strokeRect(x0 + 0.5, y + 0.5, Math.max(2 * s, x1 - x0) - 1, (TL.rowH - 4) * s - 1); }
+    if (L.keys && L.keys.length) {   // strength over time
+      const bh = (TL.rowH - 4) * s; g.strokeStyle = "#fff"; g.lineWidth = 1.5 * s; g.beginPath();
+      const stepF = Math.max(1, Math.floor((L.out - L.in) / Math.max(1, (x1 - x0) / s)));
+      for (let f = L.in; f <= L.out; f += stepF) { const x = f / n * w, yy = y + bh - Mosh.envelope(L.keys, f) * bh; f === L.in ? g.moveTo(x, yy) : g.lineTo(x, yy); }
+      g.stroke();
+    }
   });
   tlBase = g.getImageData(0, 0, w, h);
   drawPlayhead();
@@ -346,12 +423,20 @@ addEventListener("drop", (e) => {
 window.__ml = {
   st,
   async selftest(o) {
+    const res0 = {};
     const wait = async () => { while (st.out.length < frames() || st.out.some((x) => !x)) await new Promise((r) => setTimeout(r, 50)); };
     if (o.video) await openFile(o.video);
     if (o.swap) await openSwap(o.swap);
     if (o.look) { st.look = o.look; $("look").value = o.look; applyLook(); }
+    if (o.v2 && st.layers[0]) {   // 2.0 check: fade in on the first layer, centre mask, then follow the beat when there is sound
+      const L = st.layers[0];
+      L.keys = [[L.in, 0], [Math.min(L.out, L.in + 12), 1]];
+      L.mask = { kind: o.v2 === "edges" ? "edges" : "centre", size: 0.3, soft: 0.1 };
+      if (st.info.hasAudio) { try { st.levels = await Video.audioLevels(st.bytes, st.info); L.keys = Mosh.beatKeys(st.levels, L.in, L.out); } catch (e) { res0.beat = e.message; } }
+      buildLayers(); rerender();
+    }
     await wait();
-    const res = { frames: frames(), cuts: st.cuts, layers: st.layers.length, info: st.info };
+    const res = { ...res0, frames: frames(), cuts: st.cuts, layers: st.layers.length, info: st.info, keys: st.layers[0] && st.layers[0].keys ? st.layers[0].keys.length : 0, mask: st.layers[0] && st.layers[0].mask ? st.layers[0].mask.kind : "none" };
     if (o.exportTo) { const r = await doExport(o.exportTo, o.format || "mp4"); res.export = r; }
     seek(o.frame >= 0 ? o.frame : (st.layers[0] ? Math.min(frames() - 1, st.layers[0].in + 12) : 0));
     drawTimeline();

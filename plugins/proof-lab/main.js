@@ -67,7 +67,7 @@ async function start() {
   const st = PP.readState();
   if (!st) return setStatus("Open the document you are working on first.", true);
   if (journal) return setStatus("Continue or discard the unfinished record first.", true);
-  const s = R.createSession({ key, title: st.title, app: TITLE, appVersion: "1.0.0", host: PP.host(), onStep });
+  const s = R.createSession({ key, title: st.title, app: TITLE, appVersion: "2.0.0", host: PP.host(), onStep });
   startedMs = Date.now();
   await recorder.start(s, st);
   run();

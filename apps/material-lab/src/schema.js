@@ -3,8 +3,12 @@
 const CARDS = [
   { id: "source", title: "Photo clean-up", items: [
     { k: "square", kind: "bool", label: "Crop to square", help: "Use the centre square of the photo. Game engines and Pixel Scape expect square textures." },
-    { k: "tile", kind: "num", label: "Make tileable", min: 0, max: 100, unit: "%", help: "Blends the edges so the texture repeats with no seam. 0 = off. Check it in the Tile 2x2 view." },
+    { k: "tile", kind: "num", label: "Make tileable", min: 0, max: 100, unit: "%", help: "Blends the edges so the texture repeats with no seam. 0 = off. Check it in the Tile 3x3 view." },
+    { k: "mix", kind: "num", label: "Break up repeats", min: 0, max: 100, unit: "%", help: "Mixes in a shifted copy through a soft random mask so big features stop lining up in a grid when tiled. Best on stone, soil, sand and bark; it can break the lines of bricks and tiles. Needs Make tileable on." },
+    { k: "seed", kind: "num", label: "Repeat pattern", min: 1, max: 99, help: "A different random mask for Break up repeats. Try a few until no feature stands out." },
     { k: "delight", kind: "num", label: "Remove lighting", min: 0, max: 100, unit: "%", help: "Flattens shadows and bright patches from the photo's lighting out of the colour map." },
+    { k: "glare", kind: "num", label: "Remove shine", min: 0, max: 100, unit: "%", help: "Pulls down shiny hotspots and glare from a flash or the sun, so shine comes from the roughness map instead." },
+    { k: "even", kind: "num", label: "Even out colour", min: 0, max: 100, unit: "%", help: "Removes big colour blotches (damp patches, tint drift) that make a texture look repetitive when tiled." },
     { k: "bright", kind: "num", label: "Brightness", min: -100, max: 100, help: "Lifts or darkens the colour map." },
     { k: "sat", kind: "num", label: "Saturation", min: -100, max: 100, help: "More or less colour in the colour map." }] },
   { id: "height", title: "Height", note: "Height is guessed from brightness. If gaps or mortar look raised on the sphere, turn on Invert.", items: [
@@ -28,6 +32,9 @@ const CARDS = [
     { k: "threshold", kind: "num", label: "Threshold", min: 0, max: 100, help: "Where the metal mask starts (not used for Off and Flat)." }] },
   { id: "ao", title: "Ambient occlusion", items: [
     { k: "radius", kind: "num", label: "Radius", min: 2, max: 40, help: "How wide the soft shadow in cracks and corners spreads." },
-    { k: "strength", kind: "num", label: "Strength", min: 0, max: 100, unit: "%", help: "How dark the cracks get." }] }
+    { k: "strength", kind: "num", label: "Strength", min: 0, max: 100, unit: "%", help: "How dark the cracks get." }] },
+  { id: "curv", title: "Curvature", note: "Edges light, cavities dark. Use it as a mask for edge wear and dirt.", items: [
+    { k: "radius", kind: "num", label: "Radius", min: 2, max: 40, help: "How wide an edge or cavity counts. Small = fine chips, large = whole brick edges." },
+    { k: "strength", kind: "num", label: "Strength", min: 0, max: 100, unit: "%", help: "How far edges and cavities move away from middle grey." }] }
 ];
 module.exports = { CARDS };

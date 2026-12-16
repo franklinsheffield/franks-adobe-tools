@@ -252,7 +252,64 @@ const EFFECTS = {
 };
 const MOTION_FX = new Set(["melt", "bloom", "drift", "swap"]);
 
-// A render plan: layers = [{ fx, in, out, params, seed }]. Motion effects (one active at a time, last wins) rebuild the
+// ---------- 2.0: keyframes and mosh masks ----------
+// keys: [[frame, value 0..1], ...] (any order). Linear between keys, flat before the first / after the last.
+// No keys = 1 (full strength). Multiplies the layer's Amount.
+function envelope(keys, i) {
+  if (!keys || !keys.length) return 1;
+  const k = keys.slice().sort((a, b) => a[0] - b[0]);
+  if (i <= k[0][0]) return clamp(k[0][1], 0, 1);
+  for (let j = 1; j < k.length; j++) if (i <= k[j][0]) { const a = k[j - 1], b = k[j], t = (i - a[0]) / Math.max(1e-9, b[0] - a[0]); return clamp(a[1] + (b[1] - a[1]) * t, 0, 1); }
+  return clamp(k[k.length - 1][1], 0, 1);
+}
+// Mosh mask (like Datamosh "Mosh Maps"): where the layer acts, 0..1 per pixel, from the REAL frame.
+//   bright / dark: by brightness (from..to);  centre: an oval in the middle (size, soft);  moving: where motion is;
+//   map: a greyscale picture the user loads ({ w, h, data: Float32Array 0..1 }), stretched to the frame.
+// invert flips it. Returns null when the layer has no mask.
+const MASKS = {
+  none:   { name: "Everywhere" },
+  bright: { name: "Bright areas" },
+  dark:   { name: "Dark areas" },
+  centre: { name: "Centre (keep edges clean)" },
+  edges:  { name: "Edges (keep centre clean)" },
+  moving: { name: "Moving areas" },
+  map:    { name: "Mosh map picture" },
+};
+function smooth01(a, b, v) { if (b <= a) return v >= a ? 1 : 0; const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+function maskFor(mk, f, field) {
+  if (!mk || !mk.kind || mk.kind === "none") return null;
+  const { w, h, data: d } = f, m = new Float32Array(w * h);
+  const lo = mk.lo == null ? 0.45 : mk.lo, hi = mk.hi == null ? 0.75 : mk.hi;
+  if (mk.kind === "bright" || mk.kind === "dark") {
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) { const l = (d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114) / 255, v = smooth01(lo, Math.max(lo + 0.02, hi), l); m[i] = mk.kind === "bright" ? v : 1 - v; }
+  } else if (mk.kind === "centre" || mk.kind === "edges") {
+    const r = mk.size == null ? 0.35 : mk.size, soft = Math.max(0.02, mk.soft == null ? 0.15 : mk.soft);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = (x / w - 0.5) / 0.5, dy = (y / h - 0.5) / 0.5, dd = Math.sqrt(dx * dx + dy * dy), v = 1 - smooth01(r * 2, r * 2 + soft * 2, dd);
+      m[y * w + x] = mk.kind === "centre" ? v : 1 - v;
+    }
+  } else if (mk.kind === "moving") {
+    if (!field) return null;
+    const t = mk.lo == null ? 0.5 : mk.lo * 4;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = Math.min(field.bh - 1, Math.floor(y / field.block)) * field.bw + Math.min(field.bw - 1, Math.floor(x / field.block));
+      m[y * w + x] = smooth01(t, t + 1.5, Math.abs(field.mx[k]) + Math.abs(field.my[k]));
+    }
+  } else if (mk.kind === "map") {
+    const p = mk.picture; if (!p || !p.data) return null;
+    for (let y = 0; y < h; y++) { const sy = Math.min(p.h - 1, Math.floor(y * p.h / h)); for (let x = 0; x < w; x++) m[y * w + x] = p.data[sy * p.w + Math.min(p.w - 1, Math.floor(x * p.w / w))]; }
+  } else return null;
+  if (mk.invert) for (let i = 0; i < m.length; i++) m[i] = 1 - m[i];
+  return m;
+}
+// dst = base + (dst - base) * m * k   (per pixel, in place)
+function blendMasked(dst, base, m, k) {
+  const o = dst.data, b = base.data;
+  for (let i = 0, p = 0; p < o.length; i++, p += 4) { const t = (m ? m[i] : 1) * k; if (t >= 1) continue; for (let c = 0; c < 3; c++) o[p + c] = b[p + c] + (o[p + c] - b[p + c]) * t; }
+  return dst;
+}
+
+// A render plan: layers = [{ fx, in, out, params, seed, keys?, mask? }]. Motion effects (one active at a time, last wins) rebuild the
 // frame from the previous output; glitch effects run after, in order.
 function createMosher(plan) {
   // plan.scale: render size / full size (preview proxies), so block sizes look the same at any size
@@ -276,7 +333,7 @@ function createMosher(plan) {
     let out;
     let field = null;
     if (mo && prevOut) {
-      const P = mo.params, k = P.amount;
+      const P = mo.params, k = P.amount * envelope(mo.keys, i);
       if (mo.fx === "swap" && extra && extra.swapA && extra.swapPrevA) field = motion(extra.swapPrevA, extra.swapA, P.block);
       else if (i === mo.in && mo.fx === "melt") field = zeroField(frame, P.block);   // dropped keyframe: hold the old picture
       else field = motion(prevA, a, P.block);
@@ -287,17 +344,24 @@ function createMosher(plan) {
       if (mo.fx === "drift") { acc = acc && acc.bw === field.bw && acc.bh === field.bh ? addField(acc, field, P.decay) : field; field = acc; } else acc = null;
       const pred = compensate(prevOut, field, P.smooth);
       if (P.residual > 0 && mo.fx !== "swap") addResidual(pred, frame, compensate(prevReal, field, P.smooth), P.residual);
-      out = k >= 1 ? pred : mixInto(copy(frame), pred, k);
+      const m = maskFor(mo.mask, frame, field);
+      out = m ? blendMasked(pred, frame, m, k) : k >= 1 ? pred : mixInto(copy(frame), pred, k);
     } else {
       frozen = null; acc = null;
       out = copy(frame);
     }
     for (const l of active) {
       if (MOTION_FX.has(l.fx)) continue;
+      const env = envelope(l.keys, i);
+      if (env <= 0) continue;
       const lr = rng((l.seed || 0) * 31 + seed * 7919 + i * 104729);
-      if (l.fx === "rot") blockRot(out, prevOut, l.params, lr);
-      else if (l.fx === "tear") tear(out, l.params, lr);
-      else if (l.fx === "sort") pixelSort(out, l.params, field || (prevA ? motion(prevA, a, 16) : null));
+      const P = env < 1 ? { ...l.params, amount: l.params.amount * env } : l.params;
+      const m = l.mask && l.mask.kind && l.mask.kind !== "none" ? maskFor(l.mask, frame, field || (prevA ? motion(prevA, a, 16) : null)) : null;
+      const before = m ? copy(out) : null;
+      if (l.fx === "rot") blockRot(out, prevOut, P, lr);
+      else if (l.fx === "tear") tear(out, P, lr);
+      else if (l.fx === "sort") pixelSort(out, P, field || (prevA ? motion(prevA, a, 16) : null));
+      if (m) blendMasked(out, before, m, 1);
     }
     prevReal = frame; prevA = a; prevOut = out; prevIndex = i;
     return out;
@@ -336,7 +400,23 @@ function lookLayers(look, frames, cuts, opts) {
   return out;
 }
 
+// ---------- 2.0: follow the beat ----------
+// level: loudness per video frame (0..1). Returns keys that jump up on each beat and fall back, between floor and 1.
+function beatKeys(level, from, to, o) {
+  o = o || {};
+  const floor = o.floor == null ? 0.15 : o.floor, fall = o.fall == null ? 0.82 : o.fall, keys = [];
+  let avg = 0, env = 0;
+  for (let i = from; i < to && i < level.length; i++) {
+    const v = level[i] || 0, rise = Math.max(0, v - avg);
+    avg = avg * 0.9 + v * 0.1;
+    env = Math.max(env * fall, Math.min(1, rise * (o.gain || 4)));
+    keys.push([i, Math.round((floor + (1 - floor) * env) * 1000) / 1000]);
+  }
+  return keys;
+}
+
 module.exports = {
+  envelope, maskFor, blendMasked, beatKeys, MASKS,
   EFFECTS, LOOKS, MOTION_FX, createMosher, lookLayers, findCuts, cutScore, analyse, motion, compensate, zeroField,
   blockRot, tear, pixelSort, rng, blank, copy
 };

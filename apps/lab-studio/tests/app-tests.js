@@ -196,6 +196,26 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     assert.deepStrictEqual(a.palette.slice(0, pal.length), pal); assert.deepStrictEqual(b.palette.slice(0, pal.length), pal);
   });
 
+  await t("pixel 2.0: Steady colours cuts frame-to-frame flicker on a noisy clip", () => {
+    const base = art(96, 64), frames = [];
+    for (let k = 0; k < 6; k++) { const f = { w: base.w, h: base.h, c: 4, data: Uint8Array.from(base.data) }; for (let i = 0; i < f.data.length; i += 4) for (let c = 0; c < 3; c++) f.data[i + c] = Math.max(0, Math.min(255, f.data[i + c] + ((i * 31 + k * 17 + c * 7) % 13) - 6)); frames.push(f); }
+    const changes = (res) => { let n = 0; for (let k = 1; k < res.length; k++) for (let i = 0; i < res[k].index.length; i++) if (res[k].index[i] !== res[k - 1].index[i]) n++; return n; };
+    const P0 = Object.assign({}, Pixel.DEFAULTS, { width: 48, palette: "sweetie16", steady: 0, orphans: false }), P1 = Object.assign({}, P0, { steady: 80 });
+    const a = changes(Pixel.pixelateFrames(frames, P0)), b = changes(Pixel.pixelateFrames(frames, P1));
+    assert.ok(b < a * 0.6, "steady " + b + " vs plain " + a);
+  });
+  await t("pixel 2.0: animated GIF round-trips, Aseprite JSON has tags, Godot .tres lists every frame", () => {
+    const frames = [art(64, 48), art(64, 48), art(64, 48)], P = Object.assign({}, Pixel.DEFAULTS, { width: 24, palette: "pico8" });
+    const res = Pixel.pixelateFrames(frames, P), g = Pixel.gif(res, res[0].palette, 125, 2);
+    assert.strictEqual(String.fromCharCode(...g.slice(0, 6)), "GIF89a"); assert.strictEqual(g[g.length - 1], 0x3b);
+    assert.strictEqual(g[6] | (g[7] << 8), res[0].w * 2);
+    const sh = Pixel.sheet(res, 3, ["a", "b", "c"], "s.png"), tags = [{ name: "walk", from: 0, to: 2 }];
+    const ase = Pixel.asepriteJson(sh.json, tags, 8, 2);
+    assert.strictEqual(ase.frames.length, 3); assert.strictEqual(ase.frames[0].duration, 125); assert.deepStrictEqual(ase.meta.frameTags[0], { name: "walk", from: 0, to: 2, direction: "forward" });
+    const tres = Pixel.godotTres(sh.json, tags, 8, "s.png", 2);
+    assert.ok(/type="SpriteFrames"/.test(tres) && (tres.match(/AtlasTexture/g) || []).length === 3 && /&"walk"/.test(tres) && /speed": 8.0/.test(tres));
+  });
+
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");
   process.exit(failed ? 1 : 0);
 })();

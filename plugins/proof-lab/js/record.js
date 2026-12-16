@@ -65,7 +65,9 @@
 
   // ---------- recording ----------
   function genesis(publicKey, startedAt) { return SHA.sha256hex(FORMAT + "|" + publicKey + "|" + startedAt); }
-  function stepCore(s) { return { i: s.i, t: s.t, kind: s.kind, name: s.name, layers: s.layers, w: s.w, h: s.h, snap: s.snap, snapHash: s.snapHash, prev: s.prev }; }
+  // hist (2.0): the host's history position, when it has one (Photoshop). Optional: canon() drops undefined,
+  // so 1.0 records hash exactly as before.
+  function stepCore(s) { return { i: s.i, t: s.t, kind: s.kind, name: s.name, layers: s.layers, w: s.w, h: s.h, hist: s.hist, back: s.back, snap: s.snap, snapHash: s.snapHash, prev: s.prev }; }
   function stepHash(s) { return SHA.sha256hex(canon(stepCore(s))); }
   function signedText(m) { return FORMAT + "|" + m.chainHead + "|" + (m.final ? m.final.hash : "") + "|" + (m.title || ""); }
   function snapName(i, type) { return "snaps/" + String(i).padStart(5, "0") + (type === "image/webp" ? ".webp" : type === "image/jpeg" ? ".jpg" : ".png"); }
@@ -99,6 +101,8 @@
       info = info || {};
       const s = { i: m.steps.length, t: now().toISOString(), kind, name: String(info.name || kind).slice(0, 120),
         layers: info.layers | 0, w: info.w | 0, h: info.h | 0, prev: m.chainHead };
+      if (info.hist != null && isFinite(info.hist)) s.hist = info.hist | 0;
+      if (info.back > 0) s.back = info.back | 0;   // undo moves the host saw since the step before (between snapshots)
       if (snap) {
         s.snapHash = SHA.sha256hex(snap.bytes);
         s.snap = snapName(s.i, snap.type);
@@ -198,11 +202,35 @@
     const work = steps.filter((s) => s.kind === "step");
     return {
       steps: work.length, snapshots: steps.filter((s) => s.snap).length, activeSeconds: Math.round(active), sessions, pauses, maxLayers,
+      process: processStats(m),
       first: steps.length ? steps[0].t : m.startedAt, last: m.final ? m.final.t : steps.length ? steps[steps.length - 1].t : m.startedAt,
     };
   }
+  // ---------- process stats (2.0) ----------
+  // What an AI "speed art" fake tends to lack: undos, erasing, layer work and tool changes. Counted from step
+  // names and the history position; a folder-watch record (no history) reports undos as null.
+  const ERASE = /eras|^clear|cut pixels|delete selection|content-aware fill|^delete$/i;
+  const PAINT = /brush|pencil|smudge|clone stamp|healing|paint bucket|gradient|dodge|burn|sponge|blur tool|sharpen tool|history brush|^stroke/i;
+  function processStats(m) {
+    const steps = (m.steps || []).filter((s) => s.kind === "step");
+    let undos = 0, erases = 0, paint = 0, layerAdds = 0, layerRemoves = 0, hasHist = false, prevHist = null, prevLayers = null;
+    const tools = new Set();
+    steps.forEach((s) => {
+      if (s.back > 0) { hasHist = true; undos += s.back; }
+      else if (s.hist != null) { hasHist = true; if (prevHist != null && s.hist < prevHist) undos++; }
+      if (s.hist != null) { hasHist = true; prevHist = s.hist; }
+      if (/^(undo|step backward)/i.test(s.name)) undos++;
+      if (ERASE.test(s.name)) erases++;
+      if (PAINT.test(s.name)) paint++;
+      if (prevLayers != null && s.layers) { if (s.layers > prevLayers) layerAdds += s.layers - prevLayers; else if (s.layers < prevLayers) layerRemoves += prevLayers - s.layers; }
+      if (s.layers) prevLayers = s.layers;
+      const tool = String(s.name).replace(/^Saved .*/, "Save").trim();
+      if (tool) tools.add(tool);
+    });
+    return { undos: hasHist || undos ? undos : null, erases, paint, layerAdds, layerRemoves, layerChanges: layerAdds + layerRemoves, tools: tools.size };
+  }
   function fmtDuration(s) { const h = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60); return h ? h + " h " + mm + " min" : mm + " min"; }
 
-  const api = { FORMAT, LIMITS, IDLE_GAP_S, createSession, verify, stats, newKey, seedFrom, artistId, canon, b64, unb64, fmtDuration, stepHash };
+  const api = { FORMAT, LIMITS, IDLE_GAP_S, createSession, verify, stats, processStats, newKey, seedFrom, artistId, canon, b64, unb64, fmtDuration, stepHash };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ProofRecord = api;
 })(typeof self !== "undefined" ? self : this);

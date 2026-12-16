@@ -15,11 +15,15 @@ function countLayers(list) { let n = 0; for (const L of Array.from(list || [])) 
 function readState() {
   const d = doc();
   if (!d) return null;
-  let name = "Edit", count = 0, layers = 0;
-  try { const hs = d.activeHistoryState; name = hs ? hs.name : name; count = d.historyStates ? d.historyStates.length : 0; } catch (e) { /* ignore */ }
+  let name = "Edit", count = 0, layers = 0, hist = null;
+  try {
+    const hs = d.activeHistoryState; name = hs ? hs.name : name;
+    const list = d.historyStates ? Array.from(d.historyStates) : []; count = list.length;
+    if (hs) { const k = list.findIndex((x) => x.id === hs.id); if (k >= 0) hist = k; }   // position goes down on undo
+  } catch (e) { /* ignore */ }
   try { layers = countLayers(d.layers); } catch (e) { /* ignore */ }
   const w = Math.round(+d.width || 0), h = Math.round(+d.height || 0);
-  return { docId: d.id, key: count + "|" + name + "|" + layers, name, layers, w, h, title: String(d.title || d.name || "Untitled").replace(/\.[^.]+$/, "") };
+  return { docId: d.id, key: count + "|" + (hist == null ? "" : hist) + "|" + name + "|" + layers, name, layers, w, h, hist, title: String(d.title || d.name || "Untitled").replace(/\.[^.]+$/, "") };
 }
 
 // composite snapshot, longest side <= maxPx, as PNG
