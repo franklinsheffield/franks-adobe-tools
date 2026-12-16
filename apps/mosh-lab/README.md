@@ -1,4 +1,4 @@
-# Mosh Lab (ML-12)
+# Mosh Lab (MO-15)
 
 Datamosh and glitch video as a standalone Mac + Windows app. No After Effects, no command line.
 Spec (gate 1): https://claude.ai/artifact/MaeLs6ustynM3RTe7fUCyJ

@@ -1,4 +1,4 @@
-/* Mosh Lab (ML-12): Hardware Console style. Black, thin white strokes, light-blue press glow, Mosh Red accent. */
+/* Mosh Lab (MO-15): Hardware Console style. Black, thin white strokes, light-blue press glow, Mosh Red accent. */
 :root {
   --ink: #000; --stroke: rgba(255, 255, 255, 0.85); --soft: rgba(255, 255, 255, 0.35); --faint: rgba(255, 255, 255, 0.12);
   --select: #8fd8ff; --accent: #ff2a55; --busy: #ffb020; --err: #ff7a6b;
