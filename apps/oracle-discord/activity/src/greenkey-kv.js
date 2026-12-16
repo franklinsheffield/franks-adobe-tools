@@ -1,6 +1,6 @@
 // The Green Key's server side (greenkey.js), shared by the Worker (/api/gkey) and the Gateway listener (gateway.mjs).
 // KV "gkey:<id>" = { door, read, make, play } (when each step was found); KV "half:<id>" = { at } once the word is spoken.
-import { STEPS, MIN_LEVEL, letterFor, wordFor, canonKey, greenToday } from "./greenkey.js";
+import { STEPS, MIN_LEVEL, letterFor, wordFor, canonKey, greenToday, nextStep, lanternFor, LANTERN_COST } from "./greenkey.js";
 import { levelOf } from "./levels.js";
 
 const keyOf = (env) => env.ORACLE_KEY || env.WALLET_KEY || "";
@@ -22,7 +22,24 @@ export async function gkeyState(env, userId) {
   if (level >= MIN_LEVEL && !st.play && peopleWins(p) > 0) { await gkeyMark(env, userId, "play"); st = { ...st, play: Date.now() }; }
   const half = await env.PROFILES.get("half:" + userId, "json"), letters = {};
   if (keyOf(env)) for (const s of STEPS) if (st[s.id]) letters[s.id] = await letterFor(keyOf(env), userId, s.id);
-  return { steps: st, letters, half: !!(half && half.at), level };
+  const litAt = (await env.PROFILES.get("gkey-lit:" + userId, "json")) || {}, lit = {};
+  for (const s of STEPS) if (litAt[s.id]) lit[s.id] = lanternFor(s.id, userId);
+  return { steps: st, letters, lit, half: !!(half && half.at), level };
+}
+/** The Lantern: 💎 LANTERN_COST from the saved progress (the client saves first, then takes the returned progress,
+ *  like a pass), lights the next unfound step. A step already lit costs nothing. KV "gkey-lit:<id>" = { step: at }. */
+export async function gkeyLantern(env, userId, now = Date.now()) {
+  const key = "progress:" + userId, p = await env.PROFILES.get(key, "json");
+  if (!p || p.v !== 1) return { ok: false, status: 401, error: "Sign in first." };
+  if (levelFor(env, userId, p) < MIN_LEVEL) return { ok: false, status: 403, error: "Not yet." };
+  const s = await gkeyState(env, userId), step = nextStep(s.steps);
+  if (s.half || !step) return { ok: false, status: 409, error: "Nothing left to light. Speak the word." };
+  if (s.lit[step]) return { ok: true, fresh: false, step, where: s.lit[step] };
+  if ((p.essence || 0) < LANTERN_COST) return { ok: false, status: 402, error: `A Lantern costs 💎 ${LANTERN_COST}. You have 💎 ${p.essence || 0}.` };
+  p.essence -= LANTERN_COST; await env.PROFILES.put(key, JSON.stringify(p));
+  const lk = "gkey-lit:" + userId, litAt = (await env.PROFILES.get(lk, "json")) || {};
+  litAt[step] = now; await env.PROFILES.put(lk, JSON.stringify(litAt));
+  return { ok: true, fresh: true, step, where: lanternFor(step, userId), progress: p };
 }
 /** Step 1, claimed by the Chamber: level 4+, and today is the member's green day (UTC, checked here too). */
 export async function gkeyDoor(env, userId, now = new Date()) {

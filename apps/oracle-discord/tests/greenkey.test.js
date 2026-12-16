@@ -81,3 +81,19 @@ test("Gateway: a thought in Machine Mind and a post in #showcase mark steps; a D
   assert.ok(await kv.get("half:" + ID, "json")); assert.match(sent.at(-1)[1].content, /Green/);
   assert.equal(await gw.greenKey({ id: "d2", author: { id: ID }, channel_id: "dm", content: "hello oracle" }), false, "other DMs go on to the gifts reader");
 });
+
+test("lantern: 💎 50 from saved progress, lights the next unfound step once, says where (never a letter)", async () => {
+  const { gkeyLantern } = await import("../activity/src/greenkey-kv.js");
+  const { lanternFor, nextStep, LANTERN_COST } = await import("../activity/src/greenkey.js");
+  const kv = kvMock({ ["progress:" + ID]: { v: 1, xp: 2400, essence: 70 }, ["gkey:" + ID]: { door: 1 } }), env = { PROFILES: kv, ORACLE_KEY: KEY };
+  assert.equal(nextStep({ door: 1 }), "read"); assert.equal(LANTERN_COST, 50);
+  let r = await gkeyLantern(env, ID); assert.equal(r.ok, true); assert.equal(r.fresh, true); assert.equal(r.step, "read");
+  assert.equal(r.progress.essence, 20); assert.equal((await kv.get("progress:" + ID, "json")).essence, 20);
+  r = await gkeyLantern(env, ID); assert.equal(r.fresh, false, "a lit step is free"); assert.equal((await kv.get("progress:" + ID, "json")).essence, 20);
+  await gkeyMark(env, ID, "read");
+  r = await gkeyLantern(env, ID); assert.equal(r.status, 402, "too poor for the next one");
+  const s = await gkeyState(env, ID); assert.equal(s.lit.read, lanternFor("read", ID));
+  const word = await wordFor(KEY, ID); for (const st of STEPS) assert.ok(!lanternFor(st.id, ID).includes(word));
+  assert.match(greenKeyHtml({ steps: { door: 1, read: 1 }, letters: {}, lit: {} }, esc), /gk-lantern/);
+  assert.equal((await gkeyLantern({ PROFILES: kvMock({ ["progress:" + ID]: { v: 1, xp: 100, essence: 500 } }), ORACLE_KEY: KEY }, ID)).status, 403);
+});
