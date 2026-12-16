@@ -31,7 +31,7 @@ test("only the board games (and their hub) are rooms of the twins", () => {
 
 test("the two rooms are skinned as a pair; the Battle Grounds is ranked, the Board Room casual", () => {
   const b = boardHtml(esc, "board"), k = boardHtml(esc, "battle");
-  assert.match(b, /THE BOARD ROOM/); assert.match(b, /Ilsa Morrow/); assert.match(b, /Casual/); assert.doesNotMatch(b, /ARCADE/);
+  assert.match(b, /THE BOARD ROOM/); assert.match(b, /Ilsa Morrow/); assert.match(b, /Casual/); assert.match(b, /data-arcade/, "casual Board Room: the Arcade door is next door (2026-12-16)");
   assert.match(k, /THE BOARD ROOM · ⚔️ RANKED/); assert.match(k, /Kael Morrow/); assert.match(k, /Ranked/); assert.doesNotMatch(k, /ARCADE/);
   assert.match(boardHtml(esc, "board", true), /RANKED/, "the switch, not the channel, picks the sign");
   assert.doesNotMatch(boardHtml(esc, "battle", false), /RANKED/);

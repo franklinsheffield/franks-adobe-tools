@@ -62,6 +62,7 @@ test("every room's own sounds follow the Sound FX switch and volume", () => {
   for (const u of files) {
     const t = readFileSync(u, "utf8"), name = u.pathname.split("/src/").pop();
     if (["voice-sfx.js", "chamber-sfx.js"].includes(name)) continue; // the Oracle's voice; the Sound FX output itself
+    if (name === "arcade/pages/arcade-kit.js") { assert.match(t, /"oracle-sfx"/); assert.match(t, /connect\(fxOut\(actx\)\)/); continue; } // an Arcade page (no bundle): its own fxOut reads the same Sound FX setting
     assert.doesNotMatch(t, /\.destination\b/, `${name} connects past the Sound FX volume`);
     if (/new \(?(AC|window\.AudioContext)/.test(t)) assert.match(t, /fxOut\(/, `${name} makes sound without fxOut`);
   }

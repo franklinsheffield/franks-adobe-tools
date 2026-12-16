@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Sigil Snap · The Arcade · Science is Magic</title>
+<style>
+html,body{margin:0;height:100%;background:#07050f;color:#F4F1FF;font:15px/1.45 "Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#wrap{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+#stage{display:block;border-radius:14px;box-shadow:0 0 0 1px #3A2766,0 0 40px #22E5FF22;touch-action:none;cursor:crosshair}
+#hud{position:absolute;top:10px;left:50%;transform:translateX(-50%);font:700 15px Cinzel,Georgia,serif;letter-spacing:.06em;color:#F2B63C;text-shadow:0 0 8px #F2B63C88;pointer-events:none;white-space:nowrap}
+#mute{position:absolute;top:8px;right:10px;background:#140d2ccc;border:1px solid #3A2766;color:#F4F1FF;border-radius:999px;width:36px;height:36px;font-size:16px;cursor:pointer}
+#card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,86vw);padding:20px 20px 16px;border-radius:16px;background:#140d2cee;border:1px solid #E2B04A99;box-shadow:0 10px 40px #000a,0 0 30px #FF3DB822;text-align:center}
+#card h1{margin:0 0 4px;font:700 26px Cinzel,Georgia,serif;letter-spacing:.04em;color:#22E5FF;text-shadow:0 0 14px #22E5FF66}
+#card .tag{margin:0 0 10px;color:#A79CC9;font-style:italic}
+#card ul{text-align:left;margin:0 0 12px;padding-left:18px;color:#E8E2FF;font-size:14px}#card li{margin:3px 0}
+#card .score{margin:4px 0;font:700 44px Cinzel,Georgia,serif;color:#F2B63C;text-shadow:0 0 16px #F2B63C77}
+#card .best{margin:0 0 12px;color:#F4F1FF}
+#card button{font:700 16px Cinzel,Georgia,serif;letter-spacing:.06em;padding:10px 26px;border-radius:999px;border:1px solid #22E5FF;background:linear-gradient(#22E5FF22,#22E5FF0a);color:#F4F1FF;cursor:pointer}
+#card button:focus-visible,#mute:focus-visible{outline:2px solid #FF3DB8;outline-offset:2px}
+#card .hint{margin:8px 0 0;font-size:12px;color:#A79CC9}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="stage" width="360" height="640" aria-label="Sigil Snap game"></canvas><div id="hud" aria-live="off"></div>
+<button id="mute" type="button">🔊</button><div id="card" role="dialog" aria-live="polite"></div></div>
+<script src="arcade-kit.js"></script>
+<script>
+// ✴️ Sigil Snap (Arcade game 2, 2026-12-16): four lanes, one for each of four House sigils, fall toward the ward line.
+// Snap a lane as its sigil crosses the line; the closer, the more it pays, and a streak multiplies it. Cursed sigils
+// (magenta, cracked) must be left alone: let them pass. Miss a sigil or snap a curse and a ward breaks; three wards.
+(function () {
+  const { W, H, PAL, sky, drawSky } = ArcadeKit, LINE = 540, LANES = 4, LW = W / LANES;
+  const COL = ["#E8A23B", "#8FB8FF", "#C3A6FF", "#7CF0C8"], KEYS = [["d", "arrowleft"], ["f", "arrowdown"], ["j", "arrowup"], ["k", "arrowright"]];
+  const stars = sky(60, 23);
+  ArcadeKit.run({
+    id: "sigil-snap", title: "Sigil Snap", tagline: "Catch each sigil on the ward line.",
+    how: ["Tap a lane (or press D F J K, or the arrow keys) as its sigil crosses the line.", "Dead on the line pays most. A streak multiplies every catch.", "Cracked magenta sigils are curses: let them pass.", "Miss a sigil or snap a curse and a ward breaks. Three wards."],
+    init(api) { return { r: api.rng(api.seed), notes: [], beat: 0.9, next: 0.6, v: 190, time: 0, pts: 0, streak: 0, wards: 3, flash: [0, 0, 0, 0], pops: [], snaps: 0, best: 0, deadT: -1 }; },
+    update(s, dt, inp, api) {
+      if (s.deadT >= 0) { s.deadT += dt; if (s.deadT > 0.8) api.end(); return; }
+      s.time += dt; s.v = Math.min(430, 190 + s.time * 3.2); s.beat = Math.max(0.3, 0.9 - s.time * 0.009);
+      s.next -= dt;
+      if (s.next <= 0) {
+        s.next = s.beat * (s.r() < 0.2 ? 0.5 : 1);
+        const lane = Math.floor(s.r() * LANES), curse = s.time > 12 && s.r() < Math.min(0.22, 0.08 + s.time * 0.002);
+        s.notes.push({ lane, y: -30, curse });
+        if (!curse && s.time > 20 && s.r() < 0.18) s.notes.push({ lane: (lane + 1 + Math.floor(s.r() * 3)) % LANES, y: -30, curse: false }); // a chord
+      }
+      for (const n of s.notes) n.y += s.v * dt;
+      // Snaps: a tap in a lane (anywhere below the top quarter) or its key.
+      const hit = new Set();
+      if (inp.tapped && inp.y > H * 0.25) hit.add(Math.max(0, Math.min(LANES - 1, Math.floor(inp.x / LW))));
+      KEYS.forEach((ks, i) => { if (ks.some((k) => inp.pressed.has(k))) hit.add(i); });
+      for (const lane of hit) {
+        s.flash[lane] = 1; s.snaps++;
+        const cand = s.notes.filter((n) => n.lane === lane && !n.done && Math.abs(n.y - LINE) < 48).sort((a, b) => Math.abs(a.y - LINE) - Math.abs(b.y - LINE))[0];
+        if (!cand) { s.streak = 0; api.SFX.tick(); continue; } // a snap at nothing only breaks the streak
+        cand.done = true;
+        if (cand.curse) { breakWard(s, api, lane, "Cursed!"); continue; }
+        const off = Math.abs(cand.y - LINE), grade = off < 12 ? 3 : off < 26 ? 2 : 1;
+        s.streak++; s.best = Math.max(s.best, s.streak);
+        const mult = Math.min(8, 1 + Math.floor(s.streak / 8)), gain = [0, 20, 50, 100][grade] * mult; s.pts += gain;
+        s.pops.push({ x: lane * LW + LW / 2, y: LINE - 30, txt: (grade === 3 ? "Perfect " : grade === 2 ? "Good " : "") + "+" + gain, c: grade === 3 ? PAL.gold : PAL.star, l: 0.7 });
+        grade === 3 ? api.SFX.good() : api.SFX.pick();
+      }
+      for (const n of s.notes) if (!n.done && n.y > LINE + 40) { n.done = true; if (n.curse) { s.pts += 25; s.pops.push({ x: n.lane * LW + LW / 2, y: LINE - 30, txt: "Curse passed +25", c: PAL.cyan, l: 0.7 }); } else breakWard(s, api, n.lane, "Missed"); }
+      s.notes = s.notes.filter((n) => !n.done);
+      s.flash = s.flash.map((f) => Math.max(0, f - dt * 5));
+      for (const p of s.pops) { p.y -= 40 * dt; p.l -= dt; } s.pops = s.pops.filter((p) => p.l > 0);
+    },
+    draw(c, s, api) {
+      drawSky(c, stars, 1 / 60, api.t);
+      for (let i = 0; i < LANES; i++) {
+        const x = i * LW, g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "transparent"); g.addColorStop(1, COL[i] + "22");
+        c.fillStyle = g; c.fillRect(x + 3, 0, LW - 6, H);
+        if (s.flash[i]) { c.fillStyle = COL[i]; c.globalAlpha = s.flash[i] * 0.35; c.fillRect(x + 3, LINE - 60, LW - 6, 120); c.globalAlpha = 1; }
+        c.strokeStyle = "#3A2766"; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke();
+        // the lane's socket on the ward line
+        c.strokeStyle = COL[i]; c.lineWidth = 2; c.globalAlpha = 0.8; c.beginPath(); c.arc(x + LW / 2, LINE, 22, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+        c.fillStyle = PAL.dim; c.font = "600 12px system-ui, sans-serif"; c.textAlign = "center"; c.fillText(KEYS[i][0].toUpperCase(), x + LW / 2, LINE + 44);
+      }
+      api.glow(c, PAL.gold, 12); c.strokeStyle = PAL.gold; c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, LINE); c.lineTo(W, LINE); c.stroke(); c.shadowBlur = 0;
+      for (const n of s.notes) { if (n.done) continue; sigil(c, n.lane * LW + LW / 2, n.y, n.lane, n.curse, api); }
+      for (const p of s.pops) { c.globalAlpha = Math.min(1, p.l * 2); c.fillStyle = p.c; c.font = "700 14px Cinzel, Georgia, serif"; c.textAlign = "center"; c.fillText(p.txt, p.x, p.y); }
+      c.globalAlpha = 1;
+      for (let i = 0; i < 3; i++) { c.fillStyle = i < s.wards ? PAL.cyan : "#3A2766"; c.beginPath(); shield(c, W / 2 - 30 + i * 30, 612, 9); c.fill(); }
+      if (s.streak >= 8) { c.fillStyle = PAL.gold; c.font = "600 13px system-ui, sans-serif"; c.textAlign = "center"; c.fillText(`Streak ${s.streak} · ×${Math.min(8, 1 + Math.floor(s.streak / 8))}`, W / 2, 46); }
+    },
+    score: (s) => s.pts,
+    moves: (s) => s.snaps,
+    overTitle: () => "The wards are down",
+    overLine: (s) => `Longest streak ${s.best} · ${Math.floor(s.time)} seconds`,
+  });
+  function breakWard(s, api, lane, why) {
+    s.wards--; s.streak = 0; api.shake = 10; api.SFX.bad();
+    s.pops.push({ x: lane * LW + LW / 2, y: LINE - 30, txt: why, c: PAL.magenta, l: 0.8 });
+    if (s.wards <= 0) s.deadT = 0;
+  }
+  function shield(c, x, y, r) { c.moveTo(x - r, y - r); c.lineTo(x + r, y - r); c.lineTo(x + r, y); c.quadraticCurveTo(x + r, y + r, x, y + r * 1.4); c.quadraticCurveTo(x - r, y + r, x - r, y); c.closePath(); }
+  /** The four sigils: flame triangle, four-point star, candle, quill. A curse is the same sigil, cracked and magenta. */
+  function sigil(c, x, y, lane, curse, api) {
+    const col = curse ? PAL.magenta : COL[lane];
+    api.glow(c, col, 14); c.fillStyle = "#140d2c"; c.strokeStyle = col; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(x, y, 19, 0, Math.PI * 2); c.fill(); c.stroke(); c.shadowBlur = 0;
+    c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 2; c.beginPath();
+    if (lane === 0) { c.moveTo(x, y - 10); c.lineTo(x + 10, y + 8); c.lineTo(x - 10, y + 8); c.closePath(); c.stroke(); }
+    else if (lane === 1) { for (let i = 0; i < 8; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 4, r = i % 2 ? 3.5 : 11; i ? c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : c.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); c.fill(); }
+    else if (lane === 2) { c.rect(x - 4, y - 2, 8, 12); c.fill(); c.beginPath(); c.moveTo(x, y - 12); c.quadraticCurveTo(x + 5, y - 6, x, y - 4); c.quadraticCurveTo(x - 5, y - 6, x, y - 12); c.fill(); }
+    else { c.moveTo(x + 9, y - 11); c.quadraticCurveTo(x - 2, y - 6, x - 7, y + 10); c.quadraticCurveTo(x + 2, y + 1, x + 9, y - 11); c.fill(); }
+    if (curse) { c.strokeStyle = "#0E0B1A"; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 12, y - 8); c.lineTo(x - 2, y); c.lineTo(x - 6, y + 4); c.lineTo(x + 12, y + 10); c.stroke(); }
+  }
+})();
+</script>
+</body>
+</html>

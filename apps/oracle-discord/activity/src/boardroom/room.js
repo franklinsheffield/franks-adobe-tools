@@ -1,6 +1,6 @@
 // The Board Room: the Chamber's brand for board-game-style games (Frank, 2026-11-30). A hub room on its own home tab
-// (row "board") that lists every Board Room game, live or coming soon, plus the door to the Arcade (arcade-style
-// games, coming soon). A game goes live by adding its room to ROOMS (main.js) with row "board" and setting
+// (row "board") that lists every Board Room game, live or coming soon, plus the door to 🕹️ The Arcade next door
+// (arcade-style games, arcade/room.js; open 2026-12-16). A game goes live by adding its room to ROOMS (main.js) with row "board" and setting
 // status "live" here. Board Room games pay no Essence.
 
 import { rankedOn, setRankedSwitch } from "./ranked.js";
@@ -34,7 +34,7 @@ const HALL_LINE = {
   party: (n) => `Welcome to the Party Room, ${n}! Grab a seat: everyone who opens this table in the call plays together.`,
 };
 export const hallLine = (hall, name) => (HALL_LINE[hall] ? HALL_LINE[hall](name) : null);
-export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "soon", blurb: "Arcade-style games: quick rounds, high scores, House leaderboards." };
+export const ARCADE = { name: "The Arcade", emoji: "🕹️", status: "live", blurb: "Arcade-style games next door: Orbit Keeper, Sigil Snap, Moth and Flame. Quick solo rounds and high scores." };
 
 /** The last Board Room game this device opened (the hub's Play now strip starts with it). */
 const LAST = "oracle-br-last";
@@ -52,6 +52,7 @@ const CSS = () => `
 .br-g.live{cursor:pointer}.br-g.live:hover,.br-g.live:focus-visible{transform:translateY(-2px);outline:none}
 .br-now{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%;max-width:640px}
 .br-g.live{border-color:var(--gold);box-shadow:0 0 16px #E2B04A44}.br-g.live i{border-color:var(--teal);color:var(--teal)}
+.br-door[data-arcade]{cursor:pointer;border-style:solid;box-shadow:0 0 18px #FF4FB344}
 .br-door{border:2px dashed var(--pink);border-radius:14px;padding:6px 12px;margin-bottom:22px;color:var(--fg);text-align:center;max-width:640px;width:100%;background:#FF4FB30f}
 .br-door b{font:700 15px "Orbitron",var(--display);color:var(--pink);letter-spacing:.12em}
 .br-host{font:600 12px var(--body);letter-spacing:.14em;text-transform:uppercase;color:#22E5FF}
@@ -71,12 +72,12 @@ export function boardHtml(esc, twin = null, ranked = twin === "battle") {
   const T = twin ? TWIN[ranked ? "battle" : "board"] : ranked ? TWIN.battle : null;
   return `<div class="br-sign">${T ? T.sign : "♟️ THE BOARD ROOM"}</div>${T ? `<div class="br-host">${esc(T.host)}</div>` : ""}<div class="br-sub">${T ? esc(T.sub) : "Board games for the Five Houses. Play in a call, on one screen, or against the Oracle."}</div>
     <div class="br-grid">${BOARD_GAMES.map((g) => `<div class="br-g ${g.status}" data-tile="${g.id}" role="button" tabindex="0"><div class="e">${g.emoji}</div><b>${esc(g.name)}</b><i>${g.status === "live" ? "Open" : "Coming soon"}</i></div>`).join("")}</div>
-    ${twin ? "" : `<div class="br-door"><b>${ARCADE.emoji} ${esc(ARCADE.name.toUpperCase())}</b><div class="br-sub">${esc(ARCADE.blurb)} Coming soon.</div></div>`}`;
+    ${ranked ? "" : `<div class="br-door" data-arcade role="button" tabindex="0"><b>${ARCADE.emoji} ${esc(ARCADE.name.toUpperCase())}</b><div class="br-sub">${esc(ARCADE.blurb)} The lights are on.</div></div>`}`;
 }
 
 export const boardroom = {
   id: "boardroom", label: "The Board Room", emoji: "♟️", row: "board",
-  blurb: "Every board game in the Chamber, and the Arcade coming soon",
+  blurb: "Every board game in the Chamber, and the door to the Arcade",
   open(ctx) {
     const { $, esc, say, ui, cap, clearReading, state, greet, tableEl } = ctx;
     // twin: "board" | "battle" when a Morrow twin hosts (launched in #♟️-board-room / #⚔️-battle-grounds); null inside a House.
@@ -106,7 +107,7 @@ export const boardroom = {
         <div class="choices"><button class="c${how === "solo" ? " main" : ""}" type="button" data-how="solo">🕯️ ${twin ? "Practise against The Watcher" : "On my own"}</button><button class="c${how === "call" ? " main" : ""}" type="button" data-how="call">⚔️ With someone in this call</button></div>`}
         ${how === "call" && !battle ? `<div class="note">Pick a game: it opens a table everyone in this Activity can sit at or watch.${twin ? " Casual: nothing here is ranked or staked. For ranked games, turn on Ranked above." : ""}</div>` : ""}
         <div class="choices col">${BOARD_GAMES.map((g) => `<button class="c${g.status === "live" ? " main" : ""}" type="button" data-g="${g.id}"><b>${g.emoji} ${esc(g.name)}</b>${g.status === "live" ? "" : " <span class=\"note\">coming soon</span>"}<br><small>${esc(g.blurb)} ${esc(g.players)}.</small></button>`).join("")}
-        ${twin ? "" : `<button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">coming soon</span><br><small>${esc(ARCADE.blurb)}</small></button>`}</div>
+        ${battle ? "" : `<button class="c" type="button" id="br-arcade"><b>${ARCADE.emoji} ${esc(ARCADE.name)}</b> <span class="note">open</span><br><small>${esc(ARCADE.blurb)}</small></button>`}</div>
         <div class="note">Board Room games pay ✦ for playing. They never pay 💎 Essence.</div>
         <div class="choices">${twin ? "" : `<button class="c" type="button" id="back">✦ Back</button>`}${ctx.map ? `<button class="c" type="button" id="br-map">🏰 Castle map</button>` : ""}</div>`);
       const play = (g, arg) => { remember(g.id); return ctx.go(g.room, arg); };
@@ -121,7 +122,8 @@ export const boardroom = {
         if (g.status === "live") return play(g, how === "call" ? { mode: "call" } : undefined);
         hub(`${g.name} isn't on the table yet. It's being carved now; it will open here first.`); }));
       $("ui").querySelectorAll("[data-how]").forEach((b) => (b.onclick = () => { how = b.dataset.how; hub(how === "call" ? "Choose the board, and I'll set the table for your call." : null); }));
-      if ($("br-arcade")) $("br-arcade").onclick = () => hub("The Arcade is next door, still behind a curtain. When the lights come on, you'll hear it.");
+      if ($("br-arcade")) $("br-arcade").onclick = () => ctx.go("arcade");
+      tableEl.querySelectorAll("[data-arcade]").forEach((d) => { d.onclick = () => ctx.go("arcade"); d.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ctx.go("arcade"); } }; });
       if ($("back")) $("back").onclick = greet;
       if ($("br-map")) $("br-map").onclick = () => ctx.map();
     }
@@ -129,4 +131,4 @@ export const boardroom = {
   },
 };
 
-export function boardroomCodex() { return `<div class="note">♟️ The Board Room: ${BOARD_GAMES.filter((g) => g.status === "live").map((g) => g.name).join(", ")} open · ${BOARD_GAMES.filter((g) => g.status !== "live").length} games and the Arcade coming soon</div>`; }
+export function boardroomCodex() { return `<div class="note">♟️ The Board Room: ${BOARD_GAMES.filter((g) => g.status === "live").map((g) => g.name).join(", ")} open · ${BOARD_GAMES.filter((g) => g.status !== "live").length} games coming soon · 🕹️ the Arcade is open</div>`; }
