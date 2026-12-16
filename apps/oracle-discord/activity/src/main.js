@@ -94,7 +94,8 @@ import { ALL as HERBS, keyOf as herbKey } from "./grimoire/logic.js";
 import { thumbSvg as herbSvg } from "./grimoire/sketch.js";
 import { joinTable, inCall, setMultiHere } from "./net.js";
 import { partyRoom, partyroomCodex, partyCanPlay, PARTY_ROOMS } from "./party/hub.js";
-import { placesFor, castleSvg, CASTLE_CSS, travelUrl, keepName } from "./castle.js";
+import { placesFor, travelUrl, keepName } from "./castle.js";
+import { castlePlanSvg, CASTLE_PLAN_CSS } from "./castleplan.js";
 import { gemShop, gemSvg } from "./gems.js";
 import { giftState, claimGift, giftHtml, eventNow, eventBanner, boost as eventBoost, profileOf, profileHtml, profileLines, inviteSent, INVITE_REWARD } from "./pullin.js";
 import { sceneHtml, CINE, cineHtml, readingCardHtml, orbsFor, orbHtml, markCard, markStore } from "./scene.js";
@@ -597,11 +598,11 @@ function ownsRoom(h, id) { if (h.hall) return hasRoom(h, id); return h.rooms ===
 
 /** 🏰 The castle map: every place in the Chamber, lit where this member can go. Travelling reloads at that place. */
 function openMap() {
-  if (!document.getElementById("castle-css")) { const st = document.createElement("style"); st.id = "castle-css"; st.textContent = CASTLE_CSS; document.head.appendChild(st); }
+  if (!document.getElementById("castle-css")) { const st = document.createElement("style"); st.id = "castle-css"; st.textContent = CASTLE_PLAN_CSS; document.head.appendChild(st); }
   state.inRoom = null; delete document.body.dataset.room; clearReading(); cap(""); // the drawing names itself; a caption would sit on the courtyard label
   const places = placesFor({ here: HOST().id, canEnter: (id) => canEnter(state.prog, id, state.gate),
     hint: (id) => { const u = unlockHint(state.prog, id); return u.now ? "Pick it at the Five Doors" : u.level ? `Opens with your House pick at Level ${u.level}` : "Opens with a later House pick"; } });
-  const kesc = (t) => keepName(esc(t)), tb = $("table"); tb.className = "table castle"; tb.innerHTML = castleSvg(places, kesc);
+  const kesc = (t) => keepName(esc(t)), tb = $("table"); tb.className = "table castle"; tb.innerHTML = castlePlanSvg(places, kesc); // the engraved estate plan (Frank 2026-12-02, v3)
   say(`The whole castle, ${state.name}. Lit doors are open to you. Each wing has its own host, games, rewards and study; playing together happens in the Common Grounds.`);
   const btn = (p) => `<button class="c${p.here ? " main" : ""}" type="button" data-go="${p.id}"${p.open && !p.here ? "" : ' aria-disabled="true"'}><b>${p.emoji} ${kesc(p.name)}</b>${p.here ? " · you are here" : ""}<br><small>${kesc(p.open ? p.what : "🔒 " + p.hint)}</small></button>`;
   ui(`<div class="cx-top"><b>🏰 The castle</b> · ${places.filter((p) => p.open).length} of ${places.length} places open</div>
