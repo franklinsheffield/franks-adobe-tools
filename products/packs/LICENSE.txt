@@ -1,0 +1,31 @@
+LAB ASSET LICENCE (one buyer, one-time payment)
+
+Thank you for buying a Lab pack. In plain words:
+
+YOU MAY
+- Use every file in this pack in your own work and in work you make for clients: artwork, prints,
+  merchandise, videos, streams, games, apps, websites, ads and social posts.
+- Edit, recolour, crop, combine and remix the files as much as you like.
+- Use them in commercial projects with no limit on copies sold or views. No credit needed (always welcome).
+- Install the files on all the computers you personally use.
+
+YOU MAY NOT
+- Resell, give away, share or re-upload the files themselves, as they are or changed a little,
+  alone or inside another asset pack, template, preset pack, LUT pack, texture pack, brush or model library.
+- Put the files in a product whose main value is the files (for example a "texture pack" made of these textures).
+- Use the files to train or fine-tune a machine-learning model, or put them in a dataset.
+- Mint the files themselves as NFTs.
+- Claim you made the original files.
+
+Games and apps: you may ship the files inside your built game or app, as long as players cannot easily
+pull them out as a pack (normal engine packaging is fine).
+
+Teams: one licence covers one person. A team of up to 5 people at one company may share one licence;
+for more, buy one licence per 5 people.
+
+Everything in Lab packs is made by us with our own code (the Lab effect engines and our own
+generators). There are no third-party images, models or brand names inside, so there is nothing
+extra to clear.
+
+The files are provided as they are, without warranty. If something is broken, write to us and we
+will fix it or refund you.
