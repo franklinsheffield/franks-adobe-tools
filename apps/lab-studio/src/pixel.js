@@ -290,7 +290,7 @@ function outline(idx, w, h, pal, P) {
   if (/^#/.test(col)) { const c = hex(col), k = palette.findIndex((q) => q.join() === c.join()); if (k >= 0) fixed = k; else { palette.push(c); labs.push(oklab(c[0], c[1], c[2])); fixed = palette.length - 1; } col = "fixed"; }
   const shade = (k) => {   // darker colour with the closest hue/chroma
     const s = labs[k]; let bi = darkest, bd = Infinity;
-    for (let j = 0; j < labs.length; j++) { const q = labs[j]; if (q[0] > s[0] - 0.12) continue; const d = (q[1] - s[1]) ** 2 + (q[2] - s[2]) ** 2 + 0.15 * (q[0] - (s[0] - 0.3)) ** 2; if (d < bd) { bd = d; bi = j; } }
+    for (let j = 0; j < labs.length; j++) { const q = labs[j]; if (q[0] > s[0] - 0.2) continue; const d = (q[1] - s[1]) ** 2 + (q[2] - s[2]) ** 2 + 0.6 * (q[0] - Math.max(0.12, s[0] - 0.4)) ** 2; if (d < bd) { bd = d; bi = j; } }
     return bi;
   };
   const pick = (k) => (col === "shade" ? shade(k) : fixed);
@@ -389,6 +389,20 @@ function upscale(img, k) {
   for (let y = 0; y < H; y++) { const sy = (y / k) | 0; for (let x = 0; x < W; x++) { const s = (sy * img.w + ((x / k) | 0)) * 4, o = (y * W + x) * 4; out[o] = img.data[s]; out[o + 1] = img.data[s + 1]; out[o + 2] = img.data[s + 2]; out[o + 3] = img.data[s + 3]; } }
   return { w: W, h: H, c: 4, data: out };
 }
+// crop every frame to the union of their opaque areas (plus a margin), so sprites fill their cells and stay aligned
+function trimFrames(frames, margin) {
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (const f of frames) for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) if (f.data[(y * f.w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return frames;
+  const m = Math.round((margin || 0) * Math.max(x1 - x0, y1 - y0) / 100);
+  x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(frames[0].w - 1, x1 + m); y1 = Math.min(frames[0].h - 1, y1 + m);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  return frames.map((f) => {
+    const data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) data.set(f.data.subarray(((y0 + y) * f.w + x0) * 4, ((y0 + y) * f.w + x1 + 1) * 4), y * w * 4);
+    return Object.assign({}, f, { w, h, data });
+  });
+}
 // sprite sheet: frames (same size) in a grid; returns the image and a TexturePacker "hash" JSON (Phaser, Godot importers)
 function sheet(frames, cols, names, imageName) {
   const fw = Math.max(...frames.map((f) => f.w)), fh = Math.max(...frames.map((f) => f.h));
@@ -404,7 +418,7 @@ function sheet(frames, cols, names, imageName) {
 }
 
 module.exports = {
-  PALETTES, LOOKS, DEFAULTS, palette, settings, pixelate, sharedPalette, resolvePalette, upscale, sheet,
+  PALETTES, LOOKS, DEFAULTS, palette, settings, pixelate, sharedPalette, resolvePalette, upscale, sheet, trimFrames,
   parsePalette, paletteFromImage, paletteFile, swatch, autoPalette, hex, toHex, oklab, fromOklab,
   _internal: { downscale, adjust, removeBackground, quantize, removeOrphans, pixelPerfect, outline, matcher, BAYER, targetSize }
 };
