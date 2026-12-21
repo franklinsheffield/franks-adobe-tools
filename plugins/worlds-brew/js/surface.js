@@ -2,6 +2,7 @@
 // Frank's Worlds Brew: surface layers. Each object can carry a stack of bitmap layers over its base material,
 // like Photoshop layers: how the picture wraps (box, cylinder, sphere, top-down or the model's own UVs), tiles,
 // offset, rotation, opacity, blend mode, a mask (height, slope or a mask bitmap), relief (bump), shine and glow.
+// A painted layer (paint.js) also carries L.pbr: height (red + alpha), roughness (green) and metal (blue) for every dot.
 // This file is the reference maths used by the CPU ray tracer; the app's GPU view runs the same steps in GLSL
 // (apps/worlds-brew-app/renderer/surfaces.js), so the two agree.
 
@@ -75,7 +76,7 @@ function blendCh(mode, b, t) {
    wny = world normal's up component (for the slope mask), uv = model UVs or null.
    base = { r, g, b, rough, metal } is changed in place; returns { glow: [r,g,b], h } (h = relief height). */
 function shade(o, F, lp, ln, wny, uv, base) {
-  const q = [(lp[0] - F.c[0]) / F.e[0], (lp[1] - F.c[1]) / F.e[1], (lp[2] - F.c[2]) / F.e[2]], c = [0, 0, 0, 0], m = [0, 0, 0, 0];
+  const q = [(lp[0] - F.c[0]) / F.e[0], (lp[1] - F.c[1]) / F.e[1], (lp[2] - F.c[2]) / F.e[2]], c = [0, 0, 0, 0], m = [0, 0, 0, 0], p4 = [0, 0, 0, 0];
   const glow = [0, 0, 0]; let h = 0;
   for (const L of o.layers) {
     if (!L.on || !L.img) continue;
@@ -85,11 +86,14 @@ function shade(o, F, lp, ln, wny, uv, base) {
     else if (L.mask === "Slope") k *= band(L, clamp(wny, 0, 1));
     else if (L.mask === "Bitmap" && L.mimg) k *= lum(wrapSample(L, L.mimg, q, ln, uv, m));
     if (L.inv && L.mask !== "None") k = (L.opacity == null ? 100 : L.opacity) / 100 * c[3] - k;
+    if (L.pbr) wrapSample(L, L.pbr, q, ln, uv, p4);
+    if (L.pbr && L.bump) h += ((p4[0] * 65280 + p4[3] * 255) / 32768 - 1) * L.bump * (L.opacity == null ? 100 : L.opacity) / 100;   // painted height counts where there is no colour too
     if (k <= 0.001) continue;
     base.r += (blendCh(L.blend, base.r, c[0]) - base.r) * k; base.g += (blendCh(L.blend, base.g, c[1]) - base.g) * k; base.b += (blendCh(L.blend, base.b, c[2]) - base.b) * k;
-    if (L.shine) { base.rough += (L.rough - base.rough) * k; base.metal += (L.metal - base.metal) * k; }
+    if (L.pbr) { base.rough += (p4[1] - base.rough) * k; base.metal += (p4[2] - base.metal) * k; }
+    else if (L.shine) { base.rough += (L.rough - base.rough) * k; base.metal += (L.metal - base.metal) * k; }
     if (L.glow > 0) { glow[0] += c[0] * L.glow * k; glow[1] += c[1] * L.glow * k; glow[2] += c[2] * L.glow * k; }
-    if (L.bump) h += lum(c) * L.bump * k;
+    if (L.bump && !L.pbr) h += lum(c) * L.bump * k;
   }
   return { glow, h };
 }
