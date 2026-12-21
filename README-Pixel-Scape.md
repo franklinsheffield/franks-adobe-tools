@@ -13,6 +13,13 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**Modelling core for 0.18 (2026-12-21, engine only, not in the app's interface yet)**
+
+- **Editable mesh** (`plugins/worlds-brew/js/polymesh.js`): points, edges and many-sided faces, with extrude, inset, bevel (flat or round), loop cut, subdivide (split or Catmull-Clark, with creases), box / plane / cylinder / sphere to start from, and edge-loop and sharp-edge picking. `fromModel` / `toModel` convert to and from the `models.js` format with colours and texture coordinates; `place` keeps an edited object where it was in the scene.
+- **Modifier stack** (`plugins/worlds-brew/js/modifiers.js`): mirror, array, subdivide, bevel and boolean, in any order, never changing the base mesh. A step that can't run is skipped and reported.
+- **For whoever connects it to the app:** keep the editable mesh (`pack` / `unpack`) and the modifier list with the object, because `toModel` output is triangles. The boolean needs `manifold-3d` 4.0.0 (Apache 2.0) added to the app's own dependencies, its `manifold.wasm` packaged, and its instance passed in as `ctx.manifold`. Shaded objects split points at hard edges, so the Displacement slider can open gaps there; use `toModel(mesh, { smooth: 180 })` when it is on.
+- **Tests:** `TEST_ONLY=Modelling node tests/run.js` and `TEST_ONLY=Modifiers node tests/run.js`.
+
 **0.15.0 (2026-11-27): Frank's 3D library inside Pixel Scape**
 
 - **3D library card** (left side, under Add): search about 6,800 free models from the web-pipeline-kit library (CC0, CC BY and public domain), filter by kind, then click one to add it in front of the camera or drag it into the view. The status line shows the licence, and the credit line for CC BY models.

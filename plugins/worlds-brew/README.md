@@ -10,6 +10,8 @@ Status: phase 1 (engine). The Photoshop panel (manifest.json, main.js) arrives i
 |---|---|
 | js/noise.js | Deterministic value noise and fbm |
 | js/models.js | .obj / .stl / .glb / .gltf import, mesh normals, displacement, samples, .obj export |
+| js/polymesh.js | Editable mesh: points, edges, faces; extrude, inset, bevel, loop cut, subdivide; to and from models.js |
+| js/modifiers.js | Modifier stack: mirror, array, subdivide, bevel, boolean (manifold-3d, passed in) |
 | js/scene.js | Scene data, materials, skies, terrain heightmaps, camera, 12 built-in scenes, save/load |
 | js/engine.js | Ray marcher + triangle BVH renderer; Render, Depth, Object mask, Sky mask layers |
 | js/wire.js | Wireframe viewport into an RGBA buffer, picking, move / rotate / scale handles |
