@@ -1,0 +1,8 @@
+{
+  "name": "match-lab",
+  "productName": "Match Lab",
+  "version": "0.0.1",
+  "description": "Match Lab: match a set of video clips to one hero clip (engine test stage)",
+  "private": true,
+  "scripts": { "test": "node tests/engine-tests.js" }
+}
