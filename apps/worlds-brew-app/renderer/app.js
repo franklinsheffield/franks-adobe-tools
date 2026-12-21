@@ -23,11 +23,13 @@ const { pressGlow } = req("../engine/kit/layout.js");
 const HELP = req("./help-app.js");   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
+const LENS = req("../engine/lens.js");
+const CINEMA = "./cinema.js";   // loaded on first use (its path tracer is large); the web build leaves it out
 const MODELS = req("../engine/models.js");
 const GB = req("../geo/build.js"), GB2 = req("../geo/buildings.js");
 
 const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photoshop bridge there
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.15.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.16.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -44,9 +46,11 @@ const NOLAYER = SF.layer({ name: "-" });
 st.view.layI = 0;
 Object.defineProperty(st, "lay", { get: () => { const Ls = hasSel() && st.sel.layers; if (!Ls || !Ls.length) return NOLAYER; st.view.layI = Math.max(0, Math.min(Ls.length - 1, st.view.layI)); return Ls[st.view.layI]; } });
 const hasLay = () => st.lay !== NOLAYER;
+// the lens as photographers say it: millimetres for the chosen film size (the scene keeps the field of view)
+st.lens = { get mm() { return Math.round(LENS.fovToMM(st.scene.cam.fov, st.scene.camSensor)); }, set mm(v) { st.scene.cam.fov = Math.max(2, Math.min(120, LENS.mmToFov(v, st.scene.camSensor))); } };
 const is = (...types) => () => hasSel() && types.includes(st.sel.type);
 const refs = {};
-let filePath = null, dirty = false, homeCam = null, rendering = false, cancelReq = false, lastStretch = null;
+let filePath = null, dirty = false, homeCam = null, rendering = false, cancelReq = false, finishReq = false, lastStretch = null;
 const camSlots = [null, null, null];
 
 // ---- undo: a stack of light snapshots (objects are shallow copies; meshes, images and sculpt grids are shared, never mutated)
@@ -427,19 +431,20 @@ async function newScene() { if (!(await askSave())) return; loadScene(BLANK()); 
 const yieldNow = () => new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); res(); }; ch.port2.postMessage(0); });
 async function renderNow() {
   if (rendering) { cancelReq = true; return; }
-  const W = Math.max(16, Math.min(8000, Math.round(st.out.w))), H = Math.max(16, Math.min(8000, Math.round(st.out.h))), gpu = st.out.engine !== "ray", q = st.out.quality;
-  const what = (gpu ? "GPU " : "Ray traced ") + (q === "final" ? "Final" : "Draft") + " " + W + " x " + H;
-  rendering = true; cancelReq = false; refs.go.textContent = gpu ? "Rendering..." : "Cancel render"; refs.meter.run(); setStatus("Rendering " + what + "..."); refs.led.set("busy");
+  const W = Math.max(16, Math.min(8000, Math.round(st.out.w))), H = Math.max(16, Math.min(8000, Math.round(st.out.h))), ray = st.out.engine === "ray", cine = st.out.engine === "cinema" && !WEB, gpu = !ray && !cine, q = st.out.quality;
+  const what = (gpu ? "GPU " : cine ? "Cinema " : "Ray traced ") + (q === "final" ? "Final" : "Draft") + " " + W + " x " + H;
+  rendering = true; cancelReq = false; finishReq = false; refs.go.textContent = gpu ? "Rendering..." : "Cancel render"; refs.meter.run(); setStatus("Rendering " + what + "..."); refs.led.set("busy");
   const t0 = performance.now(); vp.paused = true;   // the live view rests while a render runs
   try {
-    const r = gpu ? await renderGPU(st.scene, st.scene.cam, W, H, { quality: q, passes: true }, { status: (t) => { refs.status.textContent = what + ": " + t; } })
+    const r = cine ? await (await import(CINEMA)).renderCinema(st.scene, st.scene.cam, W, H, { quality: q, samples: st.out.samples || 0 }, { status: (t) => { refs.status.textContent = what + ": " + t; }, frame: (c, done, total) => showProgress(c, done, total, what), stop: () => (cancelReq ? "cancel" : finishReq ? "finish" : "") })
+      : gpu ? await renderGPU(st.scene, st.scene.cam, W, H, { quality: q, passes: true }, { status: (t) => { refs.status.textContent = what + ": " + t; } })
       : await E.render(st.scene, st.scene.cam, W, H, { aa: q === "final" ? 2 : 1, passes: true, slice: 400 }, { yield: (p) => { refs.status.textContent = "Rendering " + what + "...  " + Math.round(p * 100) + "%"; return yieldNow(); }, cancelled: () => cancelReq });
-    if (!r) { refs.meter.idle(); setStatus("Render cancelled"); return; }
+    if (!r) { refs.meter.idle(); document.getElementById("shot").hidden = true; setStatus("Render cancelled"); return; }
     const secs = (performance.now() - t0) / 1000; refs.lastRender = r; refs.lastSecs = secs; refs.meter.done(secs);
-    refs.lastMeta = { scene: st.scene.name || "Scene", w: W, h: H, engine: gpu ? "gpu" : "ray", quality: q, app: VERSION };
-    showShot(r, W, H, what); setStatus("Rendered " + what + " in " + secs.toFixed(1) + " s");
+    refs.lastMeta = { scene: st.scene.name || "Scene", w: W, h: H, engine: gpu ? "gpu" : cine ? "cinema" : "ray", quality: q, app: VERSION };
+    showShot(r, W, H, what); setStatus("Rendered " + what + " in " + secs.toFixed(1) + " s" + (cine ? ", " + r.samples + " samples" : ""));
     if (st.out.autoSend) await sendToPhotoshop();
-  } catch (err) { refs.meter.idle(); setStatus("Render failed: " + (err.message || err), true); }
+  } catch (err) { refs.meter.idle(); if (cine) document.getElementById("shot").hidden = true; setStatus("Render failed: " + (err.message || err), true); }
   finally { rendering = false; vp.paused = false; vp.dirty = true; refs.go.textContent = "Render PNG"; refs.led.set("ready"); }
 }
 // ---- Photoshop bridge: renders go to Documents/Pixel Scape; the Bridge panel in Photoshop places them
@@ -462,6 +467,12 @@ async function usePhotoshopPicture(asNew) {
   } catch (err) { setStatus("Couldn't read the Photoshop picture: " + (err.message || err), true); }
 }
 
+// a Cinema render while it cleans up: the picture so far, and the choice to stop here
+function showProgress(canvas, done, total, what) {
+  const box = document.getElementById("shot"), img = document.getElementById("shotimg"), row = box.querySelector(".shotrow");
+  if (box.hidden || !row.querySelector(".cineleft")) { clear(row); row.appendChild(el("span", { class: "lbl3 cineleft" })); row.appendChild(btn("Finish now", () => { finishReq = true; }, "Keep the picture as it is now", "btn")); row.appendChild(btn("Cancel", () => { cancelReq = true; }, "Throw this render away", "btn cinecancel")); }
+  row.querySelector(".cineleft").textContent = what + "  " + Math.round(done / total * 100) + "%  (" + done + " OF " + total + " SAMPLES)"; img.src = canvas.toDataURL("image/jpeg", 0.9); box.hidden = false;
+}
 // the finished render with its passes: view each one, save the one shown or all of them
 function showShot(res, W, H, what) {
   const box = document.getElementById("shot"), img = document.getElementById("shotimg"), row = box.querySelector(".shotrow"); clear(row);
@@ -482,6 +493,12 @@ function showShot(res, W, H, what) {
   show(pics[0]); box.hidden = false;
 }
 
+// key, fill and rim softboxes, sized for the selected object
+function studioLights() {
+  const o = hasSel() && st.sel.type !== "light" ? st.sel : null, c = st.scene.cam, size = o ? Math.max(0.3, Math.max(...Object.values(SC.dims(o)).filter((v) => typeof v === "number")) / 2) : c.dist / 5;
+  const at = o ? { x: o.x, y: o.y, z: o.z } : { x: c.tx, y: c.ty, z: c.tz }, made = LENS.threePoint(c, at, size).map((l) => S.light(l.x, l.y, l.z, l.col, l.pow, l.range, l));
+  st.scene.objs.push(...made); select(made[0]); commit(); changed("val"); setStatus("Studio lights added: key, fill and rim" + (o ? " around " + ED.label(o).toLowerCase() : ""));
+}
 // ---- UI building blocks
 const btn = (l, fn, t, cls) => { const b = el("button", { class: cls || "btn small", text: l, title: t || "" }); b.addEventListener("click", fn); return b; };
 // a button that repeats while held
@@ -682,12 +699,21 @@ function buildInspector(ui) {
   ]);
   const surf = () => hasSel() && st.sel.type !== "terrain" && st.sel.type !== "light";
   const texName = el("span", { class: "lbl2" }); bind(() => { texName.textContent = surf() && st.sel.img ? "IMAGE  " + String(st.sel.img.name || "").slice(0, 22).toUpperCase() : "NO IMAGE"; });
+  const custom = () => surf() && st.sel.mat === "Custom";
   const matCard = card("Material", [
     none("Select an object to edit its surface."),
-    only(el("div", { class: "hint", text: "Terrains colour themselves by height and slope: sand at the water, grass, rock and snow on the peaks." }), is("terrain")),
+    only(el("div", { class: "hint", text: "Mountains paint themselves: layered rock on the walls, rubble below, plants on gentle ground, snow up high. Presets below only tint them." }), is("terrain")),
+    only(row("Ground", segGroup("sel.tlook", ["Alpine", "Desert", "Volcanic", "Arctic"].map((p) => ({ v: p, l: p })))), is("terrain")),
+    only(el("div", { class: "row wrap" }, [sliderRow("Snow line", "sel.snow", 0, 100, 1, "%")]), is("terrain")),
+    only(el("div", { class: "lbl3", text: "FINISHES" }), surf),
+    only(el("div", { class: "row wrap" }, Object.keys(S.FINISHES).map((n) => btn(n, () => { S.finish(st.sel, n); edited(); setStatus(n); }))), surf),
     only(selectRow("Preset", "sel.mat", matOpts, () => { st.sel.refl = null; }), surf),
+    only(row("Colour", ui.hexField(() => (surf() ? st.sel.pcol : "#C8C8C8"), (v) => { if (surf()) st.sel.pcol = v; })), custom),
+    only(el("div", { class: "row wrap" }, [sliderRow("Metal", "sel.pmet", 0, 1, 0.01, ""), sliderRow("Roughness", "sel.prough", 0, 1, 0.01, ""), sliderRow("Lacquer", "sel.pcoat", 0, 1, 0.01, "")]), custom),
+    only(el("div", { class: "row wrap" }, [sliderRow("Glass", "sel.pglass", 0, 1, 0.01, ""), sliderRow("Bend", "sel.pior", 1, 2.3, 0.01, ""), sliderRow("Velvet", "sel.psheen", 0, 1, 0.01, ""), sliderRow("Glow", "sel.pglow", 0, 20, 0.1, "")]), custom),
     only(row("Pattern", segGroup("sel.pat", ["None", "Marble", "Wood", "Grid", "Noise"].map((p) => ({ v: p, l: p })))), surf),
-    only(el("div", { class: "row wrap" }, [sliderRow("Hue", "sel.hue", 0, 359, 1, " deg"), sliderRow("Tex scale", "sel.ts", 0.1, 5, 0.05, "x"), sliderRow("Bump", "sel.bump", 0, 1, 0.01, "")]), surf),
+    only(el("div", { class: "row wrap" }, [sliderRow("Hue", "sel.hue", 0, 359, 1, " deg")]), () => surf() && !custom()),
+    only(el("div", { class: "row wrap" }, [sliderRow("Tex scale", "sel.ts", 0.1, 5, 0.05, "x"), sliderRow("Bump", "sel.bump", 0, 1, 0.01, "")]), surf),
     only(el("div", { class: "lbl3", text: "SURFACE IMAGE" }), surf),
     only(el("div", { class: "row wrap" }, [texName, btn("Load image...", () => loadTexture(), "Wrap a PNG / JPG of your own around this object"), only(btn("Remove", () => { st.sel.img = null; edited(); }), () => surf() && !!st.sel.img)]), surf),
     only(el("div", { class: "hint", text: "Tip: drop a PNG or JPG from Finder straight onto an object in the view." }), surf)
@@ -702,7 +728,8 @@ function buildInspector(ui) {
   showIf(meshCard, is("mesh"));
   const shapeCard = card("Shape", [
     el("div", { class: "lbl3", text: "SURFACE" }),
-    el("div", { class: "row wrap" }, [sliderRow("Peak", "sel.h", 0.5, 30, 0.1, ""), sliderRow("Roughness", "sel.rough", 0.3, 0.75, 0.01, ""), sliderRow("Erosion", "sel.erosion", 0, 8, 1, "")]),
+    el("div", { class: "row wrap" }, [sliderRow("Peak", "sel.h", 0.5, 30, 0.1, ""), sliderRow("Roughness", "sel.rough", 0.3, 0.75, 0.01, ""), sliderRow("Smoothing", "sel.erosion", 0, 8, 1, "")]),
+    el("div", { class: "row wrap" }, [sliderRow("Ridges", "sel.detail", 0, 100, 1, "%"), sliderRow("Rain carving", "sel.weather", 0, 100, 1, "%")]),
     el("div", { class: "row wrap" }, [sliderRow("Terraces", "sel.terrace", 0, 14, 1, ""), sliderRow("Plateau", "sel.plateau", 0, 0.8, 0.01, ""), sliderRow("Sharpness", "sel.sharp", 0.4, 3, 0.05, "")]),
     el("div", { class: "row wrap" }, [sliderRow("Shape", "sel.seed", 0, 99, 1, "")]),
     checkRow("Crater (bowl with a rim)", "sel.crater"),
@@ -723,15 +750,23 @@ function buildInspector(ui) {
   const lightCard = card("Light", [
     el("div", { class: "lbl3", text: "SUN" }),
     el("div", { class: "row wrap" }, [sliderRow("Sun angle", "scene.sunAz", 0, 359, 1, " deg"), sliderRow("Sun height", "scene.sunAlt", -5, 85, 1, " deg")]),
-    el("div", { class: "row wrap" }, [sliderRow("Sun bright", "scene.sunPow", 0, 300, 1, "%"), sliderRow("Sky light", "scene.ambPow", 0, 300, 1, "%")]),
+    el("div", { class: "row wrap" }, [sliderRow("Sun bright", "scene.sunPow", 0, 300, 1, "%"), sliderRow("Sky light", "scene.ambPow", 0, 300, 1, "%"), sliderRow("Sun softness", "scene.sunSoft", 0, 12, 0.1, "x")]),
     row("Sun colour", ui.hexField(() => st.scene.sunCol || "", (v) => { st.scene.sunCol = v; }, true)),
     el("div", { class: "row wrap" }, [swatchBtn("Sky", "", (v) => { st.scene.sunCol = v; }, "The sky's own sun colour")].concat(LIGHT_SW.map(([l, h]) => swatchBtn(l, h, (v) => { st.scene.sunCol = v; })))),
     el("div", { class: "lbl3", text: "LIGHTS" }),
+    el("div", { class: "row wrap" }, [btn("Studio lights", () => studioLights(), "Key, fill and rim softboxes around the selected object (or the point the camera looks at)")]),
     el("div", { class: "row wrap" }, [btn("Add light", () => { select(ED.addObject(st.scene, "light")); commit(); }), btn("Next light", () => { const L = st.scene.objs.filter((o) => o.type === "light"); if (L.length) select(L[(L.indexOf(st.sel) + 1) % L.length]); })]),
     only(el("div", { class: "hint", text: "Select a light (or add one) to set its colour, brightness and reach." }), () => !lightSel()),
+    only(row("Kind", segGroup("sel.kind", LENS.LIGHT_KINDS.map((k) => ({ v: k, l: k })))), () => !!lightSel()),
+    only(el("div", { class: "row wrap" }, [sliderRow("Turn", "sel.ry", 0, 359, 1, " deg"), sliderRow("Point down", "sel.tilt", -90, 90, 1, " deg")]), () => !!lightSel() && lightSel().kind !== "Bulb"),
+    only(el("div", { class: "row wrap" }, [btn("Aim at view centre", () => { const c = st.scene.cam; LENS.aimLight(st.sel, c.tx, c.ty, c.tz); edited(); }, "Turns this lamp to the point the camera looks at")]), () => !!lightSel() && lightSel().kind !== "Bulb"),
+    only(el("div", { class: "row wrap" }, [sliderRow("Beam", "sel.cone", 5, 160, 1, " deg"), sliderRow("Soft edge", "sel.edge", 0, 100, 1, "%")]), () => !!lightSel() && lightSel().kind === "Spot"),
+    only(el("div", { class: "row wrap" }, [sliderRow("Panel width", "sel.lw", 0.1, 20, 0.1, ""), sliderRow("Panel height", "sel.lh", 0.1, 20, 0.1, "")]), () => !!lightSel() && lightSel().kind === "Area"),
     only(row("Colour", ui.hexField(() => (lightSel() ? lightSel().col : "#FFFFFF"), (v) => { if (lightSel()) lightSel().col = v; })), () => !!lightSel()),
     only(el("div", { class: "row wrap" }, LIGHT_SW.map(([l, h]) => swatchBtn(l, h, (v) => { if (lightSel()) lightSel().col = v; }))), () => !!lightSel()),
-    only(el("div", { class: "row wrap" }, [sliderRow("Brightness", "sel.pow", 0, 800, 5, "%"), sliderRow("Reach", "sel.range", 0.5, 40, 0.5, ""), sliderRow("Bulb size", "sel.s", 0.05, 1.5, 0.01, "")]), () => !!lightSel()),
+    only(el("div", { class: "row wrap" }, LENS.TEMPS.map(([l, k]) => swatchBtn(l, LENS.kelvin(k), (v) => { if (lightSel()) lightSel().col = v; }, l + ", " + k + " K"))), () => !!lightSel()),
+    only(el("div", { class: "row wrap" }, [sliderRow("Brightness", "sel.pow", 0, 1500, 5, "%"), sliderRow("Reach", "sel.range", 0.5, 40, 0.5, "")]), () => !!lightSel()),
+    only(el("div", { class: "row wrap" }, [sliderRow("Bulb size", "sel.s", 0.05, 1.5, 0.01, "")]), () => !!lightSel() && lightSel().kind !== "Area"),
     only(el("div", { class: "row wrap" }, [checkRow("Visible glow", "sel.glow"), checkRow("Casts shadows", "sel.shadow")]), () => !!lightSel())
   ]);
   const waterCard = card("Water", [
@@ -749,9 +784,25 @@ function buildInspector(ui) {
     el("div", { class: "row wrap" }, [sliderRow("Fog", "scene.fog", 0, 100, 1, "%"), sliderRow("Fog height", "scene.fogH", 0.2, 6, 0.1, "")]),
     checkRow("Ground plane", "scene.ground")
   ]);
+  const blurOn = () => !!st.scene.camDof, sharpLine = el("div", { class: "wbsize" });
+  bind(() => { const r = LENS.sharpRange(st.scene, st.scene.cam), m = (v) => (v === Infinity ? "the horizon" : v.toFixed(v < 10 ? 2 : 0) + " m"); sharpLine.textContent = "Sharp from " + m(r.near) + " to " + m(r.far); });
   const camCard = card("Camera", [
     el("div", { class: "row wrap" }, [sliderRow("Orbit", "scene.cam.yaw", 0, 359, 1, " deg"), sliderRow("Tilt", "scene.cam.pitch", -10, 89, 1, " deg"), sliderRow("Distance", "scene.cam.dist", 2, 160, 0.5, "")]),
-    el("div", { class: "row wrap" }, [sliderRow("Lens", "scene.cam.fov", 15, 100, 1, " deg"), sliderRow("Aim height", "scene.cam.ty", -5, 30, 0.1, "")]),
+    el("div", { class: "row wrap" }, [sliderRow("Aim height", "scene.cam.ty", -5, 30, 0.1, "")]),
+    el("div", { class: "lbl3", text: "LENS" }),
+    el("div", { class: "row wrap" }, LENS.LENSES.map((mm) => btn(mm + " mm", () => { st.lens.mm = mm; changed("view"); setStatus(mm + " mm lens"); }))),
+    el("div", { class: "row wrap" }, [sliderRow("Lens", "lens.mm", 10, 200, 1, " mm")]),
+    selectRow("Film size", "scene.camSensor", Object.keys(LENS.SENSORS).map((k) => ({ v: k, l: k }))),
+    el("div", { class: "lbl3", text: "FOCUS" }),
+    checkRow("Lens blur", "scene.camDof"),
+    only(el("div", { class: "row wrap" }, [sliderRow("F-stop", "scene.camF", 0.7, 22, 0.1, ""), sliderRow("Miniature", "scene.camMini", 1, 40, 1, "x")]), blurOn),
+    only(el("div", { class: "row wrap" }, [sliderRow("Focus at", "scene.camFocus", 0, 160, 0.1, " m")]), blurOn),
+    only(el("div", { class: "row wrap" }, [btn("Focus on selected", () => { if (hasSel()) { const p = S.camBasis(st.scene.cam, 1), o = st.sel; st.scene.camFocus = +Math.hypot(o.x - p.ex, o.y - p.ey, o.z - p.ez).toFixed(2); edited(); } }, "Sharp at the selected object"), btn("Focus on view centre", () => { st.scene.camFocus = 0; edited(); }, "Sharp at the point the camera looks at, wherever it moves")]), blurOn),
+    only(sharpLine, blurOn),
+    only(el("div", { class: "hint", text: "Lens blur shows in Cinema renders. Big scenes stay sharp with real lenses: raise Miniature to blur them like a model photo." }), blurOn),
+    el("div", { class: "lbl3", text: "PICTURE" }),
+    row("Look", segGroup("scene.camLook", LENS.LOOKS.map((k) => ({ v: k, l: k })))),
+    el("div", { class: "row wrap" }, [sliderRow("Exposure", "scene.camEV", -4, 4, 0.1, " EV"), sliderRow("Bloom", "scene.camBloom", 0, 100, 1, "%")]),
     el("div", { class: "hint", text: "Drag in the view: drag = orbit, right-drag = pan, wheel = zoom. The pads under the view move the camera in fixed steps." })
   ]);
 
@@ -826,7 +877,7 @@ function buildBar(ui) {
   size.addEventListener("change", () => { const v = size.value; if (v === "view") { st.out.h = 1080; st.out.w = Math.round(1080 * vpwrap.clientWidth / vpwrap.clientHeight); } else if (v) { const [w, h] = v.split("x").map(Number); st.out.w = w; st.out.h = h; } size.value = ""; ui.refreshAll(); placeFrameGuide(); });
   bar.appendChild(refs.status); bar.appendChild(refs.keys);
   bar.appendChild(el("span", { class: "lbl3", text: "OUTPUT" })); bar.appendChild(num("w", "Width (px)")); bar.appendChild(el("span", { text: "x" })); bar.appendChild(num("h", "Height (px)")); bar.appendChild(size);
-  bar.appendChild(segGroup("out.engine", [{ v: "gpu", l: "GPU", t: "Graphics card: the live view's look at full size, in seconds" }, { v: "ray", l: "Ray traced", t: "The CPU ray tracer: true reflections and soft light, slower" }]));
+  bar.appendChild(segGroup("out.engine", [{ v: "gpu", l: "GPU", t: "Graphics card: the live view's look at full size, in seconds" }, ...(WEB ? [] : [{ v: "cinema", l: "Cinema", t: "Path traced: real light, glass, soft shadows and lens blur, in minutes" }]), { v: "ray", l: "Ray traced", t: "The CPU ray tracer: true reflections and soft light, slower" }]));
   bar.appendChild(segGroup("out.quality", [{ v: "draft", l: "Draft", t: "Fast: one sample per pixel" }, { v: "final", l: "Final", t: "Smooth edges (2x2 samples); on the GPU also sharper shadows and scene reflections" }]));
   bar.appendChild(refs.meter.node); bar.appendChild(refs.go);
 }
@@ -851,6 +902,7 @@ function commands() {
       SC.REAL.forEach(([l, m]) => add("Size", l + " height (" + m + " m)", () => { SC.setHeight(sc(), st.sel, m, st.view.stick); edited(); }));
       [0.5, 2].forEach((k) => add("Size", "Scale x" + k, () => { SC.mul(sc(), st.sel, k, st.view.stick); edited(); }));
       add("Size", "Reset stretch", () => { SC.resetStretch(sc(), st.sel, st.view.stick); edited(); });
+      if (st.sel.type !== "terrain") Object.keys(S.FINISHES).forEach((n) => add("Finish", n, () => { S.finish(st.sel, n); edited(); }));
       Object.keys(S.MATS).forEach((m) => add("Material", m, () => { st.sel.mat = m; st.sel.refl = null; edited(); }));
       if (st.sel.type !== "terrain") add("Material", "Load surface image...", () => loadTexture());
       SF.presetNames().forEach((n) => add("Surfaces", "Add preset: " + n, () => addPreset(n, false)));
@@ -868,6 +920,11 @@ function commands() {
   Object.keys(S.SKIES).forEach((k) => add("Sky", k, () => { sc().sky = k; edited(); }));
   Object.keys(WATER_LOOKS).forEach((k) => add("Water", k + " water", () => { Object.assign(sc(), WATER_LOOKS[k]); sc().water = true; edited(); }));
   add("Water", sc().water ? "Remove water" : "Add water", () => { sc().water = !sc().water; edited(); });
+  if (!WEB) add("Render", "Render with Cinema (path traced)", () => { st.out.engine = "cinema"; changed("val"); });
+  LENS.LENSES.forEach((mm) => add("Camera", mm + " mm lens", view(() => { st.lens.mm = mm; })));
+  add("Camera", (sc().camDof ? "Turn off" : "Turn on") + " lens blur", () => { sc().camDof = !sc().camDof; edited(); });
+  LENS.LOOKS.forEach((k) => add("Camera", k + " look", () => { sc().camLook = k; edited(); }));
+  add("Light", "Studio lights (key, fill, rim)", () => studioLights());
   add("Light", "Add light", () => { select(ED.addObject(sc(), "light")); commit(); });
   SHAPES.forEach(([k, l]) => add("Add shape", l, () => addThing("shape:" + k)));
   PK.PACKS.forEach((pk) => PK.assets(pk).forEach((a) => add("Add " + pk, a.name, () => addThing("asset:" + a.id))));
