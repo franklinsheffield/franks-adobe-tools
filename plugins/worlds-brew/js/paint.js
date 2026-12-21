@@ -202,7 +202,9 @@ function createPainter(o, L) {
   // the paint under the cursor (hit from the picker): { colour, amount, rough, metal, height -1..1 }
   function pick(hit) { const w = hit.bary, i = hit.tri * 6, uv = o.mesh.uv, x = Math.min(S - 1, Math.max(0, Math.floor((uv[i] * w[0] + uv[i + 2] * w[1] + uv[i + 4] * w[2]) * S))), y = Math.min(S - 1, Math.max(0, Math.floor((1 - uv[i + 1] * w[0] - uv[i + 3] * w[1] - uv[i + 5] * w[2]) * S))), q = (y * S + x) * 4, D = L.img.d, E = L.pbr.d; return { colour: [D[q], D[q + 1], D[q + 2]], amount: D[q + 3] / 255, rough: E[q + 1] / 255, metal: E[q + 2] / 255, height: (E[q] * 256 + E[q + 3] - MID) / MID }; }
   function takeDirty() { if (dirty.x1 < 0) return null; const r = { x: dirty.x0, y: dirty.y0, w: dirty.x1 - dirty.x0 + 1, h: dirty.y1 - dirty.y0 + 1 }; dirty.x0 = dirty.y0 = S; dirty.x1 = dirty.y1 = -1; return r; }
-  return { o, layer: L, picker, map, dot, size: S, begin, dab, end, fill, region, stamp, pick, takeDirty, busy: () => !!B, stale: () => key !== spaceKey(o) };
+  // undo, redo and copies make a new layer object around the same pictures: carry on with that one. False = other pictures, make a new painter
+  function relink(N) { if (B || N.img !== L.img || N.pbr !== L.pbr) return false; L = N; return true; }
+  return { o, get layer() { return L; }, relink, picker, map, dot, size: S, begin, dab, end, fill, region, stamp, pick, takeDirty, busy: () => !!B, stale: () => key !== spaceKey(o) };
 }
 
 /* The model changed (cut, bevelled, rebuilt): carry the paint over by nearest place. from / to: the object before and after (to is prepared and

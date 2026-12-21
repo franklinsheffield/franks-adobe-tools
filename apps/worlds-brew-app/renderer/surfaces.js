@@ -57,6 +57,19 @@ vec3 wbRelief(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir) {   // b
 `;
 // painted pictures were changed in place (paint.js): send them to the graphics card again
 export function touchLayer(L) { for (const p of [L.img, L.pbr]) { const per = p && cache.get(p); if (per) for (const k in per) per[k].needsUpdate = true; } }
+// the same during a stroke: only the changed square { x, y, w, h }, straight into the renderer's textures. False = use touchLayer.
+// Call touchLayer when the stroke ends, so other renderers (stills, thumbnails) get it as well.
+export function patchLayer(L, renderer, r) {
+  const gl = renderer.getContext(), todo = [];
+  for (const p of [L.img, L.pbr]) { const per = p && cache.get(p); if (!per) return false; for (const k in per) { const g = renderer.properties.get(per[k]), id = g.__webglTexture; if (!id || g.__version !== per[k].version) return false; todo.push([p, id]); } }
+  for (const [p, id] of todo) {
+    renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, id);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    const d = new Uint8Array(r.w * r.h * 4); for (let y = 0; y < r.h; y++) { const o = ((r.y + r.h - 1 - y) * p.w + r.x) * 4; d.set(p.d.subarray(o, o + r.w * 4), y * r.w * 4); }   // the texture is stored bottom row first
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, p.h - r.y - r.h, r.w, r.h, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  return true;
+}
 function layerGLSL(i, hasMask, hasPbr) {
   return `
   { vec4 c = wbSample(wbT${i}, wbP${i}, wbQ${i}.z, q, ln);

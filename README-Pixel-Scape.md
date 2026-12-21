@@ -13,6 +13,17 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**Texture painting (2026-12-21): paint straight onto a model**
+
+- **Unwrapping is automatic.** The first stroke lays the model's surface out flat (`unwrap.js`, our own, no outside code) and adds a paint layer to its Surfaces. Pictures already on the model move along. Shapes become models.
+- **Paint tab** (P): Paint, Erase, Soften, Raise, Lower, Fill (side, part or everything), Pick and Logo. The brush paints across the seams, because it works on the model and not on the flat picture.
+- **Paint with** a colour with its own roughness and metal, a built-in surface, or a texture or Material Lab folder from My library.
+- **Logo** prints a PNG, JPG or WebP as seen from the camera, flat, raised or pressed in.
+- **Layers:** paint is an ordinary surface layer with colour, height, roughness and metal, at 1,024, 2,048 or 4,096 px. The live view, GPU, Cinema, saved scenes and presets all carry it. **Export** saves it as four PNGs.
+- **Known limits:** terrain, water and lights can't be painted. The Ray traced engine shows the colour and shine, not the raised relief. A very large brush at 4,096 px is slow.
+- **Code:** `unwrap.js`, `paint.js`, `brush.js`, `qoi.js` in `plugins/worlds-brew/js`; controls in `renderer/texpaint.js`.
+- **Tests:** `TEST_ONLY="Texture painting" node tests/run.js`, and `PART=1` / `PART=2 node tests/paint-tests.js` in the app folder for the real app.
+
 **0.16.0 (2026-12-21): Cinema render, real mountains, camera and light**
 
 - **Mountains:** a terrain used to be a 96 x 96 grid. It now grows from that grid to 512 x 512 in the live view and 1,024 x 1,024 in Final renders. Each step adds sharper ridges, then simulated rain cuts gullies and leaves rubble. The surface is painted per pixel: layered rock, rubble, plants, wet gullies, snow and beaches.
