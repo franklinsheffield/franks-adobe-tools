@@ -163,5 +163,6 @@ Public domain; credit is not required, but we give it.
 
 ## Software libraries
 
-- three.js (MIT), earcut (ISC), Electron and Chromium (MIT / BSD and others, see the app's LICENSES.chromium.html).
+- three.js (MIT) with fflate (MIT) in its file readers, earcut (ISC), Electron and Chromium (MIT / BSD and others, see the app's LICENSES.chromium.html).
+- Pixel Scape's FBX writer is our own; its fixed file id and footer bytes are the ones Assimp's exporter uses (BSD-3-Clause). Autodesk's FBX SDK is not used.
 - astronomy-engine (MIT) in the Oracle Chamber.
