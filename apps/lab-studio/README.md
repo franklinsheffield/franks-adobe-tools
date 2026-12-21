@@ -5,7 +5,7 @@ Clip Studio and can't run Photoshop plugins. Spec: https://claude.ai/artifact/BX
 
 ## Modes
 
-**Effects:** Dithers, Chroma, Depth, Halo, Decompressor, Scanline and Paint Lab (183 built-in looks). Open or drop an image,
+**Effects:** Dithers, Chroma, Depth, Glow, Decompressor, Scanline, Paint, ASCII and Illusion Lab (225 built-in looks). Open or drop an image,
 pick a tool and look, tweak the auto-built Settings panel, set Mix, then:
 
 - **Export**: full-size PNG.

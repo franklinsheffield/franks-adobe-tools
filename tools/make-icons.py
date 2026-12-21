@@ -139,6 +139,18 @@ def glyph_proof(d, s, c):
         gap = 40 + 25 * (k % 2)
         d.arc([cx - r, cy - r * 1.15, cx + r, cy + r * 1.15], start=90 + gap / 2 + 30 * k, end=450 - gap / 2 + 30 * k, fill=c, width=w)
 
+def glyph_illusion(d, s, c):
+    # flat stripes that swell over a hidden ball (Illusion Lab)
+    w = int(s * 0.05)
+    for k in range(6):
+        y = 0.2 + 0.12 * k
+        pts = []
+        for i in range(61):
+            x = 0.14 + 0.72 * i / 60
+            r2 = ((x - 0.5) / 0.26) ** 2 + ((y - 0.52) / 0.3) ** 2
+            pts.append((s * x, s * (y - (0.13 * (1 - r2) ** 1.5 if r2 < 1 else 0))))
+        d.line(pts, fill=c, width=w, joint="curve")
+
 def glyph_worlds(d, s, c):
     # a ringed sun over two peaks on a horizon line (Worlds Brew)
     w = int(s * 0.05)
@@ -159,6 +171,7 @@ TOOLS = {
     "paint-brew": (glyph_paint, "icon_C", "icon_CL"),
     "worlds-brew": (glyph_worlds, "icon_C", "icon_CL"),
     "ascii-lab": (glyph_ascii, "icon_C", "icon_CL"),
+    "illusion-lab": (glyph_illusion, "icon_C", "icon_CL"),
     "proof-lab": (glyph_proof, "icon_C", "icon_CL"),
 }
 

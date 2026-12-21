@@ -137,6 +137,12 @@ function buildSettings() {
     box.appendChild(d);
   });
 }
+// tools whose settings depend on the chosen style: show the right ones after a pick, keeping the open cards open
+$("settings").addEventListener("change", (e) => {
+  if (!Tools.load(st.tool).state.shows || !e.target.matches("select, input[type=checkbox]")) return;
+  const cards = () => Array.from($("settings").querySelectorAll("details")), open = cards().filter((d) => d.open).map((d) => d.firstChild.textContent);
+  buildSettings(); cards().forEach((d) => { if (open.includes(d.firstChild.textContent)) d.open = true; });
+});
 function control(it) {
   const row = document.createElement("label"); row.className = "field";
   const name = document.createElement("span"); name.textContent = it.label; row.appendChild(name);
