@@ -24,8 +24,16 @@
 
 <main class="main">
   <aside class="side" id="side">
+    <!-- Undo / Redo and My looks (src/state/state-ui.js fills this in) -->
+    <div id="shared"></div>
+
     <!-- Effects mode -->
     <section id="effectsPanel">
+      <div class="card">
+        <h2>Effect stack</h2>
+        <div id="stack"></div>
+        <div class="row"><button id="addStep" title="Add another effect that works on this result">Add effect</button><button id="dupStep" title="Copy the selected effect">Duplicate</button></div>
+      </div>
       <div class="card">
         <h2>Tool</h2>
         <div class="tools" id="tools"></div>
@@ -33,7 +41,8 @@
       <div class="card">
         <h2>Look</h2>
         <select id="look"></select>
-        <label class="field">Mix <input type="range" id="mix" min="0" max="100" value="100"><output id="mixOut">100</output></label>
+        <label class="field"><span>Blend</span><select id="blend" title="How this effect mixes with the picture under it, like a layer's blend mode"></select></label>
+        <label class="field"><span>Mix</span><input type="range" id="mix" min="0" max="100" value="100"><output id="mixOut">100</output></label>
         <div class="row"><button id="resetBtn">Reset look</button><button id="compareBtn" title="Hold to see the original">Hold: original</button></div>
       </div>
       <div id="settings"></div>

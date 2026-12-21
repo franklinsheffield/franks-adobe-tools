@@ -336,6 +336,7 @@ async function t(name, fn) {
   await require("./obs.js")(t);
   await require("./proof-lab.js")(t);
   await require("./lab-licence.js")(t);
+  await require("./lab-state.js")(t);
   await require("./products.js")(t);
 
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");

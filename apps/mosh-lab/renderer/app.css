@@ -32,7 +32,7 @@ input[type=range] { accent-color: var(--accent); flex: 1; min-width: 0; }
 .mark .screw { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--soft); background: radial-gradient(circle, #555 0 30%, #111 31%); }
 .mark .code { color: var(--accent); font: 600 11px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.08em; }
 .mark .word { font-weight: 700; letter-spacing: 0.22em; font-size: 15px; color: var(--accent); text-shadow: 0 0 10px rgba(255, 42, 85, 0.6); }
-.file-actions { max-width: 420px; }
+.file-actions { max-width: 600px; }
 .rack-right { display: flex; align-items: center; gap: 8px; }
 .ledtxt { font: 600 10px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.1em; color: var(--soft); min-width: 44px; }
 
@@ -90,3 +90,11 @@ body.dragging .drop { display: grid; border-color: var(--select); background: rg
 .sub > * { min-width: 0; }
 .sub .row > button { min-width: 0; padding-left: 4px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub select { width: 100%; }
+
+/* undo bar and My looks (2.1) */
+.history { position: sticky; top: -10px; z-index: 5; background: #000; padding: 10px 0 8px; margin-top: -10px; }
+input[type=text] { min-height: var(--target); background: #000; border: 1px solid var(--soft); border-radius: var(--radius); padding: 2px 6px; width: 100%; }
+details.card > summary { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--soft); cursor: pointer; list-style: none; }
+details.card > summary::before { content: "+ "; color: var(--select); }
+details.card[open] > summary::before { content: "\2212  "; }
+details.card[open] > summary { margin-bottom: 4px; }
