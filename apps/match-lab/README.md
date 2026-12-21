@@ -14,5 +14,6 @@ DaVinci Resolve's free Shot Match before the interface is built.
   `node tests/rival-clips.js score <out> <renders>` scores that app's renders.
 
 Checked by eye on real AI clips (same prompt from six models). Limits so far: blacks can still pick up a tint against a
-neon-heavy clip, cuts inside a clip are not detected yet, a grade is one 3x4 colour matrix, so heavy contrast curves are
-colours the match is a guess. Sharpness, grain, skin protection and LUT export are not built.
+neon-heavy clip. Cuts inside a clip are not detected yet. A grade is one 3x4 colour matrix, so heavy contrast curves are
+only partly undone. When two clips share few colours the match is a guess. Sharpness, grain, skin protection and LUT
+export are not built.
