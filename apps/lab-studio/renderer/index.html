@@ -42,19 +42,35 @@
     <!-- Print mode -->
     <section id="printPanel" hidden>
       <div class="card">
+        <h2>Print on</h2>
+        <div class="row"><button data-on="paper" class="on">Paper</button><button data-on="shirt" title="Screen print with a white underbase">Shirt</button><button data-on="dtf" title="Direct-to-film transfer">DTF film</button></div>
+      </div>
+      <div class="card" id="inkCard">
         <h2>Ink set</h2>
         <select id="inkSet"></select>
         <div id="inks"></div>
         <div class="row"><button id="addInk">Add ink</button><button id="removeInk">Remove ink</button></div>
       </div>
-      <div class="card">
+      <div class="card" id="paperCard">
         <h2>Paper</h2>
         <select id="paper"></select>
+      </div>
+      <div class="card" id="garmentCard" hidden>
+        <h2>Shirt colour</h2>
+        <div class="field"><select id="garment"></select><input type="color" id="garmentHex" title="Match your own shirt colour"></div>
+        <label class="field" title="Artwork this close to the shirt colour, on the dark side, is left as bare shirt"><span>Knock out</span><input type="range" id="knock" min="0" max="100"><output id="knockOut"></output></label>
+      </div>
+      <div class="card" id="baseCard" hidden>
+        <h2>White underbase</h2>
+        <label class="field shirt-only" title="How much white goes under the inks (0 = no white plate)"><span>Strength (%)</span><input type="range" id="baseDensity" min="0" max="150"><output id="baseDensityOut"></output></label>
+        <label class="field shirt-only" title="Screen angle of the white plate"><span>Angle (°)</span><input type="number" id="baseAngle" min="0" max="180"></label>
+        <label class="field" title="Pulls the white in from the edge so it does not peek out. Plain white areas keep their shape."><span>Choke (pt)</span><input type="range" id="choke" min="0" max="3" step="0.1"><output id="chokeOut"></output></label>
+        <label class="field shirt-only" title="Spreads the lighter ink under a darker neighbour so no white gap shows"><span>Trap (pt)</span><input type="range" id="trap" min="0" max="3" step="0.1"><output id="trapOut"></output></label>
       </div>
       <div class="card">
         <h2>Screen</h2>
         <select id="screen"></select>
-        <label class="field">LPI <input type="range" id="lpi" min="10" max="120" value="45"><output id="lpiOut">45</output></label>
+        <label class="field" id="lpiField">LPI <input type="range" id="lpi" min="10" max="120" value="45"><output id="lpiOut">45</output></label>
         <label class="field">DPI <select id="dpi"><option>300</option><option selected>600</option><option>1200</option></select></label>
         <label class="field">Print width (in) <input type="number" id="widthIn" min="0" max="40" step="0.25" value="0"><span class="hint">0 = pixel size</span></label>
       </div>
