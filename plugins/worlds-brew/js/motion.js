@@ -72,7 +72,7 @@ const moves = (scene) => !!scene.motion && (scene.motion.tracks.some((tr) => !tr
 function remap(m, map) { m.tracks = m.tracks.filter((tr) => tr.on === "cam" || tr.on === "scene" || map.has(tr.on)); m.tracks.forEach((tr) => { if (map.has(tr.on)) tr.on = map.get(tr.on); }); m.look = map.get(m.look) || 0; return m; }
 
 // ---- keys
-const EPS = 1e-4;
+const EPS = 1e-4, TOL = 6e-4;   // TOL: the app rounds positions to the millimetre, which is not an edit
 function put(k, key) { let i = k.findIndex((q) => q.t > key.t - EPS); if (i < 0) i = k.length; if (k[i] && Math.abs(k[i].t - key.t) < EPS) k[i] = key; else k.splice(i, 0, key); return key; }
 const track = (m, on, p) => (m ? m.tracks.find((tr) => tr.on === on && tr.p === p) || null : null);
 const snapT = (m, t) => Math.round(clamp(t, 0, m.dur) * m.fps) / m.fps;
@@ -171,12 +171,12 @@ function pose(scene, t, skipCam) {
 // the same, on a copy: the live scene is left alone. Objects keep their ids, and share their models and pictures with the original
 function sceneAt(scene, t) { return pose(Object.assign({}, scene, { cam: Object.assign({}, scene.cam), objs: scene.objs.map((o) => Object.assign({}, o)) }), t); }
 // the camera to draw with at time t: the scene's own, aimed at the "look" object and with the hand-held movement on top.
-// A copy: the movement never ends up in the saved camera
+// (still = without that movement). A copy: the movement never ends up in the saved camera
 const wob = (t, s) => (Math.sin(t * 1.3 + s) + 0.6 * Math.sin(t * 2.9 + s * 2.1) + 0.35 * Math.sin(t * 5.3 + s * 3.7) + 0.15 * Math.sin(t * 11.7 + s * 5.9)) / 2.1;
-function cameraAt(scene, t) {
+function cameraAt(scene, t, still) {
   const m = scene.motion, c = Object.assign({}, scene.cam); if (!m) return c;
   const o = m.look ? scene.objs.find((q) => q.id === m.look) : null; if (o) { c.tx = o.x; c.ty = o.y + (o.type === "terrain" ? (o.h || 0) * 0.4 : 0); c.tz = o.z; }
-  if (m.shake > 0) { const k = m.shake / 100, f = c.fov / 45; c.yaw += wob(t, 1) * 2.4 * k * f; c.pitch = clamp(c.pitch + wob(t, 7) * 1.8 * k * f, -89, 89); c.tx += wob(t * 0.7, 3) * 0.02 * k * c.dist; c.ty += wob(t * 0.8, 11) * 0.02 * k * c.dist; }
+  if (m.shake > 0 && !still) { const k = m.shake / 100, f = c.fov / 45; c.yaw += wob(t, 1) * 2.4 * k * f; c.pitch = clamp(c.pitch + wob(t, 7) * 1.8 * k * f, -89, 89); c.tx += wob(t * 0.7, 3) * 0.02 * k * c.dist; c.ty += wob(t * 0.8, 11) * 0.02 * k * c.dist; }
   return c;
 }
 // after an edit at time t: every value that already has keys and was changed by hand gets a key there. Returns how many.
@@ -185,11 +185,21 @@ function record(scene, t, withCam) {
   const m = scene.motion; let n = 0; if (!m) return 0; const at = finder(scene);
   for (const tr of m.tracks) {
     if (tr.off || !tr.k || (tr.on === "cam" && !withCam)) continue; const o = at(tr.on), pi = info(tr.on, tr.p); if (!o || !good(pi, o[tr.p])) continue;
-    const v = valueAt(tr, t), w = o[tr.p]; if (pi.col ? v.toUpperCase() === w.toUpperCase() : Math.abs(v - w) < 1e-5 * Math.max(1, Math.abs(v))) continue;
+    const v = valueAt(tr, t), w = o[tr.p]; if (same(pi, w, v)) continue;
     setKey(m, tr.on, tr.p, t, w); n++;
   }
   return n;
 }
+// Record switched on: everything that differs from the scene before the edit gets a key at t. A value that starts moving here
+// also gets a key at the start of the film holding what it was, so it travels from there
+const same = (pi, a, b) => (pi.col ? String(a).toUpperCase() === String(b).toUpperCase() : Math.abs(a - b) < TOL * Math.max(1, Math.abs(b)));
+function recordAll(before, scene, t) {
+  const m = ensure(scene), old = finder(before); let n = 0;
+  const go = (on, a, b, set) => { for (const p in set) { const pi = set[p]; if (pi.quat || pi.strips || !good(pi, a[p]) || !good(pi, b[p]) || same(pi, a[p], b[p])) continue; const tr = track(m, on, p); if (tr && tr.bake) continue; if (!tr && t > EPS) setKey(m, on, p, 0, a[p]); setKey(m, on, p, t, b[p]); n++; } };
+  go("scene", before, scene, PROPS.scene); for (const o of scene.objs) { const a = old(o.id); if (a) go(o.id, a, o, PROPS.obj); } return n;
+}
+// tracks of objects that are gone
+function prune(scene) { const m = scene.motion; if (!m) return; const at = finder(scene); m.tracks = m.tracks.filter((tr) => at(tr.on)); if (m.look && !at(m.look)) m.look = 0; }
 const near = (a, b) => a + Math.round((b - a) / 360) * 360;   // the turn equal to a that is closest to b
 // a camera key: the whole camera at once. The orbit goes the short way round from the key before it
 function keyCamera(scene, t, e) {
@@ -215,6 +225,19 @@ function applyClip(scene, on, clip, o) {
   m.dur = Math.min(MAX_DUR, Math.max(m.dur, at + len * times)); return made;
 }
 
+// a few everyday moves; the motion library adds more in the same form
+const CLIPS = {
+  Turntable: { dur: 4, tracks: [{ p: "ry", how: "add", k: [{ t: 0, v: 0, e: "linear" }, { t: 4, v: 360, e: "linear" }] }] },
+  Float: { dur: 3, tracks: [{ p: "y", how: "add", k: [{ t: 0, v: 0 }, { t: 1.5, v: 0.35 }, { t: 3, v: 0 }] }, { p: "rz", how: "add", k: [{ t: 0, v: 0 }, { t: 0.75, v: 3 }, { t: 2.25, v: -3 }, { t: 3, v: 0 }] }] },
+  Hop: { dur: 1, tracks: [{ p: "y", how: "add", k: [{ t: 0, v: 0 }, { t: 0.12, v: 0, e: "out" }, { t: 0.5, v: 1.2, e: "in" }, { t: 0.88, v: 0 }, { t: 1, v: 0 }] }, { p: "sy", how: "times", k: [{ t: 0, v: 1 }, { t: 0.12, v: 0.8 }, { t: 0.3, v: 1.12 }, { t: 0.88, v: 1.05 }, { t: 0.94, v: 0.82 }, { t: 1, v: 1 }] }] },
+  "Pop in": { dur: 0.7, tracks: [{ p: "s", how: "times", k: [{ t: 0, v: 0.001, e: "back" }, { t: 0.7, v: 1 }] }] },
+  "Drop in": { dur: 1.2, tracks: [{ p: "y", how: "add", k: [{ t: 0, v: 8, e: "bounce" }, { t: 1.2, v: 0 }] }] },
+  Sway: { dur: 3, tracks: [{ p: "rz", how: "add", k: [{ t: 0, v: 0 }, { t: 0.75, v: 6 }, { t: 2.25, v: -6 }, { t: 3, v: 0 }] }] }
+};
+// light over the whole film: the sun climbs, sets or crosses the sky
+const SUN_MOVES = { Sunrise: [[0, -2, 0], [1, 35, 25]], Sunset: [[0, 30, 0], [1, -2, 30]], "Sun crossing": [[0, 6, -80], [0.5, 60, 0], [1, 6, 80]] };
+function sunMove(scene, name) { const m = ensure(scene), mv = SUN_MOVES[name]; if (!mv) throw new Error("No sun move called " + name); const az = scene.sunAz; m.tracks = m.tracks.filter((tr) => !(tr.on === "scene" && (tr.p === "sunAlt" || tr.p === "sunAz"))); mv.forEach(([u, alt, turn]) => { setKey(m, "scene", "sunAlt", snapT(m, u * m.dur), alt); setKey(m, "scene", "sunAz", snapT(m, u * m.dur), az + turn); }); return m; }
+
 // ---- ready-made camera moves, from where the camera is now, over the whole length. a = amount, 1 = as designed
 const CAM_MOVES = {
   Orbit: { help: "All the way round what you're looking at", ease: "linear", to: (c, a) => ({ yaw: c.yaw + 360 * a }) },
@@ -237,4 +260,4 @@ function cameraMove(scene, name, o) {
   return m;
 }
 
-module.exports = { PROPS, EASES, FPS, MAX_DUR, info, blank, clean, clone, ensure, moves, remap, track, snapT, setKey, delKey, drop, moveKeys, bake, setStrips, strips, dropObject, copyTracks, keyTimes, ease, valueAt, rotMat, matDeg, quatDeg, degQuat, pose, sceneAt, cameraAt, record, near, keyCamera, frames, applyClip, CAM_MOVES, cameraMove };
+module.exports = { PROPS, EASES, FPS, MAX_DUR, info, blank, clean, clone, ensure, moves, remap, track, snapT, setKey, delKey, drop, moveKeys, bake, setStrips, strips, dropObject, copyTracks, keyTimes, ease, valueAt, rotMat, matDeg, quatDeg, degQuat, pose, sceneAt, cameraAt, record, recordAll, prune, near, keyCamera, frames, applyClip, CLIPS, SUN_MOVES, sunMove, CAM_MOVES, cameraMove };

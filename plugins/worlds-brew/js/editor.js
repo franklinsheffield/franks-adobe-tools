@@ -4,7 +4,7 @@
 const S = require("./scene.js");
 const M = require("./models.js");
 const { clamp, vnoise } = require("./noise.js");
-const { rotMat } = require("./motion.js");
+const MO = require("./motion.js"), { rotMat } = MO;
 
 const CREATE = [["terrain", "Terrain"], ["sphere", "Sphere"], ["cube", "Cube"], ["cylinder", "Cylinder"], ["cone", "Cone"], ["torus", "Torus"],
   ["water", "Water"], ["ground", "Ground"], ["light", "Light"], ["pawn", "Pawn"], ["rock", "Rock"]];
@@ -55,6 +55,7 @@ function duplicate(scene, o) {
   if (!o) return null;
   const n = S.obj(o.type, o.x + o.s * 2.2, o.y, o.z, o.s, o.mat, {});
   Object.keys(o).forEach((k) => { if (k !== "id" && k !== "x" && k[0] !== "_") n[k] = o[k]; });
+  if (scene.motion) { MO.copyTracks(scene.motion, o.id, n.id); const tr = MO.track(scene.motion, n.id, "x"), d = o.s * 2.2; if (tr && tr.k) tr.k.forEach((k) => { k.v += d; }); else if (tr) tr.bake = Object.assign({}, tr.bake, { v: tr.bake.v.map((v) => v + d) }); }
   scene.objs.push(n); return n;
 }
 function remove(scene, o) { scene.objs = scene.objs.filter((x) => x !== o); return scene.objs[scene.objs.length - 1] || null; }

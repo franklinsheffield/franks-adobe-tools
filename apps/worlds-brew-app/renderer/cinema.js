@@ -246,7 +246,7 @@ void main() { gl_FragColor = vec4(texture2D(src, vUv).rgb + (texture2D(b1, vUv).
   #include <colorspace_fragment>
 }`;
 
-/* 2. data = scene, cam = camera, W x H; opt = { quality: "draft" | "final", samples, denoise (default on) }
+/* 2. data = scene, cam = camera, W x H; opt = { quality: "draft" | "final", samples, denoise (default on), t: seconds into the film (moves the water) }
    hooks = { status(text), frame(canvas, done, total), stop() -> "cancel" | "finish" | falsy }
    returns { w, h, rgba, depth, ids, ms, samples }, or null when cancelled */
 export async function renderCinema(data, cam, W, H, opt, hooks) {
@@ -257,7 +257,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
   let prep = null, pt = null, guide = null;
   try {
     say("Preparing the scene..."); await breathe();
-    r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.sync(data, r);
+    r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.waveT = opt.t || 0; world.sync(data, r);
     const flat = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000); placeCamera(flat, cam, W / H);
     // guides: distance + object id, surface direction, and the sky on its own
     const pb = passBuffers(r, world, data, flat, W, H); r.setSize(W, H, false);

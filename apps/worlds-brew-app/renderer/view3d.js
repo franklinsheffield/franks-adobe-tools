@@ -18,7 +18,7 @@ const LIVE = window.__psWeb ? 256 : HD.LIVE;   // phones in the Discord build ge
 const shown = new WeakMap(); S.setFine((o, u, v) => { const r = shown.get(o); return r && r.base === S.heightmap(o) ? HD.at(r.hd, u, v) : null; });
 const { vnoise, fbm } = req("../engine/noise.js");
 
-const SRGB = THREE.SRGBColorSpace;
+const SRGB = THREE.SRGBColorSpace, D2R = Math.PI / 180;
 const col3 = (a) => new THREE.Color().setRGB(a[0], a[1], a[2], SRGB);
 const hexCol = (h, fb) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || "")); return m ? new THREE.Color("#" + m[1]) : (fb || new THREE.Color(1, 1, 1)); };
 
@@ -176,7 +176,7 @@ export class World {
     this.waterGeo = new THREE.PlaneGeometry(240, 240, 160, 160); this.waterGeo.rotateX(-Math.PI / 2); this.waterBase = Float32Array.from(this.waterGeo.getAttribute("position").array);
     this.waterMat = new THREE.MeshPhysicalMaterial({ color: 0x05171f, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.92, envMapIntensity: 1 });
     this.water = new THREE.Mesh(this.waterGeo, this.waterMat); this.water.receiveShadow = true; this.scene.add(this.water);
-    this.skyKey = ""; this.envRT = null; this.waveT = 0;
+    this.skyKey = ""; this.envRT = null; this.waveT = 0; this.old = [];
   }
   // sky, sun, ambient, fog, ground and water from the scene settings
   syncEnv(sc, renderer) {
@@ -205,8 +205,8 @@ export class World {
     const key = [sc.sky, sc.sunAz, sc.sunAlt, sc.sunCol, sc.sunPow, sc.clouds].join("|");
     if (renderer && key !== this.skyKey) {
       this.skyKey = key;
-      const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.skyMat); es.add(dome);
-      const rt = pm.fromScene(es, 0.02); if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = 1; pm.dispose(); dome.geometry.dispose();
+      if (!this.pm) { this.pm = new THREE.PMREMGenerator(renderer); this.es = new THREE.Scene(); this.dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.skyMat); this.es.add(this.dome); }   // kept: a moving sun redraws this every frame
+      const rt = this.pm.fromScene(this.es, 0.02); if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.scene.environment = rt.texture; this.scene.environmentIntensity = 1;
     }
   }
   updateWaves(dt) {
@@ -220,7 +220,7 @@ export class World {
   }
   // objects: build what is new or changed, drop what was deleted, update every transform
   syncObjects(sc) {
-    const seen = new Set(); this.pending = [];
+    const seen = new Set(); this.pending = []; this.old.splice(0).forEach(disposeMat);
     let lights = 0;
     for (const o of sc.objs) {
       seen.add(o);
@@ -230,10 +230,10 @@ export class World {
       if (o.type !== "light") {   // swap geometry / material in place, so the handles stay attached
         const hd = o.type === "terrain" ? this.mountain(o) : null, gk = hd ? hd.id + "|" + o.s + "|" + o.h : geoKey(o, sc), lk = lookKey(o);
         if (gk !== rec.gk) { if (n.userData.ownGeo) n.userData.ownGeo.dispose(); const g = hd ? terrainMesh(o, hd) : o.type === "mesh" ? meshGeo(o) : unitGeo(o.type); if (hd) n.raycast = raycastTerrain(n, hd, o); n.geometry = g; n.userData.ownGeo = o.type === "terrain" ? g : null; rec.gk = gk; }
-        if (lk !== rec.lk || rec.gk0 !== gk) { disposeMat(n.material); n.material = material(o); rec.lk = lk; rec.gk0 = gk; }
+        if (lk !== rec.lk || rec.gk0 !== gk) { this.old.push(n.material); /* let go at the next sync: dropping it now would throw away the compiled shader the new one shares */ n.material = material(o); rec.lk = lk; rec.gk0 = gk; }
       }
       const lu = n.material && n.material.userData.wbUpdate;
-      n.position.set(o.x, o.y, o.z); n.rotation.set(0, (o.ry || 0) * Math.PI / 180, 0);
+      n.position.set(o.x, o.y, o.z); n.rotation.set(o.type === "terrain" ? 0 : (o.rx || 0) * D2R, (o.ry || 0) * D2R, o.type === "terrain" ? 0 : (o.rz || 0) * D2R);
       if (o.type === "terrain") n.scale.set(1, 1, 1);
       else if (o.type === "light") this.syncLight(o, n, lights++);
       else n.scale.set(o.s * (o.sx || 1), o.s * (o.sy || 1), o.s * (o.sz || 1));
@@ -283,7 +283,7 @@ export class World {
   }
   drop(rec) { const n = rec.node; this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
   sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); }
-  dispose() { for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); if (this.envRT) this.envRT.dispose(); this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
+  dispose() { for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
 
 // put a Three camera where the Pixel Scape camera is
@@ -350,7 +350,7 @@ export class Viewport {
   }
   draw() {
     if (!this.data) return;
-    const w = this.canvas.width, h = this.canvas.height; placeCamera(this.camera, this.data.cam, w / h);
+    const w = this.canvas.width, h = this.canvas.height; placeCamera(this.camera, (this.hooks.camera && this.hooks.camera()) || this.data.cam, w / h);   // playback can aim or shake the camera without changing the scene's own
     if (this.selBox.visible && this.sel) { const rec = this.world.nodes.get(this.sel); if (rec) this.selBox.setFromObject(rec.node); }
     if (this.peers) this.drawPeers();
     applyLook(this.renderer, this.data); this.renderer.render(this.world.scene, this.camera); this.dirty = false;

@@ -38,48 +38,70 @@ export function passBuffers(r, world, data, camera, W, H) {
   return { depth, ids, f };
 }
 
-/* data = scene, cam = camera, W x H output, opt = { quality: "draft" | "final", passes: bool }, hooks = { status(text) }
-   returns { w, h, rgba, depth, ids, ms } like the ray tracer */
-export async function renderGPU(data, cam, W, H, opt, hooks) {
-  opt = opt || {}; hooks = hooks || {};
-  const t0 = performance.now(), r = renderer(), gl = r.getContext(), final = opt.quality === "final";
+// one prepared world for as many pictures as you like: a still (renderGPU below) or every frame of a film (video.js).
+// Draw the same scene object each time: its objects keep their geometry, materials and mountains from frame to frame
+export function openGPU(W, H, opt) {
+  opt = opt || {}; const r = renderer(), gl = r.getContext(), final = opt.quality === "final";
   const maxSide = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE), 16384);
   const ss = final ? Math.max(1, Math.min(2, Math.floor(maxSide / Math.max(W, H)))) : 1;
   if (Math.max(W, H) > maxSide) throw new Error("This size is larger than the graphics card can draw (" + maxSide + " px). Try a smaller output or the ray tracer.");
-  const world = new World(final ? 1024 : 512), camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000);
-  const extras = [];
+  const world = new World(final ? 1024 : 512), camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000), out = document.createElement("canvas"); out.width = W; out.height = H;
+  const g = out.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  if (final) world.sun.shadow.mapSize.set(4096, 4096);
+  let env = null, crt = null, cc = null, pm = null, mix = null;
+  // Final: metals and glossy surfaces reflect the scene itself (a cube map taken at the camera's aim point)
+  const reflect = (data, cam) => {
+    const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) { metals.push(m); hide.push(rec.node); } }
+    if (!metals.length) return;
+    if (!crt) { crt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }); cc = new THREE.CubeCamera(0.1, 1200, crt); pm = new THREE.PMREMGenerator(r); }
+    cc.position.set(cam.tx, Math.max(cam.ty, (data.waterLvl || 0) + 0.3), cam.tz); hide.forEach((n) => { n.visible = false; });
+    world.scene.add(cc); cc.update(r, world.scene); world.scene.remove(cc); hide.forEach((n) => { n.visible = true; });
+    const last = env; env = pm.fromCubemap(crt.texture); metals.forEach((m) => { const first = !m.envMap; m.envMap = env.texture; if (first) m.needsUpdate = true; }); if (last) last.dispose();
+  };
+  // place everything, t = seconds (moves the water)
+  const set = (data, cam, t) => {
+    world.waveT = t || 0; world.sync(data, r); applyLook(r, data); placeCamera(camera, cam, W / H);
+    if (final) { for (const rec of world.nodes.values()) { const pl = rec.node.userData.pl; if (pl && pl.shadow.mapSize.x < 1024) pl.shadow.mapSize.set(1024, 1024); } reflect(data, cam); }
+  };
+  const draw = () => { r.setSize(W * ss, H * ss, false); r.setRenderTarget(null); r.render(world.scene, camera); };
+  return {
+    ss, world, camera, canvas: out,
+    frame(data, cam, t) { set(data, cam, t); draw(); g.drawImage(canvas, 0, 0, W, H); return out; },   // down to the output size (2x2 box average when supersampled)
+    // motion blur: n moments while the shutter is open, averaged as light. moment(i) -> { data, cam, t }
+    blurred(n, moment) {
+      if (!mix) mix = shutter(W * ss, H * ss); mix.start(r);
+      for (let i = 0; i < n; i++) { const q = moment(i); set(q.data, q.cam, q.t); draw(); mix.add(r, n); }
+      mix.show(r); g.drawImage(canvas, 0, 0, W, H); return out;
+    },
+    pixels: () => new Uint8Array(g.getImageData(0, 0, W, H).data.buffer),
+    passes: (data) => passBuffers(r, world, data, camera, W, H),
+    close() { world.dispose(); [env, crt, pm, mix].forEach((e) => e && e.dispose()); r.setSize(1, 1, false); }
+  };
+}
+// adds finished pictures together in linear light (a bright spot then leaves a bright streak, as on film)
+function shutter(W, H) {
+  const snap = new THREE.FramebufferTexture(W, H), rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false }), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), at = new THREE.Vector2();
+  const vert = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", geo = new THREE.PlaneGeometry(2, 2);
+  const mk = (frag, uniforms, more) => { const m = new THREE.ShaderMaterial(Object.assign({ vertexShader: vert, fragmentShader: "varying vec2 vUv; uniform sampler2D src; uniform float k; " + frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false }, more)), s = new THREE.Scene(); s.add(new THREE.Mesh(geo, m)); s.userData.m = m; return s; };
+  const add = mk("void main() { vec3 c = texture2D(src, vUv).rgb; c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); gl_FragColor = vec4(c * k, 1.0); }", { src: { value: snap }, k: { value: 1 } }, { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+  const show = mk("void main() { vec3 c = texture2D(src, vUv).rgb; gl_FragColor = vec4(mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)), 1.0); }", { src: { value: rt.texture }, k: { value: 1 } });
+  return {
+    start(r) { r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.setRenderTarget(null); },
+    add(r, n) { r.copyFramebufferToTexture(snap, at); add.userData.m.uniforms.k.value = 1 / n; const auto = r.autoClear; r.autoClear = false; r.setRenderTarget(rt); r.render(add, cam); r.setRenderTarget(null); r.autoClear = auto; },
+    show(r) { r.render(show, cam); },
+    dispose() { snap.dispose(); rt.dispose(); geo.dispose(); add.userData.m.dispose(); show.userData.m.dispose(); }
+  };
+}
+
+/* data = scene, cam = camera, W x H output, opt = { quality: "draft" | "final", passes: bool, t: seconds }, hooks = { status(text) }
+   returns { w, h, rgba, depth, ids, ms } like the ray tracer */
+export async function renderGPU(data, cam, W, H, opt, hooks) {
+  opt = opt || {}; hooks = hooks || {}; const t0 = performance.now(), g = openGPU(W, H, opt);
   try {
-    world.sync(data, r); applyLook(r, data); placeCamera(camera, cam, W / H);
-    // Final: sharper shadows and scene reflections
-    if (final) {
-      world.sun.shadow.mapSize.set(4096, 4096);
-      for (const rec of world.nodes.values()) if (rec.node.userData.pl) rec.node.userData.pl.shadow.mapSize.set(1024, 1024);
-      const metals = [];
-      for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) metals.push(m); }
-      if (metals.length) {
-        hooks.status && hooks.status("Reflections..."); await wait();
-        const crt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(0.1, 1200, crt);
-        cc.position.set(cam.tx, Math.max(cam.ty, (data.waterLvl || 0) + 0.3), cam.tz);
-        const hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (metals.includes(m)) { rec.node.visible = false; hide.push(rec.node); } }
-        world.scene.add(cc); cc.update(r, world.scene); world.scene.remove(cc); hide.forEach((n) => { n.visible = true; });
-        const pm = new THREE.PMREMGenerator(r), env = pm.fromCubemap(crt.texture); pm.dispose(); crt.dispose(); extras.push(env);
-        metals.forEach((m) => { m.envMap = env.texture; m.needsUpdate = true; });
-      }
-    }
-    hooks.status && hooks.status("Drawing " + W * ss + " x " + H * ss + "..."); await wait();
-    r.setSize(W * ss, H * ss, false); r.setRenderTarget(null); r.render(world.scene, camera);
-    // down to the output size (2x2 box average when supersampled)
-    const out = document.createElement("canvas"); out.width = W; out.height = H;
-    const g = out.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(canvas, 0, 0, W, H);
-    const rgba = new Uint8Array(g.getImageData(0, 0, W, H).data.buffer);
-    let depth = null, ids = null;
-    if (opt.passes) {
-      hooks.status && hooks.status("Passes..."); await wait();
-      ({ depth, ids } = passBuffers(r, world, data, camera, W, H));
-    }
-    return { w: W, h: H, rgba, depth, ids, ms: performance.now() - t0, ss };
-  } finally {
-    world.dispose(); extras.forEach((e) => e.dispose()); r.setSize(1, 1, false);
-  }
+    hooks.status && hooks.status("Drawing " + W * g.ss + " x " + H * g.ss + "..."); await wait();
+    g.frame(data, cam, opt.t); const rgba = g.pixels(); let depth = null, ids = null;
+    if (opt.passes) { hooks.status && hooks.status("Passes..."); await wait(); ({ depth, ids } = g.passes(data)); }
+    return { w: W, h: H, rgba, depth, ids, ms: performance.now() - t0, ss: g.ss };
+  } finally { g.close(); }
 }
 export const passPictures = (res, want) => E.layers(res, want);

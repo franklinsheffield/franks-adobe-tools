@@ -632,6 +632,52 @@ async function uiTests() {
     assert.strictEqual(r.mm, 85); assert.deepStrictEqual(r.lamps, ["Area", "Area", "Area"]); assert.deepStrictEqual(r.fin, ["Custom", 1]);
     assert.strictEqual(r.samples, 2); assert.strictEqual(r.meta.engine, "cinema"); assert.ok(r.colours > 200, "a real picture: " + r.colours + " colours"); assert.ok(r.ids >= 3); assert.ok(r.passes.includes("Depth") && r.passes.length === 4, r.passes.join()); assert.ok(r.cancelled, "Cancel leaves the last render alone");
   });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pxfilm-"));
+  await t("app 0.17: camera moves play, looking around leaves the film alone, moving an animated object keys it, undo and save keep the motion", async () => {
+    const f = path.join(tmp, "motion.wbscene");
+    const r = await W(async (file) => {
+      const w = window.__wb, S = w.S, M = w.MO, wait = (ms) => new Promise((q) => setTimeout(q, ms)), near = (a, b, e) => Math.abs(a - b) < (e || 1e-3), sc = () => w.st.scene;
+      const blank = w.S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 0, fog: 0, fogH: 1, clouds: 0, water: false, ground: true, waterLvl: 0, cam: { yaw: 30, pitch: 16, dist: 12, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("cube", 0, 1, 0, 1, "Gold")], name: "Film" });
+      w.loadScene(blank); const none = !("motion" in sc()), id = sc().objs[0].id; w.mot.camMove("Orbit"); await wait(700); const ran = w.mot.playing && w.mot.time > 0.1; w.mot.stop();
+      w.mot.seek(2.5); const half = near(sc().cam.yaw, 210); const keys = () => sc().motion.tracks.reduce((n, q) => n + (q.k || []).length, 0), k0 = keys(); sc().cam.yaw = 5; w.changed("view"); w.vp.draw(); const at = w.vp.camera.position, freed = near(Math.atan2(at.x, at.z) * 180 / Math.PI, 5, 0.01) && keys() === k0; w.mot.seek(0);
+      const o = sc().objs[0]; w.select(o); w.mot.key("position"); w.mot.seek(2); o.x = 4; w.commit(); w.changed("val"); const auto = M.track(sc().motion, id, "x").k.length; w.mot.seek(1); const mid = o.x, node = w.vp.world.nodes.get(o).node.position.x;
+      w.mot.rec = true; w.mot.seek(3); sc().sunAlt = 60; o.rz = 45; w.commit(); w.mot.rec = false; const sun = M.track(sc().motion, "scene", "sunAlt").k.map((k) => [k.t, k.v]), tilt = w.vp.world.nodes.get(o); w.changed("val"); const rolled = tilt.node.rotation.z;
+      w.undo(); const undone = M.track(sc().motion, "scene", "sunAlt"); w.redo(); const redone = !!M.track(sc().motion, "scene", "sunAlt");
+      w.filePath = file; await w.save(false); w.loadScene(S.fromJSON(window.require("fs").readFileSync(file, "utf8"))); w.mot.seek(1); return { none, ran, half, freed, auto, mid, node, sun, rolled, undone, redone, back: sc().objs[0].x, shown: w.mot.time };
+    }, f);
+    assert.ok(r.none, "a still scene has no motion data"); assert.ok(r.ran && r.half && r.freed, JSON.stringify(r)); assert.strictEqual(r.auto, 2); assert.ok(Math.abs(r.mid - 2) < 1e-6 && Math.abs(r.node - 2) < 1e-6, "halfway: " + r.mid);
+    assert.deepStrictEqual(r.sun, [[0, 32], [3, 60]]); assert.ok(Math.abs(r.rolled - Math.PI / 4) < 1e-6); assert.ok(!r.undone && r.redone); assert.ok(Math.abs(r.back - 2) < 1e-6, "motion survives save and open");
+  });
+  await t("app 0.17: the timeline: drag a key with the pointer, the keyboard, folding, delete", async () => {
+    const box = await W(async () => { const w = window.__wb; w.mot.show(true); w.mot.seek(0); await new Promise((q) => setTimeout(q, 200)); const i = w.mot.rows().findIndex((q) => q.name.startsWith("Cube")), b = document.querySelector(".mbody").getBoundingClientRect(); document.querySelector(".mscroll").scrollTop = 0; return { x: b.left + w.mot.X(2), to: b.left + w.mot.X(4), y: b.top + i * 18 + 9 }; });
+    await win.mouse.move(box.x, box.y); await win.mouse.down(); await win.mouse.move((box.x + box.to) / 2, box.y); await win.mouse.move(box.to, box.y); await win.mouse.up();
+    const a = await W(() => { const w = window.__wb, x = w.MO.track(w.st.scene.motion, w.st.scene.objs[0].id, "x"); return { t: x.k.map((k) => k.t), picked: w.mot.picked.length, ease: !!document.querySelector("#insp") }; });
+    assert.strictEqual(a.t.length, 2); assert.ok(Math.abs(a.t[1] - 4) < 0.06, "the key moved to " + a.t[1]); assert.ok(a.picked >= 1);
+    await win.screenshot({ path: path.join(OUT, "20-motion.png") });
+    const b = await W(async () => { const w = window.__wb, key = (k) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k })); const x = () => w.MO.track(w.st.scene.motion, w.st.scene.objs[0].id, "x").k.length; const n = x(); key("Delete"); const after = x(), objs = w.st.scene.objs.length; key(" "); const on = w.mot.playing; key(" "); const off = !w.mot.playing; w.mot.seek(1); key("."); return { n, after, objs, on, off, t: w.mot.time }; });
+    assert.deepStrictEqual([b.n, b.after, b.objs, b.on, b.off], [2, 1, 1, true, true], "Delete takes the key, not the object"); assert.ok(Math.abs(b.t - (1 + 1 / 30)) < 1e-6);
+  });
+  await t("app 0.17: films: an MP4 with the right size, length and colours; motion blur keeps still things unchanged; frames; cancel leaves nothing", async () => {
+    const r = await W(async (dir) => {
+      const w = window.__wb, S = w.S, fs = window.require("fs"), P = window.require("path");
+      w.loadScene(S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 50, haze: 0, fog: 0, fogH: 1, clouds: 0, water: false, ground: true, waterLvl: 0, cam: { yaw: 0, pitch: 10, dist: 9, fov: 45, tx: 0, ty: 1, tz: 0 }, name: "Film",
+        objs: [S.obj("cube", -1.6, 1, 0, 1, "Custom", { pcol: "#D02020" }), S.obj("cube", 1.6, 1, 0, 1, "Custom", { pcol: "#2040D0" }), S.obj("sphere", -8, 3.4, -1, 0.6, "Custom", { pcol: "#10FF10", pglow: 0.6 })] }));
+      const id = w.st.scene.objs[2].id, m = w.MO.ensure(w.st.scene); m.dur = 0.5; m.fps = 12; w.MO.setKey(m, id, "x", 0, -8, "linear"); w.MO.setKey(m, id, "x", 0.5, 8, "linear"); w.commit();
+      Object.assign(w.st.out, { w: 161, h: 90, engine: "gpu", quality: "draft" }); w.mot.seek(0); const live = JSON.stringify([w.st.scene.cam, w.st.scene.objs[2].x]);
+      const grab = async (blur, name) => { w.st.film = { format: "mp4", blur }; const f = await w.renderFilm(P.join(dir, name)); const v = document.createElement("video"); v.muted = true; v.src = window.require("url").pathToFileURL(f.file).href; await new Promise((y, n) => { v.onloadeddata = y; v.onerror = () => n(new Error("can't play " + name)); });
+        v.currentTime = 0.26; await new Promise((y) => { v.onseeked = y; }); const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; const g = c.getContext("2d"); g.drawImage(v, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data; return { f, w: v.videoWidth, h: v.videoHeight, dur: v.duration, d }; };
+      const a = await grab(false, "plain.mp4"), b = await grab(true, "blur.mp4"); w.mot.seek(0.25); await w.renderNow(); const still = w.refs.lastRender.rgba, at = (d, W, x, y) => { const p = (y * W + x) * 4; return [d[p], d[p + 1], d[p + 2]]; };
+      const spots = [[61, 44], [99, 44], [80, 80]].map(([x, y]) => [at(still, 161, x, y), at(a.d, a.w, x, y), at(b.d, b.w, x, y)]); const bright = (q) => { let n = 0; for (let y = 5; y < 40; y++) for (let x = 0; x < q.w; x++) { const c = at(q.d, q.w, x, y); if (c[1] > c[0] + 90 && c[1] > c[2] + 90) n++; } return n; };
+      w.st.film = { format: "png", blur: false }; const p = await w.renderFilm(P.join(dir, "seq.png")), files = fs.readdirSync(p.file).sort();
+      w.st.film = { format: "mp4", blur: true }; const go = w.renderFilm(P.join(dir, "gone.mp4")); while (!document.querySelector("#shot .cinecancel")) await new Promise((q) => setTimeout(q, 5)); document.querySelector("#shot .cinecancel").click(); const gone = await go;
+      return { size: [a.w, a.h], dur: a.dur, frames: a.f.frames, codec: a.f.codec, spots, white: [bright(a), bright(b)], files, gone, left: fs.readdirSync(dir).filter((x) => /gone|part/.test(x)), live: (w.mot.seek(0), live === JSON.stringify([w.st.scene.cam, w.st.scene.objs[2].x])) };
+    }, tmp);
+    assert.deepStrictEqual(r.size, [162, 90], "even sides"); assert.ok(Math.abs(r.dur - 0.5) < 0.02, "length " + r.dur); assert.strictEqual(r.frames, 6); assert.strictEqual(r.codec, "avc");
+    r.spots.forEach(([s, a, b], i) => { for (let c = 0; c < 3; c++) { assert.ok(Math.abs(s[c] - a[c]) <= 12, "spot " + i + " film " + a + " / still " + s); assert.ok(Math.abs(a[c] - b[c]) <= 8, "spot " + i + " blurred " + b + " / plain " + a); } });
+    assert.deepStrictEqual(r.files, ["seq_0001.png", "seq_0002.png", "seq_0003.png", "seq_0004.png", "seq_0005.png", "seq_0006.png"]); assert.strictEqual(r.gone, null); assert.deepStrictEqual(r.left, []); assert.ok(r.live, "the open scene is as it was");
+    assert.ok(r.white[0] > 25 && r.white[1] < r.white[0] * 0.8, "the fast ball is sharp without motion blur and smeared with it: " + r.white);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {
     await W(() => { window.__wb.dirty = true; });

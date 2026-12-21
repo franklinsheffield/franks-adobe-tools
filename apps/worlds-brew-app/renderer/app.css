@@ -110,6 +110,21 @@ input.num.wide { width: 70px; }
 #app.brand-console #insp .tabbtn { padding: 3px 5px; font-size: 8px; }
 #app.brand-console #insp .hint { font-size: 9px; margin: 2px 0 4px; }
 #app.brand-console #insp .lbl3 { margin-top: 4px; }
+/* motion timeline (0.17) */
+#motion { border-top: 1px solid var(--soft); }
+.mbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; }
+.mbar .btn.small { min-width: 34px; }
+.mbar .mplay { min-width: 64px; }
+.mbar .btn.rec { border-color: #ff4a3d; color: #ff4a3d; box-shadow: 0 0 6px #ff4a3d; }
+.mtime { font: 11px var(--ui, sans-serif); color: var(--glow); min-width: 104px; text-align: center; font-variant-numeric: tabular-nums; }
+.mpanel { padding: 0 1px; }
+.mscroll { max-height: 150px; overflow-y: auto; overflow-x: hidden; }
+.mruler, .mbody { display: block; touch-action: none; cursor: pointer; }
+.mruler { cursor: ew-resize; }
+#centre.timeline #pad { max-height: 20vh; }   /* leave the room to the picture */
+.mempty { padding: 4px 8px 8px; }
+#insp .meven { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+#insp .meven .btn { width: 100%; margin: 0; }
 /* command palette */
 #palette { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.55); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
 #palette[hidden] { display: none; }

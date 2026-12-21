@@ -6,8 +6,9 @@ import { axisGizmo, palette } from "./ux.js";
 import { renderGPU, passPictures } from "./gpurender.js";
 import * as BR from "./bridge-app.js";
 import * as LIB from "./library-app.js";
-import { createTerrainLab } from "./terrainlab.js";
+import * as TLAB from "./terrainlab.js";
 import * as KIT from "./kitlib-app.js";
+import { createMotion } from "./motion-app.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
 
 const req = window.require;
@@ -24,12 +25,14 @@ const HELP = req("./help-app.js");   // hover help text for the app's own contro
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js");
+const VIDEO = "./video.js";   // the same for films: MP4 writer, not in the web build
+const MO = req("../engine/motion.js");
 const CINEMA = "./cinema.js";   // loaded on first use (its path tracer is large); the web build leaves it out
 const MODELS = req("../engine/models.js");
 const GB = req("../geo/build.js"), GB2 = req("../geo/buildings.js");
 
 const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photoshop bridge there
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.16.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.17.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -38,8 +41,10 @@ const NONE = S.obj("sphere", 0, 0, 0, 1, "Matte");
 const st = {
   scene: S.loadPreset("Chrome Garden"), sel: NONE,
   view: { gizmo: "move", step: "med", stick: true, camLock: false, libPack: "Classic", addPack: "Shapes", myKind: "Textures", brush: "raise", bsize: 0.12, bpow: 0.5, lockScale: true, realH: 1.8, matchId: 0 },
-  out: { quality: "final", engine: "gpu", w: 1920, h: 1080, autoSend: false }
+  out: { quality: "final", engine: "gpu", w: 1920, h: 1080, autoSend: false },
+  film: { format: "mp4", blur: true }
 };
+let mot = null;   // the motion timeline (motion-app.js); null in the web build
 const hasSel = () => st.sel !== NONE && st.scene.objs.includes(st.sel);
 // the selected surface layer (a stand-in when there is none, so the Surfaces dials always have something to read)
 const NOLAYER = SF.layer({ name: "-" });
@@ -58,13 +63,13 @@ const hist = { list: [], i: -1 };
 // building together (web/multi.js, Discord D4) hooks in here: commit / loaded / sel / drag / draw, canSelect
 const net = {};
 const netCall = (k) => { if (net[k]) try { net[k](); } catch (err) { console.error("[multi]", err); } };
-function snap() { const sc = st.scene; return { scene: Object.assign({}, sc, { cam: Object.assign({}, sc.cam), objs: sc.objs.map((o) => Object.assign({}, o, o.layers ? { layers: o.layers.map((L) => Object.assign({}, L)) } : null)) }), sel: hasSel() ? st.sel.id : null }; }
-function commit() { hist.list = hist.list.slice(0, hist.i + 1); hist.list.push(snap()); if (hist.list.length > 80) hist.list.shift(); hist.i = hist.list.length - 1; markDirty(); netCall("commit"); }
+function snap() { const sc = st.scene; return { scene: Object.assign({}, sc, { cam: Object.assign({}, sc.cam), objs: sc.objs.map((o) => Object.assign({}, o, o.layers ? { layers: o.layers.map((L) => Object.assign({}, L)) } : null)) }, sc.motion ? { motion: MO.clone(sc.motion) } : null), sel: hasSel() ? st.sel.id : null }; }
+function commit() { if (mot) mot.record(); else MO.prune(st.scene); hist.list = hist.list.slice(0, hist.i + 1); hist.list.push(snap()); if (hist.list.length > 80) hist.list.shift(); hist.i = hist.list.length - 1; markDirty(); netCall("commit"); }
 function resetHistory() { hist.list = [snap()]; hist.i = 0; }
 function restore(sn) {
   const byId = new Map(st.scene.objs.map((o) => [o.id, o])), cam = st.scene.cam;
   const objs = sn.scene.objs.map((c) => { const o = byId.get(c.id) || {}; Object.keys(o).forEach((k) => { if (!(k in c) && k[0] !== "_") delete o[k]; }); return Object.assign(o, c, c.layers ? { layers: c.layers.map((L) => Object.assign({}, L)) } : null); });
-  Object.assign(st.scene, sn.scene, { objs, cam }); st.sel = objs.find((o) => o.id === sn.sel) || NONE; changed("sel");
+  delete st.scene.motion; Object.assign(st.scene, sn.scene, { objs, cam }, sn.scene.motion ? { motion: MO.clone(sn.scene.motion) } : null); st.sel = objs.find((o) => o.id === sn.sel) || NONE; if (mot) mot.restored(); changed("sel");
 }
 function undo() { if (hist.i > 0) { hist.i--; restore(hist.list[hist.i]); markDirty(); setStatus("Undo"); netCall("commit"); } }
 function redo() { if (hist.i < hist.list.length - 1) { hist.i++; restore(hist.list[hist.i]); markDirty(); setStatus("Redo"); netCall("commit"); } }
@@ -82,6 +87,7 @@ function changed(kind) {
   vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo);
   if (refs.axes) refs.axes.update();
   updateHint();
+  if (mot) { if (kind === "view") mot.viewed(); else mot.draw(); }
   if (kind === "drag") netCall("drag");
 }
 function select(o) { if (o && o !== NONE && net.canSelect && !net.canSelect(o)) return;
@@ -92,7 +98,7 @@ function edited() { // a committed Inspector edit
   if (hasLay() && st.lay.shader && (st.lay.shader.bt !== st.lay.shader.t || st.lay.shader.bs !== st.lay.shader.size)) { try { LIB.rebake(st.lay); } catch (err) { setStatus(String(err.message || err), true); } }   // shader Time / Detail changed: bake again
   commit(); changed("val");
 }
-function loadScene(sc, path) { st.scene = sc; st.sel = NONE; filePath = path || null; dirty = false; homeCam = CT.camCopy(sc.cam); resetHistory(); changed("scene"); title(); netCall("loaded"); }
+function loadScene(sc, path) { st.scene = sc; st.sel = NONE; filePath = path || null; dirty = false; if (mot) mot.loaded(); homeCam = CT.camCopy(sc.cam); resetHistory(); changed("scene"); title(); netCall("loaded"); }
 
 // ---- colour picker: the system colour dialog through a hidden <input type="color">
 function pickColor(hex) {
@@ -112,7 +118,7 @@ const vp = new Viewport(canvas, {
     if (!o) return;
     const r3 = (v) => +v.toFixed(3);
     if (mode === "translate") { o.x = r3(n.position.x); o.y = r3(n.position.y); o.z = r3(n.position.z); }
-    else if (mode === "rotate") { o.ry = Math.round(((n.rotation.y * 180 / Math.PI) % 360 + 360) % 360); }
+    else if (mode === "rotate") { const a = Math.round(((n.rotation.y * 180 / Math.PI) % 360 + 360) % 360); o.ry = MO.track(st.scene.motion, o.id, "ry") ? MO.near(a, o.ry || 0) : a; }   // an animated turn carries on from where it is, not back through zero
     else if (mode === "scale") {
       // the centre (XYZ) handle: Three's uniform scale divides by the grab point's distance from the centre, which is ~0
       // there, so one pixel blew meshes up. Size from the pointer's up / down travel instead (up = bigger, x2 per 150 px).
@@ -131,6 +137,7 @@ const vp = new Viewport(canvas, {
     }
     changed("drag");
   },
+  camera: () => (mot ? mot.camera() : null),
   onDraw() { placeFrameGuide(); netCall("draw"); }
 });
 let gz = null, gizmoY = 0;
@@ -431,20 +438,41 @@ async function newScene() { if (!(await askSave())) return; loadScene(BLANK()); 
 const yieldNow = () => new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); res(); }; ch.port2.postMessage(0); });
 async function renderNow() {
   if (rendering) { cancelReq = true; return; }
+  if (mot) mot.stop(); const cam = (mot && mot.camera()) || st.scene.cam, t = mot ? mot.time : 0;   // the picture you see at the playhead
   const W = Math.max(16, Math.min(8000, Math.round(st.out.w))), H = Math.max(16, Math.min(8000, Math.round(st.out.h))), ray = st.out.engine === "ray", cine = st.out.engine === "cinema" && !WEB, gpu = !ray && !cine, q = st.out.quality;
   const what = (gpu ? "GPU " : cine ? "Cinema " : "Ray traced ") + (q === "final" ? "Final" : "Draft") + " " + W + " x " + H;
   rendering = true; cancelReq = false; finishReq = false; refs.go.textContent = gpu ? "Rendering..." : "Cancel render"; refs.meter.run(); setStatus("Rendering " + what + "..."); refs.led.set("busy");
   const t0 = performance.now(); vp.paused = true;   // the live view rests while a render runs
   try {
-    const r = cine ? await (await import(CINEMA)).renderCinema(st.scene, st.scene.cam, W, H, { quality: q, samples: st.out.samples || 0 }, { status: (t) => { refs.status.textContent = what + ": " + t; }, frame: (c, done, total) => showProgress(c, done, total, what), stop: () => (cancelReq ? "cancel" : finishReq ? "finish" : "") })
-      : gpu ? await renderGPU(st.scene, st.scene.cam, W, H, { quality: q, passes: true }, { status: (t) => { refs.status.textContent = what + ": " + t; } })
-      : await E.render(st.scene, st.scene.cam, W, H, { aa: q === "final" ? 2 : 1, passes: true, slice: 400 }, { yield: (p) => { refs.status.textContent = "Rendering " + what + "...  " + Math.round(p * 100) + "%"; return yieldNow(); }, cancelled: () => cancelReq });
+    const r = cine ? await (await import(CINEMA)).renderCinema(st.scene, cam, W, H, { quality: q, samples: st.out.samples || 0, t }, { status: (t) => { refs.status.textContent = what + ": " + t; }, frame: (c, done, total) => showProgress(c, done, total, what), stop: () => (cancelReq ? "cancel" : finishReq ? "finish" : "") })
+      : gpu ? await renderGPU(st.scene, cam, W, H, { quality: q, passes: true, t }, { status: (t) => { refs.status.textContent = what + ": " + t; } })
+      : await E.render(st.scene, cam, W, H, { aa: q === "final" ? 2 : 1, passes: true, slice: 400 }, { yield: (p) => { refs.status.textContent = "Rendering " + what + "...  " + Math.round(p * 100) + "%"; return yieldNow(); }, cancelled: () => cancelReq });
     if (!r) { refs.meter.idle(); document.getElementById("shot").hidden = true; setStatus("Render cancelled"); return; }
     const secs = (performance.now() - t0) / 1000; refs.lastRender = r; refs.lastSecs = secs; refs.meter.done(secs);
     refs.lastMeta = { scene: st.scene.name || "Scene", w: W, h: H, engine: gpu ? "gpu" : cine ? "cinema" : "ray", quality: q, app: VERSION };
     showShot(r, W, H, what); setStatus("Rendered " + what + " in " + secs.toFixed(1) + " s" + (cine ? ", " + r.samples + " samples" : ""));
     if (st.out.autoSend) await sendToPhotoshop();
   } catch (err) { refs.meter.idle(); if (cine) document.getElementById("shot").hidden = true; setStatus("Render failed: " + (err.message || err), true); }
+  finally { rendering = false; vp.paused = false; vp.dirty = true; refs.go.textContent = "Render PNG"; refs.led.set("ready"); }
+}
+// ---- render the film: every frame at the output size, to an MP4 or a folder of PNGs
+async function renderFilm(file) {
+  if (rendering) { cancelReq = true; return null; } if (!mot) return null; mot.stop();
+  if (!MO.moves(st.scene)) { setStatus("Nothing moves yet. Pick a camera move in the Motion tab first.", true); return null; }
+  if (st.out.engine === "ray") { setStatus("Films are drawn by the GPU or Cinema. Choose one of them next to OUTPUT.", true); return null; }
+  const mp4 = st.film.format !== "png", base = (st.scene.name || "film").replace(/[^\w\- ]+/g, "");
+  if (!file) file = await ipcRenderer.invoke("dlg:save", { title: mp4 ? "Save the film" : "Save the frames (a folder with this name)", name: base + (mp4 ? ".mp4" : ".png"), filters: [mp4 ? { name: "MP4 video", extensions: ["mp4"] } : { name: "PNG frames", extensions: ["png"] }] }); if (!file) return null;
+  const box = document.getElementById("shot"), img = document.getElementById("shotimg"), row = box.querySelector(".shotrow"), left = el("span", { class: "lbl3 cineleft" }), secs = (s) => (s > 90 ? Math.round(s / 60) + " MIN" : Math.max(1, Math.round(s)) + " S");
+  clear(row); row.appendChild(left); row.appendChild(btn("Cancel", () => { cancelReq = true; }, "Stop and throw this film away", "btn cinecancel")); left.textContent = "Starting..."; img.removeAttribute("src"); box.hidden = false;
+  rendering = true; cancelReq = false; refs.go.textContent = "Cancel render"; refs.meter.run(); setStatus("Rendering the film..."); refs.led.set("busy"); vp.paused = true; let shown = 0;
+  try {
+    const r = await (await import(VIDEO)).renderVideo({ scene: st.scene, file, W: st.out.w, H: st.out.h, format: st.film.format, engine: st.out.engine, quality: st.out.quality, samples: st.out.samples || 0, blur: st.film.blur, before: (sc, t) => mot.hooks.forEach((f) => f(sc, t)) },
+      { stop: () => cancelReq, status: (s) => { refs.status.textContent = "Film: " + s; }, frame: (c, done, total, wait) => { left.textContent = "FRAME " + done + " OF " + total + (done < total && done > 2 ? "   ABOUT " + secs(wait) + " LEFT" : ""); refs.status.textContent = "Film: frame " + done + " of " + total; const now = performance.now(); if (now - shown > 500 || done === total) { shown = now; img.src = c.toDataURL("image/jpeg", 0.85); } } });
+    if (!r) { refs.meter.idle(); box.hidden = true; setStatus("Film cancelled"); return null; }
+    refs.lastFilm = r; refs.meter.done(r.ms / 1000); const name = req("path").basename(r.file); clear(row);
+    row.appendChild(el("span", { class: "lbl3", text: name + "   " + r.frames + " FRAMES   " + (r.bytes / 1e6).toFixed(1) + " MB" })); row.appendChild(btn("Show in folder", () => ipcRenderer.invoke("app:reveal", r.file), "", "btn")); row.appendChild(btn("Close", () => { box.hidden = true; }, "", "btn"));
+    setStatus("Saved " + name + ": " + r.frames + " frames in " + (r.ms / 1000).toFixed(1) + " s"); return r;
+  } catch (err) { refs.meter.idle(); box.hidden = true; setStatus("Film failed: " + (err.message || err), true); return null; }
   finally { rendering = false; vp.paused = false; vp.dirty = true; refs.go.textContent = "Render PNG"; refs.led.set("ready"); }
 }
 // ---- Photoshop bridge: renders go to Documents/Pixel Scape; the Bridge panel in Photoshop places them
@@ -863,8 +891,8 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, meshCard, shapeCard, lightCard, waterCard, skyCard, camCard], { title: "Inspector" });
-  box.appendChild(refs.tabs);
+  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, meshCard, shapeCard, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui)] : [])], { title: "Inspector" });
+  box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
 }
 function buildBar(ui) {
   const bar = document.getElementById("bar"), { segGroup } = ui;
@@ -924,6 +952,12 @@ function commands() {
   LENS.LENSES.forEach((mm) => add("Camera", mm + " mm lens", view(() => { st.lens.mm = mm; })));
   add("Camera", (sc().camDof ? "Turn off" : "Turn on") + " lens blur", () => { sc().camDof = !sc().camDof; edited(); });
   LENS.LOOKS.forEach((k) => add("Camera", k + " look", () => { sc().camLook = k; edited(); }));
+  if (mot) {
+    add("Motion", mot.playing ? "Pause" : "Play", () => mot.toggle(), "Space", true); add("Motion", mot.open ? "Hide the timeline" : "Show the timeline", () => mot.show(!mot.open)); add("Motion", "Render video...", () => renderFilm(), "", true);
+    add("Motion", mot.rec ? "Turn REC off" : "Turn REC on", () => { mot.rec = !mot.rec; }); add("Motion", "Camera key here", () => mot.key("camera"), "K"); add("Motion", "Follow selected", () => mot.follow());
+    Object.keys(MO.CAM_MOVES).forEach((n) => add("Camera move", n, () => mot.camMove(n))); Object.keys(MO.SUN_MOVES).forEach((n) => add("Sun", n, () => mot.sunMove(n)));
+    if (hasSel()) { Object.keys(MO.CLIPS).forEach((n) => add("Move the object", n, () => mot.clip(n))); ["position", "turn", "size", "look"].forEach((k) => add("Motion", "Key " + k + " here", () => mot.key(k))); }
+  }
   add("Light", "Studio lights (key, fill, rim)", () => studioLights());
   add("Light", "Add light", () => { select(ED.addObject(sc(), "light")); commit(); });
   SHAPES.forEach(([k, l]) => add("Add shape", l, () => addThing("shape:" + k)));
@@ -945,6 +979,7 @@ function onKey(e) {
   const t = e.target && e.target.tagName; if (/INPUT|SELECT|TEXTAREA/.test(t || "")) return;
   if (uis.some((u) => u.brand && u.brand.selectedDial) && /Arrow/.test(e.key)) return;   // a selected knob takes the arrows
   if (e.metaKey || e.ctrlKey) return;   // menu shortcuts
+  if (mot && !rendering && document.getElementById("shot").hidden && mot.onKey(e)) { e.preventDefault(); return; }
   const key = String(e.key || ""), k = key.toLowerCase(), big = e.shiftKey ? "big" : st.view.step, sc = st.scene;
   const done = () => { e.preventDefault(); commit(); changed("val"); };
   if (key === "Escape") { if (!document.getElementById("shot").hidden) { document.getElementById("shot").hidden = true; return; } select(null); return; }
@@ -978,7 +1013,7 @@ function addTerrain(t, at) {
   const mesh = MODELS.finishMesh(t.name, m.pos, I, null, uv);
   const o = ED.addMesh(st.scene, mesh, "Matte", { smooth: true, geo: t.info || null });
   o.s = 20; if (at) { o.x = +at.x.toFixed(2); o.z = +at.z.toFixed(2); } CT.rest(st.scene, o);
-  o.layers = [SF.layer({ name: "Satellite photo", img: { w: t.pic.w, h: t.pic.h, d: t.pic.d, name: t.name }, wrap: "UV" })];
+  o.layers = [SF.layer({ name: "Satellite photo", img: { w: t.pic.w, h: t.pic.h, d: t.pic.d, name: t.name }, wrap: "UV" })].concat(t.layers || []);
   if (t.buildings && t.buildings.idx.length) addBuildingsFor(o, m.pos, t.buildings, t.name);
   select(o); CT.frame(st.scene, o); commit(); changed("val");
   setStatus("Terrain " + t.name + ": " + (t.info ? (t.info.w / 1000).toFixed(1) + " x " + (t.info.d / 1000).toFixed(1) + " km of real ground, shown 40 m wide" : "added"));
@@ -1001,12 +1036,13 @@ async function addGeoFromFolder(dir, at) {
   const fsp = req("fs").promises, p = req("path"), j = JSON.parse(await fsp.readFile(p.join(dir, "terrain.json"), "utf8"));
   const hp = req("../engine/pngdec.js").decodePNG(new Uint8Array(await fsp.readFile(p.join(dir, "height16.png")))), n = hp.w, h = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) h[i] = j.heightM.min + (hp.gray16 ? hp.gray16[i] / 65535 : hp.rgba[i * 4] / 255) * (j.heightM.max - j.heightM.min);
-  const mo = j.mesh || {}, mesh = GB.grid({ n, h, min: j.heightM.min, max: j.heightM.max }, { w: j.sizeM.w, d: j.sizeM.d }, { n: Math.min(384, n), exag: j.heightScale || 1, smooth: mo.smooth || 0, water: mo.water == null ? null : mo.water, base: mo.base || "skirt" });
-  const b = await fsp.readFile(p.join(dir, "photo.jpg")), pic0 = await decodeImage("photo.jpg", b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), 2048), pic = (mo.base || "skirt") === "skirt" ? GB.addBand(pic0) : pic0;
+  const mo = j.mesh || {}, grid = Math.min(WEB ? 384 : 512, n), mesh = GB.grid({ n, h, min: j.heightM.min, max: j.heightM.max }, { w: j.sizeM.w, d: j.sizeM.d }, { n: grid, exag: j.heightScale || 1, smooth: mo.smooth || 0, water: mo.water == null ? null : mo.water, base: mo.base || "skirt" });
+  const b = await fsp.readFile(p.join(dir, "photo.jpg")), pic0 = await decodeImage("photo.jpg", b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), WEB ? 2048 : 4096), pic = (mo.base || "skirt") === "skirt" ? GB.addBand(pic0) : pic0;
   // buildings.json (outlines + heights) -> the buildings, seated on this terrain, roofs coloured from the photo
   let buildings = null, bj = null; try { bj = JSON.parse(await fsp.readFile(p.join(dir, "buildings.json"), "utf8")); } catch (e) { /* none saved */ }
   if (bj && bj.list && bj.list.length) buildings = GB2.mesh(bj.list, { n, h }, { w: j.sizeM.w, d: j.sizeM.d }, { lo: mesh.minH, exag: j.heightScale || 1, water: mo.water == null ? null : mo.water }, { scale: (j.buildings && j.buildings.heightScale) || 1, photo: pic0 });
-  return addTerrain({ name: j.name || p.basename(dir), mesh, pic, buildings, info: { lat: j.centre.lat, lon: j.centre.lon, w: j.sizeM.w, d: j.sizeM.d, min: j.heightM.min, max: j.heightM.max, exag: j.heightScale || 1, folder: dir } }, at);
+  const near = TLAB["closeLayers"], layers = near ? near({ n, h }, { w: j.sizeM.w, d: j.sizeM.d }, grid, { exag: j.heightScale || 1, smooth: mo.smooth || 0, base: mo.base || "skirt", close: (j.invented && j.invented.level) || "off" }) : [];   // relief finer than the mesh
+  return addTerrain({ name: j.name || p.basename(dir), mesh, pic, buildings, layers, info: { lat: j.centre.lat, lon: j.centre.lon, w: j.sizeM.w, d: j.sizeM.d, min: j.heightM.min, max: j.heightM.max, exag: j.heightScale || 1, folder: dir } }, at);
 }
 
 // ---- start-up
@@ -1022,8 +1058,11 @@ let sweepT = null; const sweepAll = () => { clearTimeout(sweepT); sweepT = setTi
   root.querySelectorAll(".wbcell, .wbtile, .wbobj").forEach((n) => { if (n.__help) return; const u = n.closest("#insp") ? ui : lui, nm = (n.textContent || "").trim().slice(0, 40);
     u.helpAt(n, n.classList.contains("wbcell") ? { key: "lib.scene", name: nm, kind: "grid" } : n.classList.contains("wblibitem") ? { key: "lib.my", name: nm, kind: "grid" } : n.classList.contains("wbtile") ? { key: "lib.add", name: nm, kind: "grid" } : n.closest(".wblayers") ? { key: "lay.row", name: nm, kind: "info" } : { key: "lib.obj", name: nm, kind: "info" }); }); }, 60); };
 new MutationObserver(sweepAll).observe(root, { childList: true, subtree: true });   // panes that redraw (layers, objects) get their help too
-buildTop(lui); buildLibrary(lui); buildToolbar(lui); buildPads(lui); buildInspector(ui); buildBar(lui);
-TL = createTerrainLab({ mount: root, glow: GLOW, version: VERSION,
+buildTop(lui); buildLibrary(lui); buildToolbar(lui); buildPads(lui);
+if (!WEB) mot = createMotion({ st, vp, mount: document.getElementById("motion"), btn, help: (n, i) => lui.helpAt(n, i), hasSel, select, commit, before: () => (hist.list[hist.i] || {}).scene, say: setStatus, busy: () => rendering,
+  sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()) });
+buildInspector(ui); buildBar(lui);
+TL = TLAB.createTerrainLab({ mount: root, glow: GLOW, version: VERSION,
   createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP }, o)),
   terrainsDir: () => (LIB.root() ? LIB.dir("Terrains") : null), libChanged: () => { if (st.view.myKind === "Terrains" && refs.drawMyLib) refs.drawMyLib(); },
   addTerrain: (t) => addTerrain(t), closed: () => changed("view") });
@@ -1044,4 +1083,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { TL: () => TL, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { MO, get mot() { return mot; }, renderFilm, TL: () => TL, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };

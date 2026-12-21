@@ -39,6 +39,12 @@ module.exports = async function (t) {
     MO.pose(sc, 1); assert.strictEqual(MO.record(sc, 1), 0, "nothing changed"); o.x = 9; o.z = 5; sc.cam.yaw = 77; assert.strictEqual(MO.record(sc, 1), 1); assert.strictEqual(MO.track(m, o.id, "x").k.length, 3); assert.strictEqual(MO.track(m, o.id, "z"), null); assert.strictEqual(MO.track(m, "cam", "yaw").k.length, 1);
     const copy = MO.clone(m); MO.track(m, o.id, "x").k[0].v = 50; assert.strictEqual(MO.track(copy, o.id, "x").k[0].v, 0, "undo copies are separate");
   });
+  await t("Motion: Record keys what changed since the edit before, from where it was; duplicates take their moves along; deleted objects leave none", () => {
+    const sc = scene(), o = sc.objs[0], before = MO.sceneAt(sc, 0); o.x = 5; o.y += 0.0002; sc.sunAlt = 60; o.mat = "Matte"; o.refl = 0.4; assert.strictEqual(MO.recordAll(before, sc, 2), 2);
+    assert.deepStrictEqual(MO.track(sc.motion, o.id, "x").k.map((k) => [k.t, k.v]), [[0, 0], [2, 5]]); assert.deepStrictEqual(MO.track(sc.motion, "scene", "sunAlt").k.map((k) => k.v), [32, 60]);
+    const d = ED.duplicate(sc, o); assert.deepStrictEqual(MO.track(sc.motion, d.id, "x").k.map((k) => +k.v.toFixed(3)), [2.2, 7.2]); ED.remove(sc, o); MO.prune(sc); assert.ok(!MO.track(sc.motion, o.id, "x") && MO.track(sc.motion, d.id, "x"));
+    for (const n in MO.CLIPS) { MO.applyClip(sc, d.id, MO.CLIPS[n], { at: 0 }); MO.pose(sc, 0.4); assert.ok(d.s > 0 && Number.isFinite(d.y), n); } for (const n in MO.SUN_MOVES) { MO.sunMove(sc, n); MO.pose(sc, 2.5); assert.ok(sc.sunAlt > -3 && sc.sunAlt <= 60, n); }
+  });
   await t("Motion: keys slide together, stay on frames and inside the film", () => {
     const m = MO.blank(); [0, 1, 2].forEach((q) => MO.setKey(m, 1, "x", q, q)); const tr = MO.track(m, 1, "x"); MO.moveKeys(m, tr.k.slice(1).map((key) => ({ tr, key })), 0.51); assert.deepStrictEqual(tr.k.map((k) => +k.t.toFixed(3)), [0, 1.5, 2.5]);
     MO.moveKeys(m, [{ tr, key: tr.k[2] }], 99); assert.strictEqual(tr.k[2].t, 5); MO.moveKeys(m, [{ tr, key: tr.k[2] }], -3.5); assert.strictEqual(tr.k.length, 2, "landing on a key replaces it"); assert.deepStrictEqual(MO.keyTimes(m), [0, 1.5]);
