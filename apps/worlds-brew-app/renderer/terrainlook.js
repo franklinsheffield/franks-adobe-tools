@@ -33,8 +33,8 @@ vec3 surf(vec3 pos, vec3 inf, vec3 N, out vec3 col, out float rough) {
   vec4 big = tF(q, 0.7, 3, px), mid = tF(q * vec3(1.0, 1.6, 1.0), 4.0, 5, px), fine = tF(q, 31.0, 4, px); float m = big.x / 0.875 - 0.5, md = mid.x - 0.48, fn = fine.x - 0.47;
   // rock: layers that follow the height, bent by the slow noise, broken up by cracks
   float ly = q.y * 3.2 + m * 3.0 + md * 1.4, band = tN(vec3(ly, 3.7, 1.9)).x * 0.65 + tN(vec3(ly * 3.7, 9.2, 4.1)).x * 0.35;
-  vec4 joints = tF(q * vec3(1.0, 0.45, 1.0), 9.0, 4, px); float jn = joints.x - 0.47, crack = smoothstep(0.02, -0.2, jn);
-  vec3 rock = mix(tRockA, tRockB, clamp(mix(0.5 + m * 0.8, smoothstep(0.3, 0.7, band), tP.y) + md * 0.7 + fn * 0.5, 0.0, 1.0)); rock *= 1.0 - 0.45 * crack; rock *= 0.8 + 0.5 * (fn + 0.5);
+  vec4 joints = tF(q * vec3(1.0, 0.45, 1.0), 9.0, 4, px); float jn = joints.x - 0.47, crack = smoothstep(0.02, -0.24, jn + md * 0.35) * smoothstep(-0.1, 0.22, m + md * 0.5);   // cracks gather in patches, so they don't read as even spots from far away
+  vec3 rock = mix(tRockA, tRockB, clamp(mix(0.5 + m * 0.8, smoothstep(0.3, 0.7, band), tP.y) + md * 0.7 + fn * 0.5, 0.0, 1.0)); rock *= 1.0 - 0.3 * crack; rock *= 0.8 + 0.5 * (fn + 0.5);
   // rubble in the runs below the cliffs, then plants on gentle ground under the tree line
   float sc = smoothstep(0.25, 0.75, rub + md * 0.6) * smoothstep(0.5, 0.72, up); vec3 scree = tScree * (0.72 + 0.6 * (fn + 0.5));
   float g = smoothstep(0.66, 0.84, up + md * 0.22 + m * 0.1) * (1.0 - smoothstep(tP.x - 0.16, tP.x + 0.12, hn + m * 0.35 + md * 0.12)) * tP.z; vec3 grass = mix(tLow, tLow2, clamp(0.45 + m * 1.5 + md - flow * 0.5, 0.0, 1.0)) * (0.7 + 0.7 * (fn + 0.5));
