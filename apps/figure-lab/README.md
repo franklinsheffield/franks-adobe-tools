@@ -31,7 +31,9 @@ Every model gets Figure Lab's own auto rig (16 bones for a full figure).
 
 **3 Rig + Motion.**
 - Looks: Solid, Glow wire, Bones, Hidden line.
-- Motion library: idle, walk, wave, jump, cast, bow, wiggle.
+- Motion library: 56 ready-made moves in six groups (Walk, Run, Stand, Gesture, Action, Dance), plus Wiggle for creatures and props. *Mirror* swaps left and right. A move lands as an ordinary clip you can scrub, edit and export.
+  - Moves fit the character: arms drawn raised still hang, planted feet don't slide, hands stay outside round bodies and big heads.
+  - All of them were written for this app, so they can ship in a paid product. Code: `src/motion/`; `node ../../tools/sync-motion.mjs` rewrites Pixel Scape's one-file copy (`plugins/worlds-brew/js/charmotion.js`) after a change.
 - Puppet mode: drag joints (arms and legs use 2-bone IK, Shift twists), auto-keys on the timeline.
 - Record take, onion-skin ghosts, keyframe easing.
 
