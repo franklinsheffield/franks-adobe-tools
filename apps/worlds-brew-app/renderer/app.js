@@ -113,12 +113,17 @@ function pickColor(hex) {
 // ---- viewport
 const canvas = document.getElementById("vp");
 const vp = new Viewport(canvas, {
-  onGizmoDrag(on, o) { if (on) { gz = o; if (o) { o._s0 = o.s; o._h0 = o.h; o._py0 = gizmoY; } } else { gz = null; commit(); changed("val"); } },
+  onGizmoDrag(on, o) { if (on) { gz = o; if (o) { o._s0 = o.s; o._h0 = o.h; o._py0 = gizmoY; o._low = st.view.stick && o.type !== "light" && Math.abs(CT.rest(st.scene, Object.assign({}, o)).y - o.y) < 0.02; } } else { gz = null; commit(); changed("val"); } },
   onGizmoChange(o, n, mode) {
     if (!o) return;
     const r3 = (v) => +v.toFixed(3);
     if (mode === "translate") { o.x = r3(n.position.x); o.y = r3(n.position.y); o.z = r3(n.position.z); }
-    else if (mode === "rotate") { const a = Math.round(((n.rotation.y * 180 / Math.PI) % 360 + 360) % 360); o.ry = MO.track(st.scene.motion, o.id, "ry") ? MO.near(a, o.ry || 0) : a; }   // an animated turn carries on from where it is, not back through zero
+    else if (mode === "rotate") {
+      const up = o.type === "terrain" || o.type === "light", d = 180 / Math.PI, tip = !up && Math.abs(n.rotation.x) + Math.abs(n.rotation.z) > 1e-4, q = tip ? 10 : 1;   // whole degrees upright, tenths when tipped
+      const put = (k, v) => { o[k] = MO.track(st.scene.motion, o.id, k) ? MO.near(v, o[k] || 0) : v; };
+      put("ry", Math.round((((n.rotation.y * d) % 360 + 360) % 360) * q) / q % 360);
+      if (!up) { put("rx", Math.round(n.rotation.x * d * q) / q || 0); put("rz", Math.round(n.rotation.z * d * q) / q || 0); if (o._low) CT.rest(st.scene, o); }   // what stood on the ground stays on it
+    }   // an animated turn carries on from where it is, not back through zero
     else if (mode === "scale") {
       // the centre (XYZ) handle: Three's uniform scale divides by the grab point's distance from the centre, which is ~0
       // there, so one pixel blew meshes up. Size from the pointer's up / down travel instead (up = bigger, x2 per 150 px).
@@ -702,6 +707,7 @@ function buildInspector(ui) {
     none("Click an object in the view, or drag one in from the Library."),
     only(el("div", { class: "row wrap" }, [sliderRow("Left/right", "sel.x", -60, 60, 0.1, ""), sliderRow("Height", "sel.y", -5, 40, 0.1, ""), sliderRow("Back/front", "sel.z", -80, 60, 0.1, "")]), hasSel),
     only(el("div", { class: "row wrap" }, [sliderRow("Spin", "sel.ry", 0, 359, 1, " deg")]), notLight),
+    only(el("div", { class: "row wrap" }, [sliderRow("Lean", "sel.rx", -180, 180, 1, " deg"), sliderRow("Roll", "sel.rz", -180, 180, 1, " deg")]), () => notLight() && st.sel.type !== "terrain"),
     only(selectRow("Material", "sel.mat", matOpts, () => { st.sel.refl = null; }), notLight),
     only(el("div", { class: "row wrap" }, [btn("Drop to ground", () => { CT.rest(st.scene, st.sel); edited(); }), btn("Frame", () => { CT.frame(st.scene, st.sel); changed("view"); }), btn("Duplicate", () => { select(ED.duplicate(st.scene, st.sel)); commit(); }), btn("Delete", () => { ED.remove(st.scene, st.sel); select(null); commit(); })]), hasSel)
   ]);

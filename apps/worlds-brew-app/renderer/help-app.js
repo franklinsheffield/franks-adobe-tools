@@ -220,6 +220,8 @@ const T = {
   "sel.y": "Height of the object above the ground, in metres.",
   "sel.z": "Moves the object towards or away from the front, in metres.",
   "sel.ry": "Turns the object around its upright axis.",
+  "sel.rx": "Leans the object forward or back. The Rotate tool has a ring for it too.",
+  "sel.rz": "Rolls the object onto its side. The Rotate tool has a ring for it too.",
   "sel.mat": "Material preset: chrome, glass, gold, matte and more. It sets colour, shine and reflections in one go.",
   "btn:Drop to ground": "Lowers or raises the object so it stands exactly on the ground or terrain under it.",
   "btn:Frame": "Moves the camera so this object fills the view.",

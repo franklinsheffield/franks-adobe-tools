@@ -63,15 +63,17 @@ export function openGPU(W, H, opt) {
     world.waveT = t || 0; world.sync(data, r); applyLook(r, data); placeCamera(camera, cam, W / H);
     if (final) { for (const rec of world.nodes.values()) { const pl = rec.node.userData.pl; if (pl && pl.shadow.mapSize.x < 1024) pl.shadow.mapSize.set(1024, 1024); } reflect(data, cam); }
   };
-  const draw = () => { r.setSize(W * ss, H * ss, false); r.setRenderTarget(null); r.render(world.scene, camera); };
+  // a graphics card that gives up draws plain white from then on: stop with a message, and start afresh next time
+  const alive = () => { if (!gl.isContextLost()) return; if (R === r) { R = null; canvas = null; } throw new Error("The graphics card stopped during this render. Try again with a smaller size or the Draft quality."); };
+  const paper = canvas, draw = () => { r.setSize(W * ss, H * ss, false); r.setRenderTarget(null); r.render(world.scene, camera); };
   return {
     ss, world, camera, canvas: out,
-    frame(data, cam, t) { set(data, cam, t); draw(); g.drawImage(canvas, 0, 0, W, H); return out; },   // down to the output size (2x2 box average when supersampled)
+    frame(data, cam, t) { set(data, cam, t); draw(); alive(); g.drawImage(paper, 0, 0, W, H); return out; },   // down to the output size (2x2 box average when supersampled)
     // motion blur: n moments while the shutter is open, averaged as light. moment(i) -> { data, cam, t }
     blurred(n, moment) {
       if (!mix) mix = shutter(W * ss, H * ss); mix.start(r);
       for (let i = 0; i < n; i++) { const q = moment(i); set(q.data, q.cam, q.t); draw(); mix.add(r, n); }
-      mix.show(r); g.drawImage(canvas, 0, 0, W, H); return out;
+      mix.show(r); alive(); g.drawImage(paper, 0, 0, W, H); return out;
     },
     pixels: () => new Uint8Array(g.getImageData(0, 0, W, H).data.buffer),
     passes: (data) => passBuffers(r, world, data, camera, W, H),
@@ -105,3 +107,4 @@ export async function renderGPU(data, cam, W, H, opt, hooks) {
   } finally { g.close(); }
 }
 export const passPictures = (res, want) => E.layers(res, want);
+export const loseForTest = () => R.forceContextLoss();

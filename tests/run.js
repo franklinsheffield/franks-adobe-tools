@@ -9,8 +9,12 @@ const ROOT = path.resolve(__dirname, "..");
 let failed = 0;
 // TEST_ONLY=<text>: run only the tests whose name contains <text> (re-running failures)
 const ONLY = process.env.TEST_ONLY || "";
+// TEST_PART=2/3: run every third test, starting at the second (the parts can run side by side)
+const [PART, PARTS] = (process.env.TEST_PART || "1/1").split("/").map(Number);
+let count = 0;
 async function t(name, fn) {
   if (ONLY && !name.includes(ONLY)) return;
+  if (count++ % PARTS !== PART - 1) return;
   try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.message || e).split("\n").join("\n     ")); }
 }
 

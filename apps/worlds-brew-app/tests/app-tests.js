@@ -678,6 +678,23 @@ async function uiTests() {
     assert.ok(r.white[0] > 25 && r.white[1] < r.white[0] * 0.8, "the fast ball is sharp without motion blur and smeared with it: " + r.white);
     fs.rmSync(tmp, { recursive: true, force: true });
   });
+  await t("app 0.17: the Rotate tool leans and rolls objects, they stay on the ground, mountains only turn", async () => {
+    const r = await W(() => {
+      const w = window.__wb, S = w.S, sc = S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 40, haze: 0, fog: 0, fogH: 1, clouds: 0, cam: { yaw: 20, pitch: 15, dist: 12, fov: 45, tx: 0, ty: 1, tz: 0 }, ground: true, water: false, waterLvl: 0, objs: [S.obj("cube", 0, 1, 0, 1, "Gold"), S.obj("terrain", 20, 0, 0, 4, "Rock")], name: "Tilt" }); w.loadScene(sc); const [o, m] = sc.objs; w.st.view.gizmo = "rotate"; w.st.view.stick = true;
+      const y0 = o.y; w.select(o); w.changed("view"); const tc = w.vp.tc, rings = [tc.showX, tc.showY, tc.showZ]; tc.dispatchEvent({ type: "dragging-changed", value: true });
+      tc.object.rotation.set(0, 0, Math.PI / 4); tc.dispatchEvent({ type: "objectChange" }); tc.dispatchEvent({ type: "dragging-changed", value: false }); const a = [o.rx || 0, o.ry || 0, o.rz], rise = o.y - y0;
+      const lean = !!document.querySelector("#insp") && /Lean/i.test(document.getElementById("insp").textContent); w.select(m); w.changed("view"); const flat = [tc.showX, tc.showY, tc.showZ]; w.st.view.gizmo = "move"; w.changed("view"); return { rings, a, rise, lean, flat };
+    });
+    assert.deepStrictEqual(r.rings, [true, true, true]); assert.deepStrictEqual(r.a, [0, 0, 45]); assert.ok(Math.abs(r.rise - (Math.SQRT2 - 1)) < 0.01, "lifted by " + r.rise); assert.ok(r.lean); assert.deepStrictEqual(r.flat, [false, true, false]);
+  });
+  await t("app 0.17: a film stops with a message when the graphics card gives up, and the next one works", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, G = await import("./gpurender.js"), g = G.openGPU(64, 36, { quality: "draft" }), sc = w.st.scene; g.frame(sc, sc.cam, 0);
+      G.loseForTest(); let msg = ""; try { g.frame(sc, sc.cam, 0); } catch (e) { msg = e.message; } g.close();
+      const h = G.openGPU(64, 36, { quality: "draft" }); h.frame(sc, sc.cam, 0); const px = h.pixels(); h.close(); return { msg, varied: new Set(px).size };
+    });
+    assert.ok(/graphics card stopped/.test(r.msg), r.msg); assert.ok(r.varied > 5, "the next render is a picture");
+  });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {
     await W(() => { window.__wb.dirty = true; });

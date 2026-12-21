@@ -332,7 +332,7 @@ export class Viewport {
     if (rec && gizmo !== "sculpt" && !(sel.type === "light" && gizmo === "scale")) {
       if (this.tc.object !== rec.node) this.tc.attach(rec.node);
       this.tc.setMode(gizmo === "rotate" ? "rotate" : gizmo === "scale" ? "scale" : "translate");
-      this.tc.showX = gizmo !== "rotate"; this.tc.showZ = gizmo !== "rotate"; this.tc.showY = true;
+      const flat = gizmo === "rotate" && (sel.type === "terrain" || sel.type === "light"); this.tc.showX = this.tc.showZ = !flat; this.tc.showY = true;
     } else if (this.tc.object) this.tc.detach();
     this.selBox.visible = !!rec; if (rec) this.selBox.setFromObject(rec.node);
     this.dirty = true;
