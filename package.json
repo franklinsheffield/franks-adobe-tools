@@ -9,6 +9,7 @@
     "build": "node tools/build.js"
   },
   "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "jsdom": "24.1.3"
   }
 }
