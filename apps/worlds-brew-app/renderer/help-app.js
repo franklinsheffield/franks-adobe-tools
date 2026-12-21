@@ -8,7 +8,7 @@ const T = {
   "btn:Open...": "Opens a saved .wbscene file (models, sizes, surfaces and the camera come back as they were).",
   "btn:Save": "Saves the scene to its file (Cmd/Ctrl+S). The first save asks where.",
   "btn:Save as...": "Saves the scene as a new file, leaving the old one as it was.",
-  "btn:Import model...": "Adds a 3D model of your own: .glb, .gltf, .obj or .stl. It lands on the ground in front of the camera.",
+  "btn:Import model...": "Adds a 3D model of your own: .glb, .gltf, .obj, .stl, .fbx, .usd or .usdz. One model lands on the ground in front of the camera; FBX and USD scenes keep their layout, object by object.",
   "btn:Undo": "Undoes the last change (Cmd/Ctrl+Z).",
   "btn:Redo": "Redoes what you undid (Shift+Cmd/Ctrl+Z).",
   "btn:Send to Photoshop": "Sends the last render with its Depth, Object mask and Sky mask passes to Photoshop (renders first if there is none). In Photoshop, press Place as layer in the Pixel Scape Bridge panel.",
@@ -172,6 +172,8 @@ const T = {
   "out.size": "Common render sizes: HD, 4K, square, story, print, or the shape of the view.",
   "out.engine": "GPU draws with the graphics card, like the live view: seconds. Cinema follows real light around the scene, with soft shadows, colour spill, glass and lens blur: minutes, and you watch it clean up. Ray traced is the older processor renderer.",
   "out.quality": "Draft is quick for checking. Final draws at 2x and averages down for smooth edges, with sharper shadows and reflections. In Cinema, Draft is 48 light samples per pixel and Final 400.",
+  "btn:Save EXR...": "Renders the camera view as an .exr for After Effects, Nuke or Fusion: linear light, depth in metres, masks and Cryptomatte. GPU or Cinema engine.",
+  "btn:Export scene...": "Saves the whole scene, with materials, lamps, camera and movement, as USD or FBX for Blender, Cinema 4D, Unreal and other 3D apps.",
   "btn:Render PNG": "Renders the camera view at the output size, with Depth, Object mask and Sky mask passes. You can save them or send them to Photoshop.",
 
   // inspector

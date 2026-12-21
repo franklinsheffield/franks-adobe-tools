@@ -275,6 +275,24 @@ async function uiTests() {
     const o = await W((id) => { const w = window.__wb, q = w.st.scene.objs.find((x) => x.id === id); return { sel: w.st.sel === q, x: q.x, z: q.z, y: q.y, s: q.s }; }, p.id);
     assert.ok(o.sel, "selected"); assert.ok(Math.hypot(o.x - p.x0, o.z - p.z0) > 0.5, "moved"); assert.ok(Math.abs(o.y - o.s) < 0.02, "still on the ground");
   });
+  await t("app: Sculpt tool: strokes on a model, its own undo, detail and remesh, looking around, Esc puts the model back in one app undo step", async () => {
+    const r = await W(() => {
+      const w = window.__wb, sc = w.S.loadPreset("Chrome Garden"), was = w.vp.paused; w.vp.paused = true;
+      sc.objs = [w.S.meshObj(sc.objs.find((o) => o.type === "mesh").mesh, 0, 0, 1.5, "Stone", { ry: 30, sx: 1.4 })]; sc.cam = { yaw: 20, pitch: 10, dist: 7, fov: 40, tx: 0, ty: 1.5, tz: 0 };
+      w.loadScene(sc); w.select(sc.objs[0]); w.commit(); w.st.view.gizmo = "sculpt"; w.st.sculpt.mirrorX = true; w.changed("val"); w.vp.draw();
+      const c = w.vp.canvas, p = w.vp.project(0, 1.2, 0), h0 = w.hist.i, out = { active: w.sculpt.active, tris: w.sculpt.tris }, S = w.sculpt.engine;
+      const ev = (k, x, y, o) => c.dispatchEvent(new PointerEvent(k, Object.assign({ pointerId: 1, button: 0, buttons: 1, bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: "mouse" }, o)));
+      const stroke = (x0, y0, x1, y1, o) => { ev("pointerdown", x0, y0, o); for (let i = 1; i <= 8; i++) ev("pointermove", x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8, o); ev("pointerup", x1, y1, o); };
+      stroke(p.x, p.y, p.x + 10, p.y - 40); out.stroke = [S.edited, S.stroking]; w.undo(); out.undo = S.edited; w.redo(); out.redo = S.edited;
+      stroke(p.x, p.y, p.x + 5, p.y - 20, { shiftKey: true }); out.detail = w.sculpt.addDetail(); out.remesh = w.sculpt.remesh();
+      const yaw = w.st.scene.cam.yaw, r = c.getBoundingClientRect(); stroke(r.left + 8, r.bottom - 8, r.left + 60, r.bottom - 8); out.orbit = w.st.scene.cam.yaw !== yaw && w.sculpt.active;
+      const key = (k) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); key("Delete"); out.kept = w.st.scene.objs.length; out.histDuring = w.hist.i - h0;
+      const before = w.st.sel.mesh.tris; key("Escape"); out.after = [w.sculpt.active, w.st.sel.mesh.tris === out.remesh, w.st.sel.sx, w.hist.i - h0, w.st.view.gizmo]; w.undo(); out.back = [w.st.scene.objs[0].mesh.tris === before, w.st.scene.objs[0].sx];
+      w.st.sculpt.mirrorX = false; w.vp.paused = was; return out;
+    });
+    assert.ok(r.active && r.tris > 10000 && r.detail === r.tris * 4 && r.remesh > 20000, JSON.stringify(r)); assert.deepStrictEqual([r.stroke, r.undo, r.redo], [[true, false], false, true]);
+    assert.ok(r.orbit, "dragging beside the model orbits"); assert.deepStrictEqual([r.kept, r.histDuring], [1, 0]); assert.deepStrictEqual(r.after, [false, true, 1, 1, "move"]); assert.deepStrictEqual(r.back, [true, 1.4]);
+  });
   await t("app: Scale card (x2, real height, Person, lock) and the R handles", async () => {
     await win.locator(".tabbtn", { hasText: "Scale" }).click();
     const s0 = await W(() => window.__wb.st.sel.s);
@@ -696,6 +714,7 @@ async function uiTests() {
       const h = G.openGPU(64, 36, { quality: "draft" }); h.frame(sc, sc.cam, 0); const px = h.pixels(); h.close(); return { msg, varied: new Set(px).size };
     });
     assert.ok(/graphics card stopped/.test(r.msg), r.msg); assert.ok(r.varied > 5, "the next render is a picture");
+  });
   await t("app: studio formats: a scene saves as .usdz, .usda and .fbx and comes back object by object with colours and pictures; EXR holds linear light, depth and masks", async () => {
     const r = await W(async () => {
       const S = window.__wb.S, SF = window.require("../engine/surface.js"), A = await import("./studio-app.js"), sc = S.loadPreset("Chrome Garden"); sc.name = "Studio"; sc.water = false;
@@ -714,6 +733,21 @@ async function uiTests() {
     assert.deepStrictEqual(r.usdz.files, ["studio.usdz"]); assert.deepStrictEqual(r.fbx.files, ["studio.fbx"]); assert.ok(r.usda.files[0] === "studio.usda" && r.usda.files.length > 1 && r.usda.files.slice(1).every((f) => f.startsWith("studio_textures/")), r.usda.files.join());
     for (const e of ["usdz", "fbx"]) { const m = r[e].models, box = m.find((q) => q.name.startsWith("Cube")), ball = m.find((q) => q.name.startsWith("Sphere")); assert.deepStrictEqual(r[e].notes, []); assert.ok(box && box.pic, e + ": the bricks came back " + JSON.stringify(m)); assert.ok(ball && Math.abs(ball.at[0] - 2) < 0.01 && Math.abs(ball.at[1] - 1) < 0.01, e + ": the ball is where it was " + JSON.stringify(ball)); }
     assert.deepStrictEqual(r.exr.magic, [0x76, 0x2f, 0x31, 0x01]); assert.strictEqual(r.exr.channels.length, 4, r.exr.channels.join()); assert.ok(r.exr.near > 4 && r.exr.near < 9, "depth in metres: " + r.exr.near); assert.ok(r.exr.far > 1e9, "sky is far away"); assert.strictEqual(r.exr.linear, 96 * 54 * 4); assert.ok(/ray tracer/i.test(r.exr.ray));
+  });
+  await t("app 0.18: Export scene writes the files, FBX and USD come back in place as one undo step, Save EXR writes the shot, sculpting ends first", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pxstudio-"));
+    const r = await W(async (dir) => {
+      const w = window.__wb, S = w.S, fs = window.require("fs"), P = window.require("path"), out = {};
+      w.loadScene(S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 50, haze: 0, fog: 0, fogH: 1, clouds: 0, water: false, ground: true, waterLvl: 0, cam: { yaw: 0, pitch: 10, dist: 9, fov: 45, tx: 0, ty: 1, tz: 0 }, name: "Studio", objs: [S.obj("cube", -1.5, 1, 0, 1, "Gold"), S.obj("sphere", 2, 1, -1, 1, "Matte")] }));
+      await w.exportScene(P.join(dir, "a.fbx")); await w.exportScene(P.join(dir, "b.usda")); out.files = fs.readdirSync(dir).sort(); out.status = w.refs.status.textContent;
+      const b = fs.readFileSync(P.join(dir, "a.fbx")), h = w.hist.i, n = w.st.scene.objs.length, got = await w.importStudioFile("a.fbx", b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), dir, null);
+      out.names = got.filter((o) => Math.abs(o.x + 1.5) < 0.02 || Math.abs(o.x - 2) < 0.02).length; out.steps = w.hist.i - h; out.more = w.st.scene.objs.length > n; w.undo(); out.undone = w.st.scene.objs.length === n;
+      const bad = await w.importStudioFile("x.fbx", new ArrayBuffer(8), dir, null); out.bad = [bad, w.st.scene.objs.length === n];
+      Object.assign(w.st.out, { w: 64, h: 36, engine: "gpu", quality: "draft" }); w.select(w.st.scene.objs[0]); w.st.view.gizmo = "sculpt"; w.changed("val"); const was = w.sculpt.active; await w.saveEXR(P.join(dir, "shot.exr")); out.sculpt = [was, w.sculpt.active];
+      out.exr = [...fs.readFileSync(P.join(dir, "shot.exr")).subarray(0, 4)]; w.st.out.engine = "ray"; out.ray = await w.saveEXR(P.join(dir, "no.exr")); w.st.out.engine = "gpu"; return out;
+    }, dir);
+    assert.ok(r.files.includes("a.fbx") && r.files.includes("b.usda"), r.files.join()); assert.ok(/^Exported b\.usda/.test(r.status), r.status); assert.ok(r.names >= 2, "both objects are back in place");
+    assert.deepStrictEqual([r.steps, r.more, r.undone], [1, true, true]); assert.deepStrictEqual(r.bad, [null, true]); assert.deepStrictEqual(r.sculpt, [true, false]); assert.deepStrictEqual(r.exr, [0x76, 0x2f, 0x31, 1]); assert.strictEqual(r.ray, null); fs.rmSync(dir, { recursive: true, force: true });
   });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {

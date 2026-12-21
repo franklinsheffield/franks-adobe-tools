@@ -18,9 +18,9 @@ export function createMotion(h) {
   // ---- time
   const place = () => { if (m()) MO.pose(sc(), t); hooks.forEach((f) => f(sc(), t)); h.vp.world.waveT = t; h.sync(); };
   let later = null; const refreshSoon = () => { if (!later) later = setTimeout(() => { later = null; h.refresh(); }, 120); };
-  function seek(v, exact) { const M = m() || MO.blank(); t = exact ? Math.max(0, Math.min(M.dur, v)) : MO.snapT(M, v); free = !MO.track(m(), "cam", "yaw"); place(); draw(); refreshSoon(); }
+  function seek(v, exact) { h.leave && h.leave(); const M = m() || MO.blank(); t = exact ? Math.max(0, Math.min(M.dur, v)) : MO.snapT(M, v); free = !MO.track(m(), "cam", "yaw"); place(); draw(); refreshSoon(); }
   function play() {
-    if (playing || h.busy()) return; if (!m() || !MO.moves(sc())) { h.say("Nothing moves yet. Pick a camera move in the Motion tab, or press REC, move the playhead and move something.", true); return; }
+    if (playing || h.busy()) return; h.leave && h.leave(); if (!m() || !MO.moves(sc())) { h.say("Nothing moves yet. Pick a camera move in the Motion tab, or press REC, move the playhead and move something.", true); return; }
     if (t >= m().dur - 1e-3) t = 0; playing = true; free = !MO.track(m(), "cam", "yaw"); let from = performance.now() - t * 1000; label();
     const step = (now) => {
       if (!playing) return; const M = m(); if (!M || h.busy()) { stop(); return; }

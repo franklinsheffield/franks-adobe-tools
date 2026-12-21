@@ -84,6 +84,6 @@ export async function packEXR(data, res) {
 }
 export async function renderEXR(data, cam, W, H, opt, hooks) {
   opt = opt || {}; if (opt.engine === "ray") throw new Error("The ray tracer has no linear light to save. Pick GPU or Cinema for EXR.");
-  const o = { quality: opt.quality, samples: opt.samples, passes: true, linear: true }, res = opt.engine === "cinema" ? await (await import("./cinema.js")).renderCinema(data, cam, W, H, o, hooks) : await (await import("./gpurender.js")).renderGPU(data, cam, W, H, o, hooks);
+  const o = { quality: opt.quality, samples: opt.samples, t: opt.t, passes: true, linear: true }, res = opt.engine === "cinema" ? await (await import("./cinema.js")).renderCinema(data, cam, W, H, o, hooks) : await (await import("./gpurender.js")).renderGPU(data, cam, W, H, o, hooks);
   if (!res) return null; hooks && hooks.status && hooks.status("Writing .exr..."); await new Promise((r) => setTimeout(r, 0)); return { bytes: await packEXR(data, res), res };
 }

@@ -57,6 +57,7 @@ html, body { height: 100%; overflow: hidden; user-select: none; }
 .kh kbd { font: 9px var(--ui, sans-serif); color: var(--glow); border: 1px solid var(--glow-dim); border-radius: 3px; padding: 0 4px; margin-right: 4px; background: var(--glowbg); }
 #bar input.num { width: 64px; }
 #bar .apply { padding: 6px 16px; min-width: 150px; width: auto; flex: none; }
+#bar .wbout { flex: none; min-width: 150px; height: 34px; }
 #bar select { width: auto; flex: none; }
 #app #bar .meter { flex: none; width: 210px; margin: 0; }
 /* pads under the viewport */
