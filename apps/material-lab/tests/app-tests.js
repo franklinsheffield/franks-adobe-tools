@@ -2,7 +2,7 @@
 "use strict";
 // Material Lab tests (no Electron needed):  npm test
 const assert = require("assert"), fs = require("fs"), path = require("path"), os = require("os");
-const M = require("../src/material.js"), T = require("../src/targets.js"), PNG = require("../src/png.js"), S = require("../src/sphere.js");
+const M = require("../src/material.js"), T = require("../src/targets.js"), PNG = require("../src/png.js"), S = require("../src/sphere.js"), D = require("../src/depth.js");
 const { CARDS } = require("../src/schema.js"), { bricks } = require("./art.js");
 let failed = 0;
 function t(name, fn) { try { fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.stack || e).split("\n").slice(0, 4).join("\n     ")); } }
@@ -187,5 +187,48 @@ t("2.0 Unity HDRP mask map: R metallic, G AO, B detail 1, A smoothness; curvatur
   assert.ok(!T.TARGETS.pixelscape.files.some((f) => /curv/i.test(f[0])), "Pixel Scape folder unchanged");
 });
 
+// ---------- AI depth (the model itself is not needed: these use a stand-in depth map) ----------
+const square = bricks(240, 240, { seed: 9 });
+const fakeDepth = () => D.finish(Float32Array.from(square.height, (v, i) => v * 0.5 + (i % 240) / 240 * 3 + 7), 240, 240);   // the true relief, on a strong camera tilt
+
+t("AI depth input: multiples of 14, same crop as the maps, ImageNet scaling", () => {
+  const a = D.prepareInput(photo, true); assert.deepStrictEqual([a.w, a.h, a.data.length], [518, 518, 518 * 518 * 3]);
+  const b = D.prepareInput(photo, false); assert.strictEqual(b.w % 14 + b.h % 14, 0); assert.ok(Math.abs(b.w / b.h - 240 / 200) < 0.02);
+  const long = D.prepareInput(bricks(400, 40), false); assert.ok(long.w <= 1036 && long.h >= 518, "very wide photos stay within the model's limits");
+  const white = D.prepareInput({ w: 20, h: 20, data: new Uint8Array(1600).fill(255) }, true); assert.ok(Math.abs(white.data[0] - (1 - 0.485) / 0.229) < 1e-4);
+});
+
+t("AI depth clean-up: camera tilt removed, relief kept", () => { assert.ok(corr(fakeDepth().data, square.height) > 0.99); });
+
+t("AI depth: bricks come out raised even when they are darker than the mortar; Invert only flips the fine detail", () => {
+  const neg = { w: 240, h: 240, data: Uint8Array.from(square.data, (v, i) => (i % 4 === 3 ? 255 : 255 - v)) };
+  const P = M.lookSettings(1); P.source.tile = 0;
+  assert.ok(corr(M.make(neg, P, 240).height, square.height) < -0.4, "brightness alone gets it upside down");
+  P.height.from = "AI depth"; assert.ok(corr(M.make(neg, P, 240, fakeDepth()).height, square.height) > 0.6);
+  P.height.invert = true; assert.ok(corr(M.make(neg, P, 240, fakeDepth()).height, square.height) > 0.6);
+});
+
+t("AI depth: height still tiles, and Brightness results ignore the depth map", () => {
+  const P = M.lookSettings(1), plain = M.make(square, P, 128).height; assert.deepStrictEqual(M.make(square, P, 128, fakeDepth()).height, plain);
+  // the model's typical false slope (left low, right high) under a real relief must not leave a line anywhere: not at the wrap edge, not mid-tile
+  const worst = (bend) => {
+    const d = { w: 128, h: 128, data: new Float32Array(16384).map((_, i) => ((i % 128) / 127) ** 2 * bend + Math.sin((i % 128) / 5) + Math.sin(Math.floor(i / 128) / 5)) }, hm = M.make(square, P, 128, d).height, col = new Float32Array(128);
+    assert.ok(inRange(hm)); for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) col[x] += Math.abs(hm[y * 128 + (x + 1) % 128] - hm[y * 128 + x]) / 128;
+    return Math.max(...col);
+  };
+  P.height.from = "AI depth"; P.height.fine = P.height.medium = 0; const level = worst(0), sloped = worst(6);
+  assert.ok(sloped < level * 1.25, "worst step " + sloped.toFixed(3) + " with the false slope, " + level.toFixed(3) + " without");
+  assert.throws(() => M.make(square, P, 128), /not ready/);
+});
+
+(async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ml-depth-"));
+  let msg = ""; const body = (async function* () { yield Buffer.from("not the model"); })();
+  await D.ensureModel(dir, () => {}, async () => ({ ok: true, body })).catch((e) => { msg = e.message; });
+  t("AI depth download: a wrong or cut-off file is refused and nothing is left behind", () => { assert.ok(/incomplete or changed/.test(msg), msg); assert.deepStrictEqual(fs.readdirSync(dir), []); assert.ok(/^[0-9a-f]{64}$/.test(D.MODEL.sha256), "checksum is pinned"); });
+  msg = ""; await D.ensureModel(dir, () => {}, () => new Promise(() => {}), 50).catch((e) => { msg = e.message; });
+  t("AI depth download: a dead connection gives up with a clear message instead of hanging", () => { assert.ok(/no answer/.test(msg), msg); assert.deepStrictEqual(fs.readdirSync(dir), []); });
+  fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? failed + " test(s) failed" : "all tests passed");
 process.exit(failed ? 1 : 0);
+})();

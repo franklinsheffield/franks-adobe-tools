@@ -11,13 +11,14 @@ const CARDS = [
     { k: "even", kind: "num", label: "Even out colour", min: 0, max: 100, unit: "%", help: "Removes big colour blotches (damp patches, tint drift) that make a texture look repetitive when tiled." },
     { k: "bright", kind: "num", label: "Brightness", min: -100, max: 100, help: "Lifts or darkens the colour map." },
     { k: "sat", kind: "num", label: "Saturation", min: -100, max: 100, help: "More or less colour in the colour map." }] },
-  { id: "height", title: "Height", note: "Height is guessed from brightness. If gaps or mortar look raised on the sphere, turn on Invert.", items: [
+  { id: "height", title: "Height", note: "Brightness is a quick guess: if gaps or mortar look raised on the sphere, turn on Invert, or try AI depth.", items: [
+    { k: "from", kind: "choice", label: "Height from", options: ["Brightness", "AI depth"], help: "Brightness: light = high. AI depth: a model on this computer works out the real shapes, and brightness adds the fine detail. Your photo is never uploaded. The first use downloads the model once (50 MB)." },
     { k: "fine", kind: "num", label: "Fine detail", min: 0, max: 100, help: "Grain, pores and tiny cracks." },
     { k: "medium", kind: "num", label: "Medium detail", min: 0, max: 100, help: "Pebbles, weave, wood grain, mortar." },
-    { k: "large", kind: "num", label: "Large shapes", min: 0, max: 100, help: "Whole bricks, stones and tiles." },
+    { k: "large", kind: "num", label: "Large shapes", min: 0, max: 100, help: "Whole bricks, stones and tiles. With AI depth, this is how much of the model's shape is used." },
     { k: "contrast", kind: "num", label: "Contrast", min: -100, max: 100, help: "How deep the lows and high the highs are." },
     { k: "soften", kind: "num", label: "Soften", min: 0, max: 100, help: "Smooths the height map to remove photo noise." },
-    { k: "invert", kind: "bool", label: "Invert (dark = high)", help: "Use when the raised parts of your photo are darker than the gaps." }] },
+    { k: "invert", kind: "bool", label: "Invert (dark = high)", help: "Use when the raised parts of your photo are darker than the gaps. AI depth works this out on its own; there, Invert only flips the fine and medium detail." }] },
   { id: "normal", title: "Normal", items: [
     { k: "strength", kind: "num", label: "Strength", min: 0, max: 200, unit: "%", help: "How strong the bumps look under light." },
     { k: "directx", kind: "bool", label: "DirectX green (preview)", help: "Shows the normal map with the green channel flipped, as Unreal uses. Exports pick the right one for each app on their own." }] },

@@ -8,7 +8,7 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 1. **Open photo** (or drop one): a surface shot straight on in even light. PNG, JPEG or WebP.
 2. Pick a **Material look** (Stone, Brick, Concrete, Plaster, Wood, Bark, Soil, Sand, Fabric, Leather, Metal plate, Tiles).
 3. Tune the cards: **Photo clean-up** (crop to square, make tileable, break up repeats, remove lighting, remove shine, even out colour, colour), **Height**, **Normal**,
-   **Roughness**, **Metallic**, **Ambient occlusion**, **Curvature**. Height is guessed from brightness: if gaps look raised, turn on Invert.
+   **Roughness**, **Metallic**, **Ambient occlusion**, **Curvature**. **Height from** Brightness is a quick guess (if gaps look raised, turn on Invert); **AI depth** works out the real shapes, see below.
 4. Check it: **Maps** grid, each map full size, **Tile 3x3** (seams and repeats; the status bar shows a seam score, 1.0 = invisible), **Sphere** and **Lit tile** (drag to move the light).
 5. **Export maps** for an app, at source size, 512, 1K, 2K or 4K. Height is always a 16-bit PNG. A `material.json` with
    the settings goes alongside.
@@ -34,8 +34,25 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 - **Curvature** map (edges light, cavities dark) for wear and dirt masks; in every engine export.
 - **Unity HDRP** target with a packed MaskMap.
 
-Not in 2.0: AI depth (Smart depth needs Photoshop's subject mask, so it cannot run in the standalone app), multi-light
-capture, a material-ball .glb export. Pixel Scape's folder is unchanged.
+## AI depth
+
+**Height > Height from > AI depth** gets the shapes from a depth model on this computer and adds the fine detail from
+brightness. It also works out whether light parts are high or low, so light mortar no longer comes out raised. Photos are
+never uploaded. The first use downloads the model once (50 MB, checked against a pinned checksum); after that it works offline.
+Each photo is read once (a few seconds), then every dial and export reuses it. If it can't run, the app says why and goes
+back to Brightness.
+
+- Model: Depth Anything V2 **Small**, code and weights Apache-2.0, so it can ship in a paid app. Base, Large and Giant are
+  non-commercial: never swap them in. Notices: `THIRD-PARTY.md`.
+- Checked on 14 ambientCG scans kept out of the tuning, relit from one side like a photo: match with the true height map
+  0.35, against 0.25 for brightness (1.0 = perfect), better on 10 of 14. On the flat, shadow-free scan colours: 0.25 against
+  0.21, better on 8 of 14. Best on brick, stone, roof tiles and wicker. Little or no gain on fine flat surfaces (bark, gravel,
+  concrete, wood floors, smooth leather), so Brightness stays the default.
+- `src/depth.js` (input, clean-up, download), `src/depth-host.js` (runs the model in its own process, one thread on
+  purpose), `depthHeight` in `src/material.js` (removes the model's false bowl shape, then blends).
+- Headless: `ML_MODELS=dir` sets the model folder, `ML_SET='{"height":{"from":"AI depth"}}'` turns it on.
+
+Not in 2.0: multi-light capture, a material-ball .glb export. Pixel Scape's folder is unchanged.
 
 ## How it works
 
@@ -54,7 +71,7 @@ bricks, fabric, ground). Height from a colour photo is a guess, as in every sing
 cd apps/material-lab
 npm install
 npm start
-npm test        # 12 tests: looks, height, normals (GL / DX), tiling, de-lighting, dials, PNG 8/16, targets, Pixel Scape names, sphere, help text
+npm test        # 23 tests: looks, height, normals (GL / DX), tiling, de-lighting, dials, PNG 8/16, targets, Pixel Scape names, sphere, help text
 ```
 
 Headless check: `ML_SELFTEST=out.png ML_IMAGE=photo.png [ML_LOOK=Brick] [ML_VIEW=maps|sphere|flat|tile|albedo|normal|height|rough|metal|ao]
@@ -67,4 +84,4 @@ Headless check: `ML_SELFTEST=out.png ML_IMAGE=photo.png [ML_LOOK=Brick] [ML_VIEW
 
 ## 0.2 list
 
-AI depth from a single photo, multi-photo (light direction) capture, a Material mode in Lab Studio, licence check.
+Multi-photo (light direction) capture, a Material mode in Lab Studio, licence check.

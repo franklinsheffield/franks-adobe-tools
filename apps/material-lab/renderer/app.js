@@ -8,6 +8,7 @@ const { CARDS } = require(path.join(SRC, "schema.js"));
 const Targets = require(path.join(SRC, "targets.js"));
 const PNG = require(path.join(SRC, "png.js"));
 const Sphere = require(path.join(SRC, "sphere.js"));
+const Depth = require(path.join(SRC, "depth.js"));
 
 const $ = (id) => document.getElementById(id);
 const PREVIEW = 512, FULL_MAX = 8192, OUT_DIR = "Material Lab";
@@ -32,6 +33,22 @@ async function openImage(file) {
 }
 function setImage(full, name, file) { st.img = { full, name, file }; $("drop").classList.add("hidden"); schedule(); }
 
+// ---------- AI depth ----------
+// Worked out once per photo and crop, then reused for every dial change and export
+const depths = new WeakMap();
+async function depthFor(full, P) {
+  if (!M.usesDepth(P)) return null;
+  const key = P.source.square ? "square" : "whole", got = depths.get(full) || {};
+  if (!got[key]) {
+    status("AI depth: reading the shapes in the photo...", "busy"); await tick();
+    const out = await ipcRenderer.invoke("depth:run", Depth.prepareInput(full, P.source.square));
+    got[key] = Depth.finish(out.data, out.w, out.h); depths.set(full, got);
+  }
+  return got[key];
+}
+ipcRenderer.on("depth:progress", (e, p) => status("Downloading the AI depth model (once): " + Math.round(p * 100) + "%", "busy"));
+const reason = (e) => e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "");
+
 // ---------- render loop (never overlaps; re-runs once if something changed mid-render) ----------
 let running = false, dirty = false, idle = [];
 function schedule() { dirty = true; if (!running) loop(); }
@@ -43,7 +60,12 @@ async function loop() {
     status("Rendering...", "busy"); await tick();
     const t0 = performance.now();
     try {
-      st.maps = M.make(st.img.full, st.P, PREVIEW); draw();
+      let depth = null, problem = "";
+      try { depth = await depthFor(st.img.full, st.P); }
+      catch (e) { console.error(e); problem = reason(e); st.P.height.from = "Brightness"; buildCards(); }   // keep working without it, and say so
+      if (dirty) continue;   // something changed while the model was busy
+      st.maps = M.make(st.img.full, st.P, PREVIEW, depth); draw();
+      if (problem) { status("AI depth is off, using Brightness. " + problem, "err"); continue; }
       const seam = st.P.source.tile > 0 ? M.seamScore({ w: st.maps.w, h: st.maps.h, rgb: st.maps.albedo }) : 0;
       status(st.P.look + " - " + st.img.name + " (" + st.img.full.w + " x " + st.img.full.h + ") in " + Math.round(performance.now() - t0) + " ms" + (seam ? " - seam " + seam.toFixed(1) + "x (1.0 = invisible)" : ""), "ok");
     }
@@ -89,9 +111,9 @@ function buildLooks() {
   const sel = $("look"); sel.innerHTML = "";
   M.LOOKS.forEach(([name], i) => { const o = document.createElement("option"); o.value = i; o.textContent = name; sel.appendChild(o); });
   sel.value = st.look;
-  sel.onchange = () => selectLook(+sel.value);
+  sel.onchange = () => selectLook(+sel.value, true);   // where height comes from is a choice about the photo, not the look
 }
-function selectLook(i) { st.look = i; st.P = M.lookSettings(i); $("look").value = i; buildCards(); schedule(); }
+function selectLook(i, keepDepth) { const from = st.P.height.from; st.look = i; st.P = M.lookSettings(i); if (keepDepth) st.P.height.from = from; $("look").value = i; buildCards(); schedule(); }
 function buildCards() {
   const box = $("cards"); box.innerHTML = "";
   for (const card of CARDS) {
@@ -141,7 +163,7 @@ function buildTargets() {
 function exportSize(full) { return st.size || (st.P.source.square ? Math.min(full.w, full.h) : full.w); }
 async function writeSet(full, name, target, dir) {
   const P = JSON.parse(JSON.stringify(st.P)); P.normal.directx = false;   // built OpenGL-style; targets flip green themselves
-  const m = M.make(full, P, exportSize(full)), n = m.w * m.h, T = Targets.TARGETS[target], files = [];
+  const m = M.make(full, P, exportSize(full), await depthFor(full, P)), n = m.w * m.h, T = Targets.TARGETS[target], files = [];
   markAlbedo(m);
   for (const [suffix, ch, bits, fn] of T.files) {
     const file = path.join(dir, Targets.fileName(target, name, suffix));
@@ -154,7 +176,7 @@ async function writeSet(full, name, target, dir) {
 async function guarded(label, fn) {
   if (!st.img) { status("Open a photo first.", "err"); return; }
   await whenIdle(); status(label + "...", "busy"); await tick();
-  try { await fn(); } catch (e) { console.error(e); status(label + " failed: " + e.message, "err"); }
+  try { await fn(); } catch (e) { console.error(e); status(label + " failed: " + reason(e), "err"); }
 }
 async function exportTo(dir) {
   const out = path.join(dir, Targets.slug(st.img.name) + "-" + st.target);
@@ -184,7 +206,7 @@ function wire() {
   $("openBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", {}); if (f) openImage(f[0]); };
   $("exportBtn").onclick = () => guarded("Exporting", async () => { const d = await ipcRenderer.invoke("dlg:dir", { title: "Export maps into folder" }); if (d) ipcRenderer.invoke("shell:show", await exportTo(d)); else status("Export cancelled.", "ok"); });
   $("psBtn").onclick = () => guarded("Sending to Pixel Scape", async () => { ipcRenderer.invoke("shell:show", await sendPixelScape()); });
-  $("batchBtn").onclick = async () => { const d = await ipcRenderer.invoke("dlg:dir", { title: "Folder of photos" }); if (d) { await whenIdle(); try { ipcRenderer.invoke("shell:show", await batch(d)); } catch (e) { status("Batch failed: " + e.message, "err"); } } };
+  $("batchBtn").onclick = async () => { const d = await ipcRenderer.invoke("dlg:dir", { title: "Folder of photos" }); if (d) { await whenIdle(); try { ipcRenderer.invoke("shell:show", await batch(d)); } catch (e) { status("Batch failed: " + reason(e), "err"); } } };
   $("resetBtn").onclick = () => selectLook(st.look);
   const hold = (v) => () => { st.holding = v; draw(); };
   $("compareBtn").onmousedown = hold(true); $("compareBtn").onmouseup = hold(false); $("compareBtn").onmouseleave = hold(false);
