@@ -3,6 +3,7 @@
 // saved to the Library, shared as .json and stored with the rendered layer group for re-editing.
 const { clamp, fbm } = require("./noise.js");
 const MOD = require("./models.js");
+const MO = require("./motion.js");
 
 const MATS = {
   Chrome: { col: [0.78, 0.8, 0.84], refl: 0.75, spec: 1.0 },
@@ -207,13 +208,14 @@ const pic = (p) => (p ? { w: p.w, h: p.h, name: p.name, d: b64u8(p.d) } : null);
 const unpic = (p) => { if (!p) return null; const raw = typeof atob === "function" ? atob(p.d) : Buffer.from(p.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); return { w: p.w, h: p.h, name: p.name, d: u }; };
 function b64u8(d) { let s = ""; for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000)); return typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64"); }
 function fromJSON(text) {
-  const s = JSON.parse(text);
-  s.objs = s.objs.map((o) => { o.id = UID++; if (o.mesh) o.mesh = MOD.meshFromJSON(o.mesh);
+  const s = JSON.parse(text), ids = new Map();
+  s.objs = s.objs.map((o) => { const was = o.id; o.id = UID++; if (was != null) ids.set(was, o.id); if (o.mesh) o.mesh = MOD.meshFromJSON(o.mesh);
     if (o.img) { const raw = typeof atob === "function" ? atob(o.img.d) : Buffer.from(o.img.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: u }; }
     if (o.layers) o.layers = o.layers.map((L) => Object.assign({}, L, { img: unpic(L.img), mimg: unpic(L.mimg) }));
     if (o.hmap && typeof o.hmap.d === "string") { const raw = typeof atob === "function" ? atob(o.hmap.d) : Buffer.from(o.hmap.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); const hi = o.hmap.hi; o.hmap = { id: o.hmap.id, name: o.hmap.name, d: new Float32Array(u.buffer) }; if (hi) { const r2 = typeof atob === "function" ? atob(hi.d) : Buffer.from(hi.d, "base64").toString("binary"), u2 = new Uint8Array(r2.length); for (let i = 0; i < r2.length; i++) u2[i] = r2.charCodeAt(i); o.hmap.hi = { n: hi.n, d: new Uint16Array(u2.buffer) }; } }
     if (typeof o.sculpt === "string") { const raw = typeof atob === "function" ? atob(o.sculpt) : Buffer.from(o.sculpt, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.sculpt = new Float32Array(u.buffer); }
     return o; });
+  if (s.motion) s.motion = MO.remap(MO.clean(s.motion), ids);   // keyframes follow their objects to the new ids
   return withDefaults(s);
 }
 
