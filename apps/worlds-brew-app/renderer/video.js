@@ -9,7 +9,7 @@ const fsp = () => req("fs").promises, path = () => req("path");
 const breathe = () => new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); res(); }; ch.port2.postMessage(0); });
 
 // bits per second for a clean picture: 3D films have hard edges and fine texture, so more than a phone clip gets
-export const bitrate = (W, H, fps) => Math.round(Math.min(160e6, Math.max(2e6, W * H * fps * 0.16)));
+export const bitrate = (W, H, fps) => Math.round(Math.min(160e6, Math.max(4e6, W * H * fps * 0.3)));
 export const evenSize = (v) => Math.max(16, Math.round(v / 2) * 2);   // H.264 needs even sides
 export const blurSteps = (quality) => (quality === "final" ? 16 : 6);
 
@@ -61,7 +61,8 @@ async function movie(file, W, H, fps, n) {
     async add(pic, i) {
       toYUV(pic.getContext("2d").getImageData(0, 0, W, H).data, W, H, yuv);
       const s = new MB.VideoSample(yuv, { format: "I420", codedWidth: W, codedHeight: H, timestamp: i / fps, duration: 1 / fps, colorSpace: { primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false } });
-      try { await src.add(s); } finally { s.close(); }   // waits when the encoder falls behind
+      // every frame complete in itself: nothing of a fast object is left behind, and editors scrub it smoothly
+      try { await src.add(s, { keyFrame: true }); } finally { s.close(); }   // waits when the encoder falls behind
     },
     async end() { await out.finalize(); await f.close(); await fsp().rename(part, file); return { file, bytes, codec }; },
     async drop() { try { await out.cancel(); } catch (e) { /* already stopped */ } await f.close().catch(() => {}); await fsp().unlink(part).catch(() => {}); }

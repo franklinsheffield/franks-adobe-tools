@@ -19,7 +19,7 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
   - Once something has a key, moving it at another time sets a new key. With REC on, every change is recorded, including sun, haze, water and lens.
   - Looking around never changes the film: the camera only gets a key from "+ Camera key" or REC.
 - **Motion tab** (Inspector): nine camera moves (Orbit, Slow arc, Push in, Pull back, Crane up, Slide past, Fly over, Dolly zoom, Spiral), hand-held shake, Follow selected, sun moves (Sunrise, Sunset, Sun crossing) and ready-made object moves.
-- **Video:** MP4 (H.264, HD colour) or a folder of numbered PNG frames, with motion blur. Films use the output size and the GPU or Cinema engine. Cancel leaves no half-made file.
+- **Video:** MP4 (H.264, HD colour, every frame complete so editors scrub it smoothly) or a folder of numbered PNG frames, with motion blur. Films use the output size and the GPU or Cinema engine. Cancel leaves no half-made file.
 - **Tilt:** objects can now lean and roll, with the Rotate rings or the Lean and Roll dials. Mountains and lamps keep their own turn controls.
 - **Known limits:** not in the Discord build. Motion blur is for the GPU engine only. MP4 has no sound. The Ray traced engine is for stills only.
 - **Code:** `plugins/worlds-brew/js/motion.js` (the saved format is described at the top), `renderer/motion-app.js`, `renderer/video.js`. MP4 writing uses Mediabunny 1.66.8 (MPL 2.0), bundled unchanged by `npm run sync`.
