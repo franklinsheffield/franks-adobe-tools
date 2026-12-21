@@ -7,7 +7,8 @@
 const path = require("path"), fs = require("fs"), os = require("os"), assert = require("assert");
 const APP = path.resolve(__dirname, ".."), OUT = path.join(__dirname, "out");
 let failed = 0;
-async function t(name, fn) { try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e && e.stack || e).split("\n").slice(0, 8).join("\n     ")); } }
+const ONLY = process.env.ONLY;   // ONLY="part of a name" runs the matching tests alone
+async function t(name, fn) { if (ONLY && !name.includes(ONLY)) return; try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e && e.stack || e).split("\n").slice(0, 8).join("\n     ")); } }
 const hash = (a) => { let h = 2166136261; for (let i = 0; i < a.length; i++) { h ^= a[i]; h = Math.imul(h, 16777619); } return h >>> 0; };
 const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny GeoTIFF / PNG writers for the My photo tests
 
@@ -53,6 +54,28 @@ const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny Geo
     lay.objs[0].layers[0].on = true; const back = S.fromJSON(JSON.parse(JSON.stringify(S.toJSON(lay))));
     const L0 = back.objs[0].layers[0]; assert.strictEqual(L0.bump, 1); assert.strictEqual(hash(L0.img.d), hash(lay.objs[0].layers[0].img.d), "the picture survives save and open");
     const d = await E.render(back, back.cam, 64, 36); assert.strictEqual(hash(b.rgba), hash(d.rgba));
+  });
+  await t("0.16 lens and lamps: millimetres, focus range, aiming, cones, colour temperature; Custom finishes; old scenes get the new settings", () => {
+    const L = require("../engine/lens.js");
+    assert.ok(Math.abs(L.fovToMM(L.mmToFov(50, "Full frame"), "Full frame") - 50) < 1e-6); assert.ok(Math.abs(L.mmToFov(50, "Full frame") - 26.99) < 0.02, "50 mm full frame = 27 degrees tall"); assert.ok(L.mmToFov(50, "Super 35") < L.mmToFov(50, "Full frame"), "a smaller sensor crops");
+    const cam = { yaw: 0, pitch: 0, dist: 5, fov: 27, tx: 0, ty: 0, tz: 0 }, sc = S.withDefaults({ objs: [] }); assert.strictEqual(L.aperture(sc, cam), 0, "lens blur is off by default");
+    sc.camDof = true; const a = L.sharpRange(sc, cam); sc.camF = 11; const b = L.sharpRange(sc, cam); assert.ok(a.near < 5 && a.far > 5 && b.near < a.near && b.far > a.far, "a smaller opening is sharp for longer"); sc.camFocus = 2; assert.strictEqual(L.focusDist(sc, cam), 2);
+    const o = L.aimLight({ x: 0, y: 5, z: 5, kind: "Spot", cone: 40, edge: 20 }, 0, 0, 0), d = L.lightDir(o); assert.strictEqual(o.tilt, 45); assert.ok(Math.abs(d[1] + Math.SQRT1_2) < 1e-6 && Math.abs(d[2] + Math.SQRT1_2) < 1e-6, "points at the target"); assert.strictEqual(L.lightCone(o, ...d), 1); assert.strictEqual(L.lightCone(o, -d[0], -d[1], -d[2]), 0, "dark behind a spot");
+    assert.strictEqual(L.kelvin(6600), "#FFFFFF"); assert.ok(parseInt(L.kelvin(1900).slice(5), 16) < 40, "candle light is orange"); assert.strictEqual(L.threePoint(cam, { x: 0, y: 1, z: 0 }, 1).length, 3);
+    const g = S.finish(S.obj("sphere", 0, 1, 0, 1, "Matte"), "Copper"); assert.strictEqual(g.mat, "Custom"); assert.ok(S.matOf(g).refl > 0.5 && g.pmet === 1);
+    const old = S.fromJSON(JSON.stringify({ objs: [{ type: "light", x: 0, y: 1, z: 0, s: 0.2 }, { type: "terrain", x: 0, y: 0, z: 0, s: 5, h: 2, seed: 3, rough: 0.5, erosion: 1 }], cam })); assert.strictEqual(old.objs[0].kind, "Bulb"); assert.strictEqual(old.objs[1].detail, 70); assert.strictEqual(old.camLook, "Natural");
+  });
+  await t("0.16 mountains: 512 and 1024 grids grown from the 96 grid, repeatable, true to the sculpted shape, finer map detail, craters stay open", () => {
+    const H = require("../engine/terrainhd.js"), mk = (x) => S.obj("terrain", 0, 0, 0, 9, "Stone", Object.assign({ h: 4, seed: 21, rough: 0.55 }, x));
+    const o = mk(), r = H.make(o, 512); assert.strictEqual(r.h.length, 512 * 512); assert.ok(!r.h.some(Number.isNaN)); assert.strictEqual(H.make(o, 512), r, "kept, not worked out twice");
+    const bumps = (q, n) => { let s = 0; for (let j = 100; j < 400; j++) for (let i = 100; i < 400; i++) { const p = j * n + i; s += Math.abs(4 * q[p] - q[p - 1] - q[p + 1] - q[p - n] - q[p + n]); } return s; };
+    const plain = H.make(mk({ detail: 0, weather: 0 }), 512); assert.ok(bumps(r.h, 512) > bumps(plain.h, 512) * 4, "ridges and gullies add detail");
+    let far = 0; for (let k = 0; k < 96 * 96; k++) far = Math.max(far, Math.abs(H.at(plain, (k % 96) / 95, Math.floor(k / 96) / 95) - S.heightmap(o)[k])); assert.ok(far < 0.2, "with the dials at 0 it is the basic shape: " + far);
+    const twin = JSON.parse(S.toJSON({ objs: [o] })), again = H.make(S.fromJSON(JSON.stringify(twin)).objs[0], 512); assert.ok(again.h.every((v, i) => v === r.h[i]), "a saved scene opens to the same mountain");
+    const cr = H.make(mk({ crater: true }), 512); assert.ok(H.at(cr, 0.5, 0.5) < 0.35 && H.at(cr, 0.75, 0.5) > 0.6, "the bowl is not filled in");
+    const sc = mk(); ED.sculpt(sc, "raise", 0.5, 0.5, 0.2, 1); ED.sculpt(sc, "raise", 0.5, 0.5, 0.2, 1); assert.ok(H.at(H.quick(sc), 0.5, 0.5) > H.at(H.quick(o), 0.5, 0.5) + 0.05, "the brush shows at once");
+    const px = new Uint16Array(600 * 600); for (let i = 0; i < px.length; i++) px[i] = 20000 + (i % 600) * 40 + ((i % 600) % 20 < 10 ? 6000 : 0); const map = S.heightFromPic({ w: 600, h: 600, gray16: px }, "steps"); assert.strictEqual(map.hi.n, 512);
+    const m = mk({ hmap: map, detail: 0, weather: 0 }), back = S.fromJSON(S.toJSON({ objs: [m] })).objs[0]; assert.deepStrictEqual(back.hmap.hi, map.hi, "the fine map is saved"); const f = H.make(m, 512); let flips = 0; for (let i = 100; i < 400; i++) if ((f.h[256 * 512 + i + 1] - f.h[256 * 512 + i]) < -0.02) flips++; assert.ok(flips >= 10, "steps finer than the 96 grid survive: " + flips);
   });
   await t("design tokens: renderer/tokens.css comes from tokens/brew-tokens.json and the app's mint is the suite's worlds-brew glow", () => {
     const tok = require("../../../tokens/brew-tokens.json"), hex = tok.color.glow["worlds-brew"].$value.hex.toLowerCase();
@@ -590,6 +613,24 @@ async function uiTests() {
     assert.ok(r.sprites > 10, "pixel-sprite headings: " + r.sprites); assert.ok(r.lcd > 0, "LCD value boxes in the Inspector");
     assert.ok(r.helped > 150, "controls with hover help: " + r.helped); assert.deepStrictEqual(r.miss, {}, "controls without help text");
     assert.deepStrictEqual([r.was, r.off, r.back], [true, r.off.map(() => false), r.off.map(() => true)], "one HELP switch turns every bubble off and on"); assert.ok(r.off.length >= 3, "the Terrain Lab panel follows the switch too");
+  });
+  await t("app 0.16: the mountain sharpens after the dials rest, objects rest on it, lens + studio lights + finishes, Cinema renders with passes and can be finished early or cancelled", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, H = window.require("../engine/terrainhd.js"), wait = (ms) => new Promise((q) => setTimeout(q, ms));
+      w.loadScene(S.loadPreset("Snow Peaks")); const ter = w.st.scene.objs.find((o) => o.type === "terrain"), cells = () => w.vp.world.nodes.get(ter).node.geometry.getAttribute("position").count;
+      const first = cells(); for (let k = 0; k < 150 && cells() !== 512 * 512; k++) await wait(100); const sharp = cells();
+      const hit = w.vp.ray; w.vp.ray.set(hit.ray.origin.clone().set(ter.x, 50, ter.z), hit.ray.direction.clone().set(0, -1, 0)); const top = w.vp.ray.intersectObject(w.vp.world.nodes.get(ter).node)[0].point.y, want = ter.y + H.at(H.ready(ter), 0.5, 0.5) * ter.h, rest = window.require("../engine/controls.js").terrainY(ter, ter.x, ter.z);
+      const click = (l) => { const c = w.commands().find((x) => x.label.startsWith(l)); if (!c) throw new Error("no command " + l); c.run(); };
+      click("85 mm"); const mm = w.st.lens.mm; const n0 = w.st.scene.objs.length; click("Studio lights"); const lamps = w.st.scene.objs.slice(n0).map((o) => o.kind);
+      const ball = S.obj("sphere", 0, 8, 6, 1, "Matte"); w.st.scene.objs.push(ball); w.select(ball); click("Copper"); const fin = [ball.mat, ball.pmet]; w.st.scene.camDof = true;
+      Object.assign(w.st.out, { engine: "cinema", quality: "draft", w: 96, h: 54, samples: 2 }); await w.renderNow(); const R = w.refs.lastRender, meta = Object.assign({}, w.refs.lastMeta), px = R.rgba, u = new Set(); for (let i = 0; i < px.length; i += 4) u.add(px[i] << 16 | px[i + 1] << 8 | px[i + 2]);
+      const passes = w.refs.lastPics.map((p) => p.name); w.st.out.samples = 60; const go = w.renderNow(); let tries = 0; while (!document.querySelector("#shot .cineleft") && tries++ < 600) await wait(50); document.querySelector("#shot .cinecancel").click(); const before = w.refs.lastRender; await go; const cancelled = w.refs.lastRender === before && document.getElementById("shot").hidden;
+      Object.assign(w.st.out, { engine: "gpu", samples: 0 });
+      return { first, sharp, top, want, rest, mm, lamps, fin, samples: R.samples, meta, colours: u.size, ids: [...new Set(R.ids)].length, passes, cancelled };
+    });
+    assert.ok(r.first <= 256 * 256 && r.sharp === 512 * 512, "quick shape first, then 512 x 512: " + r.first + " " + r.sharp); assert.ok(Math.abs(r.top - r.want) < 0.03 && Math.abs(r.rest - r.want) < 0.03, "pointer and drop-to-ground use the detailed surface");
+    assert.strictEqual(r.mm, 85); assert.deepStrictEqual(r.lamps, ["Area", "Area", "Area"]); assert.deepStrictEqual(r.fin, ["Custom", 1]);
+    assert.strictEqual(r.samples, 2); assert.strictEqual(r.meta.engine, "cinema"); assert.ok(r.colours > 200, "a real picture: " + r.colours + " colours"); assert.ok(r.ids >= 3); assert.ok(r.passes.includes("Depth") && r.passes.length === 4, r.passes.join()); assert.ok(r.cancelled, "Cancel leaves the last render alone");
   });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {

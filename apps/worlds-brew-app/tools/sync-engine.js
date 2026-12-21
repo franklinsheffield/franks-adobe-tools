@@ -15,6 +15,22 @@ function files() {
   for (const [dir, only, to] of SRC) for (const f of fs.readdirSync(dir)) if ((!only || only.includes(f)) && /\.(js|css)$/.test(f)) list.push([path.join(dir, f), path.join(to, f)]);
   return list;
 }
+// the Cinema render's path tracer (three-gpu-pathtracer + three-mesh-bvh, both MIT) as one file that shares the app's Three.js.
+// Rebuilt when any of the three versions changes; the first line records them.
+function vendorPathTracer(check) {
+  const ver = (n) => JSON.parse(fs.readFileSync(path.join(APP, "node_modules", n, "package.json"), "utf8")).version;
+  const out = path.join(APP, "renderer/vendor/pathtracer.js"), names = ["three-gpu-pathtracer", "three-mesh-bvh", "three"];
+  const lic = names.slice(0, 2).map((n) => n + "\n" + fs.readFileSync(path.join(APP, "node_modules", n, "LICENSE"), "utf8").trim()).join("\n\n");
+  const stamp = "// built by tools/sync-engine.js: " + names.map((n) => n + "@" + ver(n)).join(" "), banner = stamp + "\n/*!\n" + lic + "\n*/";
+  if (fs.existsSync(out) && fs.readFileSync(out, "utf8").startsWith(stamp + "\n")) return false;
+  if (!check) {
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    const entry = 'export { WebGLPathTracer, PhysicalCamera, PhysicalSpotLight, ShapedAreaLight } from "three-gpu-pathtracer";';
+    require("esbuild").buildSync({ stdin: { contents: entry, resolveDir: APP }, bundle: true, format: "esm", target: "es2022", minify: true, legalComments: "none", banner: { js: banner }, outfile: out,
+      external: ["three"], alias: { "three/examples/jsm/postprocessing/Pass.js": path.join(APP, "node_modules/three/examples/jsm/postprocessing/Pass.js") } });
+  }
+  return true;
+}
 function sync(check) {
   const stale = [];
   if (!check) fs.mkdirSync(OUT, { recursive: true });
@@ -22,6 +38,7 @@ function sync(check) {
     const src = fs.readFileSync(a), same = fs.existsSync(b) && Buffer.compare(src, fs.readFileSync(b)) === 0;
     if (!same) { stale.push(path.basename(b)); if (!check) { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.writeFileSync(b, src); } }
   }
+  if (vendorPathTracer(check)) stale.push("vendor/pathtracer.js");
   return stale.concat(require("./tokens-css.js").sync(check));   // + renderer/tokens.css from the suite's design tokens
 }
 if (require.main === module) {

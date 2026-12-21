@@ -13,6 +13,19 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.16.0 (2026-12-21): Cinema render, real mountains, camera and light**
+
+- **Mountains:** a terrain used to be a 96 x 96 grid. It now grows from that grid to 512 x 512 in the live view and 1,024 x 1,024 in Final renders. Each step adds sharper ridges, then simulated rain cuts gullies and leaves rubble. The surface is painted per pixel: layered rock, rubble, plants, wet gullies, snow and beaches.
+  - New dials: Ridges and Rain carving (Shape tab), Ground (Alpine, Desert, Volcanic, Arctic) and Snow line (Material tab). The old Erosion dial is now called Smoothing.
+  - While a dial or the brush moves you see a quick version; the mountain sharpens about a second after you stop. Imported heightmaps keep detail up to 512 x 512.
+  - Old scenes open with the new mountains. Set Ridges and Rain carving to 0 for the plain shape.
+- **Cinema render** (next to GPU and Ray traced): follows real light around the scene, so you get soft shadows, colour spill, real glass and lens blur. You watch the picture clean up and can press Finish now or Cancel. Draft is 48 samples per pixel, Final 400. Depth and mask passes work as before.
+- **Camera:** lenses in millimetres, film size, f-stop, focus distance (or focus on the selected object), a Miniature dial, exposure, bloom and three looks (Natural, Filmic, Punchy).
+- **Light:** Spot and Area (softbox) lamps next to Bulb, aim, beam and panel size, colour temperatures, sun softness, and a one-click Studio lights set.
+- **Material:** Custom material with metal, roughness, lacquer, glass, velvet and glow, plus 11 finishes (Car paint, Copper, Glass, Clay and more).
+- **Known limits:** lens blur, bloom and sun softness show only in Cinema. The live view draws softboxes as wide soft spots. The Ray traced engine and the Photoshop panel still use the 96 grid. Cinema is not in the Discord build, where the live mountain is 256 x 256.
+- **Code:** `plugins/worlds-brew/js/lens.js` (camera and lamp maths), `terrainhd.js` (mountains); `renderer/cinema.js`, `renderer/terrainlook.js`. The path tracer is three-gpu-pathtracer 0.0.24 (MIT), the last version that runs on three r180; `npm run sync` bundles it.
+
 **0.15.0 (2026-11-27): Frank's 3D library inside Pixel Scape**
 
 - **3D library card** (left side, under Add): search about 6,800 free models from the web-pipeline-kit library (CC0, CC BY and public domain), filter by kind, then click one to add it in front of the camera or drag it into the view. The status line shows the licence, and the credit line for CC BY models.

@@ -83,9 +83,9 @@ function screenRay(cam, W, H, mx, my) {
 }
 // where a ray meets a terrain's surface: { u, v, x, y, z } (u, v = 0..1 across the footprint) or null
 function terrainHit(o, ray) {
-  const hm = S.heightmap(o), ry = o.ry * Math.PI / 180, c = Math.cos(ry), sn = Math.sin(ry);
+  const ry = o.ry * Math.PI / 180, c = Math.cos(ry), sn = Math.sin(ry);
   const at = (t) => { const px = ray.ox + ray.dx * t - o.x, py = ray.oy + ray.dy * t - o.y, pz = ray.oz + ray.dz * t - o.z, lx = c * px - sn * pz, lz = sn * px + c * pz, u = lx / o.s * 0.5 + 0.5, v = lz / o.s * 0.5 + 0.5;
-    const inside = u >= 0 && u <= 1 && v >= 0 && v <= 1; return { u, v, below: inside && py < S.hmAt(hm, u, v) * o.h, inside }; };
+    const inside = u >= 0 && u <= 1 && v >= 0 && v <= 1; return { u, v, below: inside && py < S.groundAt(o, u, v) * o.h, inside }; };
   const step = Math.max(0.02, o.s / 120); let prev = 0;
   for (let t = step; t < 300; t += step) { const a = at(t); if (a.below) { let lo = prev, hi = t; for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; if (at(m).below) hi = m; else lo = m; } const b = at(hi);
       return { u: b.u, v: b.v, x: ray.ox + ray.dx * hi, y: ray.oy + ray.dy * hi, z: ray.oz + ray.dz * hi }; } prev = t; }

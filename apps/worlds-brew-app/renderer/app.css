@@ -98,6 +98,7 @@ input.num.wide { width: 70px; }
 .shotbox { border: 1px solid var(--glow); background: #000; padding: 10px; max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; gap: 8px; }
 .shotbox img { max-width: 88vw; max-height: 78vh; object-fit: contain; }
 .shotrow { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+#shot .pxhide { display: none; }   /* the pixel labels carry a plain copy for screen readers; it is only hidden inside #app */
 
 /* dense inspector (Tweakpane-style density): smaller knobs, tighter rows and tabs, more controls on screen */
 #app.brand-console #insp .knob { width: 32px; height: 32px; }
