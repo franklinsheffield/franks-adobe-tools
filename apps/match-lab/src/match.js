@@ -30,6 +30,20 @@ function small(frame, size) {
   return out;
 }
 
+// cut black letterbox / pillarbox bars off a set of small pictures from one shot (AI clips often have them)
+function trimBars(pics) {
+  const { w, h } = pics[0], dark = (pick, n) => pics.every((s) => { let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, s.y[pick(i)]); return m < 0.03; });
+  let t = 0, b = h, l = 0, r = w;
+  while (t < h * 0.3 && dark((i) => t * w + i, w)) t++;
+  while (b > h * 0.7 && dark((i) => (b - 1) * w + i, w)) b--;
+  while (l < w * 0.4 && dark((i) => i * w + l, h)) l++;
+  while (r > w * 0.6 && dark((i) => i * w + r - 1, h)) r--;
+  if (!t && b === h && !l && r === w) return pics;
+  t = t && t + 1; l = l && l + 1; if (b < h) b--; if (r < w) r--; // the half-dark edge row goes too
+  const cut = (s, c) => { const o = new Float32Array((r - l) * (b - t)); for (let y = t; y < b; y++) o.set(s[c].subarray(y * w + l, y * w + r), (y - t) * (r - l)); return o; };
+  return pics.map((s) => ({ w: r - l, h: b - t, r: cut(s, "r"), g: cut(s, "g"), b: cut(s, "b"), y: cut(s, "y") }));
+}
+
 // ---------- drift ----------
 // Matched 10 px blocks between two small pictures. The score ignores brightness and contrast, so drift can't hide a match.
 const B = 10;
@@ -140,7 +154,7 @@ const opp = (p) => [0.33 * p[0] + 0.5 * p[1] + 0.17 * p[2], 1.1 * (p[0] - p[1]),
 // ---------- static match ----------
 // Unbalanced transport: a colour that exists in only one of the clips finds no partner and is left out of the fit.
 function matchPalette(src, dst, opts) {
-  const o = Object.assign({ ridge: 0.012, cross: 0.12, reach: 0.02, floor: 0.008, gain: 0.0004 }, opts);
+  const o = Object.assign({ ridge: 0.012, cross: 0.12, black: 0.3, reach: 0.02, floor: 0.008, gain: 0.0004 }, opts);
   const T = dst.map((q) => opp(q.c)), ns = src.length, nt = dst.length;
   const stat = (P) => [0, 1, 2].map((c) => { const m = P.reduce((a, p) => a + p.w * p.c[c], 0); return [m, Math.sqrt(P.reduce((a, p) => a + p.w * (p.c[c] - m) ** 2, 0))]; });
   const plan = (g, eps, rho) => {
@@ -163,7 +177,7 @@ function matchPalette(src, dst, opts) {
     const g = [];
     for (let r = 0; r < 3; r++) {
       const M = A.slice(), b = R[r].slice();
-      for (let c = 0; c < 4; c++) { const k = c === 3 || c === r ? o.ridge : o.cross; M[c * 5] += k; if (c === r) b[c] += k; }
+      for (let c = 0; c < 4; c++) { const k = c === 3 ? o.black : c === r ? o.ridge : o.cross; M[c * 5] += k; if (c === r) b[c] += k; }
       g.push(...solve(M, 4, [b])[0]);
     }
     return g;
@@ -200,4 +214,4 @@ function gradeAt(at, grades, i) {
   return grades[grades.length - 1];
 }
 
-module.exports = { ID, apply, chain, mix, blend, small, blockMatches, findDrift, driftSize, palette, matchPalette, gradeFrame, gradeAt, solve };
+module.exports = { ID, apply, chain, mix, blend, small, trimBars, blockMatches, findDrift, driftSize, palette, matchPalette, gradeFrame, gradeAt, solve };

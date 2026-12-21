@@ -32,5 +32,9 @@ test("a wrong grade is mostly undone from a different view", () => {
   const f = (c) => [c[0] * 0.75 + 12, c[1] * 0.8 + 6, c[2] * 0.95], bad = frame(40, f), g = M.matchPalette(M.palette([M.small(bad)]), M.palette([M.small(frame(0))]));
   const before = diff(bad, frame(40)), after = diff(M.gradeFrame(bad, g), frame(40)); assert(after < before * 0.5, `${before} -> ${after}`);
 });
+test("black bars are cut off", () => {
+  const f = frame(0); for (let y = 0; y < H; y++) if (y < 24 || y >= H - 24) f.data.fill(0, y * W * 4, (y + 1) * W * 4);
+  const t = M.trimBars([M.small(f)])[0]; assert(t.h <= 66 && t.h >= 62 && t.w === 160, `${t.w}x${t.h}`); assert.strictEqual(M.trimBars([M.small(frame(0))])[0].h, 90);
+});
 test("results repeat", () => { const p = () => JSON.stringify(M.palette([M.small(frame(3))])); assert.strictEqual(p(), p()); });
 console.log(n + " tests passed");
