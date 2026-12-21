@@ -7,6 +7,7 @@ import { dmy } from "../src/birthplace.js";
 import { menuMessage, askModal, systemByKey } from "../src/oracle/chat.js";
 import { optionsFor } from "../src/oracle/systems.js";
 import { PORTRAIT_PNG_B64 } from "../src/oracle/portrait.js";
+import { VOICE_AVATARS } from "../src/voice-avatars.gen.js";
 import { PLAY_ID } from "../src/play-posts.js";
 import { gameOfButton, boardDetour, BOARD_WANT } from "../src/board-forum.js";
 import { handleGuide } from "../src/guide/index.js";
@@ -62,6 +63,8 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === "GET" && url.pathname === "/") return new Response("Science is Magic oracle is listening.");
+    const vm = req.method === "GET" && url.pathname.match(/^\/voices\/([a-z0-9]+)\.png$/); // character voice avatars (src/house-voices.js)
+    if (vm && VOICE_AVATARS[vm[1]]) return new Response(Uint8Array.from(atob(VOICE_AVATARS[vm[1]]), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
     if (req.method === "GET" && url.pathname === "/oracle.png") return new Response(PORTRAIT, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
     if (req.method !== "POST") return new Response("Not found", { status: 404 });
     const body = await req.text();

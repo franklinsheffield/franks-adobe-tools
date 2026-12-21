@@ -1,9 +1,11 @@
 // The pinned "📜 Ask the Houses" card (src/guide/index.js cardMessage), run by .github/workflows/guide-post.yml.
 //   node scripts/guide-post.js plan [channelId]   read only: says whether the card is there and what a send would do
 //   node scripts/guide-post.js send [channelId]   posts the card (or edits the one already there) and pins it
-// Default channel: #🚪-choose-your-house, where new members land. Never deletes a channel or a message.
+// Default channel: #🚪-choose-your-house, where new members land. The card speaks as The Scholar's Path
+// (src/house-voices.js); an older card the bot posted itself is replaced (new card pinned, then the old one deleted).
 import { cardMessage } from "../src/guide/index.js";
 import { CHOOSE_CHANNEL } from "../src/play-posts.js";
+import { voices, SPEAKERS } from "../src/house-voices.js";
 
 const [mode, channel = CHOOSE_CHANNEL] = process.argv.slice(2), token = process.env.DISCORD_BOT_TOKEN;
 if (!["plan", "send"].includes(mode) || !/^\d{5,25}$/.test(channel)) { console.error("usage: guide-post.js plan|send [channelId]"); process.exit(2); }
@@ -17,13 +19,13 @@ const api = async (path, o = {}) => {
   }
   throw new Error("rate limited: " + path);
 };
-const me = await api("/users/@me"), card = cardMessage();
-const isCard = (m) => m.author && m.author.id === me.id && (m.embeds || []).some((e) => e.title === card.embeds[0].title);
+const V = voices(api), me = await api("/users/@me"), card = cardMessage(), hookId = await V.hookId(channel).catch(() => null);
+const isCard = (m) => m.author && [me.id, hookId].includes(m.webhook_id || m.author.id) && (m.embeds || []).some((e) => e.title === card.embeds[0].title);
 const pins = await api(`/channels/${channel}/pins`), recent = await api(`/channels/${channel}/messages?limit=50`);
-const found = [...pins, ...recent].find(isCard);
-console.log(`channel ${channel}: ${found ? `card ${found.id} ${pins.some((p) => p.id === found.id) ? "(pinned)" : "(not pinned)"}` : "no card yet"}`);
-if (mode === "plan") { console.log(found ? "send would edit it in place and pin it" : "send would post it and pin it"); process.exit(0); }
-const msg = found ? await api(`/channels/${channel}/messages/${found.id}`, { method: "PATCH", body: JSON.stringify(card) })
-  : await api(`/channels/${channel}/messages`, { method: "POST", body: JSON.stringify(card) });
+const all = [...pins, ...recent].filter(isCard), found = all.find((m) => hookId && m.webhook_id === hookId), old = all.find((m) => !m.webhook_id);
+console.log(`channel ${channel}: ${found ? `card ${found.id} ${pins.some((p) => p.id === found.id) ? "(pinned)" : "(not pinned)"}` : old ? `bot card ${old.id}` : "no card yet"}`);
+if (mode === "plan") { console.log(found ? "send would edit it in place and pin it" : old ? "send would repost it as The Scholar's Path, pin it, and delete the bot card" : "send would post it and pin it"); process.exit(0); }
+const msg = found ? await V.editAs(channel, found.id, card) : await V.postAs(channel, card, { speaker: SPEAKERS.path });
 if (!pins.some((p) => p.id === msg.id)) await api(`/channels/${channel}/pins/${msg.id}`, { method: "PUT" });
-console.log(`${found ? "edited" : "posted"} and pinned: https://discord.com/channels/${msg.guild_id || "1530029383404884069"}/${channel}/${msg.id}`);
+if (old && old.id !== msg.id) await api(`/channels/${channel}/messages/${old.id}`, { method: "DELETE" }).catch((e) => console.warn(`::warning::old card left: ${e.message}`));
+console.log(`${found ? "edited" : "posted"} and pinned: https://discord.com/channels/1530029383404884069/${channel}/${msg.id}`);
