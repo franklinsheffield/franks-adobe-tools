@@ -7,6 +7,7 @@ import { renderGPU, passPictures } from "./gpurender.js";
 import * as BR from "./bridge-app.js";
 import * as LIB from "./library-app.js";
 import * as TLAB from "./terrainlab.js";
+import { createTexPaint } from "./texpaint.js";
 import * as KIT from "./kitlib-app.js";
 import { createMotion } from "./motion-app.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
@@ -79,12 +80,14 @@ function title() { const n = filePath ? req("path").basename(filePath) : (st.sce
 function setStatus(msg, err) { if (refs.status) { refs.status.textContent = msg; refs.status.className = "status" + (err ? " err" : ""); } if (refs.led) refs.led.set(err ? "err" : rendering ? "busy" : "ready"); }
 
 // ---- change hub
+let TP = null;   // painting on models (texpaint.js)
 let uis = [];
 function changed(kind) {
   if (kind !== "drag" && kind !== "view") uis.forEach((u) => u.refreshAll());
   else if (refs.insp) refs.insp.refreshAll();
   refreshObjList();
   vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo);
+  if (TP) TP.sync();   // paint undo / redo, the brush ring
   if (refs.axes) refs.axes.update();
   updateHint();
   if (mot) { if (kind === "view") mot.viewed(); else mot.draw(); }
@@ -163,6 +166,7 @@ function keyHints() {
   const g = st.view.gizmo, sel = hasSel(), K = (k, t) => [k, t];
   if (drag && drag.kind === "move") return [K("Shift", "lift instead"), K("Esc", "deselect after")];
   if (drag && (drag.kind === "orbit" || drag.kind === "pan")) return [K("Drag", drag.kind === "orbit" ? "orbit" : "pan"), K("Wheel", "zoom")];
+  if (g === "paint" && TP) return TP.keys();
   if (g === "sculpt") return [K("Drag", "sculpt terrain"), K("Alt-drag", "orbit"), K("Right-drag", "pan"), K("W", "back to move")];
   const out = [];
   if (hover === "obj") out.push(K("Drag", g === "move" ? "move" : "select"), K("Shift-drag", "up / down"), K("Double-click", "frame it"));
@@ -409,14 +413,14 @@ async function loadLayerMask() { if (!hasLay()) return; const img = await pickPi
 async function addPreset(name, saved) {
   if (!hasSel() || st.sel.type === "light") return;
   let Ls;
-  if (saved) { const j = JSON.parse(await ipcRenderer.invoke("surf:load", name)); Ls = j.layers.map((L) => SF.layer(Object.assign({}, L, { id: undefined, img: S.unpic(L.img), mimg: S.unpic(L.mimg) }))); Ls.forEach((L) => { L.id = SF.layer().id; }); }
+  if (saved) { const j = JSON.parse(await ipcRenderer.invoke("surf:load", name)); Ls = j.layers.map((L) => SF.layer(Object.assign({}, S.unpackLayer(L), { id: undefined }))); Ls.forEach((L) => { L.id = SF.layer().id; }); }
   else Ls = SF.preset(name);
   refs.layOps.add(Ls); setStatus("Added surface preset: " + name);
 }
 async function saveLayerPreset(name) {
   if (!hasSel() || !(st.sel.layers || []).length) return;
   name = String(name || "").trim() || (st.sel.layers[0].name + " stack");
-  const json = JSON.stringify({ worldsBrewLayers: 1, layers: st.sel.layers.map((L) => Object.assign({}, L, { img: S.pic(L.img), mimg: S.pic(L.mimg) })) });
+  const json = JSON.stringify({ worldsBrewLayers: 1, layers: st.sel.layers.map((L) => S.packLayer(L)) });
   const n = await ipcRenderer.invoke("surf:save", name, json); await refs.fillPresets(); setStatus("Saved surface preset: " + n);
 }
 async function askSave() {
@@ -689,7 +693,7 @@ function buildPads(ui) {
 function buildToolbar(ui) {
   const tb = document.getElementById("toolbar");
   tb.appendChild(el("span", { class: "lbl3", text: "TOOL" }));
-  tb.appendChild(ui.segGroup("view.gizmo", [{ v: "move", l: "Move  W" }, { v: "rotate", l: "Rotate  E" }, { v: "scale", l: "Scale  R" }, { v: "sculpt", l: "Sculpt  B" }]));
+  tb.appendChild(ui.segGroup("view.gizmo", [{ v: "move", l: "Move  W" }, { v: "rotate", l: "Rotate  E" }, { v: "scale", l: "Scale  R" }, { v: "sculpt", l: "Sculpt  B" }, { v: "paint", l: "Paint  P" }]));
   const sel = el("span", { class: "docname" }); ui.bind(() => { sel.textContent = ED.label(hasSel() ? st.sel : null); }); tb.appendChild(sel);
 }
 
@@ -897,7 +901,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, meshCard, shapeCard, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui)] : [])], { title: "Inspector" });
+  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, TP.card, meshCard, shapeCard, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui)] : [])], { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
 }
 function buildBar(ui) {
@@ -945,7 +949,7 @@ function commands() {
       if (hasLay()) { add("Surfaces", "Delete layer", () => refs.layOps.remove()); add("Surfaces", "Duplicate layer", () => refs.layOps.dup()); add("Surfaces", (st.lay.on ? "Hide" : "Show") + " layer", () => { st.lay.on = !st.lay.on; edited(); }); }
     }
   }
-  [["move", "Move", "W"], ["rotate", "Rotate", "E"], ["scale", "Scale", "R"], ["sculpt", "Sculpt", "B"]].forEach(([g, l, k]) => add("Tool", l, () => { st.view.gizmo = g; changed("view"); }, k));
+  [["move", "Move", "W"], ["rotate", "Rotate", "E"], ["scale", "Scale", "R"], ["sculpt", "Sculpt", "B"], ["paint", "Paint", "P"]].forEach(([g, l, k]) => add("Tool", l, () => { st.view.gizmo = g; changed("view"); }, k));
   CT.VIEWS.forEach(([v, l]) => add("View", l + " view", view(() => CT.camView(sc().cam, v))));
   add("View", "Frame all", view(() => CT.frame(sc())), "A", true); add("View", "Frame selected", view(() => { if (hasSel()) CT.frame(sc(), st.sel); }), "F");
   add("View", "Home view", view(() => { if (homeCam) CT.camSet(sc().cam, homeCam); }), "H");
@@ -1064,6 +1068,9 @@ let sweepT = null; const sweepAll = () => { clearTimeout(sweepT); sweepT = setTi
   root.querySelectorAll(".wbcell, .wbtile, .wbobj").forEach((n) => { if (n.__help) return; const u = n.closest("#insp") ? ui : lui, nm = (n.textContent || "").trim().slice(0, 40);
     u.helpAt(n, n.classList.contains("wbcell") ? { key: "lib.scene", name: nm, kind: "grid" } : n.classList.contains("wblibitem") ? { key: "lib.my", name: nm, kind: "grid" } : n.classList.contains("wbtile") ? { key: "lib.add", name: nm, kind: "grid" } : n.closest(".wblayers") ? { key: "lay.row", name: nm, kind: "info" } : { key: "lib.obj", name: nm, kind: "info" }); }); }, 60); };
 new MutationObserver(sweepAll).observe(root, { childList: true, subtree: true });   // panes that redraw (layers, objects) get their help too
+TP = createTexPaint({ canvas, vp, st, commit, changed, select, setStatus, decodeImage, LIB, ipcRenderer, blocked: () => pal.isOpen || (TL && TL.isOpen),
+  createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP }, o)) });
+uis.push(TP.ui); TP.ui.help.onChange((on) => { if (lui.help.on !== on) lui.help.setOn(on); }); lui.help.onChange((on) => { if (TP.ui.help.on !== on) TP.ui.help.setOn(on); });
 buildTop(lui); buildLibrary(lui); buildToolbar(lui); buildPads(lui);
 if (!WEB) mot = createMotion({ st, vp, mount: document.getElementById("motion"), btn, help: (n, i) => lui.helpAt(n, i), hasSel, select, commit, before: () => (hist.list[hist.i] || {}).scene, say: setStatus, busy: () => rendering,
   sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()) });
@@ -1089,4 +1096,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { MO, get mot() { return mot; }, renderFilm, TL: () => TL, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { MO, get mot() { return mot; }, renderFilm, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
