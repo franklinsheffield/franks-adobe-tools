@@ -54,6 +54,12 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Material:** Custom material with metal, roughness, lacquer, glass, velvet and glow, plus 11 finishes (Car paint, Copper, Glass, Clay and more).
 - **Known limits:** lens blur, bloom and sun softness show only in Cinema. The live view draws softboxes as wide soft spots. The Ray traced engine and the Photoshop panel still use the 96 grid. Cinema is not in the Discord build, where the live mountain is 256 x 256.
 - **Code:** `plugins/worlds-brew/js/lens.js` (camera and lamp maths), `terrainhd.js` (mountains); `renderer/cinema.js`, `renderer/terrainlook.js`. The path tracer is three-gpu-pathtracer 0.0.24 (MIT), the last version that runs on three r180; `npm run sync` bundles it.
+**Modelling core for 0.18 (2026-12-21, engine only, not in the app's interface yet)**
+
+- **Editable mesh** (`plugins/worlds-brew/js/polymesh.js`): points, edges and many-sided faces, with extrude, inset, bevel (flat or round), loop cut, subdivide (split or Catmull-Clark, with creases), box / plane / cylinder / sphere to start from, and edge-loop and sharp-edge picking. `fromModel` / `toModel` convert to and from the `models.js` format with colours and texture coordinates; `place` keeps an edited object where it was in the scene.
+- **Modifier stack** (`plugins/worlds-brew/js/modifiers.js`): mirror, array, subdivide, bevel and boolean, in any order, never changing the base mesh. A step that can't run is skipped and reported.
+- **For whoever connects it to the app:** keep the editable mesh (`pack` / `unpack`) and the modifier list with the object, because `toModel` output is triangles. The boolean needs `manifold-3d` 4.0.0 (Apache 2.0) added to the app's own dependencies, its `manifold.wasm` packaged, and its instance passed in as `ctx.manifold`. Shaded objects split points at hard edges, so the Displacement slider can open gaps there; use `toModel(mesh, { smooth: 180 })` when it is on.
+- **Tests:** `TEST_ONLY=Modelling node tests/run.js` and `TEST_ONLY=Modifiers node tests/run.js`.
 
 **0.15.0 (2026-11-27): Frank's 3D library inside Pixel Scape**
 
