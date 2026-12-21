@@ -45,8 +45,8 @@ function usda(sc, opt) {
   for (const m of sc.meshes) {
     const id = X.unique(m.name, used, true), nP = X.perPoint(m.index, m.points, m.normals, 3), uP = m.uvs && X.perPoint(m.index, m.points, m.uvs, 2), L = [];
     L.push('def Mesh "' + id + '" (', "    displayName = " + str(m.name), '    prepend apiSchemas = ["MaterialBindingAPI"]', ")", "{", "    uniform bool doubleSided = 1", "    float3[] extent = " + box(m.points), "    int[] faceVertexCounts = [" + new Array(m.index.length / 3).fill(3).join(",") + "]", "    int[] faceVertexIndices = [" + m.index.join(",") + "]",
-      "    normal3f[] normals = " + tuples(nP || m.normals, 3) + ' (interpolation = "' + (nP ? "vertex" : "faceVarying") + '")', "    point3f[] points = " + tuples(m.points, 3));
-    if (m.uvs) L.push("    texCoord2f[] primvars:st = " + tuples(uP || m.uvs, 2) + ' (interpolation = "' + (uP ? "vertex" : "faceVarying") + '")');
+      "    normal3f[] normals = " + tuples(nP || m.normals, 3) + " (", '        interpolation = "' + (nP ? "vertex" : "faceVarying") + '"', "    )", "    point3f[] points = " + tuples(m.points, 3));
+    if (m.uvs) L.push("    texCoord2f[] primvars:st = " + tuples(uP || m.uvs, 2) + " (", '        interpolation = "' + (uP ? "vertex" : "faceVarying") + '"', "    )");
     if (m.mat != null) L.push("    rel material:binding = <" + M + "/" + mats[m.mat] + ">");
     L.push('    uniform token subdivisionScheme = "none"'); for (const s of place(m)) L.push("    " + s); L.push("}"); add(L, "    ");
   }

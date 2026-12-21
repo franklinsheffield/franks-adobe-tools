@@ -66,7 +66,7 @@ module.exports = async function (t) {
 
   await t("Studio formats: .usda holds metres, the model, its material and picture, lamp and lens; .usdz lines files up on 64 bytes", () => {
     const s = U.usda(scene(), { dir: "pics/" }); for (const q of ["#usda 1.0", "metersPerUnit = 1", 'upAxis = "Y"', 'def Mesh "Red_box"', "double3 xformOp:translate = (1, 2, 3)", "rel material:binding = </Test_scene/Materials/Red_paint>", "@pics/red.png@", 'def SphereLight "Key"', "float focalLength = 0.5"]) assert.ok(s.includes(q), q);
-    assert.ok(!/\) *\{|" \([^\n]*=[^\n]*\)$/m.test(s), "names and settings on their own lines: simpler readers (three.js) lose the material otherwise"); assert.ok(!s.includes("timeSamples")); assert.ok(!/NaN|undefined|Infinity/.test(s));
+    assert.ok(!/["\]] \([^\n]*=/.test(s), "names and settings on their own lines: simpler readers (three.js) lose the material or the picture's place otherwise"); assert.ok(!s.includes("timeSamples")); assert.ok(!/NaN|undefined|Infinity/.test(s));
     const b = Buffer.from(U.usdz(scene())), names = []; let p = 0; while (b.readUInt32LE(p) === 0x04034b50) { const n = b.readUInt32LE(p + 18), at = p + 30 + b.readUInt16LE(p + 26) + b.readUInt16LE(p + 28); assert.strictEqual(at % 64, 0); assert.strictEqual(b.readUInt16LE(p + 8), 0, "not compressed"); assert.strictEqual(X.crc32(b.subarray(at, at + n)), b.readUInt32LE(p + 14)); names.push(b.toString("utf8", p + 30, p + 30 + b.readUInt16LE(p + 26))); p = at + n; }
     assert.deepStrictEqual(names, ["scene.usda", "textures/red.png"]);
   });
