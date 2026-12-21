@@ -71,7 +71,7 @@ body.dragging .drop { display: grid; border-color: var(--select); background: rg
 .meter { background: var(--faint); border-radius: 2px; overflow: hidden; }
 .meter div { height: 100%; width: 0; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
-.bottom { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--soft); }
+.bottom { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--soft); }
 .status { color: rgba(255, 255, 255, 0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .frameinfo { font: 11px ui-monospace, Menlo, monospace; color: var(--soft); }
 .led { width: 9px; height: 9px; border-radius: 50%; background: #2b2b2b; border: 1px solid var(--soft); flex: none; }

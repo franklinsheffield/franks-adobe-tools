@@ -96,6 +96,12 @@ footer { color: var(--soft); font-size: 12px; margin: 18px 0; }
         <div class="row"><button id="cardBtn">Save process card</button><button id="replayBtn">Save replay video</button><button id="jsonBtn">Save step list</button></div>
       </div>
     </div>
+    <div class="card" id="aiCard" hidden>
+      <h2>AI use, stated by the artist</h2>
+      <div id="aiText"></div>
+      <p class="limits">This is the artist's own signed statement. The check above shows it was not changed after signing. It does not show that it is true.</p>
+      <div class="row"><button id="aiBtn">Save AI-use sheet</button></div>
+    </div>
     <div class="card">
       <h2>Every step</h2>
       <ol class="timeline" id="timeline"></ol>
@@ -107,7 +113,7 @@ footer { color: var(--soft); font-size: 12px; margin: 18px 0; }
     <p>Proof Lab records snapshots of a piece while the artist works, links every step to the one before it, and signs the finished record with the artist's own key. A replay video made here stamps every frame with its step code, so it can be matched to this record. Changing, removing or reordering any step after signing breaks the check above. It is evidence of a process, not a certificate.</p>
     <ul id="limits"></ul>
   </section>
-  <footer>Proof Lab 2.0 · format proof-lab/1 · SHA-256 hash chain + Ed25519 signature (TweetNaCl, public domain) · this page works offline.</footer>
+  <footer>Proof Lab 2.1 · format proof-lab/1 · SHA-256 hash chain + Ed25519 signature (TweetNaCl, public domain) · this page works offline.</footer>
 </div>
 <canvas id="cardCanvas" hidden></canvas><canvas id="replayCanvas" hidden></canvas>
 <script>
@@ -2648,6 +2654,87 @@ nacl.setPRNG = function(fn) {
 
 })(typeof module !== 'undefined' && module.exports ? module.exports : (self.nacl = self.nacl || {}));
 
+// ---- js/aiuse.js
+"use strict";
+// Proof Lab 2.1: the AI-use sheet. The artist says what AI did in a piece; the sheet turns that into wording to
+// post and what each platform asks for. It is the artist's own statement: Proof Lab does not check it.
+// PLATFORM RULES were read on RULES_READ from the pages in `url`. When you change a rule, read the page again and
+// change the date.
+(function (root) {
+  const RULES_READ = "2026-12-21";
+  const NOT_ADVICE = "This is a plain-language summary, not legal advice. Platforms change their rules, so open the page before you post.";
+  // say: goes into the sentence "AI was used for ..."
+  const USES = [
+    { id: "ideas", label: "Ideas or planning", say: "ideas and planning", help: "Brainstorming, mood references, outlines or a draft title. Nothing AI made is in the finished piece." },
+    { id: "fixes", label: "Small fixes", say: "small technical fixes", help: "Clean-up such as noise removal, upscaling, sharpening or colour correction." },
+    { id: "parts", label: "Parts of the picture", say: "parts of the picture", help: "AI made or changed part of the image or video, such as a background, a fill or an added object." },
+    { id: "whole", label: "The whole picture", say: "making the picture from prompts", help: "The image or video itself came from an AI generator." },
+    { id: "voice", label: "Voice", say: "the voice", help: "Speech or singing made by AI. Choose this for a copy of your own voice too, and say so in the note." },
+    { id: "music", label: "Music", say: "the music", help: "AI made the music or part of it." },
+    { id: "person", label: "A real person", say: "changing how a real person looks or sounds", help: "AI makes a real person appear to say or do something they did not, or swaps a face." },
+  ];
+  const has = (a, ...ids) => ids.some((i) => a.uses.includes(i));
+  // ask: "yes" = the platform asks for a label, "maybe" = depends or is only encouraged, "no" = not asked for
+  const PLATFORMS = [
+    { id: "youtube", name: "YouTube", url: "https://support.google.com/youtube/answer/14328491", how: "YouTube Studio, on upload: Attributes, AI use, Yes.",
+      rule(a) {
+        if (has(a, "person")) return ["yes", "YouTube asks for this when a real person appears to say or do something they did not."];
+        if (has(a, "music")) return ["yes", "YouTube asks for this when AI music is the main focus of the video."];
+        if (a.realistic && has(a, "parts", "whole")) return ["yes", "YouTube asks for this when AI-made or altered content looks real."];
+        if (a.realistic && has(a, "voice")) return ["yes", "YouTube asks for this when AI content sounds real. A copy of your own voice for a voice-over is exempt."];
+        return ["no", "YouTube does not ask for this for planning help, small fixes or content that is clearly not real."];
+      } },
+    { id: "tiktok", name: "TikTok", url: "https://support.tiktok.com/en/using-tiktok/creating-videos/ai-generated-content", how: "Before posting: More options (Post settings for photos), AI-generated content, on.",
+      rule(a) {
+        if (has(a, "person")) return ["yes", "TikTok asks for a label. It does not allow the likeness of anyone under 18, or of a private person without permission, even with a label."];
+        if (a.realistic && has(a, "parts", "whole", "voice", "music")) return ["yes", "TikTok asks for a label on AI-generated content with realistic images, audio or video."];
+        if (has(a, "parts", "whole", "voice", "music")) return ["maybe", "TikTok encourages a label when a post is fully made or significantly edited by AI, even if it does not look real."];
+        return ["no", "TikTok does not ask for a label for small corrections."];
+      } },
+    { id: "meta", name: "Instagram and Facebook", url: "https://help.instagram.com/761121959519495", how: "Before sharing: Label as made with AI, on.",
+      rule(a) {
+        if (has(a, "person") || (a.realistic && has(a, "parts", "whole", "voice", "music"))) return ["yes", "Instagram asks for a label when someone could mistake AI content for a real photo, video or recording (photos since December 2026). Meta's help page still lists only video and sound."];
+        if (has(a, "music", "voice")) return ["maybe", "Meta asks for a label on songs with AI vocals and on realistic AI voices."];
+        return ["no", "Meta does not ask for a label on clearly stylised work or on small edits."];
+      } },
+    { id: "etsy", name: "Etsy", url: "https://www.etsy.com/legal/creativity", how: "Put the wording above in the listing description.",
+      rule(a) {
+        if (has(a, "parts", "whole", "voice", "music", "person")) return ["yes", "Etsy asks sellers to say so in the listing description when an item is created with AI. AI work cannot be sold as handmade, AI-made patterns, recipes and instructions are not allowed, and each listing needs one unedited photo of the real item."];
+        return ["maybe", "Etsy asks for this when an item is created with AI and does not say where planning help or small fixes fall. Saying so is the safe choice."];
+      } },
+  ];
+
+  // any input -> { uses, realistic, note } in a fixed order, or null when nothing was stated. uses: [] = "no AI".
+  function clean(v) {
+    if (!v || !Array.isArray(v.uses)) return null;
+    const uses = USES.map((u) => u.id).filter((id) => v.uses.includes(id));
+    if (!uses.length && v.uses.length) return null;
+    return { uses, realistic: uses.length > 0 && !!v.realistic, note: String(v.note || "").replace(/\s+/g, " ").trim().slice(0, 200) };
+  }
+  function join(list) { return list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " and " + list[list.length - 1]; }
+  function wording(v) {
+    const a = clean(v); if (!a) return "";
+    const s = a.uses.length ? "AI was used for " + join(USES.filter((u) => a.uses.includes(u.id)).map((u) => u.say)) + " in this piece." : "No AI was used to make this piece.";
+    return s + (a.note ? " " + a.note + (/[.!?]$/.test(a.note) ? "" : ".") : "");
+  }
+  function advice(v) {
+    const a = clean(v); if (!a) return [];
+    return PLATFORMS.map((p) => {
+      const r = a.uses.length ? p.rule(a) : ["no", "Nothing to label when no AI was used."];
+      return { id: p.id, name: p.name, ask: r[0], text: r[1], how: r[0] === "no" ? "" : p.how, url: p.url };
+    });
+  }
+  const ASK = { yes: "Label it", maybe: "Your call", no: "No label asked for" };
+  function sheet(v, title) {
+    const a = clean(v); if (!a) return "";
+    return "AI-use sheet" + (title ? ": " + title : "") + "\n\nWording to post\n" + wording(a) + "\n\nWhat each platform asks for (rules read " + RULES_READ + ")\n\n" +
+      advice(a).map((p) => p.name + ": " + ASK[p.ask] + "\n" + p.text + (p.how ? "\nWhere: " + p.how : "") + "\n" + p.url).join("\n\n") +
+      "\n\nThis is the artist's own statement. Proof Lab does not check it.\n" + NOT_ADVICE + "\n";
+  }
+  const api = { RULES_READ, NOT_ADVICE, USES, PLATFORMS, ASK, clean, wording, advice, sheet };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ProofAI = api;
+})(typeof self !== "undefined" ? self : this);
+
 // ---- js/record.js
 "use strict";
 // Proof Lab 1.0 (PF-13): the process record. Host-neutral: Photoshop, Lab Studio and the Verify page all
@@ -2661,6 +2748,7 @@ nacl.setPRNG = function(fn) {
   const SHA = req ? require("./sha256.js") : root.ProofSHA;
   const Zip = req ? require("./zipstore.js") : root.ProofZip;
   const nacl = req ? require("./nacl-fast.js") : root.nacl;
+  const AI = req ? require("./aiuse.js") : root.ProofAI;
 
   const FORMAT = "proof-lab/1";
   const IDLE_GAP_S = 300;   // gaps longer than 5 minutes do not count as active time
@@ -2720,7 +2808,9 @@ nacl.setPRNG = function(fn) {
   // so 1.0 records hash exactly as before.
   function stepCore(s) { return { i: s.i, t: s.t, kind: s.kind, name: s.name, layers: s.layers, w: s.w, h: s.h, hist: s.hist, back: s.back, snap: s.snap, snapHash: s.snapHash, prev: s.prev }; }
   function stepHash(s) { return SHA.sha256hex(canon(stepCore(s))); }
-  function signedText(m) { return FORMAT + "|" + m.chainHead + "|" + (m.final ? m.final.hash : "") + "|" + (m.title || ""); }
+  // aiUse (2.1): the artist's AI-use statement is signed too. A record without one signs exactly as before; the
+  // different start keeps the two kinds apart, so a statement cannot be added, changed or removed afterwards.
+  function signedText(m) { return (m.aiUse === undefined ? FORMAT : FORMAT + "+ai|" + SHA.sha256hex(canon(m.aiUse))) + "|" + m.chainHead + "|" + (m.final ? m.final.hash : "") + "|" + (m.title || ""); }
   function snapName(i, type) { return "snaps/" + String(i).padStart(5, "0") + (type === "image/webp" ? ".webp" : type === "image/jpeg" ? ".jpg" : ".png"); }
 
   // opts: { key:{publicKey,secretKey}, title, app, appVersion, host, now?:()=>Date }
@@ -2776,6 +2866,8 @@ nacl.setPRNG = function(fn) {
       finish(artwork, info) {
         if (paused) this.resume();
         m.final = { hash: SHA.sha256hex(artwork), bytes: artwork.length, w: (info && info.w) | 0, h: (info && info.h) | 0, t: now().toISOString() };
+        const ai = AI.clean(info && info.aiUse);
+        if (ai) m.aiUse = ai; else delete m.aiUse;
         m.signature = b64(nacl.sign.detached(SHA.utf8(signedText(m)), unb64(opts.key.secretKey)));
         finished = true;
         return m;
@@ -2787,12 +2879,13 @@ nacl.setPRNG = function(fn) {
 
   function pack(m, snaps) {
     const files = [{ name: "manifest.json", data: JSON.stringify(m, null, 1) }, { name: "README.txt", data: readme(m) }];
+    if (m.aiUse) files.push({ name: "AI-USE.txt", data: AI.sheet(m.aiUse, m.title) });
     Object.keys(snaps).sort().forEach((k) => files.push({ name: k, data: snaps[k] }));
     return Zip.write(files);
   }
   function readme(m) {
     return "Proof Lab process record (" + FORMAT + ")\n\n\"" + m.title + "\" by artist key " + m.artistId + "\n" +
-      m.steps.length + " recorded steps from " + m.startedAt + ".\n\nOpen this file in the Proof Lab Verify page to check it and play the build-up.\n\n" +
+      m.steps.length + " recorded steps from " + m.startedAt + ".\n" + (m.aiUse ? "The artist's own AI-use statement: " + AI.wording(m.aiUse) + "\n" : "") + "\nOpen this file in the Proof Lab Verify page to check it and play the build-up.\n\n" +
       "What a record cannot show:\n- " + LIMITS.join("\n- ") + "\n";
   }
 
@@ -2893,6 +2986,7 @@ nacl.setPRNG = function(fn) {
 (function (root) {
   const req = typeof require === "function" && typeof module !== "undefined";
   const R = req ? require("./record.js") : root.ProofRecord;
+  const AI = req ? require("./aiuse.js") : root.ProofAI;
   const CORAL = "#ff7eb6";
 
   // pick n evenly spaced items, always keeping the first and last
@@ -2936,6 +3030,7 @@ nacl.setPRNG = function(fn) {
       ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.font = "16px Helvetica, Arial, sans-serif"; ctx.fillText(k.toUpperCase(), x, y);
       ctx.fillStyle = i === 7 ? CORAL : "#fff"; ctx.font = "600 26px Menlo, monospace"; ctx.fillText(v, x, y + 30);
     });
+    if (manifest.aiUse) { ctx.fillStyle = "#fff"; ctx.font = "20px Helvetica, Arial, sans-serif"; ctx.fillText(clip(ctx, "Artist's statement: " + AI.wording(manifest.aiUse), W - 120), 60, H - 92); }
     ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.font = "18px Helvetica, Arial, sans-serif";
     ctx.fillText("Signed process record made with Proof Lab: evidence of the steps, not a certificate. Check the .proof file on the Verify page.", 60, H - 60);
     return canvas;
@@ -3061,7 +3156,7 @@ nacl.setPRNG = function(fn) {
 "use strict";
 // Proof Lab Verify page logic. Uses window.ProofRecord / ProofCard (inlined by tools/build-proof-verify.js).
 (function () {
-  const R = window.ProofRecord, Card = window.ProofCard, $ = (id) => document.getElementById(id);
+  const R = window.ProofRecord, Card = window.ProofCard, AI = window.ProofAI, $ = (id) => document.getElementById(id);
   let proofBytes = null, artBytes = null, res = null, urls = [], playing = null;
 
   R.LIMITS.forEach((l) => { const li = document.createElement("li"); li.textContent = l; $("limits").appendChild(li); });
@@ -3087,7 +3182,9 @@ nacl.setPRNG = function(fn) {
     const ul = $("checks"); ul.innerHTML = "";
     res.checks.forEach((c) => { const li = document.createElement("li"); li.className = c.ok ? "" : "bad"; li.textContent = c.detail; ul.appendChild(li); });
     if (!artBytes && res.manifest) { const li = document.createElement("li"); li.className = "bad"; li.style.opacity = ".6"; li.textContent = "No artwork added, so the final image was not compared."; ul.appendChild(li); }
+    $("aiCard").hidden = !(res.manifest && res.manifest.aiUse);
     if (!res.manifest) return;
+    if (res.manifest.aiUse) $("aiText").textContent = AI.wording(res.manifest.aiUse) || "This page cannot read the statement.";
     const m = res.manifest, st = res.stats;
     $("stats").innerHTML = "";
     [["Title", m.title], ["Artist key", m.artistId, "id"], ["Steps", st.steps], ["Active time", R.fmtDuration(st.activeSeconds)],
@@ -3147,6 +3244,7 @@ nacl.setPRNG = function(fn) {
     } catch (e) { $("stepInfo").textContent = "Replay failed: " + e.message; }
     btn.disabled = false; btn.textContent = "Save replay video";
   };
+  $("aiBtn").onclick = () => save(new Blob([AI.sheet(res.manifest.aiUse, res.manifest.title)], { type: "text/plain" }), slug() + "-ai-use.txt");
   $("jsonBtn").onclick = () => {
     if (!res || !res.manifest) return;
     const m = res.manifest, rows = m.steps.map((s) => [s.i + 1, s.t, s.kind, JSON.stringify(s.name), s.layers, s.hash].join(","));

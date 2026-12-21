@@ -6,6 +6,7 @@ const SRC = path.join(__dirname, "..", "src");
 const Mosh = require(path.join(SRC, "mosh.js"));
 const Video = require(path.join(SRC, "video.js"));
 const Project = require(path.join(SRC, "project.js"));
+const Stems = require(path.join(SRC, "stems.js"));
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
 const fs = require("fs");
 
@@ -19,6 +20,7 @@ const st = {
   out: [], gen: 0, frame: 0, playing: false, original: false
 };
 
+let splitting = null;             // the song split that is running, if any
 let hist = null, looks = null;   // undo history and My looks, made at the end of this file
 
 // ---------- status + LED ----------
@@ -58,7 +60,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const openAny = (file) => (/\.moshlab$/i.test(file) ? openProject(file) : openFile(file));
 // `project`: a loaded project whose layers go on the clip instead of the current look. Returns true when the clip opened.
 async function openFile(file, project) {
-  st.levels = null;
+  st.levels = st.parts = null; if (splitting) ipcRenderer.invoke("stems:cancel");
   stop();
   status("Opening " + path.basename(file) + "...", "busy");
   try {
@@ -192,7 +194,8 @@ function strengthBox(L) {
   box.innerHTML = "<div class=subhead data-help='Strength over time: keyframes multiply this layer\'s Amount. The white line on the timeline shows them.'>Strength over time <output>" + (n ? n + " key" + (n > 1 ? "s" : "") : "steady") + "</output></div>" +
     "<label class=field data-help='Strength for the next key you add at the playhead.'><span>Key value</span><input type=range min=0 max=1 step=0.01><output></output></label>" +
     "<div class=row><button data-k=add data-help='Add a key at the playhead with the Key value.'>Key here</button><button data-k=fin data-help='Ramp up from nothing over the first second of the layer.'>Fade in</button><button data-k=fout data-help='Ramp down to nothing over the last second of the layer.'>Fade out</button></div>" +
-    "<div class=row><button data-k=beat data-help='Follow the beat: strength jumps on every hit in the clip\'s sound and falls back between hits.'>Follow the beat</button><button data-k=clear data-help='Remove all keys: full strength for the whole layer.'>Clear keys</button></div>";
+    "<label class=field data-help='What drives this layer. Whole sound works at once. Drums, bass, vocals and other instruments split the song on this computer first; that takes a while the first time for each clip.'><span>Listen to</span><select data-k=part></select></label>" +
+    "<div class=row><button data-k=beat data-help='Drive this layer from the sound picked in Listen to. Drums and Whole sound jump on every hit; bass, vocals and other instruments rise and fall with their loudness.'>Follow the beat</button><button data-k=clear data-help='Remove all keys: full strength for the whole layer.'>Clear keys</button></div>";
   const r = box.querySelector("input"), o = box.querySelector("label output");
   r.value = L.keyValue == null ? 1 : L.keyValue; o.textContent = Math.round(r.value * 100) + "%";
   r.oninput = () => { L.keyValue = +r.value; o.textContent = Math.round(r.value * 100) + "%"; };
@@ -203,16 +206,55 @@ function strengthBox(L) {
   box.querySelector("[data-k=fin]").onclick = () => set(others((q) => q[0] < L.in || q[0] > L.in + sec).concat([[L.in, 0], [Math.min(L.out, L.in + sec), 1]]));
   box.querySelector("[data-k=fout]").onclick = () => set(others((q) => q[0] < L.out - sec || q[0] > L.out).concat([[Math.max(L.in, L.out - sec), 1], [L.out, 0]]));
   box.querySelector("[data-k=clear]").onclick = () => set([]);
-  box.querySelector("[data-k=beat]").onclick = async () => {
-    try {
-      if (!st.levels) { status("Listening to the clip's sound...", "busy"); st.levels = await Video.audioLevels(st.bytes, st.info); }
-      const to = L.out >= frames() ? st.info.frames : L.out;
-      set(Mosh.beatKeys(st.levels, L.in, to));
-      status("Following the beat: " + L.keys.length + " keys from the clip's sound.", "ok");
-    } catch (e) { status("Follow the beat: " + e.message, "err"); }
-  };
+  const part = box.querySelector("[data-k=part]");
+  for (const [id, f] of Object.entries(Mosh.FOLLOW)) part.add(new Option(f.name, id, false, id === (L.follow || "all")));
+  part.onchange = () => { L.follow = part.value; if (hist) hist.touch(); };
+  box.querySelector("[data-k=beat]").onclick = () => follow(L).catch((e) => status(e.message === "cancelled" ? "Song split cancelled." : "Follow the beat: " + e.message, e.message === "cancelled" ? "ok" : "err"));
   return box;
 }
+async function follow(L) {
+  const id = L.follow || "all", f = Mosh.FOLLOW[id], bytes = st.bytes; if (!bytes) return;
+  let level;
+  if (id === "all") {
+    if (!st.levels) { status("Listening to the clip's sound...", "busy"); const lv = await Video.audioLevels(bytes, st.info); if (st.bytes !== bytes) return; st.levels = lv; }
+    level = st.levels;
+  } else {
+    if (splitting) return status("The song is still being split. Wait for it to finish, or press Cancel split.", "err");
+    if (!st.parts) { const p = await splitSong(); if (!p || st.bytes !== bytes) return; st.parts = p; }
+    level = st.parts[id];
+    if (!level) return status("No " + f.name.toLowerCase() + " found in this clip's sound.", "err");
+  }
+  if (!st.layers.includes(L)) return status("The song is split. Press Follow the beat on the layer you want.", "ok");   // undone or removed while waiting
+  L.keys = f.keys(level, L.in, L.out >= frames() ? st.info.frames : L.out);
+  buildLayers(); rerender();
+  status("Following " + f.name.toLowerCase() + ": " + L.keys.length + " keys from the clip's sound.", "ok");
+}
+// ---------- 2.2: song splitter (drums, bass, vocals, other), all on this computer ----------
+async function splitSong() {
+  const { bytes, info } = st, invoke = (...a) => ipcRenderer.invoke(...a).catch((e) => { throw new Error(e.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "")); });
+  splitting = true; $("cancelSplit").hidden = false;
+  let tmp = null;
+  try {
+    const id = require("crypto").createHash("sha256").update(bytes).digest("hex").slice(0, 32) + "-" + info.frames, old = await invoke("stems:saved", id);
+    if (old) return old;
+    if (!info.hasAudio) throw new Error("this clip has no sound");
+    if (!(await invoke("stems:ready"))) { status("The song splitter was not downloaded. Whole sound works without it.", "ok"); return null; }
+    status("Reading the clip's sound...", "busy");
+    const mix = await Video.stereoMix(bytes, info, Stems.RATE);
+    tmp = path.join(require("os").tmpdir(), "mosh-lab-" + process.pid + "-" + Date.now() + ".f32");
+    fs.writeFileSync(tmp, new Uint8Array(mix.buffer));
+    if (st.bytes !== bytes) return null;
+    return await invoke("stems:split", { id, mix: tmp, total: mix.length / 2, info: { frames: info.frames, fps: info.fps } });
+  } finally { splitting = null; $("cancelSplit").hidden = true; meter(1); if (tmp) fs.rmSync(tmp, { force: true }); }
+}
+let splitT0 = 0;
+ipcRenderer.on("stems:progress", (e, m) => {
+  if (!splitting) return;
+  if (m.step === "download") { meter(m.p); status("Downloading the song splitter (once): " + Math.round(m.p * 100) + "%", "busy"); }
+  else if (m.step === "load") { splitT0 = performance.now(); meter(0); status("Starting the song splitter...", "busy"); }
+  else { const left = Math.ceil((performance.now() - splitT0) / m.n * (m.of - m.n) / 1000); meter(m.n / m.of); status("Splitting the song: " + m.n + " / " + m.of + (left > 0 ? ", about " + (left < 90 ? left + " s" : Math.round(left / 60) + " min") + " left" : ""), "busy"); }
+});
+$("cancelSplit").onclick = () => ipcRenderer.invoke("stems:cancel");
 // ---------- 2.0: mosh mask ----------
 function maskBox(L) {
   const mk = L.mask || { kind: "none" }, box = document.createElement("div"); box.className = "sub";
@@ -528,6 +570,12 @@ window.__ml = {
     }
     await wait();
     const res = { ...res0, licence: LIC.state().status, marking: LIC.marking(), frames: frames(), cuts: st.cuts, layers: st.layers.length, info: st.info, keys: st.layers[0] && st.layers[0].keys ? st.layers[0].keys.length : 0, mask: st.layers[0] && st.layers[0].mask ? st.layers[0].mask.kind : "none" };
+    if (o.stems) {   // 2.2 check: split the song, then one layer per part
+      res.parts = {}; const t0 = performance.now(), base = st.layers[0] || { fx: "melt", params: {}, seed: 1 };
+      st.layers = o.stems.split(",").map((follow, k) => ({ ...base, fx: ["melt", "tear", "rot", "drift"][k % 4], params: {}, in: 0, out: frames(), keys: [], follow, seed: k + 1 })); st.sel = 0; buildLayers(); rerender();
+      for (const L of [...st.layers]) { try { await follow(L); } catch (e) { res.parts[L.follow] = e.message; continue; } const per = Math.round(st.info.fps); res.parts[L.follow] = L.keys.length ? Array.from({ length: Math.ceil(L.keys.length / per) }, (_, s) => Math.max(...L.keys.slice(s * per, (s + 1) * per).map((q) => q[1]))) : $("status").textContent; }
+      res.splitMs = Math.round(performance.now() - t0); await wait();
+    }
     if (o.project) res.state = await stateSelftest(o.project, wait);
     if (o.exportTo) { const r = await doExport(o.exportTo, o.format || "mp4"); res.export = r; }
     seek(o.frame >= 0 ? o.frame : (st.layers[0] ? Math.min(frames() - 1, st.layers[0].in + 12) : 0));

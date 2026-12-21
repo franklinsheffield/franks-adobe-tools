@@ -92,5 +92,52 @@ test("looks: a saved look stretches to a clip of another length", () => {
   assert.deepStrictEqual(l.layers.map((x) => [x.in, x.out]), [[20, 80], [100, 200]]); assert.deepStrictEqual(l.layers[0].keys, [[20, 0], [40, 1], [80, 0.25]]);
 });
 
+// ---------- 2.2: song splitter ----------
+const os = require("os"), crypto = require("crypto"), Stems = require("../src/stems.js");
+const later = [];
+const testAsync = (name, fn) => later.push(async () => { try { await fn(); pass++; console.log("ok   " + name); } catch (e) { fails.push(name); console.log("FAIL " + name + "\n     " + e.message); } });
+test("follow: every part has a name and a way to make keys, and the chosen part survives a project and a look", () => {
+  assert.deepStrictEqual(Object.keys(M.FOLLOW).sort(), ["all", ...Stems.PARTS].sort());
+  for (const f of Object.values(M.FOLLOW)) assert(f.name && f.keys(new Float32Array(30), 0, 30).length === 30);
+  const L = layers(); L[0].follow = "vocals"; L[1].follow = "constructor-ish";
+  const back = Project.readLayers(Project.loadProject(saved({ layers: L })).layers, 100, (v) => v);
+  assert.strictEqual(back[0].follow, "vocals"); assert.strictEqual(back[1].follow, undefined);
+  assert.strictEqual(Project.loadLook(JSON.parse(JSON.stringify(Project.saveLook("x", { seed: 1, layers: L }, 100))), 50).layers[0].follow, "vocals");
+  assert(/data-help='[^']{12,}'><span>Listen to</.test(js), "help on Listen to");
+});
+test("levelKeys: a held part keeps the layer up, and silence lets it fall", () => {
+  const lv = new Float32Array(60).fill(0.8, 10, 30), k = M.levelKeys(lv, 0, 60).map((q) => q[1]);
+  assert(k[5] < 0.1 && k[12] > 0.9 && k[29] > 0.9 && k[59] < 0.15, [k[5], k[12], k[29], k[59]].join(" "));
+});
+test("splitter: the pieces cover every sample of the song once", () => {
+  for (const total of [1, 5000, Stems.SEG, 1000001]) { let at = 0; for (const p of Stems.pieces(total)) { assert.strictEqual(p.from, at); assert(p.to > p.from && p.at <= p.from && p.to <= p.at + Stems.SEG); at = p.to; } assert.strictEqual(at, total); }
+});
+testAsync("splitter: parts land in the right frames across pieces, and leftover noise is not called a part", async () => {
+  const fps = 25, total = Stems.RATE * 20, info = { fps, frames: 500 };
+  // fake model: the left channel is the drums, the right channel is the bass, the vocals are only faint leakage
+  const read = (at, n) => { const x = new Float32Array(2 * n); for (let i = 0; i < n; i++) { const s = at + i; if (s < 0 || s >= total) continue; const t = s / Stems.RATE; if (t % 1 < 0.1) x[i] = 0.5; if (t >= 10) x[n + i] = 0.4; } return x; };
+  const run = (m) => { const S = Stems.SEG, o = new Float32Array(8 * S); for (let i = 0; i < S; i++) { o[i] = o[S + i] = m[i]; o[2 * S + i] = o[3 * S + i] = m[S + i]; o[6 * S + i] = m[i] * 0.01; } return o; };
+  const seen = [], lv = await Stems.levels(total, info, read, run, (n, of) => seen.push(n + "/" + of));
+  for (let f = 0; f < 500; f++) { const hit = f % 25 < 2; if (hit) assert(lv.drums[f] > 0.99, "drum at " + f); else if (f % 25 > 3) assert(lv.drums[f] < 0.01, "quiet at " + f); }
+  assert(lv.bass[249] < 0.01 && lv.bass[251] > 0.99); assert.strictEqual(lv.vocals, null); assert.strictEqual(lv.other, null);
+  assert.strictEqual(seen[seen.length - 1], seen.length + "/" + seen.length);
+});
+testAsync("splitter download: keeps only a complete file with the right checksum", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mosh-stems-")), data = crypto.randomBytes(5000);
+  const model = { file: "m.onnx", url: "x", bytes: 5000, sha256: crypto.createHash("sha256").update(data).digest("hex") };
+  const serve = (d, ok) => async () => ({ ok: ok !== false, status: 404, body: new Blob([d.subarray(0, 3000), d.subarray(3000)]).stream() });
+  try {
+    await assert.rejects(Stems.download(dir, serve(crypto.randomBytes(5000)), null, null, model), /damaged/);
+    await assert.rejects(Stems.download(dir, serve(data.subarray(0, 4000)), null, null, model), /damaged/);
+    await assert.rejects(Stems.download(dir, serve(data, false), null, null, model), /404/);
+    await assert.rejects(Stems.download(dir, serve(data), null, AbortSignal.abort(), model), /cancelled/);
+    assert.deepStrictEqual(fs.readdirSync(dir), []);
+    let p = 0; await Stems.download(dir, serve(data), (v) => (p = v), null, model);
+    assert.strictEqual(p, 1); assert(fs.readFileSync(path.join(dir, "m.onnx")).equals(data)); assert.deepStrictEqual(fs.readdirSync(dir), ["m.onnx"]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+(async () => { for (const f of later) await f();
 console.log("\n" + pass + " passed, " + fails.length + " failed");
 if (fails.length) process.exit(1);
+})();

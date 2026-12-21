@@ -1,7 +1,7 @@
 {
   "name": "mosh-lab",
   "productName": "Mosh Lab",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Mosh Lab (MO-15): datamosh and glitch video, standalone",
   "main": "main.js",
   "private": true,
@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "gifenc": "1.0.3",
-    "mediabunny": "1.66.8"
+    "mediabunny": "1.66.8",
+    "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
     "electron": "38.2.0",
@@ -22,15 +23,38 @@
   "build": {
     "appId": "com.franks.moshlab.app",
     "productName": "Mosh Lab",
-    "files": ["main.js", "renderer/**", "src/**"],
+    "files": [
+      "main.js",
+      "renderer/**",
+      "src/**",
+      "!node_modules/onnxruntime-web/{dist,lib,docs}/**",
+      "node_modules/onnxruntime-web/dist/ort.node.min.js",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm"
+    ],
     "mac": {
       "category": "public.app-category.video",
       "icon": "build/icon.png",
       "identity": null,
-      "target": [{ "target": "zip", "arch": ["arm64", "x64"] }]
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
     },
-    "win": { "icon": "build/icon.png" },
-    "directories": { "output": "dist" },
-    "publish": []
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "publish": [],
+    "asarUnpack": [
+      "node_modules/onnxruntime-web/dist/**"
+    ]
   }
 }

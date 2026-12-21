@@ -415,8 +415,25 @@ function beatKeys(level, from, to, o) {
   return keys;
 }
 
+// ---------- 2.2: follow one part of the song ----------
+// Loudness -> keyframes, for parts that are held rather than hit: strength rises with the part and lets go gently.
+function levelKeys(level, from, to, o) {
+  o = o || {};
+  const floor = o.floor == null ? 0.05 : o.floor, fall = o.fall == null ? 0.88 : o.fall, keys = [];
+  let env = 0;
+  for (let i = from; i < to && i < level.length; i++) {
+    env = Math.max(env * fall, Math.min(1, Math.max(0, (level[i] || 0) - 0.06) * (o.gain || 1.5)));
+    keys.push([i, Math.round((floor + (1 - floor) * env) * 1000) / 1000]);
+  }
+  return keys;
+}
+const FOLLOW = {
+  all: { name: "Whole sound", keys: beatKeys }, drums: { name: "Drums", keys: beatKeys }, bass: { name: "Bass", keys: levelKeys },
+  vocals: { name: "Vocals", keys: levelKeys }, other: { name: "Other instruments", keys: levelKeys }
+};
+
 module.exports = {
-  envelope, maskFor, blendMasked, beatKeys, MASKS,
+  envelope, maskFor, blendMasked, beatKeys, levelKeys, FOLLOW, MASKS,
   EFFECTS, LOOKS, MOTION_FX, createMosher, lookLayers, findCuts, cutScore, analyse, motion, compensate, zeroField,
   blockRot, tear, pixelSort, rng, blank, copy
 };

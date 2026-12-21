@@ -131,6 +131,16 @@
         <div class="row"><button id="proofContinue">Continue</button><button id="proofDiscard">Discard</button></div>
       </div>
       <div class="card">
+        <h2>AI use</h2>
+        <label class="field"><span>AI in this piece</span><select id="proofAiMode"><option value="unset">Not stated</option><option value="none">No AI used</option><option value="some">Some AI used</option></select></label>
+        <div id="proofAiSome" hidden></div>
+        <label class="field" id="proofAiNoteRow" hidden><span>Note</span><input type="text" id="proofAiNote" maxlength="200" placeholder="Tools used, or anything to add"></label>
+        <div class="proof-info" id="proofAiText"></div>
+        <div class="proof-info proof-ai" id="proofAiList"></div>
+        <div class="row"><button id="proofAiSave">Save AI-use sheet</button></div>
+        <div class="proof-info" id="proofAiFine"></div>
+      </div>
+      <div class="card">
         <h2>Share</h2>
         <div class="row"><button id="proofCard">Save process card</button><button id="proofReplay">Save replay video</button><button id="proofVerify">Verify a .proof</button></div>
       </div>
