@@ -1,0 +1,45 @@
+{
+  "name": "puppet-lab",
+  "productName": "Puppet Lab",
+  "version": "0.1.0",
+  "description": "Puppet Lab (PU-17): layered 2D drawings performed live by webcam or microphone, shown in OBS and Cast Spells",
+  "type": "module",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "npm run vendor && electron .",
+    "test": "node --test tests/*.test.mjs",
+    "vendor": "node scripts/vendor.mjs",
+    "play-take": "node scripts/play-take.mjs",
+    "make-oracle": "node scripts/make-oracle.mjs",
+    "postinstall": "node scripts/vendor.mjs",
+    "dist:mac": "npm run vendor && electron-builder --mac --publish never",
+    "dist:win": "npm run vendor && electron-builder --win zip --x64 --publish never"
+  },
+  "devDependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "electron": "38.2.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.franks.puppetlab.app",
+    "productName": "Puppet Lab",
+    "files": ["main.cjs", "preload.cjs", "package.json", "renderer/**", "src/**", "puppets/**", "models/**", "build/icon.png"],
+    "asar": true,
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "icon": "build/icon.png",
+      "identity": null,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Puppet Lab reads your face to move the character. The picture never leaves this computer.",
+        "NSMicrophoneUsageDescription": "Puppet Lab listens to how loud you speak to move the character's mouth. Nothing is recorded."
+      },
+      "target": [{ "target": "zip", "arch": ["arm64", "x64"] }]
+    },
+    "win": { "icon": "build/icon.png" },
+    "directories": { "output": "dist" },
+    "publish": []
+  },
+  "engines": { "node": ">=20 <24" }
+}
