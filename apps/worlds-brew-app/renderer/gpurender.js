@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { World, placeCamera, applyLook } from "./view3d.js";
 
 const E = window.require("../engine/engine.js");
+const STUDIO = "./compositing.js";   // EXR extras, loaded only when asked for (opt.linear)
 let R = null, canvas = null;
 function renderer() {
   if (R) return R;
@@ -95,7 +96,7 @@ function shutter(W, H) {
   };
 }
 
-/* data = scene, cam = camera, W x H output, opt = { quality: "draft" | "final", passes: bool, t: seconds }, hooks = { status(text) }
+/* data = scene, cam = camera, W x H output, opt = { quality: "draft" | "final", passes: bool, t: seconds, linear: bool (+ linear, z, cover for EXR: see compositing.js) }, hooks = { status(text) }
    returns { w, h, rgba, depth, ids, ms } like the ray tracer */
 export async function renderGPU(data, cam, W, H, opt, hooks) {
   opt = opt || {}; hooks = hooks || {}; const t0 = performance.now(), g = openGPU(W, H, opt);
@@ -103,7 +104,8 @@ export async function renderGPU(data, cam, W, H, opt, hooks) {
     hooks.status && hooks.status("Drawing " + W * g.ss + " x " + H * g.ss + "..."); await wait();
     g.frame(data, cam, opt.t); const rgba = g.pixels(); let depth = null, ids = null;
     if (opt.passes) { hooks.status && hooks.status("Passes..."); await wait(); ({ depth, ids } = g.passes(data)); }
-    return { w: W, h: H, rgba, depth, ids, ms: performance.now() - t0, ss: g.ss };
+    let extra = null; if (opt.linear) { hooks.status && hooks.status("Linear light and masks..."); await wait(); const C = await import(STUDIO), r = renderer(), fin = opt.quality === "final"; extra = Object.assign({ linear: C.linearPicture(r, g.world.scene, g.camera, W, H, fin ? 4 : 1) }, C.studioPasses(r, g.world, data, g.camera, W, H, fin ? 16 : 8)); }
+    return Object.assign({ w: W, h: H, rgba, depth, ids, ms: performance.now() - t0, ss: g.ss }, extra);
   } finally { g.close(); }
 }
 export const passPictures = (res, want) => E.layers(res, want);

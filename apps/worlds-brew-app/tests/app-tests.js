@@ -696,6 +696,24 @@ async function uiTests() {
       const h = G.openGPU(64, 36, { quality: "draft" }); h.frame(sc, sc.cam, 0); const px = h.pixels(); h.close(); return { msg, varied: new Set(px).size };
     });
     assert.ok(/graphics card stopped/.test(r.msg), r.msg); assert.ok(r.varied > 5, "the next render is a picture");
+  await t("app: studio formats: a scene saves as .usdz, .usda and .fbx and comes back object by object with colours and pictures; EXR holds linear light, depth and masks", async () => {
+    const r = await W(async () => {
+      const S = window.__wb.S, SF = window.require("../engine/surface.js"), A = await import("./studio-app.js"), sc = S.loadPreset("Chrome Garden"); sc.name = "Studio"; sc.water = false;
+      sc.objs = [S.obj("cube", -1.5, 1, 0, 1, "Matte", { ry: 30, sx: 1.5 }), S.obj("sphere", 2, 1, 0, 1, "Custom", { pcol: "#FF0000", prough: 0.4 }), S.light(0, 4, 3, "#FFFFFF", 200, 6)]; sc.objs[0].layers = SF.preset("Red bricks"); sc.cam = { yaw: 0, pitch: 10, dist: 9, fov: 40, tx: 0, ty: 1, tz: 0 };
+      const out = {}, bytes = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+      for (const ext of ["usdz", "usda", "fbx"]) {
+        const files = await A.exportScene(sc, "studio." + ext, { pictures: 256 }); out[ext] = { files: files.map((f) => f.name) }; if (ext === "usda") continue;
+        const back = await A.importStudio("studio." + ext, bytes(files[0].bytes)), w = window.__wb, keep = w.st.scene.objs.length; out[ext].notes = back.notes; out[ext].models = [];
+        for (const m of back.models) { const n = w.st.scene.objs.length; await w.importModelData(m.name, m.buf); const o = w.st.scene.objs[n]; Object.assign(o, m.at); out[ext].models.push({ name: m.name, tris: o.mesh.tris, pic: !!(o.layers && o.layers.length), at: [o.x, o.y, o.z] }); }
+        w.st.scene.objs.length = keep;
+      }
+      const x = await A.renderEXR(sc, sc.cam, 96, 54, { engine: "gpu", quality: "draft" }), text = String.fromCharCode(...x.bytes.slice(0, 1500)); let near = 1e9; for (const z of x.res.z) near = Math.min(near, z);
+      let ray = ""; try { await A.renderEXR(sc, sc.cam, 8, 8, { engine: "ray" }); } catch (e) { ray = e.message; }
+      out.exr = { magic: [...x.bytes.slice(0, 4)], channels: ["CryptoObject00.R", "matte.objects", "matte.sky", "Z"].filter((c) => text.includes(c + "\0")), near, far: x.res.z[0], linear: x.res.linear.length, ray }; return out;
+    });
+    assert.deepStrictEqual(r.usdz.files, ["studio.usdz"]); assert.deepStrictEqual(r.fbx.files, ["studio.fbx"]); assert.ok(r.usda.files[0] === "studio.usda" && r.usda.files.length > 1 && r.usda.files.slice(1).every((f) => f.startsWith("studio_textures/")), r.usda.files.join());
+    for (const e of ["usdz", "fbx"]) { const m = r[e].models, box = m.find((q) => q.name.startsWith("Cube")), ball = m.find((q) => q.name.startsWith("Sphere")); assert.deepStrictEqual(r[e].notes, []); assert.ok(box && box.pic, e + ": the bricks came back " + JSON.stringify(m)); assert.ok(ball && Math.abs(ball.at[0] - 2) < 0.01 && Math.abs(ball.at[1] - 1) < 0.01, e + ": the ball is where it was " + JSON.stringify(ball)); }
+    assert.deepStrictEqual(r.exr.magic, [0x76, 0x2f, 0x31, 0x01]); assert.strictEqual(r.exr.channels.length, 4, r.exr.channels.join()); assert.ok(r.exr.near > 4 && r.exr.near < 9, "depth in metres: " + r.exr.near); assert.ok(r.exr.far > 1e9, "sky is far away"); assert.strictEqual(r.exr.linear, 96 * 54 * 4); assert.ok(/ray tracer/i.test(r.exr.ray));
   });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {

@@ -70,7 +70,7 @@ out vec3 wbLP; out vec3 wbLN; out vec3 wbWN; out vec2 wbUV; out vec3 vW; out vec
 void main() { wbLP = lp * wbScale; wbLN = ln / wbScale; wbWN = wn; wbUV = muv; vW = position; vT = tang; vB = buv; vC = vcol; gl_Position = vec4(cell * 2.0 - 1.0, 0.0, 1.0); }`;
 /* An object with surface layers, relief or bump: draw its finished colour, shine, relief and glow into texture maps, one
    square per triangle, using the live view's own shader code. Returns { mesh, targets }. */
-function bake(r, node, size) {
+function bake(r, node, size, type) {
   const m = node.material, src = evenOut(corners(node), 5000), n = src.length / STRIDE / 3, G = Math.ceil(Math.sqrt(n)), c = 1 / G, pad = Math.min(1.5 / size, c * 0.2), inn = c - 2 * pad, k = pad / inn;
   const geo = new THREE.BufferGeometry(), P = new Float32Array(n * 9), N = new Float32Array(n * 9), UV = new Float32Array(n * 6), T = new Float32Array(n * 12);
   const names = { position: [0, 3], wn: [3, 3], lp: [6, 3], ln: [9, 3], buv: [12, 2], muv: [14, 2], vcol: [16, 3] }, B = { cell: new Float32Array(n * 12), tang: new Float32Array(n * 18) };
@@ -111,7 +111,7 @@ ${body}
   vec3 tn = normalize(vec3(a, dot(normal, B), max(0.05, dot(normal, N0) - a * t2)));
   oCol = vec4(clamp(diffuseColor.rgb, 0.0, 1.0), 1.0); oORM = vec4(1.0, clamp(roughnessFactor, 0.0, 1.0), clamp(metalnessFactor, 0.0, 1.0), 1.0); oNrm = vec4(tn * 0.5 + 0.5, 1.0); oEmi = vec4(clamp(totalEmissiveRadiance / 8.0, 0.0, 1.0), 1.0);
 }` });
-  const rt = new THREE.WebGLRenderTarget(size, size, { count: 4, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+  const rt = new THREE.WebGLRenderTarget(size, size, { type: type || THREE.UnsignedByteType, count: 4, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
   rt.textures.forEach((t) => { t.source = new THREE.Source(Object.assign({}, t.image)); });   // clones share one source, and the path tracer tells pictures apart by it
   const mesh = new THREE.Mesh(bg, mat); mesh.frustumCulled = false; draw(r, mesh, rt); bg.dispose(); mat.dispose();
   const glows = m.emissiveIntensity > 0 && m.emissive.getHex() !== 0 || layersOf(node).some((L) => L.glow), out = m.clone(); out.onBeforeCompile = () => {}; out.userData = {};
@@ -120,7 +120,7 @@ ${body}
   return { mesh: new THREE.Mesh(geo, out), rt };
 }
 // a mountain: its surface code drawn into maps, looking straight down, so one texel covers the same patch of ground everywhere
-function bakeTerrain(r, node, data, size) {
+function bakeTerrain(r, node, data, size, type) {
   const g = node.geometry, P = g.getAttribute("position"), N = g.getAttribute("normal"), o = node.userData.obj, n = P.count, uv = new Float32Array(n * 2), T = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { uv[i * 2] = P.getX(i) / o.s * 0.5 + 0.5; uv[i * 2 + 1] = P.getZ(i) / o.s * 0.5 + 0.5; const x = N.getX(i), y = N.getY(i), l = Math.hypot(x, y) || 1; T[i * 4] = y / l; T[i * 4 + 1] = -x / l; T[i * 4 + 3] = 1; }
   const geo = new THREE.BufferGeometry(); geo.setIndex(g.index); geo.setAttribute("position", P); geo.setAttribute("normal", N); geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setAttribute("tangent", new THREE.BufferAttribute(T, 4)); geo.setAttribute("tinfo", g.getAttribute("tinfo"));
@@ -130,10 +130,11 @@ function bakeTerrain(r, node, data, size) {
 ${TERRAIN}
 void main() { vec3 N = normalize(tNo), T = normalize(tTa), B = normalize(cross(N, T)), c; float ro; vec3 n = surf(tPos, tInf, N, c, ro);
   oCol = vec4(c, 1.0); oORM = vec4(1.0, ro, 0.0, 1.0); oNrm = vec4(normalize(vec3(dot(n, T), dot(n, B), max(0.05, dot(n, N)))) * 0.5 + 0.5, 1.0); }` });
-  const rt = new THREE.WebGLRenderTarget(size, size, { count: 3, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); rt.textures.forEach((t) => { t.source = new THREE.Source(Object.assign({}, t.image)); });
+  const rt = new THREE.WebGLRenderTarget(size, size, { type: type || THREE.UnsignedByteType, count: 3, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); rt.textures.forEach((t) => { t.source = new THREE.Source(Object.assign({}, t.image)); });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; draw(r, mesh, rt); mat.dispose(); geo.deleteAttribute("tinfo");
   return { mesh: new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ map: rt.textures[0], roughnessMap: rt.textures[1], metalnessMap: rt.textures[1], normalMap: rt.textures[2], roughness: 1, metalness: 1 })), rt };
 }
+export { bake, bakeTerrain, plainPicture, pictureMesh, isTerrain, layersOf, skyEquirect };   // the studio file export (studioscene.js) uses the same baking
 const isTerrain = (n) => n.isMesh && !!n.material.userData.terrain;
 const layersOf = (node) => { const o = node.userData.obj; return o && o.layers && SF.active(o) ? o.layers.filter((L) => L.on && L.img) : []; };
 // one full-strength picture on the model's own UVs (imported models, Terrain Lab): use it as it is, at full sharpness
@@ -246,7 +247,7 @@ void main() { gl_FragColor = vec4(texture2D(src, vUv).rgb + (texture2D(b1, vUv).
   #include <colorspace_fragment>
 }`;
 
-/* 2. data = scene, cam = camera, W x H; opt = { quality: "draft" | "final", samples, denoise (default on), t: seconds into the film (moves the water) }
+/* 2. data = scene, cam = camera, W x H; opt = { quality: "draft" | "final", samples, denoise (default on), t: seconds into the film (moves the water), linear (adds linear, z and cover for EXR: see compositing.js) }
    hooks = { status(text), frame(canvas, done, total), stop() -> "cancel" | "finish" | falsy }
    returns { w, h, rgba, depth, ids, ms, samples }, or null when cancelled */
 export async function renderCinema(data, cam, W, H, opt, hooks) {
@@ -306,7 +307,8 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     }
     const n = Math.max(1, Math.floor(pt.samples)); say("Finishing..."); show(n, opt.denoise !== false);
     const out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0);
-    return { w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n };
+    let extra = null; if (opt.linear) { say("Linear light and masks..."); await breathe(); const C = await import("./compositing.js"), lit = RT(W, H); draw(r, qF, lit); extra = Object.assign({ linear: C.readLinear(r, lit, W, H) }, C.studioPasses(r, world, data, flat, W, H, final ? 16 : 8)); }
+    return Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
   } finally {
     if (pt) pt.dispose(); if (prep) prep.dispose(); if (guide) guide.dispose(); rts.forEach((t) => t.dispose()); quads.forEach((q) => q.material.dispose()); world.dispose(); r.setSize(1, 1, false);
   }

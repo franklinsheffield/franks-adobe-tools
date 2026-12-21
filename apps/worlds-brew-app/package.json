@@ -33,6 +33,7 @@
     "mediabunny": "1.66.8",
     "path-browserify": "^1.0.1",
     "three-gpu-pathtracer": "0.0.24",
+    "three-loaders": "npm:three@0.188.0",
     "three-mesh-bvh": "0.9.7"
   },
   "build": {

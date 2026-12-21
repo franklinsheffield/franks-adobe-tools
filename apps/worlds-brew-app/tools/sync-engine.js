@@ -34,6 +34,20 @@ function vendor(v, check) {
   }
   return true;
 }
+// the studio file readers (FBX, USD) and the .glb writer they hand over to, from Three.js (MIT). The readers come from a newer
+// Three.js than the app's own ("three-loaders" in package.json), the first that also reads binary USD; they run on the app's core.
+function vendorStudioLoaders(check) {
+  const ver = (n) => JSON.parse(fs.readFileSync(path.join(APP, "node_modules", n, "package.json"), "utf8")).version, out = path.join(APP, "renderer/vendor/studio-loaders.js");
+  const stamp = "// built by tools/sync-engine.js: three@" + ver("three-loaders") + " loaders on three@" + ver("three");
+  if (fs.existsSync(out) && fs.readFileSync(out, "utf8").startsWith(stamp + "\n")) return false;
+  if (!check) {
+    const N = "three-loaders/examples/jsm/", lic = fs.readFileSync(path.join(APP, "node_modules/three-loaders/LICENSE"), "utf8").trim(); fs.mkdirSync(path.dirname(out), { recursive: true });
+    const entry = 'export { FBXLoader } from "' + N + 'loaders/FBXLoader.js"; export { USDLoader } from "' + N + 'loaders/USDLoader.js"; export { GLTFExporter } from "' + path.join(APP, "node_modules/three/examples/jsm/exporters/GLTFExporter.js").replace(/\\/g, "/") + '";';
+    require("esbuild").buildSync({ stdin: { contents: entry, resolveDir: APP }, bundle: true, format: "esm", target: "es2022", minify: true, legalComments: "none", external: ["three"], outfile: out,
+      banner: { js: stamp + "\n/*!\nthree.js\n" + lic + "\n\nfflate, MIT License, Copyright (c) 2023 Arjun Barrett\n*/" } });
+  }
+  return true;
+}
 function sync(check) {
   const stale = [];
   if (!check) fs.mkdirSync(OUT, { recursive: true });
@@ -42,6 +56,7 @@ function sync(check) {
     if (!same) { stale.push(path.basename(b)); if (!check) { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.writeFileSync(b, src); } }
   }
   for (const v of VENDOR) if (vendor(v, check)) stale.push("vendor/" + v.out);
+  if (vendorStudioLoaders(check)) stale.push("vendor/studio-loaders.js");
   return stale.concat(require("./tokens-css.js").sync(check));   // + renderer/tokens.css from the suite's design tokens
 }
 if (require.main === module) {
