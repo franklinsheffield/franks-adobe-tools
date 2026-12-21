@@ -137,7 +137,7 @@ void main() { vec3 N = normalize(tNo), T = normalize(tTa), B = normalize(cross(N
 const isTerrain = (n) => n.isMesh && !!n.material.userData.terrain;
 const layersOf = (node) => { const o = node.userData.obj; return o && o.layers && SF.active(o) ? o.layers.filter((L) => L.on && L.img) : []; };
 // one full-strength picture on the model's own UVs (imported models, Terrain Lab): use it as it is, at full sharpness
-const plainPicture = (node) => { const Ls = layersOf(node), L = Ls[0], o = node.userData.obj; return Ls.length === 1 && L.wrap === "UV" && o.mesh && o.mesh.uv && (L.blend || "Normal") === "Normal" && (L.opacity == null || L.opacity >= 100) && (L.mask || "None") === "None" && !L.bump && !L.glow ? L : null; };
+const plainPicture = (node) => { const Ls = layersOf(node), L = Ls[0], o = node.userData.obj; return Ls.length === 1 && !L.pbr && L.wrap === "UV" && o.mesh && o.mesh.uv && (L.blend || "Normal") === "Normal" && (L.opacity == null || L.opacity >= 100) && (L.mask || "None") === "None" && !L.bump && !L.glow ? L : null; };
 function pictureMesh(node, L) {
   const g = node.geometry.clone(), uv = node.geometry.getAttribute("wbuv"), A = new Float32Array(uv.count * 2), a = (L.rot || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), k = L.tile || 1;
   for (let i = 0; i < uv.count; i++) { const x = uv.getX(i) - 0.5, y = uv.getY(i) - 0.5; A[i * 2] = (cs * x - sn * y) * k + 0.5 + (L.ox || 0); A[i * 2 + 1] = (sn * x + cs * y) * k + 0.5 + (L.oy || 0); }
