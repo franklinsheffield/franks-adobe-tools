@@ -4,9 +4,10 @@
 // plus a bounding-volume tree of triangles for imported models. Sun + sky light, soft shadows,
 // reflections, water ripples, aerial haze, height fog and procedural clouds.
 const { clamp, vnoise, fbm } = require("./noise.js");
-const { MATS, SKIES, heightmap, hmAt, camBasis, withDefaults } = require("./scene.js");
+const { matOf, SKIES, heightmap, hmAt, camBasis, withDefaults } = require("./scene.js");
 const { meshVerts } = require("./models.js");
 const SF = require("./surface.js");
+const LENS = require("./lens.js");
 
 // "#RRGGBB" -> linear-ish 0..1 floats
 function hexRGB(h, fb) { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || "")); if (!m) return fb; const n = parseInt(m[1], 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255].map((v) => Math.pow(v, 2.2)); }
@@ -31,11 +32,11 @@ function compile(scene) {
   }
   // point lights: objects of type "light"
   const LT = scene.objs.filter((o) => o.type === "light").map((o) => { const c = hexRGB(o.col, [1, 0.9, 0.7]), k = (o.pow == null ? 100 : o.pow) / 100 * 1.6;
-    return { x: o.x, y: o.y, z: o.z, r: c[0] * k, g: c[1] * k, b: c[2] * k, R: Math.max(0.3, o.range || 6), sh: o.shadow !== false, glow: o.glow !== false, s: Math.max(0.05, o.s || 0.25) }; });
+    return { x: o.x, y: o.y, z: o.z, r: c[0] * k, g: c[1] * k, b: c[2] * k, R: Math.max(0.3, o.range || 6), sh: o.shadow !== false, glow: o.glow !== false, s: Math.max(0.05, o.s || 0.25), o: o.kind && o.kind !== "Bulb" ? o : null }; });
   const O = scene.objs.filter((o) => o.type !== "light").map((o) => {
-    const m = MATS[o.mat] || MATS.Matte, ry = o.ry * Math.PI / 180;
+    const m = matOf(o), ry = o.ry * Math.PI / 180;
     let col = m.col;
-    if (o.hue) { const h = o.hue / 360 * 6, s = 0.7, v = Math.max(...m.col); const c = v * s, x = c * (1 - Math.abs(h % 2 - 1)), mm = v - c;
+    if (o.hue && o.mat !== "Custom") { const h = o.hue / 360 * 6, s = 0.7, v = Math.max(...m.col); const c = v * s, x = c * (1 - Math.abs(h % 2 - 1)), mm = v - c;
       const r = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h) % 6]; col = [r[0] + mm, r[1] + mm, r[2] + mm]; }
     return { o, type: o.type, x: o.x, y: o.y, z: o.z, s: o.s, c: Math.cos(ry), sn: Math.sin(ry), col, refl: o.refl != null ? o.refl : m.refl, spec: m.spec, emit: m.emit || 0, tex: m.tex || 0,
       hm: o.type === "terrain" ? heightmap(o) : null, sc: !!o.sculpt, H: o.h, pat: o.pat || "None", ts: o.ts || 1, bump: o.bump || 0, img: o.img || null,
@@ -260,7 +261,8 @@ function compile(scene) {
     for (let k = 0; k < LT.length; k++) { const P = LT[k]; let lx = P.x - px, ly = P.y - py, lz = P.z - pz; const d2 = lx * lx + ly * ly + lz * lz, d = Math.sqrt(d2) || 1e-4;
       if (d > P.R * 4) continue; lx /= d; ly /= d; lz /= d;
       const nl = nx * lx + ny * ly + nz * lz; if (nl <= 0) continue;
-      const cut = clamp(1 - d / (P.R * 4), 0, 1), att = cut * cut / (1 + d2 / (P.R * P.R) * 4) * 1.6;
+      const cone = P.o ? LENS.lightCone(P.o, -lx, -ly, -lz) : 1; if (cone <= 0) continue;
+      const cut = clamp(1 - d / (P.R * 4), 0, 1), att = cut * cut / (1 + d2 / (P.R * P.R) * 4) * 1.6 * cone;
       const lsh = P.sh ? shadow(sx, sy, sz, lx, ly, lz, d - P.s) : 1; if (lsh <= 0) continue;
       const kd = nl * att * lsh * fk, ks = Math.pow(Math.max(rdx * lx + rdy * ly + rdz * lz, 0), 60) * spec * att * lsh;
       r += (cr * kd + ks) * P.r; g += (cg * kd + ks) * P.g; bb += (cb * kd + ks) * P.b; }

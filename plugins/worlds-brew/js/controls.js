@@ -19,7 +19,7 @@ function terrainY(o, x, z) {
   const ry = o.ry * Math.PI / 180, c = Math.cos(ry), sn = Math.sin(ry), px = x - o.x, pz = z - o.z;
   const u = (c * px - sn * pz) / o.s * 0.5 + 0.5, v = (sn * px + c * pz) / o.s * 0.5 + 0.5;
   if (u < 0 || u > 1 || v < 0 || v > 1) return null;
-  return o.y + S.hmAt(S.heightmap(o), u, v) * o.h;
+  return o.y + S.groundAt(o, u, v) * o.h;
 }
 // the surface under x, z: the highest terrain there, else the ground / water level
 function surfaceY(scene, x, z, skip) {

@@ -867,6 +867,28 @@ async function stateSelftest() {
   return "ok state " + $("status").textContent;
 }
 
+// 2.1 check in the real app (LS_STATE=1): stack, undo / redo, My looks (LS_USERDATA keeps them out of the real folder)
+async function stateSelftest() {
+  const ok = (c, m) => { if (!c) throw new Error("state check: " + m); }, shot = () => $("view").toDataURL(), rest = async () => { await tick(); await whenIdle(); };
+  const key = (k, shift) => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: k, ctrlKey: true, shiftKey: !!shift, cancelable: true }));
+  const type = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("input")); $(id).dispatchEvent(new Event("change")); };
+  await rest(); hist.reset(); const one = shot();
+  $("addStep").click(); hist.commit(); await rest(); const two = shot(); ok(st.fx.length === 2 && two !== one, "second effect changes the picture");
+  type("blend", "MULTIPLY"); hist.commit(); await rest(); const three = shot(); ok(three !== two, "blend mode changes the picture");
+  for (const v of [90, 70, 40]) type("mix", v); hist.commit(); await rest(); const n = hist.steps; ok(n === 4, "a drag is one step, got " + n);
+  key("z"); await rest(); ok(shot() === three && $("mix").value === "100", "undo mix");
+  key("z"); key("z"); await rest(); ok(st.fx.length === 1 && shot() === one && $("undoBtn").disabled, "undo to the start");
+  key("z", true); key("y"); await rest(); ok(shot() === three, "redo twice");
+  $("myName").value = "Check stack"; $("mySave").click(); ok(looks.store.list.some((e) => e.steps && e.steps.length === 2), "stack saved");
+  key("z"); key("z"); await rest();
+  const opt = [...$("myLook").options].find((x) => x.textContent === "Check stack"); type("myLook", opt.value); await rest(); ok(shot() === three, "saved stack gives the same picture");
+  setMode("print"); hist.commit(); type("lpi", 20); hist.commit(); setMode("effects"); await rest(); key("z"); await rest(); ok(st.mode === "print" && st.print.lpi === 45 && $("lpi").value === "45", "undo goes back to the tab it changed");
+  setMode("effects"); await rest();
+  const full = await renderFull(st.img.full, true); ok(full.done.length === 2 && full.rgb.length === st.img.full.w * st.img.full.h * 3, "full-size stack");
+  $("myLooks").open = true;
+  return "ok state " + $("status").textContent;
+}
+
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
   st, Proof,
