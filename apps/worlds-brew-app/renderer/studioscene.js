@@ -5,12 +5,10 @@ import * as THREE from "three";
 import { World, placeCamera } from "./view3d.js";
 import { bake, bakeTerrain, plainPicture, pictureMesh, isTerrain, layersOf, skyEquirect } from "./cinema.js";
 
-const req = window.require, X = req("../engine/exchange.js"), LENS = req("../engine/lens.js"), EXR = req("../engine/exr.js");
-let MO = null; try { MO = req(MOTION); } catch (e) { /* no motion in this version: still scenes only */ }
+const req = window.require, X = req("../engine/exchange.js"), LENS = req("../engine/lens.js"), EXR = req("../engine/exr.js"), MO = req("../engine/motion.js");
 const breathe = () => new Promise((res) => setTimeout(res, 0)), D2R = Math.PI / 180;
 const title = (o) => { const n = o.name || (o.type === "mesh" ? String((o.mesh && o.mesh.name) || "Model").replace(/\.(glb|gltf|obj|stl|fbx|usd[acz]?)$/i, "") : o.type === "light" ? (o.kind || "Bulb") + " light" : o.type === "terrain" ? "Mountain" : o.type); return n.charAt(0).toUpperCase() + n.slice(1); };
 // one unique name per object, the same in USD, FBX and the EXR masks
-const MOTION = "../engine/motion.js";   // arrives with 0.17. Kept out of the require() call so the web build does not insist on it before then
 export function objectNames(data) { const used = new Set(["Ground", "Water", "Sun", "Sky", "Camera"]); return new Map(data.objs.map((o) => [o, X.unique(title(o), used)])); }
 
 // ---- pictures: draw a texture into plain bytes (top row first), then PNG
@@ -44,10 +42,10 @@ function skyPicture(r, world, w) {
    hooks = { status(text), stop() -> true to cancel }. Returns the exchange scene, or null when cancelled */
 export async function buildScene(data0, cam0, opt, hooks) {
   opt = Object.assign({ looks: true, mountains: 512, pictures: 2048, ground: true, sky: true, lights: true, camera: true, motion: true, aspect: 16 / 9 }, opt); hooks = hooks || {};
-  const say = (t) => hooks.status && hooks.status(t), film = MO && opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, data = film ? MO.sceneAt(data0, 0) : data0, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
+  const say = (t) => hooks.status && hooks.status(t), film = opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, data = film ? MO.sceneAt(data0, 0) : data0, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
   const names = objectNames(data), canvas = document.createElement("canvas"), r = new THREE.WebGLRenderer({ canvas, antialias: false }), world = new World(opt.mountains), trash = [];
   r.setPixelRatio(1); r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
-  const sc = { name: data0.name || "Pixel Scape scene", app: "Pixel Scape", meshes: [], materials: [], pictures: [], lights: [], camera: null, sky: null }, picNames = new Set(), size = Math.min(opt.pictures, r.capabilities.maxTextureSize), seen = new Map();
+  const sc = { name: data0.name || "Pixel Scape scene", app: "Pixel Scape", meshes: [], materials: [], pictures: [], lights: [], camera: null, sky: null, ids: {} }, picNames = new Set(), size = Math.min(opt.pictures, r.capabilities.maxTextureSize), seen = new Map();
   const addPicture = async (name, p, srgb) => { sc.pictures.push({ name: X.unique(name, picNames, true) + ".png", bytes: await png(p), srgb: !!srgb }); return sc.pictures.length - 1; };
   // a Three.js material -> plain numbers and pictures. baked = its maps came from the baking
   const material = async (name, m, baked) => {
@@ -97,7 +95,7 @@ export async function buildScene(data0, cam0, opt, hooks) {
       else if (opt.looks && (layersOf(n).length || m.bumpMap || (m.map && colours))) { const b = bake(r, n, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.geometry, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "layers"), true); }
       else if (colours && !m.map) { const p = await palette(name, g), i = await material(name, m); sc.materials[i].maps.base = p.pic; res = mesh(name, n, g, p.uv, i); }
       else res = mesh(name, n, g, uvOf(g, m.map), await material(name, m));
-      if (res) made.set(o.id, res);
+      if (res) { made.set(o.id, res); sc.ids[res.name] = o.id; }
     }
     if (opt.ground && world.ground.visible) mesh("Ground", world.ground, world.ground.geometry, uvOf(world.ground.geometry, world.ground.material.map), await material("Ground", world.ground.material));
     if (opt.ground && world.water.visible) mesh("Water", world.water, world.waterGeo, null, await material("Water", world.waterMat));

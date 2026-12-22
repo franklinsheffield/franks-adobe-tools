@@ -13,6 +13,12 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.20.0 (2026-12-22): rain, snow, plants and Blender**
+
+- **Weather** (step Light): drizzle to downpour, flurry to blizzard, with wind and wet ground. Drops are the same size in the world in GPU, Cinema and ray traced pictures, and can be keyed along a film.
+- **Plants** (step Scene): grass, meadow, reeds, fern, bush, oak, birch, pine and palm, one at a time or as a field on the ground or a terrain. They move in the wind and leaves let light through.
+- **Blender, both ways** (step Render, card "Send it out"): "Send to Blender" writes the scene with its camera, lights, sky and film. The free add-on (Blender 5.2 or newer, "Blender add-on...") opens it, follows new sends, and sends models back: a model that came from Pixel Scape is updated in place, new ones are added. The two programs only swap files in Documents/Pixel Scape/Blender. The add-on is GPL-3.0-or-later and comes with its source.
+
 **0.19.0 (2026-12-22): sky, light, fur and a six-step window**
 
 - **Six steps:** Scene, Build, Surface, Light, Animate, Render. Each step shows only its own cards.

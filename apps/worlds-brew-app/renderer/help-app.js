@@ -400,6 +400,7 @@ const T = {
   "card:Weather": "Rain and snow that fall in the view, in renders and in films. Things can hide the drops, but a roof does not keep them out.",
   "shelf.weather": "Ready-made weather. Dry takes it away.",
   "btn:Drizzle": "Weather: a light rain.", "btn:Rain": "Weather: steady rain on wet ground.", "btn:Downpour": "Weather: heavy rain in a strong wind.", "btn:Flurry": "Weather: a few snowflakes.", "btn:Snowfall": "Weather: steady snow.", "btn:Blizzard": "Weather: thick snow in a hard wind.", "btn:Dry": "Weather: no rain or snow, dry ground.",
+  "btn:Send to Blender": "Hands the whole scene to Blender: models, looks, lamps, sky, camera and film. Press Get Scene there.", "btn:Blender add-on...": "Saves the small add-on for Blender 5.2 or newer. Drag the file onto Blender's window to install it.",
   "scene.rain": "How much rain falls.",
   "scene.snow": "How much snow falls. It falls past things and does not settle on them yet.",
   "scene.wxWind": "How hard the wind pushes the rain and snow.",
