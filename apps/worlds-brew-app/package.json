@@ -20,7 +20,9 @@
     "web:seer": "node web/seer-smoke.js"
   },
   "dependencies": {
+    "clipper-lib": "6.4.2",
     "earcut": "2.2.4",
+    "opentype.js": "2.0.2",
     "three": "0.180.0"
   },
   "devDependencies": {
@@ -42,12 +44,18 @@
       "geo/**",
       "renderer/**",
       "engine/**",
+      "fonts/**",
       "node_modules/three/build/**",
       "node_modules/three/package.json",
       "node_modules/three/LICENSE",
       "node_modules/earcut/package.json",
       "node_modules/earcut/src/**",
-      "node_modules/earcut/LICENSE"
+      "node_modules/earcut/LICENSE",
+      "node_modules/opentype.js/package.json",
+      "node_modules/opentype.js/dist/opentype.js",
+      "node_modules/opentype.js/LICENSE",
+      "node_modules/clipper-lib/package.json",
+      "node_modules/clipper-lib/clipper.js"
     ],
     "mac": {
       "category": "public.app-category.graphics-design",
