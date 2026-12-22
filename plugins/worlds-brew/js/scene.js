@@ -6,6 +6,7 @@ const QOI = require("./qoi.js");
 const MOD = require("./models.js");
 const MO = require("./motion.js");
 const OE = require("./objedit.js");
+const MOOD = require("./mood.js");
 
 const MATS = {
   Chrome: { col: [0.78, 0.8, 0.84], refl: 0.75, spec: 1.0 },
@@ -46,10 +47,10 @@ const LOW_SUN = [
   [8, { zen: [0.16, 0.3, 0.62], hor: [1.0, 0.78, 0.52], sun: [1.15, 0.82, 0.52], amb: [0.36, 0.36, 0.42] }],
   [2, { zen: [0.12, 0.16, 0.42], hor: [1.0, 0.52, 0.28], sun: [1.1, 0.5, 0.24], amb: [0.3, 0.24, 0.32] }],
 ];
-const TWILIGHT = { zen: [0.05, 0.06, 0.2], hor: [0.62, 0.3, 0.3], sun: [0.25, 0.1, 0.06], amb: [0.16, 0.13, 0.22] };
+const TWILIGHT = { zen: [0.05, 0.06, 0.2], hor: [0.62, 0.3, 0.3], sun: [0.25, 0.1, 0.06], amb: [0.3, 0.25, 0.36] };
 const SKY_PARTS = ["zen", "hor", "sun", "amb"];
 function skyStops(name) {
-  const own = SKIES[name] || SKIES.Noon, dark = Object.assign({}, SKIES.Night, { sun: [0, 0, 0] });
+  const own = SKIES[name] || SKIES.Noon, dark = Object.assign({}, SKIES.Night, { sun: [0, 0, 0], amb: [0.2, 0.23, 0.34] });
   if (name === "Alien") { const dim = (k) => Object.fromEntries(SKY_PARTS.map((p) => [p, own[p].map((v) => v * k)])); return [[3, own], [-4, dim(0.35)], [-12, Object.assign(dim(0.08), { sun: [0, 0, 0] })]]; }
   if (name === "Dawn" || name === "Dusk") return [[3, own], [-4, TWILIGHT], [-12, dark]];
   return [[20, own], ...LOW_SUN, [-4, TWILIGHT], [-12, dark]];
@@ -168,9 +169,11 @@ const SAMPLES = MOD.SAMPLES;
 
 /* 12 built-in scenes (Frank's spec: 12 for the gate-2 contact sheet) */
 const BASE = { sky: "Noon", sunAz: 200, sunAlt: 30, haze: 15, fog: 0, fogH: 1, clouds: 30, water: false, ground: false, waterLvl: 0 };
+// the sky's colours for the sun's height, with the scene's own (moods) in place of them
+const skyOf = (scene) => { const now = skyAt(scene); return MOOD.skyOf(scene, { Noon: now, [scene.sky]: now }); };
 // lighting and water settings every scene gets (older saved scenes are filled in by withDefaults)
-const DEFAULTS = { sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
-  camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 };   // 0.16: the lens (lens.js)
+const DEFAULTS = Object.assign({ sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
+  camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 }, MOOD.DEFAULTS);   // 0.16: the lens (lens.js); moods and effects (mood.js)
 const OBJ_DEFAULTS = Object.assign({ detail: 70, weather: 60, tlook: "Alpine", snow: 72, kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2 }, PBR);
 function withDefaults(s) { Object.keys(DEFAULTS).forEach((k) => { if (s[k] === undefined) s[k] = DEFAULTS[k]; });
   (s.objs || []).forEach((o) => { for (const k in OBJ_DEFAULTS) if (o[k] === undefined) o[k] = OBJ_DEFAULTS[k]; }); return s; }
@@ -250,4 +253,4 @@ function fromJSON(text) {
   return withDefaults(s);
 }
 
-module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, skyAt, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };
+module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, skyAt, skyOf, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };

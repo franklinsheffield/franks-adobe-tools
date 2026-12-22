@@ -4,7 +4,7 @@
 // plus a bounding-volume tree of triangles for imported models. Sun + sky light, soft shadows,
 // reflections, water ripples, aerial haze, height fog and procedural clouds.
 const { clamp, vnoise, fbm } = require("./noise.js");
-const { matOf, skyAt, heightmap, hmAt, camBasis, withDefaults } = require("./scene.js");
+const { matOf, skyOf, heightmap, hmAt, camBasis, withDefaults } = require("./scene.js");
 const { rotMat } = require("./motion.js");
 // an object's own directions <-> the world's (b = an entry of O below)
 const toW = (b, x, y, z) => { const R = b.R; return R ? [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z] : [b.c * x + b.sn * z, y, -b.sn * x + b.c * z]; };
@@ -18,7 +18,7 @@ function hexRGB(h, fb) { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || "")); i
 
 function compile(scene) {
   scene = withDefaults(Object.assign({}, scene));
-  const sk = skyAt(scene), sunK = scene.sunPow / 100, ambK = scene.ambPow / 100;
+  const sk = skyOf(scene), sunK = scene.sunPow / 100, ambK = scene.ambPow / 100;
   // sun colour: the sky's own unless the user picked one (kept at the sky's brightness)
   let sunC = sk.sun;
   if (scene.sunCol) { const c = hexRGB(scene.sunCol, null); if (c) { const m = Math.max(c[0], c[1], c[2]) || 1, lv = Math.max(sk.sun[0], sk.sun[1], sk.sun[2]); sunC = [c[0] / m * lv, c[1] / m * lv, c[2] / m * lv]; } }

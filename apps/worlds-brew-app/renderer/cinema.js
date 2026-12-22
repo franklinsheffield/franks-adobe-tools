@@ -8,6 +8,7 @@ import { World, placeCamera, applyLook, worldHooks } from "./view3d.js";
 import { picTexture } from "./surfaces.js";
 import { GLSL as TERRAIN, uniforms as terrainUniforms } from "./terrainlook.js";
 import { passBuffers } from "./gpurender.js";
+import { finishPicture } from "./moodfx.js";
 import { WebGLPathTracer, PhysicalCamera, PhysicalSpotLight, ShapedAreaLight } from "./vendor/pathtracer.js";
 
 const LENS = window.require("../engine/lens.js"), SF = window.require("../engine/surface.js");
@@ -310,7 +311,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0);
     let extra = null; if (opt.linear) { say("Linear light and masks..."); await breathe(); const C = await import("./compositing.js"), lit = RT(W, H); draw(r, qF, lit); extra = Object.assign({ linear: C.readLinear(r, lit, W, H) }, C.studioPasses(r, world, data, flat, W, H, final ? 16 : 8)); }
     const pic = Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
-    worldHooks.picture.forEach((f) => f(pic, data, cam)); return pic;
+    worldHooks.picture.forEach((f) => f(pic, data, cam)); return finishPicture(pic, data, flat, opt.t);
   } finally {
     if (pt) pt.dispose(); if (prep) prep.dispose(); if (guide) guide.dispose(); rts.forEach((t) => t.dispose()); quads.forEach((q) => q.material.dispose()); world.dispose(); r.setSize(1, 1, false);
   }
