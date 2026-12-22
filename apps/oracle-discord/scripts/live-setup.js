@@ -42,12 +42,13 @@ const keep = [guild, staff, ...roles.filter((r) => r.managed).map((r) => r.id)];
 
 if (dry || mode === "map" || mode === "map-undo") {
   const back = mode === "map-undo", saved = cfg.hidden || [], rooms = back ? chans.filter((c) => saved.includes(c.id)) : quietRooms(chans, Date.now()); let n = 0; const done = new Set(saved);
+  const jobs = [];
   for (const c of rooms) {
     const list = (back ? showList : hideList)(c.permission_overwrites || [], keep); if (!list) { if (!back && !saved.includes(c.id)) console.log(`skip ${c.name}: already hidden, or has its own rules`); continue; }
-    console.log(`${back ? "show" : "hide"} ${c.name}`); n++; if (dry) continue;
-    if (!back) { done.add(c.id); cfg.hidden = [...done]; await save(); } // remembered first, so undo always knows
-    await api("PATCH", `/channels/${c.id}`, { permission_overwrites: list });
+    jobs.push([c, list]); done.add(c.id);
   }
+  if (!dry && !back && jobs.length) { cfg.hidden = [...done]; await save(); } // remembered first, so undo always knows; one write, as KV takes one a second per key
+  for (const [c, list] of jobs) { console.log(`${back ? "show" : "hide"} ${c.name}`); n++; if (!dry) await api("PATCH", `/channels/${c.id}`, { permission_overwrites: list }); }
   if (back) { cfg.hidden = []; await save(); }
   console.log(`${n} rooms ${back ? "shown again" : dry ? "would be hidden" : "hidden"}`); if (!dry) process.exit(0);
 }
