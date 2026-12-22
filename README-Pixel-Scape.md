@@ -80,8 +80,15 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Effects:** sun rays, soft glow, red halo, light leak, dark edges, film grain, colour fringe, warmth, tint, contrast, colour, faded blacks, two-colour toning, and own colours for the sky, horizon and shade.
 - **Light shapers:** window, blinds, leaves, bars or slit: a cut-out model between the sun and the view centre. **Lamps over time:** candle, fire, pulse, neon buzz, TV, strobe, lightning, party.
 - **Over time:** the dials are ordinary scene settings, so they take motion keys. With REC on, picking another mood later on the timeline fades from one to the other.
+- **Mood from a photo:** drop a photo or film still on the Mood card. It reads sky, sun side, light, contrast and colour, then compares small test renders with the photo and corrects itself. The photo stays on this computer. It becomes one of your own moods.
+- **Moods along the film:** drop a mood on the timeline, or Add at playhead. Each block has its own fade; drag to move, Delete removes. The kind of sky and the film look stay those of the first mood, because they can't be faded.
+- **Lens kit:** flare, star bursts, wide-screen streaks and bokeh (round, hexagon, oval, star, heart) for bright points out of focus.
+- **Light in the air:** beams from spotlights (up to 4 lamps) and shafts from the sun, broken by whatever casts a shadow. Pair shafts with a window or blinds shaper.
+- **Light that follows music:** the Music tab reads a track on this computer (beat, bass, middle, treble). Glow, brightness, colour and lamps set to "Music" follow it, and the track goes into the finished film (AAC, or Opus where AAC is missing; a WAV beside PNG frames). Fast flashing can trigger seizures: the tab says so.
 - **Code:** `plugins/worlds-brew/js/mood.js` (settings, moods, lamps, shapers), `renderer/moodfx.js` (one pass over the finished picture in the live view, GPU, Cinema, ray traced and film renders), `renderer/mood-app.js` (the tab). Sky colours are read through `skyOf(scene)` in `scene.js`. All our own code.
 - **Known limits:** sun rays need the sun in or near the picture. Cinema shows the effects when the render finishes, not while it builds up. Save EXR leaves the effects out, so they can be graded later. A light shaper stays where it is when the sun moves: pick it again.
+- **More code:** `js/moodpic.js` (reading a photo), `js/music.js` (reading a track), `js/motion.js` (moods along the film), `renderer/lightair.js` (lens and beams), `renderer/music-app.js` (Music tab).
+- **More limits:** a photo match copies light and colour, not places or objects, and very mixed skies such as a blue top over an orange horizon come out softer than the photo. Not tested on a Mac or a real graphics card yet.
 - **Tests:** `TEST_ONLY=Moods node tests/run.js`, and `ONLY=moods npm test` in the app.
 
 ### Sharper real places in Terrain Lab

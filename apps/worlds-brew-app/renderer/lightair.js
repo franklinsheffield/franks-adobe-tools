@@ -35,19 +35,19 @@ void main() { vec3 c = vec3(0.0);
 // first the picture small and soft, lights lifted back to more than white (a = that lift), so few steps give a smooth disc
 const SOFT = `varying vec2 vUv; uniform sampler2D src; uniform vec2 px; ${LIN} void main() { vec4 s = vec4(0.0); for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) { vec3 q = lin(texture2D(src, vUv + (vec2(float(x), float(y)) - 1.5) * 0.6 * px).rgb); float l = max(q.r, max(q.g, q.b)), k = 1.0 + 26.0 * smoothstep(0.55, 1.0, l) * l; s += vec4(q * k, k); } gl_FragColor = s / 16.0; }`;
 const BOKEH = `varying vec2 vUv; uniform sampler2D src, soft, dist; uniform float focus, amount, aspect; uniform int kind; ${LIN}
-float coc(float z) { return min(amount * abs(z - focus) / max(z, 0.01), 0.05); }
+float coc(float z) { return min(amount * abs(z - focus) / max(z, 0.01), min(amount * 1.15, 0.05)); }
 float shape(float a) {
   if (kind == 1) return 0.8660254 / cos(mod(a, 1.0471976) - 0.5235988);
   if (kind == 2) { vec2 q = vec2(cos(a) / 0.5, sin(a)); return 1.0 / length(q); }
   if (kind == 3) { float m = abs(mod(a - 1.5707963, 1.2566371) - 0.6283185) / 0.6283185; return mix(0.42, 1.0, pow(m, 1.6)); }
-  if (kind == 4) { float s = sin(a), c = abs(cos(a)); return clamp((2.0 - 2.0 * s + s * sqrt(c) / (s + 1.4)) / 2.9, 0.1, 1.2); }
+  if (kind == 4) { float s = sin(a), c = abs(cos(a)); return clamp((2.0 - 2.0 * s + s * sqrt(c) / (s + 1.4)) / 3.3, 0.06, 1.25); }
   return 1.0; }
 void main() {
-  float z0 = texture2D(dist, vUv).r, c0 = coc(z0); vec3 s = vec3(0.0); float w = 0.0, near = 0.0, all = 0.0; const float N = 110.0;
-  for (int i = 0; i < 110; i++) {
-    float f = float(i), a = f * 2.3999632, r = sqrt((f + 0.5) / N); vec2 o = -vec2(cos(a), sin(a)) * r * shape(a) * 0.05; vec2 p = vUv + o / vec2(aspect, 1.0); if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) continue;
+  float z0 = texture2D(dist, vUv).r, c0 = coc(z0); vec3 s = vec3(0.0); float w = 0.0, near = 0.0, all = 0.0; const float N = 220.0; float R = min(amount * 1.15, 0.05);   // samples only as far out as a disc can reach, so its edge is clean
+  for (int i = 0; i < 220; i++) {
+    float f = float(i), a = f * 2.3999632, r = sqrt((f + 0.5) / N); vec2 o = -vec2(cos(a), sin(a)) * r * shape(a) * R; vec2 p = vUv + o / vec2(aspect, 1.0); if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) continue;
     float z = texture2D(dist, p).r, c = coc(z); bool front = z < z0 * 0.985; if (!front) c = min(c, c0 * 1.15 + 0.0005);   // a sharp thing keeps its edge; what is blurred in front of it spills over
-    float k = smoothstep(r * 0.05 - 0.0012, r * 0.05 + 0.0012, c); if (k <= 0.0) continue; k *= min(8.0, 0.0025 / (c * c + 0.0003));   // a wide disc is as much light over more picture
+    float k = smoothstep(r * R - 0.0012, r * R + 0.0012, c); if (k <= 0.0) continue; k *= min(8.0, 0.0025 / (c * c + 0.0003));   // a wide disc is as much light over more picture
     vec4 q = texture2D(soft, p); s += q.rgb * k; w += q.a * k; all += k; if (front) near += k;
   }
   vec3 sharp = lin(texture2D(src, vUv).rgb); float mixd = max(smoothstep(0.0008, 0.0035, c0), w > 0.0 ? smoothstep(0.02, 0.5, near / all) : 0.0); gl_FragColor = vec4(w > 0.0 ? s / w : sharp, mixd); }`;

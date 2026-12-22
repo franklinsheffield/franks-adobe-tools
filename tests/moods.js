@@ -41,6 +41,7 @@ module.exports = async function (t) {
     let was = at(4).fxGlow; for (let v = 4; v <= 7.2; v += 0.05) { const q = at(v); assert.ok(Math.abs(q.fxGlow - was) < 4, "no jumps at " + v); was = q.fxGlow; assert.strictEqual(q.sky, kind); assert.strictEqual(q.camLook, look); }
     MO.pose(s, 9); s.fxVig = 77; assert.strictEqual(MO.record(s, 9), 1); assert.strictEqual(at(9).fxVig, 77); assert.strictEqual(at(3).fxVig, 0); assert.strictEqual(neon.set.fxVig, 34, "the ready-made mood is left alone"); assert.strictEqual(MO.record(MO.pose(s, 9), 9), 0);
     const old = MO.clone(s.motion), c = MO.editMood(s.motion, s.motion.moods[2], { t: 8 }); assert.strictEqual(c.t, 8); assert.strictEqual(old.moods[2].t, 5, "undo keeps the old list"); assert.ok(MO.moves(s));
+    const lit = scene(); lit.fxBeams = 60; MO.ensure(lit).dur = 10; MO.setMood(lit, 5, neon, 1); assert.strictEqual(MO.sceneAt(lit, 9).fxBeams, 60, "beams stay on when a mood comes in");
     const back = S.fromJSON(S.toJSON(s)); assert.deepStrictEqual(back.motion.moods, s.motion.moods); assert.deepStrictEqual(MO.clean({ moods: [{ t: "x" }, { t: -1 }, null, { t: 1, set: { fxVig: 9e9 } }] }).moods.map((q) => [q.t, q.set.fxVig]), [[1, 100]]);
   });
   await t("Music: beats and parts of a track are found, lamps and picture follow them, and broken data is refused", () => {

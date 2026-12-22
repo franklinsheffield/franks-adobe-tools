@@ -124,7 +124,8 @@ function cuesAt(cues, t, SKIES) {
   const u = clamp((t - c.t) / Math.max(1e-3, c.fade), 0, 1), from = cuesAt(cues.slice(0, i), c.t, SKIES); return between(from, to, u * u * (3 - 2 * u), SKIES);   // a fade that was cut short goes on from where it had got to
 }
 // a full set of settings for a cue: everything the mood says, the rest neutral. Without a mood: the scene as it looks now
-function cueSet(sc, mood, SKIES) { const s = mood ? apply(Object.assign({}, sc, { moodBase: null, moodSet: null }), mood, 100, SKIES) : sc; return read(s); }
+const GEAR = ["fxFlare", "fxStar", "fxWide", "fxBokeh", "fxBokShape", "fxBeams", "fxShafts"];   // the lens and the air: a mood that says nothing about them leaves them on along the film
+function cueSet(sc, mood, SKIES) { const set = read(mood ? apply(Object.assign({}, sc, { moodBase: null, moodSet: null }), mood, 100, SKIES) : sc); if (mood) for (const k of GEAR) if (mood.set[k] === undefined && sc[k] !== undefined) set[k] = sc[k]; return set; }
 function cleanCues(list) {
   const out = []; for (const c of Array.isArray(list) ? list : []) { if (!c || typeof c.t !== "number" || !isFinite(c.t) || c.t < 0) continue; const m = clean(c), az = c.set && c.set.sunAz, set = {}; for (const k of KEYS) set[k] = m.set[k] !== undefined ? m.set[k] : ALL[k].def; if (typeof az === "number" && isFinite(az)) set.sunAz = clamp(az, SKY.sunAz.lo, SKY.sunAz.hi);
     out.push({ t: c.t, fade: clamp(typeof c.fade === "number" && isFinite(c.fade) ? c.fade : 2, 0, 60), name: m.name, set }); } return out.sort((a, b) => a.t - b.t).filter((c, i, a) => !i || c.t - a[i - 1].t > 1e-3).slice(0, 200);
