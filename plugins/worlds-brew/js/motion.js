@@ -25,6 +25,7 @@
 // Angles are degrees and may run past 360, so two full turns is 0 -> 720. Rotation is applied as Y, then X, then Z.
 // pose(scene, t) writes the values at time t into the live scene: what you see is always the real data.
 const MOOD = require("./mood.js"), MUSIC = require("./music.js"), skies = () => require("./scene.js").SKIES;   // asked for late: scene.js needs this file first
+const { anyMoving } = require("./surfacemotion.js");
 const D2R = Math.PI / 180;
 const num = (name, min, max) => ({ name, min, max });
 const col = (name) => ({ name, col: true });
@@ -39,7 +40,7 @@ const PROPS = {
     fxFlare: num("Lens flare", 0, 100), fxStar: num("Star bursts", 0, 100), fxWide: num("Wide-screen streaks", 0, 100), fxBokeh: num("Background blur", 0, 100), fxBeams: num("Lamp beams", 0, 100), fxShafts: num("Sun shafts", 0, 100), musGlow: num("Glow to the music", 0, 100), musLight: num("Light to the music", 0, 100), musCol: num("Colour to the music", 0, 100) },
   obj: { x: num("Left / right", -BIG, BIG), y: num("Up / down", -BIG, BIG), z: num("Near / far", -BIG, BIG), rx: num("Tip", -BIG, BIG), ry: num("Spin", -BIG, BIG), rz: num("Roll", -BIG, BIG), quat: { name: "Tumble", quat: true }, strips: { name: "Moves", strips: true },
     s: num("Size", 0.001, 1000), sx: num("Width", 0.001, 1000), sy: num("Height", 0.001, 1000), sz: num("Depth", 0.001, 1000), h: num("Peak height", 0, 1000), snow: num("Snow line", 0, 100),
-    hue: num("Hue", 0, 360), refl: num("Shine", 0, 1), pcol: col("Colour"), pmet: num("Metal", 0, 1), prough: num("Roughness", 0, 1), pglass: num("Glass", 0, 1), pcoat: num("Lacquer", 0, 1), pglow: num("Glow", 0, 100),
+    hue: num("Hue", 0, 360), refl: num("Shine", 0, 1), pcol: col("Colour"), pmet: num("Metal", 0, 1), prough: num("Roughness", 0, 1), pglass: num("Glass", 0, 1), pcoat: num("Lacquer", 0, 1), pglow: num("Glow", 0, 100), ptrans: num("Light in", 0, 1), furLen: num("Fur length", 0, 200), furCurl: num("Fur curl", 0, 100), furLie: num("Fur lie", 0, 100), furSway: num("Fur sway", 0, 100),
     pow: num("Light power", 0, 10000), range: num("Light reach", 0.1, 1000), col: col("Light colour"), tilt: num("Point down", -90, 90), cone: num("Cone", 1, 170), edge: num("Soft edge", 0, 100), lw: num("Softbox width", 0.01, 1000), lh: num("Softbox height", 0.01, 1000) }
 };
 const EASES = [["auto", "Smooth"], ["linear", "Even"], ["in", "Speed up"], ["out", "Slow down"], ["inout", "Ease both"], ["hold", "Hold"], ["back", "Overshoot"], ["bounce", "Bounce"], ["elastic", "Spring"]];
@@ -75,7 +76,8 @@ function clean(m) {
 const clone = (m) => (m ? Object.assign({}, m, m.moods ? { moods: m.moods.slice() } : null, { tracks: m.tracks.map((tr) => Object.assign({}, tr, tr.k ? { k: tr.k.map((k) => Object.assign({}, k)) } : null, tr.strips ? { strips: tr.strips.map((q) => Object.assign({}, q)) } : null)) }) : m);   // baked values are shared: they are replaced, never edited
 const ensure = (scene) => scene.motion || (scene.motion = blank());
 const simulated = (scene) => (scene.objs || []).some((o) => o.sim && o.sim.on !== false) || !!(scene.water && scene.sea && scene.sea.on !== false);   // physics moves things without keyframes
-const moves = (scene) => !!scene.motion && (simulated(scene) || scene.motion.tracks.some((tr) => !tr.off) || scene.motion.shake > 0 || scene.motion.look > 0 || (scene.motion.moods || []).length > 1 || !!scene.motion.music);
+const alive = (scene) => (scene.objs || []).some((o) => !o.hide && (anyMoving(o) || (o.fur && o.furSway > 0)));   // moving surfaces and swaying fur
+const moves = (scene) => !!scene.motion && (simulated(scene) || alive(scene) || scene.motion.tracks.some((tr) => !tr.off) || scene.motion.shake > 0 || scene.motion.look > 0 || (scene.motion.moods || []).length > 1 || !!scene.motion.music);
 // new ids for objects (loading a file, adding a scene): map = old id -> new id. Tracks of objects that are not in it go away
 function remap(m, map) { m.tracks = m.tracks.filter((tr) => tr.on === "cam" || tr.on === "scene" || map.has(tr.on)); m.tracks.forEach((tr) => { if (map.has(tr.on)) tr.on = map.get(tr.on); }); m.look = map.get(m.look) || 0; return m; }
 
@@ -289,4 +291,4 @@ function cameraMove(scene, name, o) {
   return m;
 }
 
-module.exports = { setMood, editMood, hasMoods, PROPS, EASES, FPS, MAX_DUR, info, blank, clean, clone, ensure, moves, remap, track, snapT, setKey, delKey, drop, moveKeys, bake, setStrips, strips, dropObject, copyTracks, keyTimes, ease, valueAt, rotMat, matDeg, quatDeg, degQuat, pose, sceneAt, cameraAt, record, recordAll, prune, near, keyCamera, frames, applyClip, CLIPS, SUN_MOVES, sunMove, CAM_MOVES, cameraMove };
+module.exports = { setMood, editMood, hasMoods, PROPS, EASES, FPS, MAX_DUR, info, blank, clean, clone, ensure, alive, moves, remap, track, snapT, setKey, delKey, drop, moveKeys, bake, setStrips, strips, dropObject, copyTracks, keyTimes, ease, valueAt, rotMat, matDeg, quatDeg, degQuat, pose, sceneAt, cameraAt, record, recordAll, prune, near, keyCamera, frames, applyClip, CLIPS, SUN_MOVES, sunMove, CAM_MOVES, cameraMove };

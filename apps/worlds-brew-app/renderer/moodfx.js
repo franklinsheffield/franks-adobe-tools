@@ -30,7 +30,7 @@ void main() {
   c = lin(c);
   if (more.x > 0.0) { vec4 b = texture2D(bok, vUv); c = mix(c, b.rgb, b.a); }
   if (gain != 1.0) c *= gain;
-  if (more.y > 0.0) c = screen(c, texture2D(air, vUv).rgb);
+  if (more.y > 0.0) { vec3 a = texture2D(air, vUv).rgb; a += max(a.r, max(a.g, a.b)) * 0.05; c = screen(c, 1.0 - exp(-a)); }   // the hottest part goes towards white, as on film
   if (rayK > 0.0) c = screen(c, sunC * texture2D(rays, vUv).r * rayK);
   if (glow > 0.0) { vec3 g = texture2D(g1, vUv).rgb * 0.55 + texture2D(g2, vUv).rgb * 0.75; c = mix(c, screen(c, g), glow); }
   if (halo > 0.0) { vec3 g = texture2D(g1, vUv).rgb; float h = max(g.r, max(g.g, g.b)); c = screen(c, vec3(1.0, 0.2, 0.06) * h * halo * 0.8); }
@@ -81,7 +81,7 @@ export class Finisher {
     sc = MOOD.heard(sc, at == null ? t : at); const r = this.r, k = (n) => (sc[n] || 0) / 100, aspect = this.w / this.h, sun = sunAt(sc, camera), rays = k("fxRays") * sun.z, bright = k("fxGlow") > 0 || k("fxHalo") > 0, opt = { flare: k("fxFlare"), burst: k("fxStar"), wide: k("fxWide") }, optics = opt.flare + opt.burst + opt.wide > 0, soft = bright || optics, blurK = sc.camDof && this.realLens ? 0 : k("fxBokeh"), lampK = k("fxBeams"), shaftK = k("fxShafts"), keep = [r.toneMapping, r.shadowMap.autoUpdate, r.autoClear]; let g1 = null, g2 = null, ray = null, bok = null, air = null, lens = null, mask = null;
     r.toneMapping = THREE.NoToneMapping; r.shadowMap.autoUpdate = false; r.autoClear = true;
     const blur = (from, to, x, y) => this.pass(this.blur, { src: from.texture, dir: new THREE.Vector2(x, y) }, to), kit = () => this.kit || (this.kit = new LensAir(this, this.mk));
-    if (lampK > 0 || shaftK > 0) { const w = world(); r.toneMapping = THREE.NoToneMapping; r.autoClear = true; const d = this.rt("dAir", Math.min(360, this.h), true, true); open(d); air = kit().air(w, sc, camera, d.texture, lampK * 0.55, shaftK * 1.4, sunColour(sc), blur); }
+    if (lampK > 0 || shaftK > 0) { const w = world(); r.toneMapping = THREE.NoToneMapping; r.autoClear = true; const d = this.rt("dAir", Math.min(360, this.h), true, true); open(d); air = kit().air(w, sc, camera, d.texture, lampK * 0.9, shaftK * 1.3, sunColour(sc), blur, t); }
     if (blurK > 0) { const d = this.rt("dBok", Math.min(540, this.h), true, true); open(d); const c = sc.cam, f = sc.camFocus > 0 ? sc.camFocus : camera.position.distanceTo(new THREE.Vector3(c.tx, c.ty, c.tz)); bok = kit().bokeh(src, d.texture, f, blurK, sc.fxBokShape, aspect); }
     if (optics && sun.z > 0) { const a = this.rt("a", SMALL, true); open(a); mask = this.rt("m", SMALL); this.pass(this.sky, { src: a.texture }, mask); }
     if (rays > 0) {

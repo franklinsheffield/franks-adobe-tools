@@ -13,6 +13,14 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**Fur, moving surfaces and light through things (2026-12-22)**
+- **Fur tab:** real strands on any shape or model. Eight looks (Short coat, Soft fur, Teddy, Shaggy, Wool, Velour, Grass, Quills), then Length, Density, Thickness, Curl, Clumping and Lie flat. **Brush the fur** combs, lengthens, shortens and shaves in the view. Sway moves it like a light wind. The strands take the colour of the surface under them, paint included.
+- **Surfaces tab, Moving:** any layer can Flow, Churn, Ripple or Pulse. A looping film ends exactly where it starts. Ready-made: Lava, Rippling water, Silk, Energy, Data stream, Neon pulse. Paint layers can only pulse.
+- **Material tab, Light through it:** Light in, Depth and Inside colour, with the finishes Wax, Skin, Jade, Leaf, Milk and Gummy.
+- **Limits:** the Ray traced engine draws moving surfaces, but no fur and no light through solids. Fur is hidden while physics moves the object as cloth or pieces. An animated character with fur grows it again on every frame, which is slow. In Cinema the glow is worked out once per frame from the lamps and the sun, not from bounced light.
+- **Code:** `fur.js`, `surfacemotion.js` in `plugins/worlds-brew/js`; `renderer/furview.js`, `furpanel.js`, `translucent.js`. `translucent(mat, look)` works on any MeshPhysicalMaterial.
+- **Tests:** `TEST_ONLY="Fur:"`, `"Moving"` or `"Translucent" node tests/run.js`; `ONLY="app: fur" node tests/app-tests.js` in the app folder.
+
 **0.18.0 (2026-12-22): modelling, painting, sculpting, 3D text, characters, physics, studio files**
 
 - **Model tab** (key M): edit any shape or import by its points, edges and faces (extrude, inset, bevel, loop cut, split, crease), and stack live modifiers (mirror, array, smooth, round edges, cut / join). The second shape of a cut can be hidden in renders.
@@ -84,7 +92,7 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Mood from a photo:** drop a photo or film still on the Mood card. It reads sky, sun side, light, contrast and colour, then compares small test renders with the photo and corrects itself. The photo stays on this computer. It becomes one of your own moods.
 - **Moods along the film:** drop a mood on the timeline, or Add at playhead. Each block has its own fade; drag to move, Delete removes. The kind of sky and the film look stay those of the first mood, because they can't be faded.
 - **Lens kit:** flare, star bursts, wide-screen streaks and bokeh (round, hexagon, oval, star, heart) for bright points out of focus.
-- **Light in the air:** beams from spotlights (up to 4 lamps) and shafts from the sun, broken by whatever casts a shadow. Pair shafts with a window or blinds shaper.
+- **Light in the air:** beams from up to 8 lamps and shafts from the sun, with slowly drifting haze in them. Shafts and the first four lamps are broken by whatever casts a shadow. Pair shafts with a window or blinds shaper.
 - **Light that follows music:** the Music tab reads a track on this computer (beat, bass, middle, treble). Glow, brightness, colour and lamps set to "Music" follow it, and the track goes into the finished film (AAC, or Opus where AAC is missing; a WAV beside PNG frames). Fast flashing can trigger seizures: the tab says so.
 - **Code:** `plugins/worlds-brew/js/mood.js` (settings, moods, lamps, shapers), `renderer/moodfx.js` (one pass over the finished picture in the live view, GPU, Cinema, ray traced and film renders), `renderer/mood-app.js` (the tab). Sky colours are read through `skyOf(scene)` in `scene.js`. All our own code.
 - **Known limits:** sun rays need the sun in or near the picture. Cinema shows the effects when the render finishes, not while it builds up. Save EXR leaves the effects out, so they can be graded later. A light shaper stays where it is when the sun moves: pick it again.

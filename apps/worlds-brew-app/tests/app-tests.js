@@ -907,6 +907,20 @@ async function uiTests() {
     assert.deepStrictEqual(r.kinds, ["solid", 12]); assert.deepStrictEqual(r.waits, [false, true]); assert.ok(r.plays, "plays once it is worked out"); assert.ok(r.down < 1 && r.kept === 3, "falls in the picture, not in the scene: " + r.down); assert.ok(r.same, "nothing changed, nothing to do");
     assert.deepStrictEqual(r.edited, [false, 3]); assert.ok(r.again); assert.deepStrictEqual(r.perm, [true, true, "mesh", 1]); assert.deepStrictEqual(r.undone, [true, "cube"]); assert.deepStrictEqual(r.saved, [0.5, 12, true, false]); assert.deepStrictEqual(r.sea, [true, true]); assert.deepStrictEqual(r.gone, [false, false]);
   });
+  await t("app: fur: looks, dials, combing and shaving in the view, undo; moving layers and light through; help text on every control", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, SF = window.require("../engine/surface.js"), out = {}, was = w.vp.paused, wait = (ms) => new Promise((q) => setTimeout(q, ms)), click = (k) => document.querySelector('#insp [data-help="' + k + '"]').click(); w.vp.paused = true;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, cam: { yaw: 0, pitch: 8, dist: 6, fov: 34, tx: 0, ty: 1.2, tz: 0 }, objs: [S.obj("sphere", 0, 1.2, 0, 1, "Matte")] })); w.select(w.st.scene.objs[0]);
+      const fur = () => w.vp.world.nodes.get(w.st.scene.objs[0]).node.userData.fur; out.bald = !fur(); click("furlook.Soft fur"); out.grown = [w.st.sel.fur, fur().geometry.index.count > 0]; const len = fur().geometry.userData.len; w.st.sel.furLen = 40; w.changed("drag"); out.longer = fur().geometry.userData.len > len;
+      w.commit(); click("btn:Brush the fur"); out.active = w.fur.active(); w.vp.world.scene.updateMatrixWorld(true); w.vp.rayAt(0, 0); w.vp.camera.updateMatrixWorld(true);
+      const cv = w.vp.renderer.domElement, cap = cv.setPointerCapture; cv.setPointerCapture = () => {}; const ev = (type, x, y) => { const p = w.vp.project(x, y, 1); cv.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 1 })); };
+      const stroke = (y) => { ev("pointerdown", -0.5, y); for (let i = 1; i <= 6; i++) ev("pointermove", -0.5 + i / 6, y); ev("pointerup", 0.5, y); }; const h0 = w.hist.i, cam = w.st.scene.cam.yaw; w.st.furb.tool = "comb"; w.st.furb.power = 90; stroke(1.2); const m = w.st.sel.furMap; w.st.furb.tool = "shave"; stroke(0.9); cv.setPointerCapture = cap;
+      out.strokes = [w.hist.i - h0, !!m && w.st.sel.furMap !== m, w.st.scene.cam.yaw === cam, w.st.sel.x]; w.undo(); out.undone = w.st.sel.furMap === m; w.undo(); out.undone2 = !w.st.sel.furMap; w.fur.leave(); out.left = w.st.view.gizmo;
+      const o = w.st.sel; o.fur = false; S.finish(o, "Jade"); o.layers = SF.preset("Lava"); w.st.view.layI = 0; w.commit(); w.changed("val"); out.shaved = !fur(); out.film = [w.MO.alive(w.st.scene)]; w.mot.play(); await wait(50); out.film.push(w.mot.playing); w.mot.stop();
+      out.miss = w.uis.flatMap((u) => u.help.missing().map((q) => q.key)); w.vp.paused = was; w.loadScene(S.loadPreset("Chrome Garden")); return out;
+    });
+    assert.ok(r.bald && r.longer && r.active && r.undone && r.undone2 && r.shaved, JSON.stringify(r)); assert.deepStrictEqual(r.grown, [true, true]); assert.deepStrictEqual(r.strokes, [2, true, true, 0]); assert.strictEqual(r.left, "move"); assert.deepStrictEqual(r.film, [true, true]); assert.deepStrictEqual(r.miss, []);
+  });
   await t("app 0.18: 3D text and logos: add, type, fonts, dials with a rough model while dragging, part colours, undo, saving, separate letters, SVG colours", async () => {
     const r = await W(async () => {
       const w = window.__wb, S = w.S, X = w.txt, out = {}, was = w.vp.paused, set = (k, v) => { const n = document.querySelector('[data-key="' + k + '"]'); n.value = v; n.dispatchEvent(new Event("change")); }, foot = (o) => { let y = 1e9; const v = o.mesh.v; for (let i = 1; i < v.length; i += 3) y = Math.min(y, v[i]); return o.y + y * o.s; }; w.vp.paused = true;

@@ -4,7 +4,9 @@
 // Renders: renderer/gpurender.js draws this same world offscreen at full size; the CPU ray tracer (engine/engine.js) is the other choice.
 import * as THREE from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { attachLayers, layersKey } from "./surfaces.js";
+import { attachLayers, layersKey, setClock } from "./surfaces.js";
+import { translucent } from "./translucent.js";
+import { syncFur, dropFur, hideOnSim, swaying } from "./furview.js";
 import { terrainMesh, terrainMaterial, raycastTerrain } from "./terrainlook.js";
 import { Finisher, active, flicker } from "./moodfx.js";
 
@@ -142,13 +144,14 @@ function material(o) {
   mat.envMapIntensity = mat.metalness > 0.5 || mat.transmission > 0 ? 1.1 : o.mat === "Glossy" || mat.clearcoat > 0.4 ? 0.6 : 0.3;
   if (o.bump > 0) { mat.bumpMap = PATTERNS.Noise(); mat.bumpScale = o.bump * 3; }
   if (SF.active(o)) attachLayers(mat, o);   // surface layers (bitmaps over the base material)
+  if (custom && o.ptrans > 0) translucent(mat, o);   // light that glows through
   return mat;
 }
 function disposeMat(m) { if (!m) return; if (m.map) m.map.dispose(); m.dispose(); }
 
 // what has to change for an object's geometry / material to be rebuilt (anything else is just a transform)
 function texKey(o) { return o.img ? (o.img.name + o.img.w + "x" + o.img.h + "#" + (o.img.__k || (o.img.__k = Math.random().toString(36).slice(2)))) : ""; }
-function lookKey(o) { if (o.type === "terrain") return "terrain"; const textured = o.img || (o.pat && o.pat !== "None"); return [o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s].join() : ""].join("|"); }
+function lookKey(o) { if (o.type === "terrain") return "terrain"; const textured = o.img || (o.pat && o.pat !== "None"); return [o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
 function geoKey(o, scene) {
   if (o.type === "mesh") return o.mesh.id + "|" + o.disp + "|" + o.smooth + "|" + (o.vc !== false);
   return o.type;
@@ -258,7 +261,7 @@ export class World {
   }
   // objects: build what is new or changed, drop what was deleted, update every transform
   syncObjects(sc) {
-    const seen = new Set(); this.pending = []; this.old.splice(0).forEach(disposeMat);
+    setClock(this.waveT, sc); const seen = new Set(); this.pending = []; this.old.splice(0).forEach(disposeMat);
     let lights = 0;
     for (const o of sc.objs) {
       if (o.hide && !this.live) continue;   // cutting shapes: wires in the view, not in pictures
@@ -278,8 +281,17 @@ export class World {
       else n.scale.set(o.s * (o.sx || 1), o.s * (o.sy || 1), o.s * (o.sz || 1));
       if (n.material && n.material.userData.tUpdate) n.material.userData.tUpdate(o, n, sc);
       if (lu) lu(o, n);   // layer dials are uniforms: refresh every sync
+      const tr = n.material && n.material.userData.trUpdate; if (tr) tr(o, n, this);
+      if (o.type !== "light" && o.type !== "terrain") syncFur(this, o, n, sc);
     }
     for (const [o, rec] of this.nodes) if (!seen.has(o)) { this.drop(rec); this.nodes.delete(o); }
+  }
+  moving(sc) { return sc.objs.some((o) => swaying(o) || SF.motion.anyMoving(o)); }
+  // surfaces and fur that move by themselves: bring them to this moment. -> true when something moved
+  updateSurfaces(sc) {
+    let any = false; setClock(this.waveT, sc);
+    for (const [o, rec] of this.nodes) { const n = rec.node, sway = swaying(o); if (!sway && !SF.motion.anyMoving(o)) continue; any = true; if (n.material && n.material.userData.wbUpdate) n.material.userData.wbUpdate(o, n); if (sway) syncFur(this, o, n, sc); }
+    if (any) hideOnSim(this); return any;
   }
   mountain(o) {
     if (this.terrain === "quick") return HD.ready(o, LIVE) || HD.quick(o);
@@ -320,8 +332,8 @@ export class World {
     if (u.bulb) { n.remove(u.bulb); if (u.kind !== "Bulb") u.bulb.geometry.dispose(); u.bulb.material.dispose(); }
     u.pl = u.bulb = null;
   }
-  drop(rec) { const n = rec.node; this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
-  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); }
+  drop(rec) { const n = rec.node; dropFur(n); this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
+  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); }
   dispose() { for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
 
@@ -352,7 +364,7 @@ export class Viewport {
   constructor(canvas, hooks) {
     this.canvas = canvas; this.hooks = hooks || {};
     this.renderer = makeRenderer(canvas); this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    this.world = new World(); this.world.live = true;
+    this.world = new World(); this.world.live = true; this.world.redraw = () => { this.dirty = true; };
     this.camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 2000);
     this.ray = new THREE.Raycaster();
     this.selBox = new THREE.BoxHelper(undefined, 0x5effc8); this.selBox.visible = false; this.selBox.material.depthTest = false; this.selBox.renderOrder = 10; this.world.scene.add(this.selBox);
@@ -364,7 +376,7 @@ export class Viewport {
     this.tc.addEventListener("objectChange", () => { const n = this.tc.object; if (n && this.hooks.onGizmoChange) this.hooks.onGizmoChange(n.userData.obj, n, this.tc.mode); });
     this.data = null; this.sel = null; this.dirty = true; this.last = performance.now();
     const ro = new ResizeObserver(() => this.resize()); ro.observe(canvas.parentElement || canvas); this.resize();
-    const loop = (t) => { const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; if (!this.paused) { if (this.world.updateWaves(dt)) this.dirty = true; if (this.dirty) { this.draw(); this.drawn = t; } else if (this.coarse && t - this.drawn > 220) this.draw(true); } requestAnimationFrame(loop); };
+    const loop = (t) => { const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; if (!this.paused) { const waved = this.world.updateWaves(dt); if (this.data && this.world.moving(this.data)) { if (!waved) this.world.waveT += dt; this.world.updateSurfaces(this.data); this.dirty = true; } if (waved) this.dirty = true; if (this.dirty) { this.draw(); this.drawn = t; } else if (this.coarse && t - this.drawn > 220) this.draw(true); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
   resize() { const p = this.canvas.parentElement, w = Math.max(50, p.clientWidth), h = Math.max(50, p.clientHeight); this.renderer.setSize(w, h, false); this.dirty = true; }
