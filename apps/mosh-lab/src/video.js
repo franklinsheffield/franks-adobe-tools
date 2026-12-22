@@ -77,25 +77,39 @@ async function pickCodec(container) {
   return ok[0];
 }
 
-// MP4 / WebM through Mediabunny's Conversion: decode, mosh each frame in order, encode; audio copied or re-encoded
+const inRange = (o) => (o.range ? [Math.max(0, o.range[0]), Math.min(o.info.frames, o.range[1])] : [0, o.info.frames]);
+// where the mosh has to start so that frame `a` looks the same as in the whole clip
+function warmFrom(o, a) { const run = Mosh.audible(o.layers).filter((l) => l.in < a && l.out > a - 1); return run.length ? Math.max(0, Math.min(...run.map((l) => l.in)) - 1) : Math.max(0, a - 1); }
+// a layer that started earlier may itself have grown out of one before it, so the chain is followed back
+function startOf(o, a) { let s = a; for (;;) { const n = warmFrom(o, s); if (n >= s || (n === s - 1 && !Mosh.audible(o.layers).some((l) => l.in <= n && l.out > n))) return n; s = n; } }
+// frames s0..b-1 by number; a gap in the file repeats the frame before it
+async function* numbered(vt, info, size, s0, b) {
+  const times = []; for (let k = s0; k < b; k++) times.push(info.start + (k + 0.5) / info.fps);
+  let k = s0, last = null; for await (const wc of new MB.CanvasSink(vt, { width: size.w, height: size.h, fit: "fill", poolSize: 2 }).canvasesAtTimestamps(times)) { last = wc ? toFrame(wc.canvas, size.w, size.h) : last ? Mosh.copy(last) : Mosh.blank(size.w, size.h); yield { i: k++, f: last }; }
+}
+// MP4 / MOV / WebM through Mediabunny's Conversion: decode, mosh each frame in order, encode; audio copied or re-encoded
 async function exportVideo(bytes, o) {
   const info = o.info, size = fitSize(info.w, info.h, o.max || 100000), container = o.container;
   const codec = await pickCodec(container), mosher = plan(o.layers, o.seed, size.w / info.w);
   const cv = new OffscreenCanvas(size.w, size.h), g = cv.getContext("2d", { willReadFrequently: true });
   const target = new MB.BufferTarget();
-  const output = new MB.Output({ format: container === "webm" ? new MB.WebMOutputFormat() : new MB.Mp4OutputFormat({ fastStart: "in-memory" }), target });
-  let i = 0;
+  const output = new MB.Output({ format: container === "webm" ? new MB.WebMOutputFormat() : container === "mov" ? new MB.MovOutputFormat({ fastStart: "in-memory" }) : new MB.Mp4OutputFormat({ fastStart: "in-memory" }), target });
+  // Frames are fetched by number, exactly as the preview does. Mediabunny's own frame timing rounds down, which skips or doubles
+  // frames of clips with whole-millisecond times (WebM); here it only says when the next picture is due.
+  const [a, b] = inRange(o), source = numbered(await open(bytes).getPrimaryVideoTrack(), info, size, a > 0 ? startOf(o, a) : 0, b);
+  let i = a, next = await source.next();
+  while (!next.done && next.value.i < a) { mosher.step(next.value.f, next.value.i, swapExtra(o.swap, next.value.i)); next = await source.next(); }   // work the mosh out up to the first exported frame
   const conv = await MB.Conversion.init({
-    input: open(bytes), output,
+    input: open(bytes), output, ...(o.range ? { trim: { start: info.start + a / info.fps, end: info.start + (b + 0.3) / info.fps } } : {}),
     video: {
-      width: size.w, height: size.h, fit: "fill", frameRate: info.fps, codec, bitrate: MB.QUALITY_HIGH, forceTranscode: true,
-      process: (sample) => {
-        sample.draw(g, 0, 0, size.w, size.h);
-        const f = toFrame(cv, size.w, size.h), out = mosher.step(f, i, swapExtra(o.swap, i)), px = o.mark ? new Uint8ClampedArray(out.data) : new Uint8ClampedArray(out.data.buffer);
+      width: size.w, height: size.h, fit: "fill", frameRate: info.fps, codec, bitrate: { medium: MB.QUALITY_MEDIUM, best: MB.QUALITY_VERY_HIGH }[o.quality] || MB.QUALITY_HIGH, forceTranscode: true,
+      process: async () => {
+        if (next.done) return null;
+        const out = mosher.step(next.value.f, i, swapExtra(o.swap, i)), px = o.mark ? new Uint8ClampedArray(out.data) : new Uint8ClampedArray(out.data.buffer);
         if (o.mark) o.mark(px, size.w, size.h);   // trial mark (licence) on a copy: the mosher keeps the clean frame as its reference
         g.putImageData(new ImageData(px, size.w, size.h), 0, 0);
-        i++;
-        if (o.onFrame) o.onFrame(i, info.frames);
+        i++; next = await source.next();
+        if (o.onFrame) o.onFrame(i - a, b - a);
         return cv;
       }
     },
@@ -104,25 +118,23 @@ async function exportVideo(bytes, o) {
   if (!conv.isValid) throw new Error("can't convert: " + conv.discardedTracks.map((t) => t.reason).join(", "));
   if (o.signal) o.signal.cancel = () => conv.cancel();
   await conv.execute();
-  return { bytes: new Uint8Array(target.buffer), codec, frames: i, w: size.w, h: size.h, audio: conv.utilizedTracks.some((t) => t.type === "audio") };
+  return { bytes: new Uint8Array(target.buffer), codec, frames: i - a, w: size.w, h: size.h, audio: conv.utilizedTracks.some((t) => t.type === "audio") };
 }
 
 // GIF or PNG sequence: frames decoded at the output fps, moshed in order
 async function exportFrames(bytes, o) {
   const info = o.info, size = fitSize(info.w, info.h, o.max || (o.kind === "gif" ? 480 : 100000));
   const fps = o.kind === "gif" ? Math.min(info.fps, o.fps || 15) : info.fps, step = info.fps / fps;
-  const input = open(bytes), vt = await input.getPrimaryVideoTrack();
-  const sink = new MB.CanvasSink(vt, { width: size.w, height: size.h, fit: "fill", poolSize: 2 });
+  const vt = await open(bytes).getPrimaryVideoTrack();
   const mosher = plan(o.layers, o.seed, size.w / info.w);
   // mosh runs on every source frame so the motion matches the video export; only every `step`th frame is kept
-  const times = []; for (let i = 0; i < info.frames; i++) times.push(info.start + (i + 0.5) / info.fps);
+  const [a, b] = inRange(o), s0 = a > 0 ? startOf(o, a) : 0;
   const gif = o.kind === "gif" ? GIF.GIFEncoder() : null, pngs = [];
-  let i = 0, next = 0, palette = null;
-  for await (const wc of sink.canvasesAtTimestamps(times)) {
+  let i = s0, next = a, palette = null;
+  for await (const { f } of numbered(vt, info, size, s0, b)) {
     if (o.signal && o.signal.stop) break;
-    if (!wc) { i++; continue; }
-    const out = mosher.step(toFrame(wc.canvas, size.w, size.h), i, swapExtra(o.swap, i));
-    if (i >= next - 1e-6) {
+    const out = mosher.step(f, i, swapExtra(o.swap, i));
+    if (i >= a && i >= next - 1e-6) {
       next += step;
       if (gif) {
         const rgba = o.mark ? o.mark(new Uint8ClampedArray(out.data), size.w, size.h) : new Uint8ClampedArray(out.data.buffer);
@@ -135,10 +147,10 @@ async function exportFrames(bytes, o) {
       }
     }
     i++;
-    if (o.onFrame) o.onFrame(i, info.frames);
+    if (o.onFrame) o.onFrame(i - s0, b - s0);
   }
-  if (gif) { gif.finish(); return { bytes: gif.bytes(), frames: i, w: size.w, h: size.h, fps }; }
-  return { pngs, frames: i, w: size.w, h: size.h, fps };
+  if (gif) { gif.finish(); return { bytes: gif.bytes(), frames: i - a, w: size.w, h: size.h, fps }; }
+  return { pngs, frames: i - a, w: size.w, h: size.h, fps };
 }
 
 // The clip's sound as raw stereo at `rate`, left/right interleaved, starting at the first video frame (for the song splitter).

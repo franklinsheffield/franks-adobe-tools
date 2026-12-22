@@ -24,7 +24,7 @@ function createWindow() {
     try {
       ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({
         video: process.env.ML_VIDEO || "", swap: process.env.ML_SWAP || "", look: process.env.ML_LOOK || "",
-        exportTo: process.env.ML_EXPORT || "", format: process.env.ML_FORMAT || "", frame: +(process.env.ML_FRAME || -1), v2: process.env.ML_V2 || "", project: process.env.ML_PROJECT || "", stems: process.env.ML_STEMS || ""
+        exportTo: process.env.ML_EXPORT || "", format: process.env.ML_FORMAT || "", frame: +(process.env.ML_FRAME || -1), v2: process.env.ML_V2 || "", project: process.env.ML_PROJECT || "", stems: process.env.ML_STEMS || "", max: process.env.ML_MAX || ""
       }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 500));

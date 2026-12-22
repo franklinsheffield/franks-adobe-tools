@@ -10,6 +10,7 @@
 // Frames are { w, h, data: Uint8Array RGBA }. Everything random comes from mulberry32(seed + frame index), so a render
 // is the same on every machine and every run.
 
+const { FX, BLENDS, blendLayer } = require("./glitch.js");
 const ANALYSE_MAX = 320;           // longest side of the motion-analysis image
 const SEARCH = 6;                  // motion search radius in analysis pixels (three-step search covers +/-7)
 
@@ -89,6 +90,12 @@ function zeroField(f, block) {
   return { bw, bh, block, mx: new Float32Array(bw * bh), my: new Float32Array(bw * bh), err: 0 };
 }
 function scaleField(fd, k) { return { ...fd, mx: fd.mx.map((v) => v * k), my: fd.my.map((v) => v * k) }; }
+// 2.3: Motion (gain) and Push (a steady flow in one direction). Resting values give the same field back.
+function steer(fd, P, w) {
+  const g = P.gain == null ? 1 : P.gain, f = (P.flow || 0) * w * 0.02; if (g === 1 && !f) return fd;
+  const a = (P.heading || 0) * Math.PI / 180, dx = -Math.cos(a) * f, dy = -Math.sin(a) * f;
+  return { ...fd, mx: fd.mx.map((v) => v * g + dx), my: fd.my.map((v) => v * g + dy) };
+}
 function addField(a, b, decay) {
   // accumulated motion (Drift): a*decay + b; fields must share a grid
   const mx = new Float32Array(b.mx.length), my = new Float32Array(b.my.length);
@@ -134,13 +141,14 @@ function mixInto(dst, src, t) {
 }
 
 // ---------- glitch passes (work on the current output, in place) ----------
+const FAULT = { stuck: 0, moved: 0.4, crunch: 0.7, bleed: 0.9 };
 // Block rot: macroblock errors. p = share of blocks hit per frame.
 function blockRot(f, prev, P, r) {
   const B = Math.max(2, P.block | 0), bw = Math.ceil(f.w / B), bh = Math.ceil(f.h / B), d = f.data, pd = prev ? prev.data : null;
   const p = P.amount * 0.25;
   for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
     if (r() >= p) continue;
-    const kind = r(), x0 = bx * B, y0 = by * B, x1 = Math.min(f.w, x0 + B), y1 = Math.min(f.h, y0 + B);
+    const roll = r(), kind = FAULT[P.fault] == null ? roll : FAULT[P.fault], x0 = bx * B, y0 = by * B, x1 = Math.min(f.w, x0 + B), y1 = Math.min(f.h, y0 + B);
     if (kind < 0.3 && pd) {                                      // stuck: block from last output frame
       for (let y = y0; y < y1; y++) { const i = (y * f.w + x0) * 4; d.set(pd.subarray(i, i + (x1 - x0) * 4), i); }
     } else if (kind < 0.55) {                                    // wrong vector: block copied from a random nearby spot
@@ -172,11 +180,11 @@ function blockRot(f, prev, P, r) {
 // Tear: horizontal band slips + RGB split.
 function tear(f, P, r) {
   const d = f.data, src = new Uint8Array(d), w = f.w, h = f.h;
-  const split = Math.round(P.amount * w * 0.012), bands = 1 + Math.floor(P.amount * 6);
+  const split = Math.round(P.amount * w * 0.012 * (P.rgb == null ? 1 : P.rgb)), bands = 1 + Math.floor(P.amount * 6);
   const shift = new Int32Array(h);
   for (let b = 0; b < bands; b++) {
     if (r() > 0.4 + P.amount * 0.5) continue;
-    const y0 = Math.floor(r() * h), bh = 2 + Math.floor(r() * h * 0.08 * (0.5 + P.amount)), s = Math.round((r() - 0.5) * w * 0.25 * P.amount);
+    const y0 = Math.floor(r() * h), bh = 2 + Math.floor(r() * h * 0.08 * (0.5 + P.amount)), s = Math.round((r() - 0.5) * w * 0.25 * P.amount * (P.slip == null ? 1 : P.slip));
     for (let y = y0; y < Math.min(h, y0 + bh); y++) shift[y] += s;
   }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -209,7 +217,7 @@ function pixelSort(f, P, field) {
         const n = Math.min(p - start, Math.max(2, Math.round(len * (0.08 + 0.9 * P.amount))));
         run.length = 0;
         for (let q = start; q < start + n; q++) { const k = vertical ? (q * w + l) * 4 : (l * w + q) * 4; run.push([lum(k), d[k], d[k + 1], d[k + 2]]); }
-        run.sort((a, b) => a[0] - b[0]);
+        run.sort(P.reverse ? (a, b) => b[0] - a[0] : (a, b) => a[0] - b[0]);
         for (let q = 0; q < n; q++) { const k = vertical ? ((start + q) * w + l) * 4 : (l * w + start + q) * 4; d[k] = run[q][1]; d[k + 1] = run[q][2]; d[k + 2] = run[q][3]; }
         start = -1;
       }
@@ -240,28 +248,46 @@ function findCuts(analysed, threshold) {
 }
 
 // ---------- effects ----------
-// Each effect: defaults + a frame step. Params are 0..1 unless noted. Ranges are [in, out) in frame indices.
+// Each effect: defaults (its controls are in controls.js) + a frame step. `feeds`: Melt, Bloom, Drift and Vector swap pick up the result and
+// drag it along; the others lie on top. Params are 0..1 unless noted. Ranges are [in, out) in frame indices.
+const STEER = { gain: 1, flow: 0, heading: 0, refresh: 0 };
 const EFFECTS = {
-  melt:  { name: "Melt",        help: "Keyframe drop: the old picture keeps its pixels and is dragged by the new motion.", defaults: { amount: 1, residual: 0.15, block: 16, smooth: false } },
-  bloom: { name: "Bloom",       help: "Repeats one frame's motion so pixels pour out in one direction.", defaults: { amount: 1, repeat: 1, block: 16, smooth: true, residual: 0 } },
-  drift: { name: "Drift",       help: "Motion builds up and fades slowly, for a liquid trail.", defaults: { amount: 0.8, decay: 0.85, block: 16, smooth: true, residual: 0.1 } },
-  swap:  { name: "Vector swap", help: "Motion from a second clip drives this clip's pixels.", defaults: { amount: 1, block: 16, smooth: true, residual: 0 } },
-  rot:   { name: "Block rot",   help: "Macroblock errors: stuck blocks, wrong vectors, colour bleed, crunch.", defaults: { amount: 0.35, block: 16 } },
-  tear:  { name: "Tear",        help: "Row slips and RGB split.", defaults: { amount: 0.4 } },
-  sort:  { name: "Pixel sort",  help: "Sorts runs of pixels by brightness.", defaults: { amount: 0.4, lo: 0.25, hi: 0.85, dir: "right", motionOnly: false } }
+  melt:  { name: "Melt",        help: "Keyframe drop: the old picture keeps its pixels and is dragged by the new motion.", defaults: { amount: 1, residual: 0.15, block: 16, smooth: false, ...STEER } },
+  bloom: { name: "Bloom",       help: "Repeats one frame's motion so pixels pour out in one direction.", defaults: { amount: 1, repeat: 1, block: 16, smooth: true, residual: 0, ...STEER } },
+  drift: { name: "Drift",       help: "Motion builds up and fades slowly, for a liquid trail.", defaults: { amount: 0.8, decay: 0.85, block: 16, smooth: true, residual: 0.1, ...STEER } },
+  swap:  { name: "Vector swap", help: "Motion from a second clip drives this clip's pixels.", defaults: { amount: 1, block: 16, smooth: true, residual: 0, ...STEER } },
+  rot:   { name: "Block rot",   help: "Macroblock errors: stuck blocks, wrong vectors, colour bleed, crunch.", feeds: true, defaults: { amount: 0.35, block: 16, fault: "all" } },
+  tear:  { name: "Tear",        help: "Row slips and RGB split.", feeds: true, defaults: { amount: 0.4, slip: 1, rgb: 1 } },
+  sort:  { name: "Pixel sort",  help: "Sorts runs of pixels by brightness.", feeds: true, defaults: { amount: 0.4, lo: 0.25, hi: 0.85, dir: "right", motionOnly: false, reverse: false } },
+  // 2.3 (glitch.js)
+  echo:    { name: "Echo",        help: "Earlier pictures stay on screen and fade.", defaults: { amount: 0.8, decay: 0.85, trails: "light" } },
+  stutter: { name: "Stutter",     help: "The picture sticks, then jumps on.", defaults: { amount: 0.5, hold: 6 }, labels: { amount: "How often" } },
+  tunnel:  { name: "Tunnel",      help: "The picture repeats inside itself, zooming and turning, like a camera filming its own screen.", defaults: { amount: 0.8, zoom: 0.05, turn: 1, hue: 0 } },
+  smear:   { name: "Smear",       help: "Bright pixels drag a long streak behind them.", defaults: { amount: 0.4, lo: 0.5, way: "right" }, labels: { amount: "Length" } },
+  slit:    { name: "Slit scan",   help: "Every strip of the picture shows a slightly older moment, so moving things bend.", defaults: { depth: 16, dir: "right" } },
+  mirror:  { name: "Mirror",      help: "Reflects one part of the picture, up to a full kaleidoscope.", defaults: { shape: "left", sides: 6, angle: 0 } },
+  bend:    { name: "Scan bend",   help: "Rows slide along a moving wave, like a bad video signal.", defaults: { amount: 0.3, waves: 3, speed: 1, rough: 0, dir: "right" } },
+  split:   { name: "RGB split",   help: "Red and blue move apart in any direction.", defaults: { amount: 0.3, angle: 0 } },
+  crush:   { name: "Crush",       help: "Big pixels and only a few colours.", defaults: { block: 12, levels: 4, dither: true } },
+  acid:    { name: "Acid",        help: "Colours cycle around the wheel and turn inside out.", defaults: { amount: 0.8, hue: 0, cycle: 4, solar: 0.5 } },
+  snow:    { name: "TV static",   help: "Snow, scan lines and a rolling bar.", defaults: { amount: 0.3, lines: 0.4, speed: 1 } }
 };
 const MOTION_FX = new Set(["melt", "bloom", "drift", "swap"]);
 
 // ---------- 2.0: keyframes and mosh masks ----------
 // keys: [[frame, value 0..1], ...] (any order). Linear between keys, flat before the first / after the last.
 // No keys = 1 (full strength). Multiplies the layer's Amount.
-function envelope(keys, i) {
-  if (!keys || !keys.length) return 1;
+// curve: linear, smooth (eases in and out of every key) or hold (jumps at every key)
+function valueAt(keys, i, curve) {
   const k = keys.slice().sort((a, b) => a[0] - b[0]);
-  if (i <= k[0][0]) return clamp(k[0][1], 0, 1);
-  for (let j = 1; j < k.length; j++) if (i <= k[j][0]) { const a = k[j - 1], b = k[j], t = (i - a[0]) / Math.max(1e-9, b[0] - a[0]); return clamp(a[1] + (b[1] - a[1]) * t, 0, 1); }
-  return clamp(k[k.length - 1][1], 0, 1);
+  if (i <= k[0][0]) return k[0][1];
+  for (let j = 1; j < k.length; j++) if (i <= k[j][0]) {
+    const a = k[j - 1], b = k[j]; if (curve === "hold") return i === b[0] ? b[1] : a[1];
+    let t = (i - a[0]) / Math.max(1e-9, b[0] - a[0]); if (curve === "smooth") t = t * t * (3 - 2 * t); return a[1] + (b[1] - a[1]) * t;
+  }
+  return k[k.length - 1][1];
 }
+const envelope = (keys, i, curve) => (!keys || !keys.length ? 1 : clamp(valueAt(keys, i, curve), 0, 1));
 // Mosh mask (like Datamosh "Mosh Maps"): where the layer acts, 0..1 per pixel, from the REAL frame.
 //   bright / dark: by brightness (from..to);  centre: an oval in the middle (size, soft);  moving: where motion is;
 //   map: a greyscale picture the user loads ({ w, h, data: Float32Array 0..1 }), stretched to the frame.
@@ -273,6 +299,9 @@ const MASKS = {
   centre: { name: "Centre (keep edges clean)" },
   edges:  { name: "Edges (keep centre clean)" },
   moving: { name: "Moving areas" },
+  colour: { name: "One colour" },
+  patches: { name: "Random patches" },
+  bars:   { name: "Bars" },
   map:    { name: "Mosh map picture" },
 };
 function smooth01(a, b, v) { if (b <= a) return v >= a ? 1 : 0; const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -285,7 +314,7 @@ function maskFor(mk, f, field) {
   } else if (mk.kind === "centre" || mk.kind === "edges") {
     const r = mk.size == null ? 0.35 : mk.size, soft = Math.max(0.02, mk.soft == null ? 0.15 : mk.soft);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const dx = (x / w - 0.5) / 0.5, dy = (y / h - 0.5) / 0.5, dd = Math.sqrt(dx * dx + dy * dy), v = 1 - smooth01(r * 2, r * 2 + soft * 2, dd);
+      const dx = (x / w - (mk.x == null ? 0.5 : mk.x)) / 0.5, dy = (y / h - (mk.y == null ? 0.5 : mk.y)) / 0.5, dd = Math.sqrt(dx * dx + dy * dy), v = 1 - smooth01(r * 2, r * 2 + soft * 2, dd);
       m[y * w + x] = mk.kind === "centre" ? v : 1 - v;
     }
   } else if (mk.kind === "moving") {
@@ -294,6 +323,22 @@ function maskFor(mk, f, field) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const k = Math.min(field.bh - 1, Math.floor(y / field.block)) * field.bw + Math.min(field.bw - 1, Math.floor(x / field.block));
       m[y * w + x] = smooth01(t, t + 1.5, Math.abs(field.mx[k]) + Math.abs(field.my[k]));
+    }
+  } else if (mk.kind === "colour") {
+    const want = (mk.hue || 0) * 360, reach = 10 + (mk.size == null ? 0.35 : mk.size) * 170, soft = 2 + (mk.soft == null ? 0.15 : mk.soft) * 90;
+    for (let i = 0, j = 0; i < m.length; i++, j += 4) {
+      const r = d[j], g = d[j + 1], b = d[j + 2], hi = Math.max(r, g, b), c = hi - Math.min(r, g, b); if (c < 12) continue;   // greys have no colour
+      const hue = (hi === r ? (g - b) / c + 6 : hi === g ? (b - r) / c + 2 : (r - g) / c + 4) * 60 % 360, off = Math.abs((hue - want + 540) % 360 - 180);
+      m[i] = (1 - smooth01(reach - soft, reach, off)) * smooth01(12, 50, c);
+    }
+  } else if (mk.kind === "patches" || mk.kind === "bars") {
+    const size = mk.size == null ? 0.35 : mk.size, soft = 0.02 + (mk.soft == null ? 0.15 : mk.soft) * 0.6, cells = Math.round(24 - (mk.scale == null ? 0.5 : mk.scale) * 21), a = (mk.tilt || 0) * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
+    const at = (x, y) => { let v = Math.imul(x + 101, 374761393) ^ Math.imul(y + 57, 668265263); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = x / w * cells, q = y / w * cells; let v;
+      if (mk.kind === "bars") { const p = (y - h / 2) / w * cells * ca + (x - w / 2) / w * cells * sa + 1000; v = 1 - Math.abs((p % 1) * 2 - 1); }
+      else { const X = Math.floor(u), Y = Math.floor(q), tx = smooth01(0, 1, u - X), ty = smooth01(0, 1, q - Y); v = (at(X, Y) * (1 - tx) + at(X + 1, Y) * tx) * (1 - ty) + (at(X, Y + 1) * (1 - tx) + at(X + 1, Y + 1) * tx) * ty; }
+      m[y * w + x] = smooth01(1 - size - soft * (1 - size), 1 - size + soft * size, v);
     }
   } else if (mk.kind === "map") {
     const p = mk.picture; if (!p || !p.data) return null;
@@ -309,20 +354,28 @@ function blendMasked(dst, base, m, k) {
   return dst;
 }
 
-// A render plan: layers = [{ fx, in, out, params, seed, keys?, mask? }]. Motion effects (one active at a time, last wins) rebuild the
-// frame from the previous output; glitch effects run after, in order.
+// A render plan: layers = [{ fx, in, out, params, seed, keys?, mask?, dials?, curve?, blend?, opacity?, feeds?, mute?, solo? }].
+// Motion effects (one active at a time, last wins) rebuild the frame from the previous output; the other effects run after, in order.
+//   dials: { key: [[frame, value], ...] }, a dial's own keyframes in the dial's own unit ("amount", "opacity", "mask.size")
+const audible = (layers) => (layers.some((l) => l.solo && !l.mute) ? layers.filter((l) => l.solo && !l.mute) : layers.filter((l) => !l.mute));
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function settingsAt(l, i, sc) {
+  const P = { ...EFFECTS[l.fx].defaults, ...(l.params || {}) }; let opacity = l.opacity == null ? 1 : l.opacity, mask = l.mask;
+  for (const k of Object.keys(l.dials || {})) {
+    if (!l.dials[k].length) continue; const v = valueAt(l.dials[k], i, l.curve);
+    if (k === "opacity") opacity = v; else if (k.startsWith("mask.")) mask = { ...mask, [k.slice(5)]: v }; else if (own(P, k)) P[k] = v;
+  }
+  if (P.block) P.block = Math.max(2, Math.round(P.block * (sc || 1)));
+  return { P, opacity: clamp(opacity, 0, 1), mask };
+}
 function createMosher(plan) {
   // plan.scale: render size / full size (preview proxies), so block sizes look the same at any size
-  const sc = plan.scale || 1;
-  const layers = (plan.layers || []).map((l) => {
-    const params = { ...EFFECTS[l.fx].defaults, ...(l.params || {}) };
-    if (params.block) params.block = Math.max(2, Math.round(params.block * sc));
-    return { ...l, params };
-  });
+  const sc = plan.scale || 1, layers = audible(plan.layers || []).map((l) => ({ ...l }));
+  const moves = layers.some((l) => MOTION_FX.has(l.fx)), feeds = (l) => (l.feeds == null ? !!EFFECTS[l.fx].feeds : l.feeds);
   const seed = plan.seed >>> 0 || 1;
-  let prevReal = null, prevA = null, prevOut = null, frozen = null, acc = null, prevIndex = -2;
+  let prevReal = null, prevA = null, prevOut = null, carry = null, frozen = null, acc = null, prevIndex = -2, mem = new Map();
 
-  function reset() { prevReal = prevA = prevOut = frozen = acc = null; prevIndex = -2; }
+  function reset() { prevReal = prevA = prevOut = carry = frozen = acc = null; prevIndex = -2; mem = new Map(); }
 
   // frame: real frame i. swapFrame/swapPrev (optional): frames of the second clip for Vector swap.
   function step(frame, i, extra) {
@@ -330,40 +383,49 @@ function createMosher(plan) {
     const a = analyse(frame), r = rng(seed * 7919 + i * 104729);
     const active = layers.filter((l) => i >= l.in && i < l.out);
     const mo = active.filter((l) => MOTION_FX.has(l.fx)).pop();
-    let out;
+    let out, kept = null;                                      // kept: what the motion effects drag on, when it differs from what is shown
     let field = null;
-    if (mo && prevOut) {
-      const P = mo.params, k = P.amount * envelope(mo.keys, i);
+    if (mo && carry) {
+      const { P, opacity, mask } = settingsAt(mo, i, sc), k = P.amount * envelope(mo.keys, i, mo.curve);
       if (mo.fx === "swap" && extra && extra.swapA && extra.swapPrevA) field = motion(extra.swapPrevA, extra.swapA, P.block);
       else if (i === mo.in && mo.fx === "melt") field = zeroField(frame, P.block);   // dropped keyframe: hold the old picture
       else field = motion(prevA, a, P.block);
       if (mo.fx === "bloom") {
-        if (!frozen || frozen.layer !== mo) frozen = { layer: mo, field: scaleField(field, P.repeat || 1) };
-        field = frozen.field;
+        if (!frozen || frozen.layer !== mo) frozen = { layer: mo, field };
+        field = scaleField(frozen.field, P.repeat || 1);
       } else frozen = null;
       if (mo.fx === "drift") { acc = acc && acc.bw === field.bw && acc.bh === field.bh ? addField(acc, field, P.decay) : field; field = acc; } else acc = null;
-      const pred = compensate(prevOut, field, P.smooth);
-      if (P.residual > 0 && mo.fx !== "swap") addResidual(pred, frame, compensate(prevReal, field, P.smooth), P.residual);
-      const m = maskFor(mo.mask, frame, field);
-      out = m ? blendMasked(pred, frame, m, k) : k >= 1 ? pred : mixInto(copy(frame), pred, k);
+      const every = Math.round(P.refresh || 0);
+      if (every && i > mo.in && (i - mo.in) % every === 0) { out = copy(frame); acc = null; frozen = null; }
+      else {
+        const pred = compensate(carry, steer(field, P, frame.w), P.smooth);
+        if (P.residual > 0 && mo.fx !== "swap") addResidual(pred, frame, compensate(prevReal, field, P.smooth), P.residual);
+        const m = maskFor(mask, frame, field);
+        out = m ? blendMasked(pred, frame, m, k) : k >= 1 ? pred : mixInto(copy(frame), pred, k);
+      }
+      if (opacity < 1 || (mo.blend && mo.blend !== "normal")) { kept = copy(out); blendLayer(out, frame, mo.blend, opacity, null); }
     } else {
       frozen = null; acc = null;
       out = copy(frame);
     }
     for (const l of active) {
       if (MOTION_FX.has(l.fx)) continue;
-      const env = envelope(l.keys, i);
+      const env = envelope(l.keys, i, l.curve);
+      if (moves && !kept && !feeds(l)) kept = copy(out);
       if (env <= 0) continue;
-      const lr = rng((l.seed || 0) * 31 + seed * 7919 + i * 104729);
-      const P = env < 1 ? { ...l.params, amount: l.params.amount * env } : l.params;
-      const m = l.mask && l.mask.kind && l.mask.kind !== "none" ? maskFor(l.mask, frame, field || (prevA ? motion(prevA, a, 16) : null)) : null;
-      const before = m ? copy(out) : null;
+      const lr = rng((l.seed || 0) * 31 + seed * 7919 + i * 104729), S = settingsAt(l, i, sc), P = S.P;
+      let see = S.opacity; if (env < 1) { if (own(P, "amount")) P.amount *= env; else see *= env; }
+      const mv = () => field || (prevA ? motion(prevA, a, 16) : null), masked = S.mask && S.mask.kind && S.mask.kind !== "none";
+      const m = masked ? maskFor(S.mask, frame, S.mask.kind === "moving" ? mv() : null) : null, mode = l.blend || "normal";
+      const before = m || see < 1 || mode !== "normal" ? copy(out) : null;
       if (l.fx === "rot") blockRot(out, prevOut, P, lr);
       else if (l.fx === "tear") tear(out, P, lr);
-      else if (l.fx === "sort") pixelSort(out, P, field || (prevA ? motion(prevA, a, 16) : null));
-      if (m) blendMasked(out, before, m, 1);
+      else if (l.fx === "sort") pixelSort(out, P, P.motionOnly ? mv() : null);
+      else { if (!mem.has(l)) mem.set(l, {}); FX[l.fx](out, P, { r: lr, i, t: i - l.in, mem: mem.get(l), sc }); }
+      if (before) blendLayer(out, before, mode, see, m);
     }
-    prevReal = frame; prevA = a; prevOut = out; prevIndex = i;
+    for (const l of [...mem.keys()]) if (i >= l.out - 1) mem.delete(l);   // a finished layer gives its memory back
+    prevReal = frame; prevA = a; prevOut = out; carry = kept || out; prevIndex = i;
     return out;
   }
   return { step, reset, layers };
@@ -388,6 +450,18 @@ const LOOKS = [
   { id: "melt-tear",     name: "Melt + Tear",    at: "cut",   len: 50, layers: [{ fx: "melt" }, { fx: "tear", params: { amount: 0.35 } }] },
   { id: "datastorm",     name: "Datastorm",      at: "cut",   len: 60, layers: [{ fx: "melt", params: { residual: 0.2 } }, { fx: "rot", params: { amount: 0.18 } }, { fx: "tear", params: { amount: 0.25 } }] },
   { id: "swap-dream",    name: "Vector Dream",   at: "whole",          layers: [{ fx: "swap" }], needsSwap: true },
+  { id: "tunnel-melt",   name: "Tunnel Melt",    at: "cut",   len: 60, layers: [{ fx: "melt" }, { fx: "tunnel", params: { amount: 0.7, zoom: 0.04, turn: 1.5 } }] },
+  { id: "acid-pour",     name: "Acid Pour",      at: "cut",   len: 50, layers: [{ fx: "bloom", params: { repeat: 1.5 } }, { fx: "acid", params: { cycle: 5, solar: 0.6 }, blend: "screen", opacity: 0.8 }] },
+  { id: "light-trails",  name: "Light Trails",   at: "whole",          layers: [{ fx: "echo", params: { amount: 1, decay: 0.92 } }] },
+  { id: "time-slice",    name: "Time Slice",     at: "whole",          layers: [{ fx: "slit", params: { depth: 24 } }] },
+  { id: "mirror-world",  name: "Mirror World",   at: "whole",          layers: [{ fx: "drift", params: { amount: 0.7 } }, { fx: "mirror", params: { shape: "four" } }] },
+  { id: "kaleido-acid",  name: "Kaleido Acid",   at: "whole",          layers: [{ fx: "mirror", params: { shape: "kaleido", sides: 8 } }, { fx: "acid", params: { cycle: 3, solar: 0.3 } }] },
+  { id: "bad-signal",    name: "Bad Signal",     at: "whole",          layers: [{ fx: "bend", params: { amount: 0.15, waves: 2, rough: 0.35 } }, { fx: "split", params: { amount: 0.15 } }, { fx: "snow", params: { amount: 0.25 } }] },
+  { id: "8-bit-crash",   name: "8-Bit Crash",    at: "whole",          layers: [{ fx: "stutter", params: { amount: 0.3, hold: 5 } }, { fx: "crush", params: { block: 12, levels: 4 } }] },
+  { id: "comet",         name: "Comet",          at: "whole",          layers: [{ fx: "smear", params: { amount: 0.5, lo: 0.6 }, blend: "lighten" }, { fx: "echo", params: { amount: 0.6, decay: 0.8 } }] },
+  { id: "negative-ghost", name: "Negative Ghost", at: "whole",         layers: [{ fx: "drift", params: { amount: 1, decay: 0.9 }, blend: "difference" }] },
+  { id: "windblown",     name: "Windblown",      at: "whole",          layers: [{ fx: "drift", params: { amount: 0.9, decay: 0.8, flow: 0.35, heading: 330, refresh: 40 } }] },
+  { id: "jump-cut",      name: "Jump Cut",       at: "whole",          layers: [{ fx: "stutter", params: { amount: 0.4, hold: 8 } }, { fx: "split", params: { amount: 0.25, angle: 30 } }] },
   { id: "clean",         name: "Clean (no mosh)", at: "whole",         layers: [] }
 ];
 function lookLayers(look, frames, cuts, opts) {
@@ -395,7 +469,7 @@ function lookLayers(look, frames, cuts, opts) {
   const starts = look.at === "cut" ? (cuts && cuts.length ? cuts : [Math.floor(frames / 3)]) : [0];
   for (const s of starts) {
     const end = look.at === "cut" ? Math.min(frames, s + Math.round(look.len * scale)) : frames;
-    look.layers.forEach((l, k) => out.push({ fx: l.fx, in: s, out: end, params: { ...(l.params || {}), ...(o.params || {}) }, seed: k + 1 }));
+    look.layers.forEach((l, k) => out.push({ fx: l.fx, in: s, out: end, params: { ...(l.params || {}), ...(o.params || {}) }, seed: k + 1, ...(l.opacity == null ? {} : { opacity: l.opacity }), ...(l.blend ? { blend: l.blend } : {}) }));
   }
   return out;
 }
@@ -433,6 +507,7 @@ const FOLLOW = {
 };
 
 module.exports = {
+  valueAt, settingsAt, audible, BLENDS, blendLayer,
   envelope, maskFor, blendMasked, beatKeys, levelKeys, FOLLOW, MASKS,
   EFFECTS, LOOKS, MOTION_FX, createMosher, lookLayers, findCuts, cutScore, analyse, motion, compensate, zeroField,
   blockRot, tear, pixelSort, rng, blank, copy
