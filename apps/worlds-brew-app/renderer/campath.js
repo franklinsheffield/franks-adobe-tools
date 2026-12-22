@@ -64,7 +64,8 @@ export function createCamPath(h) {
     if (on) { rebuild(); const c = CP.camAt(sc(), mot.time), p = CP.posOf(c), e = CP.posOf(cam), d = Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z);
       on = d > 0.02 * Math.max(cam.dist, 0.5);   // looking through the film camera: its own path would fill the picture
       if (on) { body.position.copy(v3(p)); body.up.set(0, 1, 0); body.lookAt(2 * p.x - c.tx, 2 * p.y - c.ty, 2 * p.z - c.tz); body.scale.setScalar(d * 0.035); } }
-    group.visible = on; const eye = CP.posOf(cam), grip = on && !!key() && !(onAim && following()) && proxy.position.distanceTo(v3(eye)) > 0.05 * Math.max(cam.dist, 0.5);   // no arrows in your own eye if (grip && tc.object !== proxy) tc.attach(proxy); else if (!grip && tc.object) tc.detach();
+    group.visible = on; const eye = CP.posOf(cam), grip = on && !!key() && !(onAim && following()) && proxy.position.distanceTo(v3(eye)) > 0.05 * Math.max(cam.dist, 0.5);   // no arrows in your own eye
+    if (grip && tc.object !== proxy) tc.attach(proxy); else if (!grip && tc.object) tc.detach();
   }
 
   // ---- editing
