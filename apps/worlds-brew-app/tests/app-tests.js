@@ -355,15 +355,18 @@ async function uiTests() {
   });
   await t("app: camera pad and view buttons move the camera; Lock camera stops them", async () => {
     const y0 = await W(() => window.__wb.st.scene.cam.yaw);
-    assert.ok(!(await win.locator("#pad").isVisible()), "the pads wait until asked for"); await win.locator("#toolbar [role=button]", { hasText: "Nudge pads" }).click();
-    await win.locator(".wbpad", { hasText: "CAMERA" }).locator("[role=button]", { hasText: ">" }).first().click();
+    assert.ok(!(await win.locator("#pad").isVisible()), "the pads wait until asked for");
+    await W(() => [...document.querySelectorAll("#toolbar [role=button]")].find((n) => n.textContent === "Nudge pads").click());
+    const covered = await W(() => [...document.querySelectorAll("#pad [role=button]")].filter((n) => { const r = n.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e || !n.contains(e); }).map((n) => n.textContent));
+    assert.deepStrictEqual(covered, [], "every pad button is in reach without scrolling"); const press = (l, box) => W(([l, box]) => [...document.querySelectorAll(box + " [role=button]")].filter((n) => n.textContent.includes(l)).slice(0, 1).forEach((n) => { for (const k of ["pointerdown", "pointerup"]) n.dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, pointerId: 1 })); n.click(); }), [l, box || "#pad"]);
+    await press(">", ".wbpad:nth-of-type(2)");
     assert.notStrictEqual(await W(() => window.__wb.st.scene.cam.yaw), y0);
-    await win.locator("#pad [role=button]", { hasText: "Top" }).click(); assert.strictEqual(await W(() => window.__wb.st.scene.cam.pitch), 89);
-    await win.locator("#pad [role=button]", { hasText: "Frame all" }).click();
+    await press("Top"); assert.strictEqual(await W(() => window.__wb.st.scene.cam.pitch), 89);
+    await press("Frame all");
     const c = await centre(); const d0 = await W(() => window.__wb.st.scene.cam.dist); await win.mouse.move(c.x, c.y); await win.mouse.wheel(0, -400); await win.waitForTimeout(100);
     assert.ok(await W(() => window.__wb.st.scene.cam.dist) < d0, "wheel zooms in");
     await W(() => { window.__wb.st.view.camLock = true; }); const y1 = await W(() => window.__wb.st.scene.cam.yaw);
-    await win.locator(".wbpad", { hasText: "CAMERA" }).locator("[role=button]", { hasText: ">" }).first().click();
+    await press(">", ".wbpad:nth-of-type(2)");
     assert.strictEqual(await W(() => window.__wb.st.scene.cam.yaw), y1); await W(() => { window.__wb.st.view.camLock = false; });
     await W(() => window.__wb.CT.camView(window.__wb.st.scene.cam, "three")); await W(() => window.__wb.changed("view")); await W(() => window.__wb.space.showPads(false));
   });

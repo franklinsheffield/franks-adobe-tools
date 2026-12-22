@@ -237,7 +237,7 @@ input.num.wide { width: 70px; }
 #app.ws #top .menu > .btn, #app.ws .wsfile > .btn { min-width: 58px; }
 #app.ws .wsstep { min-height: 32px; width: 100%; font-size: 13px; font-weight: 600; }
 .wsfile { position: relative; }
-.wsmenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; width: 200px; display: grid; gap: 4px; padding: 8px; background: var(--panel); border: 1px solid var(--line); box-shadow: 2px 2px 0 #000; }
+.wsmenu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; width: 200px; display: grid; gap: 4px; padding: 8px; background: var(--panel); border: 1px solid var(--line); box-shadow: 2px 2px 0 #000; }
 .wsmenu[hidden] { display: none; }
 .wsmenu .btn { width: 100%; margin: 0; }
 #app.ws #lib { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
@@ -258,3 +258,5 @@ input.num.wide { width: 70px; }
 #app.ws #bar .status { flex: 1 1 260px; }
 #app.ws #bar .wswhat { flex: none; min-height: 34px; }
 #app.ws #toolbar .docname { margin-right: auto; }
+#app.ws #pad { gap: 4px; padding: 4px; }   /* both pads side by side in a 1440 px window */
+#app.ws #pad .wbpad { padding-left: 4px; padding-right: 4px; }
