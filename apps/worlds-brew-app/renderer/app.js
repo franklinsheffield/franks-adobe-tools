@@ -10,6 +10,7 @@ import * as TLAB from "./terrainlab.js";
 import { createTexPaint } from "./texpaint.js";
 import * as KIT from "./kitlib-app.js";
 import { createMotion } from "./motion-app.js";
+import { createMeshEdit, modelCard, editDefaults, MODEL_HELP } from "./meshedit.js";
 import { createSculptLive, sculptCard, sculptDefaults, SCULPT_HELP } from "./sculptlive.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
 
@@ -23,7 +24,7 @@ const CT = req("../engine/controls.js");
 const PNG = req("../engine/kit/png.js");
 const { createUI, el, clear } = req("../engine/kit/ui.js");
 const { pressGlow } = req("../engine/kit/layout.js");
-const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
+const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js");
@@ -45,6 +46,7 @@ const st = {
   view: { gizmo: "move", step: "med", stick: true, camLock: false, libPack: "Classic", addPack: "Shapes", myKind: "Textures", brush: "raise", bsize: 0.12, bpow: 0.5, lockScale: true, realH: 1.8, matchId: 0 },
   out: { quality: "final", engine: "gpu", w: 1920, h: 1080, autoSend: false },
   sculpt: sculptDefaults(),
+  medit: editDefaults(),   // model editing (meshedit.js)
   film: { format: "mp4", blur: true }
 };
 let mot = null;   // the motion timeline (motion-app.js); null in the web build
@@ -67,7 +69,7 @@ const hist = { list: [], i: -1 };
 const net = {};
 const netCall = (k) => { if (net[k]) try { net[k](); } catch (err) { console.error("[multi]", err); } };
 function snap() { const sc = st.scene; return { scene: Object.assign({}, sc, { cam: Object.assign({}, sc.cam), objs: sc.objs.map((o) => Object.assign({}, o, o.layers ? { layers: o.layers.map((L) => Object.assign({}, L)) } : null)) }, sc.motion ? { motion: MO.clone(sc.motion) } : null), sel: hasSel() ? st.sel.id : null }; }
-function commit() { if (mot) mot.record(); else MO.prune(st.scene); hist.list = hist.list.slice(0, hist.i + 1); hist.list.push(snap()); if (hist.list.length > 80) hist.list.shift(); hist.i = hist.list.length - 1; markDirty(); netCall("commit"); }
+function commit() { medit.settle(); if (mot) mot.record(); else MO.prune(st.scene); hist.list = hist.list.slice(0, hist.i + 1); hist.list.push(snap()); if (hist.list.length > 80) hist.list.shift(); hist.i = hist.list.length - 1; markDirty(); netCall("commit"); }
 function resetHistory() { hist.list = [snap()]; hist.i = 0; }
 function restore(sn) {
   const byId = new Map(st.scene.objs.map((o) => [o.id, o])), cam = st.scene.cam;
@@ -85,10 +87,11 @@ function setStatus(msg, err) { if (refs.status) { refs.status.textContent = msg;
 let TP = null;   // painting on models (texpaint.js)
 let uis = [];
 function changed(kind) {
+  if (kind === "drag") medit.tune();
   if (kind !== "drag" && kind !== "view") uis.forEach((u) => u.refreshAll());
   else if (refs.insp) refs.insp.refreshAll();
   refreshObjList();
-  vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); sculpt.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs);
+  vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); sculpt.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs); medit.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs);
   if (TP) TP.sync();   // paint undo / redo, the brush ring
   if (refs.axes) refs.axes.update();
   updateHint();
@@ -98,6 +101,7 @@ function changed(kind) {
 function select(o) { if (o && o !== NONE && net.canSelect && !net.canSelect(o)) return;
   st.sel = o || NONE; lastStretch = hasSel() ? { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 } : null; changed("sel"); netCall("sel"); }
 function edited() { // a committed Inspector edit
+  medit.tune();
   if (hasSel() && st.view.lockScale && lastStretch && SC.applyLock(st.sel, lastStretch)) { /* spread W / H / D */ }
   if (hasSel()) lastStretch = { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 };
   if (hasLay() && st.lay.shader && (st.lay.shader.bt !== st.lay.shader.t || st.lay.shader.bs !== st.lay.shader.size)) { try { LIB.rebake(st.lay); } catch (err) { setStatus(String(err.message || err), true); } }   // shader Time / Detail changed: bake again
@@ -170,6 +174,7 @@ function keyHints() {
   if (drag && (drag.kind === "orbit" || drag.kind === "pan")) return [K("Drag", drag.kind === "orbit" ? "orbit" : "pan"), K("Wheel", "zoom")];
   if (g === "paint" && TP) return TP.keys();
   if (sculpt.active) return [K("Drag", "sculpt"), K("Shift", "smooth"), K("Ctrl", "invert"), K("[ ]", "brush size"), K("Alt-drag", "orbit"), K("Esc", "finish")];
+  if (medit.active) return [K("Click", "pick"), K("Shift", "add"), K("1 2 3", "kind"), K("X", "extrude"), K("I", "inset"), K("V", "bevel"), K("C", "cut"), K("Esc", "finish")];
   if (g === "sculpt") return [K("Drag", "sculpt terrain"), K("Alt-drag", "orbit"), K("Right-drag", "pan"), K("W", "back to move")];
   const out = [];
   if (hover === "obj") out.push(K("Drag", g === "move" ? "move" : "select"), K("Shift-drag", "up / down"), K("Double-click", "frame it"));
@@ -218,12 +223,12 @@ const touchUp = (e) => {
 };
 canvas.addEventListener("pointerup", touchUp, true); canvas.addEventListener("pointercancel", touchUp, true);
 canvas.addEventListener("pointerdown", (e) => {
-  if (vp.tc.dragging || vp.overGizmo()) return;
+  if (vp.tc.dragging || vp.overGizmo() || medit.over()) return;
   canvas.setPointerCapture(e.pointerId); canvas.focus();
   const sc = st.scene, hit = vp.pick(e.clientX, e.clientY), base = { x: e.clientX, y: e.clientY, moved: false, cam: Object.assign({}, sc.cam) };
   if (e.button === 2 || e.button === 1 || (e.shiftKey && !(hit && hit.obj.type !== "terrain"))) { drag = Object.assign(base, { kind: "pan" }); return; }
   if (e.altKey) { drag = Object.assign(base, { kind: "orbit" }); return; }
-  if (sculpt.active) { drag = Object.assign(base, { kind: "orbit", clickPick: st.sel }); return; }   // beside the model: look around, keep sculpting
+  if (sculpt.active || medit.active) { drag = Object.assign(base, { kind: "orbit", clickPick: st.sel }); return; }   // beside the model: look around, keep sculpting
   if (st.view.gizmo === "sculpt") {
     const t = terrainUnder(e.clientX, e.clientY);
     if (t) { t.o._undo = t.o.sculpt; drag = Object.assign(base, { kind: "sculpt", o: t.o, ref: ED.heightAt(t.o, t.u, t.v) }); sculptAt(t); return; }
@@ -270,7 +275,11 @@ canvas.addEventListener("pointerleave", () => { vp.setRing(null); hover = "none"
 // ---- sculpting models by hand (sculptlive.js)
 const sculpt = createSculptLive(vp, { state: st.sculpt, status: setStatus, onChange: () => uis.forEach((u) => u.refreshAll()), onLeave: () => leaveSculpt(),
   onFinish: () => { commit(); changed("val"); setStatus("Sculpt finished."); } });
-function leaveSculpt() { if (sculpt.active) { st.view.gizmo = "move"; changed("val"); } }
+// ---- editing models by points, edges and faces, and their modifiers (meshedit.js)
+const medit = createMeshEdit(vp, { state: st.medit, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit: () => commit(), changed: (k) => changed(k), status: setStatus,
+  replaceStep: () => { if (hist.i >= 0) hist.list[hist.i] = snap(); }, onLeave: (quiet) => { st.view.gizmo = "move"; if (quiet) setTimeout(() => changed("val"), 0); else { changed("val"); setStatus("Editing finished. The model stays editable."); } } });
+Object.defineProperty(st, "mod", { get: () => medit.dials() });
+function leaveSculpt() { if (sculpt.active || medit.active) { st.view.gizmo = "move"; changed("val"); } }
 
 function terrainUnder(cx, cy, only) {
   const ray = vp.rayAt(cx, cy); let best = null, bd = Infinity;
@@ -744,7 +753,7 @@ function buildPads(ui) {
 function buildToolbar(ui) {
   const tb = document.getElementById("toolbar");
   tb.appendChild(el("span", { class: "lbl3", text: "TOOL" }));
-  tb.appendChild(ui.segGroup("view.gizmo", [{ v: "move", l: "Move  W" }, { v: "rotate", l: "Rotate  E" }, { v: "scale", l: "Scale  R" }, { v: "sculpt", l: "Sculpt  B" }, { v: "paint", l: "Paint  P" }]));
+  tb.appendChild(ui.segGroup("view.gizmo", [{ v: "move", l: "Move  W" }, { v: "rotate", l: "Rotate  E" }, { v: "scale", l: "Scale  R" }, { v: "sculpt", l: "Sculpt  B" }, { v: "paint", l: "Paint  P" }].concat(WEB ? [] : [{ v: "edit", l: "Edit  M" }])));
   const sel = el("span", { class: "docname" }); ui.bind(() => { sel.textContent = ED.label(hasSel() ? st.sel : null); }); tb.appendChild(sel);
 }
 
@@ -764,6 +773,7 @@ function buildInspector(ui) {
     only(el("div", { class: "row wrap" }, [sliderRow("Spin", "sel.ry", 0, 359, 1, " deg")]), notLight),
     only(el("div", { class: "row wrap" }, [sliderRow("Lean", "sel.rx", -180, 180, 1, " deg"), sliderRow("Roll", "sel.rz", -180, 180, 1, " deg")]), () => notLight() && st.sel.type !== "terrain"),
     only(selectRow("Material", "sel.mat", matOpts, () => { st.sel.refl = null; }), notLight),
+    only(checkRow("Hidden in renders", "sel.hide"), () => notLight() && st.sel.type !== "terrain"),
     only(el("div", { class: "row wrap" }, [btn("Drop to ground", () => { CT.rest(st.scene, st.sel); edited(); }), btn("Frame", () => { CT.frame(st.scene, st.sel); changed("view"); }), btn("Duplicate", () => { select(ED.duplicate(st.scene, st.sel)); commit(); }), btn("Delete", () => { ED.remove(st.scene, st.sel); select(null); commit(); })]), hasSel)
   ]);
   // Scale: overall size, width / height / depth stretch with a proportion lock, real-world size, quick sizes, match
@@ -835,6 +845,7 @@ function buildInspector(ui) {
   ]);
   showIf(shapeCard, is("terrain"));
   const sculptC = sculptCard(ui, { el, btn, live: sculpt, enter: () => { st.view.gizmo = "sculpt"; changed("val"); }, leave: leaveSculpt, selected: () => (hasSel() ? st.sel : null) });
+  const modelC = WEB ? null : modelCard(ui, { el, btn, live: medit, q: st.medit, enter: () => { st.view.gizmo = "edit"; changed("val"); }, leave: () => { leaveSculpt(); setStatus("Editing finished. The model stays editable."); }, selected: () => (hasSel() ? st.sel : null), name: (o) => (o.type === "mesh" ? o.mesh.name : ED.label(o)) + " #" + o.id });
   const swatchBtn = (l, hex, set, t) => { const b = el("button", { class: "btn small wbsw", title: t || hex }, [el("span", { class: "wbdot", style: { backgroundColor: hex } }), el("span", { text: l })]); b.addEventListener("click", () => { set(hex); edited(); }); return b; };
   const lightSel = () => (is("light")() ? st.sel : null);
   const lightCard = card("Light", [
@@ -953,7 +964,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, TP.card, meshCard, shapeCard, sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui)] : [])], { title: "Inspector" });
+  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, TP.card, meshCard, shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui)] : [])], { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
 }
 function buildBar(ui) {
@@ -1002,7 +1013,7 @@ function commands() {
       if (hasLay()) { add("Surfaces", "Delete layer", () => refs.layOps.remove()); add("Surfaces", "Duplicate layer", () => refs.layOps.dup()); add("Surfaces", (st.lay.on ? "Hide" : "Show") + " layer", () => { st.lay.on = !st.lay.on; edited(); }); }
     }
   }
-  [["move", "Move", "W"], ["rotate", "Rotate", "E"], ["scale", "Scale", "R"], ["sculpt", "Sculpt", "B"], ["paint", "Paint", "P"]].forEach(([g, l, k]) => add("Tool", l, () => { st.view.gizmo = g; changed("view"); }, k));
+  [["move", "Move", "W"], ["rotate", "Rotate", "E"], ["scale", "Scale", "R"], ["sculpt", "Sculpt", "B"], ["paint", "Paint", "P"]].concat(WEB ? [] : [["edit", "Edit model", "M"]]).forEach(([g, l, k]) => add("Tool", l, () => { st.view.gizmo = g; changed("view"); }, k));
   CT.VIEWS.forEach(([v, l]) => add("View", l + " view", view(() => CT.camView(sc().cam, v))));
   add("View", "Frame all", view(() => CT.frame(sc())), "A", true); add("View", "Frame selected", view(() => { if (hasSel()) CT.frame(sc(), st.sel); }), "F");
   add("View", "Home view", view(() => { if (homeCam) CT.camSet(sc().cam, homeCam); }), "H");
@@ -1046,7 +1057,7 @@ function onKey(e) {
   const key = String(e.key || ""), k = key.toLowerCase(), big = e.shiftKey ? "big" : st.view.step, sc = st.scene;
   const done = () => { e.preventDefault(); commit(); changed("val"); };
   if (key === "Escape") { if (!document.getElementById("shot").hidden) { document.getElementById("shot").hidden = true; return; } select(null); return; }
-  const g = { w: "move", e: "rotate", r: "scale", b: "sculpt" }[k]; if (g) { st.view.gizmo = g; changed("view"); return; }
+  const g = { w: "move", e: "rotate", r: "scale", b: "sculpt", m: WEB ? "" : "edit" }[k]; if (g) { st.view.gizmo = g; changed("view"); return; }
   if ((key === "Delete" || key === "Backspace") && hasSel()) { ED.remove(sc, st.sel); select(null); commit(); return; }
   if (key === "Tab") { e.preventDefault(); select(CT.cycle(sc, hasSel() ? st.sel : null, e.shiftKey ? -1 : 1)); return; }
   if (k === "f") { if (hasSel()) CT.frame(sc, st.sel); else CT.frame(sc); changed("view"); return; }
@@ -1149,4 +1160,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { sculpt, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { sculpt, medit, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };

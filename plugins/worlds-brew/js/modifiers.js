@@ -31,7 +31,9 @@ function inverse(M) { const d = det(M); if (Math.abs(d) < 1e-18) throw new Error
 function turnMatrix(deg) { const [x, y, z] = deg.map((d) => d * Math.PI / 180), X = [1, 0, 0, 0, 0, Math.cos(x), -Math.sin(x), 0, 0, Math.sin(x), Math.cos(x), 0], Y = [Math.cos(y), 0, Math.sin(y), 0, 0, 1, 0, 0, -Math.sin(y), 0, Math.cos(y), 0], Z = [Math.cos(z), -Math.sin(z), 0, 0, Math.sin(z), Math.cos(z), 0, 0, 0, 0, 1, 0]; return times(Z, times(Y, X)); }
 function transform(m, M) { const r = { name: m.name, v: m.v.map((p) => apply(M, p)), f: m.f, crease: m.crease }; return det(M) < 0 ? PM.flip(r) : r; }
 // a scene object's placement; fit: what toModel() returned for the model it shows
-function objMatrix(o, fit) { const h = fit ? fit.half : 1, c = fit ? fit.c : [0, 0, 0], s = o.s / h; return times([1, 0, 0, o.x, 0, 1, 0, o.y, 0, 0, 1, o.z], times(turnMatrix([0, o.ry || 0, 0]), [s * o.sx, 0, 0, -s * o.sx * c[0], 0, s * o.sy, 0, -s * o.sy * c[1], 0, 0, s * o.sz, -s * o.sz * c[2]])); }
+function objMatrix(o, fit) { const h = fit ? fit.half : 1, c = fit ? fit.c : [0, 0, 0], s = o.s / h, sx = s * (o.sx || 1), sy = s * (o.sy || 1), sz = s * (o.sz || 1);
+  const [X, Y, Z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((d) => PM.turned(o, d)), T = [X[0], Y[0], Z[0], o.x, X[1], Y[1], Z[1], o.y, X[2], Y[2], Z[2], o.z];
+  return times(T, [sx, 0, 0, -sx * c[0], 0, sy, 0, -sy * c[1], 0, 0, sz, -sz * c[2]]); }
 // matrix that brings object b's mesh into object a's own space: the boolean's "at"
 const placeIn = (a, b, fitA, fitB) => times(inverse(objMatrix(a, fitA)), objMatrix(b, fitB));
 

@@ -12,6 +12,7 @@
 // A dab is a ball in space, not a spot on the picture: every picture dot knows its place on the model, so paint runs across the
 // patches' borders with no seam. A layer keeps two pictures: L.img = colour + how much paint, L.pbr = height (red, fine part in
 // alpha; middle = level), roughness (green), metal (blue).
+const { turned } = require("./polymesh.js");
 const SF = require("./surface.js"), M = require("./models.js"), U = require("./unwrap.js"), { createPicker, falloff } = require("./brush.js");
 const TILE = 64, MID = 32768, clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const MODES = ["paint", "erase", "soften", "raise", "lower"];
@@ -210,7 +211,7 @@ function createPainter(o, L) {
 /* The model changed (cut, bevelled, rebuilt): carry the paint over by nearest place. from / to: the object before and after (to is prepared and
    turned the same way). Returns the painted layer for the new model. */
 function carry(from, L, to, size) {
-  const A = space(from), B2 = space(to), N = size || L.img.w, map = mapFor(to.mesh, N), pk = createPicker(A), out = Object.assign({}, L, blank(N, L.name), { rev: 0 }), t4 = [0, 0, 0, 0], a = (to.ry || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), dx = (to.x || 0) - (from.x || 0), dy = (to.y || 0) - (from.y || 0), dz = (to.z || 0) - (from.z || 0), off = [c * dx - s * dz, dy, s * dx + c * dz], v = B2.v, f = B2.f, uv = A.uv, D = out.img.d, E = out.pbr.d;
+  const A = space(from), B2 = space(to), N = size || L.img.w, map = mapFor(to.mesh, N), pk = createPicker(A), out = Object.assign({}, L, blank(N, L.name), { rev: 0 }), t4 = [0, 0, 0, 0], dx = (to.x || 0) - (from.x || 0), dy = (to.y || 0) - (from.y || 0), dz = (to.z || 0) - (from.z || 0), off = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((d) => { const w = turned(to, d); return w[0] * dx + w[1] * dy + w[2] * dz; }), v = B2.v, f = B2.f, uv = A.uv, D = out.img.d, E = out.pbr.d;
   eachDot(to.mesh, map, (q, t, b0, b1, b2) => { const i = f[t * 3] * 3, j = f[t * 3 + 1] * 3, k = f[t * 3 + 2] * 3, h = pk.nearest([v[i] * b0 + v[j] * b1 + v[k] * b2 + off[0], v[i + 1] * b0 + v[j + 1] * b1 + v[k + 1] * b2 + off[1], v[i + 2] * b0 + v[j + 2] * b1 + v[k + 2] * b2 + off[2]]); if (!h) return;
     const w = h.bary, p = h.tri * 6, u = uv[p] * w[0] + uv[p + 2] * w[1] + uv[p + 4] * w[2], y = uv[p + 1] * w[0] + uv[p + 3] * w[1] + uv[p + 5] * w[2]; SF.sample(L.img, u, y, t4); for (let e = 0; e < 4; e++) D[q * 4 + e] = Math.round(t4[e] * 255);
     SF.sample(L.pbr, u, y, t4); const hh = Math.max(0, Math.min(65535, Math.round(t4[0] * 65280 + t4[3] * 255))); E[q * 4] = hh >> 8; E[q * 4 + 1] = Math.round(t4[1] * 255); E[q * 4 + 2] = Math.round(t4[2] * 255); E[q * 4 + 3] = hh & 255; });

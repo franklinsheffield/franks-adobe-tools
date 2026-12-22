@@ -749,6 +749,24 @@ async function uiTests() {
     assert.ok(r.files.includes("a.fbx") && r.files.includes("b.usda"), r.files.join()); assert.ok(/^Exported b\.usda/.test(r.status), r.status); assert.ok(r.names >= 2, "both objects are back in place");
     assert.deepStrictEqual([r.steps, r.more, r.undone], [1, true, true]); assert.deepStrictEqual(r.bad, [null, true]); assert.deepStrictEqual(r.sculpt, [true, false]); assert.deepStrictEqual(r.exr, [0x76, 0x2f, 0x31, 1]); assert.strictEqual(r.ray, null); fs.rmSync(dir, { recursive: true, force: true });
   });
+  await t("app 0.18: model editing: click a face, Extrude and its dial, undo, live cuts that follow the second shape, saving, keyframes, hidden shapes stay out of renders", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, m = w.medit, out = {}, was = w.vp.paused; w.vp.paused = true;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, cam: { yaw: 35, pitch: 22, dist: 9, fov: 40, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("cube", 0, 1, 0, 1, "Gold", { ry: 20 }), S.obj("cylinder", 0.3, 1.2, 0, 0.5, "Chrome", { sy: 4 })] }));
+      let A = w.st.scene.objs[0], B = w.st.scene.objs[1]; w.select(A); w.st.view.gizmo = "edit"; w.changed("val"); w.vp.draw(); out.active = m.active;
+      const ev = (k, x, y) => w.vp.canvas.dispatchEvent(new PointerEvent(k, { pointerId: 1, button: 0, buttons: 1, bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: "mouse" })), p = m.screen([-0.7, 1, 0.7]);
+      ev("pointerdown", p[0], p[1]); ev("pointerup", p[0], p[1]); await new Promise((f) => setTimeout(f, 60)); out.pick = [w.st.sel === A, m.sel.kind, m.sel.list.length, m.mesh.f[m.sel.list[0]].v.every((i) => m.mesh.v[i][1] === 1)];
+      const h = w.hist.i; m.op("extrude"); out.tall = [w.SC.dims(A).h, w.hist.i - h]; w.st.medit.dist = 1; w.changed("drag"); out.dial = w.SC.dims(A).h; w.commit(); w.undo(); w.undo(); out.back = [A.type, w.SC.dims(A).h]; w.redo();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); out.left = [m.active, w.st.view.gizmo];
+      m.addMod("boolean"); await m.engine(); out.cut = [m.errors.length, A.edit.mods[0].with === B.id, B.hide, A.mesh.tris > 60]; let id = A.mesh.id; B.x += 0.1; w.commit(); out.follows = A.mesh.id !== id;
+      w.loadScene(S.fromJSON(S.toJSON(w.st.scene))); [A, B] = w.st.scene.objs; id = A.mesh.id; w.commit(); out.opened = [m.OE.valid(A), A.edit.mods[0].with === B.id, A.mesh.id === id]; B.x -= 0.1; w.commit(); out.alive = A.mesh.id !== id;
+      w.select(A); m.stackOps.apply(); out.applied = [A.edit.mods.length, A.edit.base.f.length > 6]; m.addMod("array"); w.st.mod.count = 4; w.changed("drag"); w.commit(); out.wide = w.SC.dims(A).w / A.sx; m.stackOps.remove();
+      w.st.scene.motion = null; delete w.st.scene.motion; w.mot.key("position"); const y = w.MO.track(w.st.scene.motion, A.id, "y").k[0].v, y0 = A.y; w.st.view.gizmo = "edit"; w.changed("val"); m.setSel("faces", [0]); w.st.medit.dist = 0.4; m.setSel("points", [0]); m.tc.getHelper(); m.setSel("faces", [0]); m.op("extrude"); out.keys = Math.abs((w.MO.track(w.st.scene.motion, A.id, "y").k[0].v - y) - (A.y - y0)) < 1e-6;
+      w.st.view.gizmo = "move"; w.changed("val"); w.mot.show(false); w.vp.paused = was; w.vp.draw(); out.live = w.vp.world.nodes.has(B) && w.vp.world.nodes.get(B).node.material.wireframe === true; return out;
+    });
+    assert.ok(r.active, "the cage opened"); assert.deepStrictEqual(r.pick, [true, "faces", 1, true]); assert.deepStrictEqual(r.tall, [2.4, 1]); assert.strictEqual(r.dial, 3); assert.deepStrictEqual(r.back, ["cube", 2]); assert.deepStrictEqual(r.left, [false, "move"]);
+    assert.deepStrictEqual(r.cut, [0, true, true, true]); assert.ok(r.follows && r.alive, "the cut follows its second shape, also after opening the file"); assert.deepStrictEqual(r.opened, [true, true, true]); assert.deepStrictEqual(r.applied, [0, true]); assert.ok(r.wide > 7, "four copies: " + r.wide); assert.ok(r.keys, "keyframes move with the model's centre"); assert.ok(r.live, "the second shape shows as wires");
+  });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {
     await W(() => { window.__wb.dirty = true; });

@@ -223,14 +223,15 @@ export class World {
     const seen = new Set(); this.pending = []; this.old.splice(0).forEach(disposeMat);
     let lights = 0;
     for (const o of sc.objs) {
+      if (o.hide && !this.live) continue;   // cutting shapes: wires in the view, not in pictures
       seen.add(o);
       let rec = this.nodes.get(o);
       if (!rec) { rec = { node: this.build(o), gk: null, lk: null }; rec.node.userData.obj = o; rec.node.rotation.order = "YXZ"; this.scene.add(rec.node); this.nodes.set(o, rec); }
       const n = rec.node;
       if (o.type !== "light") {   // swap geometry / material in place, so the handles stay attached
-        const hd = o.type === "terrain" ? this.mountain(o) : null, gk = hd ? hd.id + "|" + o.s + "|" + o.h : geoKey(o, sc), lk = lookKey(o);
+        const hd = o.type === "terrain" ? this.mountain(o) : null, gk = hd ? hd.id + "|" + o.s + "|" + o.h : geoKey(o, sc), ghost = !!o.hide, lk = (ghost ? "hide|" : "") + lookKey(o);
         if (gk !== rec.gk) { if (n.userData.ownGeo) n.userData.ownGeo.dispose(); const g = hd ? terrainMesh(o, hd) : o.type === "mesh" ? meshGeo(o) : unitGeo(o.type); if (hd) n.raycast = raycastTerrain(n, hd, o); n.geometry = g; n.userData.ownGeo = o.type === "terrain" ? g : null; rec.gk = gk; }
-        if (lk !== rec.lk || rec.gk0 !== gk) { this.old.push(n.material); /* let go at the next sync: dropping it now would throw away the compiled shader the new one shares */ n.material = material(o); rec.lk = lk; rec.gk0 = gk; }
+        if (lk !== rec.lk || rec.gk0 !== gk) { this.old.push(n.material); /* let go at the next sync: dropping it now would throw away the compiled shader the new one shares */ n.material = ghost ? new THREE.MeshBasicMaterial({ color: 0x5effc8, wireframe: true, transparent: true, opacity: 0.16, depthWrite: false, fog: false }) : material(o); n.castShadow = n.receiveShadow = !ghost; rec.lk = lk; rec.gk0 = gk; }
       }
       const lu = n.material && n.material.userData.wbUpdate;
       n.position.set(o.x, o.y, o.z); n.rotation.set(o.type === "terrain" ? 0 : (o.rx || 0) * D2R, (o.ry || 0) * D2R, o.type === "terrain" ? 0 : (o.rz || 0) * D2R);
@@ -309,7 +310,7 @@ export class Viewport {
   constructor(canvas, hooks) {
     this.canvas = canvas; this.hooks = hooks || {};
     this.renderer = makeRenderer(canvas); this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    this.world = new World();
+    this.world = new World(); this.world.live = true;
     this.camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 2000);
     this.ray = new THREE.Raycaster();
     this.selBox = new THREE.BoxHelper(undefined, 0x5effc8); this.selBox.visible = false; this.selBox.material.depthTest = false; this.selBox.renderOrder = 10; this.world.scene.add(this.selBox);
@@ -329,7 +330,7 @@ export class Viewport {
   sync(data, sel, gizmo) {
     this.data = data; this.sel = sel; this.world.sync(data, this.renderer); this.sharpen();
     const rec = sel ? this.world.nodes.get(sel) : null;
-    if (rec && gizmo !== "sculpt" && !(sel.type === "light" && gizmo === "scale")) {
+    if (rec && gizmo !== "sculpt" && gizmo !== "edit" && !(sel.type === "light" && gizmo === "scale")) {
       if (this.tc.object !== rec.node) this.tc.attach(rec.node);
       this.tc.setMode(gizmo === "rotate" ? "rotate" : gizmo === "scale" ? "scale" : "translate");
       const flat = gizmo === "rotate" && (sel.type === "terrain" || sel.type === "light"); this.tc.showX = this.tc.showZ = !flat; this.tc.showY = true;

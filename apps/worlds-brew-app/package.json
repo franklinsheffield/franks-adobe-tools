@@ -30,6 +30,7 @@
     "electron-builder": "26.0.12",
     "esbuild": "^0.25.10",
     "fflate": "^0.8.2",
+    "manifold-3d": "4.0.0",
     "mediabunny": "1.66.8",
     "path-browserify": "^1.0.1",
     "three-gpu-pathtracer": "0.0.24",

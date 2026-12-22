@@ -48,7 +48,7 @@ html, body { height: 100%; overflow: hidden; user-select: none; }
 .axisgizmo text { font: 700 9px var(--ui, sans-serif); fill: #000; pointer-events: none; }
 .axisgizmo .agaxis:hover circle { stroke: #fff; stroke-width: 2; }
 #dropmark { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid var(--glow); border-radius: 50%; pointer-events: none; display: none; }
-#pad { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 8px; border-top: 1px solid var(--soft); max-height: 40vh; overflow-y: auto; }
+#pad { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 8px; border-top: 1px solid var(--soft); max-height: 27vh; overflow-y: auto; }
 #bar { grid-area: bar; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--soft); }
 #bar .status { flex: 0 1 260px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* live key hints */

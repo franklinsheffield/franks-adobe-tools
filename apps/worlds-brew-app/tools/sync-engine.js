@@ -11,6 +11,7 @@ const KIT = ["ui.js", "console.js", "png.js", "layout.js", "panel.css", "control
 const SRC = [[path.join(REPO, "plugins/worlds-brew/js"), null, OUT], [path.join(REPO, "shared"), KIT, path.join(OUT, "kit")]];
 function files() {
   const list = [[path.join(APP, "node_modules/three/examples/jsm/controls/TransformControls.js"), path.join(APP, "renderer/vendor/TransformControls.js")],   // packaged apps leave out node_modules/*/examples
+    [path.join(APP, "node_modules/manifold-3d/manifold.js"), path.join(APP, "renderer/vendor/manifold.js")], [path.join(APP, "node_modules/manifold-3d/manifold.wasm"), path.join(APP, "renderer/vendor/manifold.wasm")], [path.join(APP, "node_modules/manifold-3d/LICENSE"), path.join(APP, "renderer/vendor/manifold.LICENSE")],   // Cut / join (Apache 2.0)
     [path.join(APP, "node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"), path.join(APP, "renderer/vendor/meshopt_decoder.module.js")]];   // 3D library models (meshopt-compressed)
   for (const [dir, only, to] of SRC) for (const f of fs.readdirSync(dir)) if ((!only || only.includes(f)) && /\.(js|css)$/.test(f)) list.push([path.join(dir, f), path.join(to, f)]);
   return list;

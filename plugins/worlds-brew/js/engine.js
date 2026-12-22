@@ -37,7 +37,7 @@ function compile(scene) {
   // point lights: objects of type "light"
   const LT = scene.objs.filter((o) => o.type === "light").map((o) => { const c = hexRGB(o.col, [1, 0.9, 0.7]), k = (o.pow == null ? 100 : o.pow) / 100 * 1.6;
     return { x: o.x, y: o.y, z: o.z, r: c[0] * k, g: c[1] * k, b: c[2] * k, R: Math.max(0.3, o.range || 6), sh: o.shadow !== false, glow: o.glow !== false, s: Math.max(0.05, o.s || 0.25), o: o.kind && o.kind !== "Bulb" ? o : null }; });
-  const O = scene.objs.filter((o) => o.type !== "light").map((o) => {
+  const O = scene.objs.filter((o) => o.type !== "light" && !o.hide).map((o) => {
     const m = matOf(o), ry = o.ry * Math.PI / 180;
     let col = m.col;
     if (o.hue && o.mat !== "Custom") { const h = o.hue / 360 * 6, s = 0.7, v = Math.max(...m.col); const c = v * s, x = c * (1 - Math.abs(h % 2 - 1)), mm = v - c;

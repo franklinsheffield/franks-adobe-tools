@@ -208,10 +208,15 @@ function toModel(m, opt) {
   return { model: finishMesh(m.name, P, I, colour ? TC : null, tex ? UV : null), fit: { c: [0, 1, 2].map((k) => (mn[k] + mx[k]) / 2), half: Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 || 1 } };
 }
 const NOFIT = { c: [0, 0, 0], half: 1 };
+// a direction in an object's own space, turned the way the object is (the scene's order: front/back roll, lean, then heading)
+function turned(o, d) {
+  const r = (k) => (o[k] || 0) * Math.PI / 180, z = r("rz"), x = r("rx"), y = r("ry"), a = d[0] * Math.cos(z) - d[1] * Math.sin(z), b = d[0] * Math.sin(z) + d[1] * Math.cos(z);
+  const e = b * Math.cos(x) - d[2] * Math.sin(x), f = b * Math.sin(x) + d[2] * Math.cos(x); return [a * Math.cos(y) + f * Math.sin(y), e, f * Math.cos(y) - a * Math.sin(y)];
+}
 // new x, y, z, s for a scene object so that an edited model stays where it was (before: the fit of the model it shows now)
 function place(o, fit, before) {
-  const b = before || NOFIT, s0 = o.s / b.half, a = (o.ry || 0) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), d = sub(fit.c, b.c), x = d[0] * s0 * o.sx, y = d[1] * s0 * o.sy, z = d[2] * s0 * o.sz;
-  return { x: o.x + c * x + sn * z, y: o.y + y, z: o.z - sn * x + c * z, s: s0 * fit.half };
+  const b = before || NOFIT, s0 = o.s / b.half, d = sub(fit.c, b.c), t = turned(o, [d[0] * s0 * (o.sx || 1), d[1] * s0 * (o.sy || 1), d[2] * s0 * (o.sz || 1)]);
+  return { x: o.x + t[0], y: o.y + t[1], z: o.z + t[2], s: s0 * fit.half };
 }
 const pack = (m) => JSON.stringify({ name: m.name, v: m.v, f: m.f.map((f) => (f.c || f.uv ? [f.v, f.c || 0, f.uv || 0] : [f.v])), crease: m.crease });
 function unpack(s) { const j = typeof s === "string" ? JSON.parse(s) : s; return { name: j.name, v: j.v, f: j.f.map((f) => ({ v: f[0], c: f[1] || null, uv: f[2] || null })), crease: j.crease || {} }; }
@@ -435,4 +440,4 @@ function splitOnce(m, smooth, only) {
 }
 
 module.exports = { make, clone, box, grid, cylinder, sphere, topology, edges, check, volume, bounds, faceNormal, faceNormals, faceCentre, uvField, triangulate, tidy, weld, flip, joinQuads, joinGroups,
-  fromModel, toModel, place, pack, unpack, sharpEdges, edgeLoop, movePoints, deleteFaces, setCrease, extrude, inset, bevel, loopCut, subdivide, ekey };
+  fromModel, toModel, place, turned, pack, unpack, sharpEdges, edgeLoop, movePoints, deleteFaces, setCrease, extrude, inset, bevel, loopCut, subdivide, ekey };
