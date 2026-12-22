@@ -37,6 +37,7 @@ function readLayers(list, frames, at) {
     const a = Math.min(frames - 1, f(l.in)), o = { fx: l.fx, in: a, out: Math.max(a + 1, f(l.out)), params: fit(fx.defaults, l.params), seed: num(l.seed) ? l.seed : out.length + 1 };
     if (Array.isArray(l.keys)) { const seen = new Map(); for (const k of l.keys) if (Array.isArray(k) && num(k[0]) && num(k[1])) seen.set(f(k[0]), Math.max(0, Math.min(1, k[1]))); o.keys = [...seen].sort((x, y) => x[0] - y[0]); }
     if (num(l.keyValue)) o.keyValue = l.keyValue;
+    if (Mosh.FOLLOW[l.follow]) o.follow = l.follow;
     if (l.mask) o.mask = readMask(l.mask);
     out.push(o);
   }

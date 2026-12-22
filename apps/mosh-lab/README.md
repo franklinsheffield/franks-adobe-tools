@@ -44,6 +44,19 @@ Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/
 ## Third-party
 
 Mediabunny (MPL-2.0, unmodified, video demux/decode/encode/mux through WebCodecs) and gifenc (MIT).
+Song splitter: ONNX Runtime Web (MIT, shipped) and HT-Demucs v4 by Meta (MIT) as an ONNX file by StemSplitio (MIT, downloaded on
+first use from huggingface.co/StemSplitio/htdemucs-onnx).
+
+## New in 2.2: follow one part of the song
+
+- Each layer has **Listen to**: Whole sound, Drums, Bass, Vocals or Other instruments. **Follow the beat** then writes the
+  layer's keys from that part. Drums and Whole sound jump on hits (`Mosh.beatKeys`); the others follow loudness (`Mosh.levelKeys`).
+- The first time, the app asks to download the song splitter (166 MB, once, SHA-256 checked). After that it works offline and
+  the song never leaves the computer. It needs about 2 GB of free memory while it runs. Cancel split stops it at once.
+- Splits are remembered per clip in the app's data folder (`song-splitter/clips`). The keys are saved in projects and looks.
+- How: `src/stems.js` (pieces, loudness, download), `src/stem-worker.js` (own process), `src/stems-main.js` (IPC and the
+  question), `Video.stereoMix`. Only the loudness of each part per frame is kept, not the separated sound.
+- Headless check: `ML_STEMS=drums,bass,vocals,other` with `ML_VIDEO` makes one layer per part (downloads without asking).
 
 ## New in 2.1
 

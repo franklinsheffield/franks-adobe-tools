@@ -141,4 +141,26 @@ async function exportFrames(bytes, o) {
   return { pngs, frames: i, w: size.w, h: size.h, fps };
 }
 
-module.exports = { probe, proxy, swapSource, audioLevels, exportVideo, exportFrames, fitSize, MB };
+// The clip's sound as raw stereo at `rate`, left/right interleaved, starting at the first video frame (for the song splitter).
+async function stereoMix(bytes, info, rate) {
+  const at = await open(bytes).getPrimaryAudioTrack();
+  if (!at) throw new Error("this clip has no sound");
+  if (!(await at.canDecode())) throw new Error("this computer can't decode the clip's sound");
+  let L = null, R = null, from = 0;
+  for await (const smp of new MB.AudioSampleSink(at).samples()) {
+    const n = smp.numberOfFrames, ch = smp.numberOfChannels, plane = (i) => { const b = new Float32Array(n); smp.copyTo(b, { planeIndex: i, format: "f32-planar" }); return b; };
+    if (!L) { from = smp.sampleRate; const len = Math.ceil(info.frames / info.fps * from); L = new Float32Array(len); R = new Float32Array(len); }
+    const p0 = Math.round((smp.timestamp - info.start) * from), a = plane(0), b = ch > 1 ? plane(1) : a, c = ch > 4 ? plane(2) : null;   // surround: voices sit in the centre channel
+    for (let i = Math.max(0, -p0); i < n && p0 + i < L.length; i++) { const m = c ? c[i] * 0.7 : 0; L[p0 + i] = a[i] + m; R[p0 + i] = b[i] + m; }
+    smp.close();
+  }
+  if (!L) throw new Error("this clip has no sound");
+  if (from !== rate) {
+    const ctx = new OfflineAudioContext(2, Math.ceil(L.length * rate / from), rate), buf = ctx.createBuffer(2, L.length, from), src = ctx.createBufferSource();
+    buf.copyToChannel(L, 0); buf.copyToChannel(R, 1); src.buffer = buf; src.connect(ctx.destination); src.start();
+    const o = await ctx.startRendering(); L = o.getChannelData(0); R = o.getChannelData(1);
+  }
+  const mix = new Float32Array(L.length * 2); for (let i = 0; i < L.length; i++) { mix[2 * i] = L[i]; mix[2 * i + 1] = R[i]; }
+  return mix;
+}
+module.exports = { probe, proxy, swapSource, audioLevels, stereoMix, exportVideo, exportFrames, fitSize, MB };
