@@ -11,10 +11,10 @@ function make(set, id, wasm) {
   k.parts.forEach((p, i) => { const c = P.check(p.mesh); if (c.open || c.bad || !(c.volume > 0)) problems.push("part " + i + " (" + p.slot + ") is not a closed solid: " + JSON.stringify(c)); const b = P.bounds(p.mesh); mn = mn.map((x, j) => Math.min(x, b.mn[j])); mx = mx.map((x, j) => Math.max(x, b.mx[j])); tris += p.mesh.f.reduce((s, f) => s + f.v.length - 2, 0); });
   if (tris > MAX_TRIS) problems.push(tris + " triangles, the limit is " + MAX_TRIS); const move = [1, 0, 0, -(mn[0] + mx[0]) / 2, 0, 1, 0, -mn[1], 0, 0, 1, -(mn[2] + mx[2]) / 2];   // centred, standing on the floor
   k.parts.forEach((p) => { p.mesh = X.transform(p.mesh, move); });
-  return { id, industry: set.industry, name: a.name, vibes: a.vibes, tags: a.tags, parts: k.parts, look: a.look || {}, size: mx.map((x, j) => +(x - mn[j]).toFixed(4)), tris, problems };
+  return { id, industry: set.industry, name: a.name, vibes: a.vibes, tags: a.tags, parts: k.parts, look: a.look || {}, inVibe: a.inVibe || {}, size: mx.map((x, j) => +(x - mn[j]).toFixed(4)), tris, problems };
 }
-// the finishes an asset wears: the natural look takes the recipe's own colours, a vibe replaces them all
-const finishes = (asset, look) => (look === "natural" ? Object.assign({}, LOOKS.natural, asset.look) : LOOKS[look]);
+// the finishes an asset wears: the natural look takes the recipe's own colours, a vibe replaces them, except where the recipe says otherwise (inVibe)
+const finishes = (asset, look) => (look === "natural" ? Object.assign({}, LOOKS.natural, asset.look) : Object.assign({}, LOOKS[look], asset.inVibe[look]));
 
 async function main(out, opt) {
   const wasm = await loadWasm(), list = [], bad = [];

@@ -4,7 +4,8 @@ const { P, fillet, rect, ring, curve, skin, lathe, slab, rbox, cyl, ball, donut,
 module.exports = {
   industry: "dental",
   assets: {
-    "tooth": { name: "Molar", vibes: ["ethereal", "kawaii"], tags: ["tooth", "molar", "teeth", "smile", "whitening", "clinic"],
+    // a dark tooth looks decayed, so it stays pale in the vibes with a dark main colour
+    "tooth": { name: "Molar", inVibe: { "art-deco": { body: { col: "#FBF3DF", rough: 0.12, coat: 1 } }, maximalist: { body: { col: "#FFF8E7", rough: 0.14, coat: 1 } } }, vibes: ["ethereal", "kawaii"], tags: ["tooth", "molar", "teeth", "smile", "whitening", "clinic"],
       build(k) {
         let m = P.box(0.8, 0.62, 0.72); 
         m = P.subdivide(m, { levels: 1, smooth: false }).mesh; m = P.subdivide(m, { levels: 1, smooth: false }).mesh;
