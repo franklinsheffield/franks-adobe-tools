@@ -19,6 +19,7 @@ const T = {
   "shelf.source": "Where to add things from: built-in shapes and models, the free 3D library, your own library, or a ready-made scene.",
   "shelf.tool": "Tools that change the selected object in the view.",
   "shelf.text": "Adds 3D letters, or turns an SVG logo into a 3D object.",
+  "shelf.picture": "Turns a drawing, a logo or a photo into a 3D object: crisp bevelled shapes, or a sculpted surface.",
   "shelf.shape": "Adds a plain shape in front of the camera, ready to edit or sculpt.",
   "shelf.finish": "Gives the selected object this finish. Fine-tune it in the Material card on the right.",
   "shelf.layer": "Adds these surface layers to the selected object. Change them in the Surfaces card on the right.",

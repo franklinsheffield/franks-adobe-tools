@@ -1216,6 +1216,7 @@ if (!WEB) {
     shelves: [   // ready-made things per step: each button runs the Find command of that group
       { step: "Build", name: "Tools", help: "shelf.tool", group: "Tool", list: [["Edit model", "Edit model"], "Sculpt"] },
       { step: "Build", name: "Text and logos", help: "shelf.text", group: "Add", list: ["3D text", ["Logo (SVG)", "Logo from an SVG file..."]] },
+      { step: "Build", name: "Pictures to 3D", help: "shelf.picture", group: "Add", list: [["Hard lines...", "Picture to 3D, hard lines..."], ["Shaded depth...", "Picture to 3D, shaded depth..."]] },
       { step: "Build", name: "Shapes", help: "shelf.shape", group: "Add shape", list: SHAPES.map(([, l]) => l).filter((l) => l !== "Light") },
       { step: "Surface", name: "Finishes", help: "shelf.finish", group: "Finish", list: Object.keys(S.FINISHES), replaces: true },
       { step: "Surface", name: "Layer looks", help: "shelf.layer", group: "Surfaces", list: SF.presetNames().map((n) => [n, "Add preset: " + n]) },

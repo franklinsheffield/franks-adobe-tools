@@ -10,6 +10,7 @@
 // Corners are found first and stay sharp; the parts between them become smooth curves.
 const STYLES = ["Auto", "Colours", "Ink lines", "Cut-out"], BACKS = ["Auto", "Everywhere", "Keep"], ORDERS = ["Size", "Light on top", "Dark on top"];
 const DEFAULTS = { style: "Auto", colours: 6, detail: "Normal", specks: 0.15, corners: 50, smooth: 0.4, ink: 0, back: "Auto", order: "Size" };
+const GRAINY = 0.012;   // see grain()
 const SIDE = { Draft: 360, Normal: 720, High: 1200 };
 const MOST = { Draft: 1200, Normal: 3500, High: 8000 };   // curves in the whole drawing; more than this would take minutes to bevel
 const num = (v, d, lo, hi) => { v = typeof v === "number" && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); };
@@ -51,14 +52,76 @@ function background(im, lab, mode) {
   // the most common colour along the border has to cover most of it
   const rim = []; for (let x = 0; x < w; x++) rim.push(x, (h - 1) * w + x); for (let y = 1; y < h - 1; y++) rim.push(y * w, y * w + w - 1);
   let best = -1, most = 0; for (let k = 0; k < rim.length; k += Math.max(1, rim.length >> 5)) { let c = 0; for (const i of rim) if (dist(lab, rim[k] * 3, lab, i * 3) < 0.05) c++; if (c > most) { most = c; best = rim[k]; } }
-  mask.fill(0); if (best < 0 || most < rim.length * 0.6) return { mask, kind: null };
+  mask.fill(0); if (best < 0 || most < rim.length * 0.6) { const b = backdrop(im, lab, mode === "Everywhere"); return b ? { mask: b, kind: "plain" } : { mask, kind: null }; }
   const mean = [0, 0, 0]; let c = 0; for (const i of rim) if (dist(lab, best * 3, lab, i * 3) < 0.05) { for (let q = 0; q < 3; q++) mean[q] += lab[i * 3 + q]; c++; } for (let q = 0; q < 3; q++) mean[q] /= c;
   const like = (i) => dist(lab, i * 3, mean, 0) < 0.07; let gone = 0;
   if (mode === "Everywhere") { for (let i = 0; i < n; i++) if (like(i)) { mask[i] = 1; gone++; } }
   else { const st = []; for (const i of rim) if (!mask[i] && like(i)) { mask[i] = 1; st.push(i); } while (st.length) { const i = st.pop(), x = i % w; gone++; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && !mask[j] && like(j)) { mask[j] = 1; st.push(j); } } }
   if (gone > n * 0.995) { mask.fill(0); return { mask, kind: null }; }
+  if (most < rim.length * 0.97) { const b = backdrop(im, lab, mode === "Everywhere"); if (b && b.reduce((q, v) => q + v, 0) > gone * 1.02) return { mask: b, kind: "plain" }; }   // one colour covers only part of the edge
   return { mask, kind: "plain" };
 }
+
+/* ---------- grain and uneven backgrounds ---------- */
+// How grainy the picture is: the middle value of how far a pixel's lightness is from the 3 x 3 around it. Clean art is about 0, film grain 0.02 and more
+function grain(lab, w, h) {
+  const H = new Uint32Array(1000); let all = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = (y * w + x) * 3, r = w * 3, m = (lab[i - r - 3] + lab[i - r] + lab[i - r + 3] + lab[i - 3] + lab[i + 3] + lab[i + r - 3] + lab[i + r] + lab[i + r + 3]) / 8; H[Math.min(999, Math.floor(Math.abs(lab[i] - m) * 2000))]++; all++; }
+  let c = 0, k = 0; while (k < 999 && (c += H[k]) < all / 2) k++; return k / 2000;
+}
+// Takes the grain out and keeps the edges (Zhang et al. 2014, rolling guidance filter, written from the formulas): blur away everything as small
+// as a grain, then let that picture decide which neighbours are averaged; each round the edges come back sharper
+function degrain(im, g) {
+  const { w, h, p } = im, n = w * h, R = 4, out = new Float32Array(n * 4), range = 1 / (2 * Math.pow(Math.max(0.05, Math.min(0.1, g * 2)), 2)), G = new Float32Array(n * 4), t = new Float32Array(n * 4), near = [];
+  for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) if (u * u + v * v <= R * R + 1) near.push([u, v, Math.exp(-(u * u + v * v) / 9)]);
+  const K = [-2, -1, 0, 1, 2].map((q) => Math.exp(-q * q / 2.6)), sum = K.reduce((a, b) => a + b, 0), run = (A, B, a, m, sa, sb) => { for (let j = 0; j < m; j++) for (let i = 0; i < a; i++) for (let c = 0; c < 4; c++) { let s = 0; for (let q = -2; q < 3; q++) s += A[(j * sb + Math.max(0, Math.min(a - 1, i + q)) * sa) * 4 + c] * K[q + 2]; B[(j * sb + i * sa) * 4 + c] = s / sum; } };
+  run(p, t, w, h, 1, w); run(t, G, h, w, w, 1);
+  const DU = Int32Array.from(near, (q) => q[0]), DV = Int32Array.from(near, (q) => q[1]), DW = Float32Array.from(near, (q) => q[2]), D = near.length, FALL = Float32Array.from({ length: 1025 }, (_, i) => Math.exp(-i / 128)), step = range * 128;
+  for (let round = 0; round < 3; round++) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, r = G[i], g1 = G[i + 1], b1 = G[i + 2], a1 = G[i + 3]; let a = 0, b = 0, c = 0, d = 0, k = 0;
+      for (let q = 0; q < D; q++) { const X = x + DU[q], Y = y + DV[q]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = (Y * w + X) * 4, e0 = r - G[j], e1 = g1 - G[j + 1], e2 = b1 - G[j + 2], e3 = a1 - G[j + 3], e = (e0 * e0 + e1 * e1 + e2 * e2 + e3 * e3) * step; if (e > 1024) continue; const z = DW[q] * FALL[e | 0]; a += p[j] * z; b += p[j + 1] * z; c += p[j + 2] * z; d += p[j + 3] * z; k += z; }
+      out[i] = a / k; out[i + 1] = b / k; out[i + 2] = c / k; out[i + 3] = d / k;
+    }
+    G.set(out);
+  }
+  return { w, h, p: out };
+}
+// A background that changes slowly, such as a soft glow or a dark corner: it is followed inwards from the edge, each step compared with
+// the background colour close by. -> 1 where it is background, or null if the edge of the picture isn't one smooth background
+function backdrop(im, lab, everywhere) {
+  const { w, h, p } = im, n = w * h, s = Math.max(1, Math.max(w, h) / 240), W = Math.max(8, Math.round(w / s)), H = Math.max(8, Math.round(h / s)), N = W * H, q = new Float32Array(N * 3), cnt = new Float32Array(N), cell = (x, y) => Math.min(H - 1, Math.floor(y * H / h)) * W + Math.min(W - 1, Math.floor(x * W / w));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = cell(x, y), i = (y * w + x) * 3; for (let c = 0; c < 3; c++) q[j * 3 + c] += lab[i + c]; cnt[j]++; } for (let j = 0; j < N; j++) for (let c = 0; c < 3; c++) q[j * 3 + c] /= cnt[j] || 1;
+  const ring = []; for (let x = 0; x < W; x++) ring.push(x); for (let y = 1; y < H; y++) ring.push(y * W + W - 1); for (let x = W - 2; x >= 0; x--) ring.push((H - 1) * W + x); for (let y = H - 2; y > 0; y--) ring.push(y * W);
+  const on = new Uint8Array(N), m = ring.length, span = Math.round(m / 24); let held = 0;
+  ring.forEach((i, k) => { const mid = [0, 1, 2].map((c) => { const v = []; for (let d = -span; d <= span; d += 2) v.push(q[ring[(k + d + m) % m] * 3 + c]); return v.sort((a, b) => a - b)[v.length >> 1]; }); if (dist(q, i * 3, mid, 0) < 0.07) { on[i] = 1; held++; } });
+  if (held < m * 0.85) return null;
+  const field = (r) => { const k = Float32Array.from(on), F = [0, 1, 2].map((c) => { const a = new Float32Array(N); for (let i = 0; i < N; i++) if (on[i]) a[i] = q[i * 3 + c]; return boxBlur(a, W, H, r); }); boxBlur(k, W, H, r); return { k, F }; };
+  for (let it = 0; it < Math.max(W, H) * 2; it++) { const { k, F } = field(3), more = []; for (let i = 0; i < N; i++) { if (on[i] || k[i] < 0.02) continue; const x = i % W; if (!((x && on[i - 1]) || (x < W - 1 && on[i + 1]) || on[i - W] || on[i + W])) continue; if (Math.hypot(q[i * 3] - F[0][i] / k[i], q[i * 3 + 1] - F[1][i] / k[i], q[i * 3 + 2] - F[2][i] / k[i]) < 0.045) more.push(i); } if (!more.length) break; for (const i of more) on[i] = 1; }
+  // the background colour everywhere, carried on behind the subject
+  const B = new Float32Array(N * 3), have = new Uint8Array(N); for (let r = 3; ; r *= 2) { const { k, F } = field(r); let open = 0; for (let i = 0; i < N; i++) { if (have[i]) continue; if (k[i] > 0.02) { have[i] = 1; for (let c = 0; c < 3; c++) B[i * 3 + c] = F[c][i] / k[i]; } else open++; } if (!open || r > Math.max(W, H)) break; }
+  const d = new Float32Array(n), bins = new Uint32Array(500); let c0 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, fx = Math.max(0, Math.min(W - 1.001, (x + 0.5) * W / w - 0.5)), fy = Math.max(0, Math.min(H - 1.001, (y + 0.5) * H / h - 0.5)), X = Math.floor(fx), Y = Math.floor(fy), a = fx - X, b = fy - Y, j = (Y * W + X) * 3; let e = 0;
+    for (let c = 0; c < 3; c++) { const v = (B[j + c] * (1 - a) + B[j + 3 + c] * a) * (1 - b) + (B[j + W * 3 + c] * (1 - a) + B[j + W * 3 + 3 + c] * a) * b; e += (lab[i * 3 + c] - v) ** 2; } d[i] = Math.sqrt(e); if (on[cell(x, y)]) { bins[Math.min(499, Math.floor(d[i] * 1000))]++; c0++; }
+  }
+  let c = 0, mid = 0; while (mid < 499 && (c += bins[mid]) < c0 / 2) mid++; const T = Math.max(0.05, Math.min(0.12, mid / 1000 * 4));   // what is left of the grain must stay background
+  const mask = new Uint8Array(n), st = []; const start = (i) => { if (!mask[i] && d[i] < T) { mask[i] = 1; st.push(i); } }; for (let x = 0; x < w; x++) { start(x); start((h - 1) * w + x); } for (let y = 0; y < h; y++) { start(y * w); start(y * w + w - 1); }
+  if (everywhere) for (let i = 0; i < n; i++) start(i);
+  let gone = 0; while (st.length) { const i = st.pop(), x = i % w; gone++; if (x) start(i - 1); if (x < w - 1) start(i + 1); if (i >= w) start(i - w); if (i < n - w) start(i + w); }
+  if (gone < n * 0.1 || gone > n * 0.995) return null; return mask;
+}
+// Loose dots around the subject, such as stars, dust and leftover grain, join the background; `least` in pixels
+function dots(mask, w, h, least) {
+  const n = w * h, id = new Uint8Array(n); for (let s = 0; s < n; s++) { if (mask[s] || id[s]) continue; const at = [s]; id[s] = 1; for (let k = 0; k < at.length; k++) { const i = at[k], x = i % w; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const X = x + u, j = i + v * w + u; if (X >= 0 && X < w && j >= 0 && j < n && !mask[j] && !id[j]) { id[j] = 1; at.push(j); } } } if (at.length < least) for (const i of at) mask[i] = 1; }
+  return mask;
+}
+
+// the picture at a working size, without its grain
+function picture(img, side) { let im = resize(img, side), lab = labs(im); const g = grain(lab, im.w, im.h); if (g > GRAINY) { im = degrain(im, g); lab = labs(im); } return { im, lab, grain: g }; }
+
+// a working picture back as an ordinary one
+function bytes(im) { const { w, h, p } = im, d = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h * 4; i += 4) { const a = Math.max(1e-3, p[i + 3]); d[i] = p[i] / a * 255; d[i + 1] = p[i + 1] / a * 255; d[i + 2] = p[i + 2] / a * 255; d[i + 3] = p[i + 3] * 255; } return { w, h, d }; }
 
 /* ---------- areas of one colour ---------- */
 // how much each pixel differs from its neighbours; edge pixels are blends and must not become colours of their own
@@ -88,12 +151,12 @@ function defringe(M, p, K, w, h) {
   }
   return out;
 }
-// areas smaller than `least` pixels join the neighbour they touch most
-function despeckle(L, w, h, least) { if (least > 1) for (let k = 0; k < 8 && join(L, w, h, least); k++); return L; }
-function join(L, w, h, least) {
+// areas smaller than `least` pixels join the neighbour they touch most; with keep, a colour never joins the open space (-1)
+function despeckle(L, w, h, least, keep) { if (least > 1) for (let k = 0; k < 8 && join(L, w, h, least, keep); k++); return L; }
+function join(L, w, h, least, keep) {
   const n = w * h, id = new Int32Array(n).fill(-1), st = []; let c = 0;
   const todo = []; for (let s = 0; s < n; s++) { if (id[s] >= 0) continue; const l = L[s], at = []; id[s] = c; st.push(s); while (st.length) { const i = st.pop(), x = i % w; if (at.length <= least) at.push(i); for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && id[j] < 0 && L[j] === l) { id[j] = c; st.push(j); } } if (at.length < least) todo.push(at); c++; }
-  todo.sort((a, b) => a.length - b.length); for (const at of todo) { const l = L[at[0]], t = new Map(); for (const i of at) { const x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && L[j] !== l) t.set(L[j], (t.get(L[j]) || 0) + 1); } let m = l, top = 0; for (const [k, v] of t) if (v > top) { top = v; m = k; } for (const i of at) L[i] = m; }
+  todo.sort((a, b) => a.length - b.length); for (const at of todo) { const l = L[at[0]], t = new Map(); for (const i of at) { const x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && L[j] !== l) t.set(L[j], (t.get(L[j]) || 0) + 1); if (keep) for (const j of [x && i - w - 1, x < w - 1 && i - w + 1, x && i + w - 1, x < w - 1 && i + w + 1]) if (j > 0 && j < n && L[j] !== l) t.set(L[j], (t.get(L[j]) || 0) + 0.1); } let m = l, top = 0; for (const [k, v] of t) if (v > top && !(keep && k < 0)) { top = v; m = k; } for (const i of at) L[i] = m; }
   return todo.length;
 }
 // every pixel takes the most common label around it
@@ -198,7 +261,7 @@ const hex = (c) => "#" + c.map((v) => Math.max(0, Math.min(255, Math.round(v * 2
 function guess(im, lab, bg) { let grey = 0, dark = 0, light = 0, n = 0; for (let i = 0; i < bg.length; i++) { if (im.p[i * 4 + 3] < 0.5) continue; n++; if (Math.hypot(lab[i * 3 + 1], lab[i * 3 + 2]) < 0.035) grey++; if (lab[i * 3] < 0.5) dark++; else if (lab[i * 3] > 0.7) light++; } return n && grey > n * 0.97 && dark + light > n * 0.85 && dark < n * 0.4 && light > n * 0.4 ? "Ink lines" : "Colours"; }
 // -> { svg, style, colours: ["#rrggbb"], w, h, notes }
 function trace(img, s) {
-  const o = settings(s), im = resize(img, SIDE[o.detail]), { w, h, p } = im, n = w * h, lab = labs(im), bg = background(im, lab, o.back), notes = [], style = o.style === "Auto" ? guess(im, lab, bg.mask) : o.style;
+  const o = settings(s), { im, lab } = picture(img, SIDE[o.detail]), { w, h, p } = im, n = w * h, bg = background(im, lab, o.back), notes = [], style = o.style === "Auto" ? guess(im, lab, bg.mask) : o.style;
   let L = new Int16Array(n), C = [], val = null, cut = 0.5;
   // the mean colour of each area, away from its edges (premultiplied, with how solid it is); the last one is the open space
   const means = (L) => { const K = C.length, mean = Array.from({ length: K + 1 }, () => [0, 0, 0, 0, 0]);
@@ -209,8 +272,11 @@ function trace(img, s) {
   else { C = palette(lab, edges(lab, w, h), bg.mask, o.colours); if (!C.length) throw new Error("This picture is empty."); for (let i = 0; i < n; i++) { if (bg.mask[i]) { L[i] = -1; continue; } let m = 0, md = Infinity; for (let j = 0; j < C.length; j++) { const q = dist(lab, i * 3, C[j], 0); if (q < md) { md = q; m = j; } } L[i] = m; }
     const m = means(L), M = L.map((v) => (v < 0 ? C.length : v)); L = defringe(M, p, m, w, h).map((v) => (v === C.length ? -1 : v)); }
   let K, mean, area, paths, specks = Math.max(1, Math.round(n * o.specks / 1000)), tol = o.smooth, calm = false;
+  const alone = bg.kind && style !== "Ink lines" && style !== "Cut-out";
   for (let round = 0; ; round++) {
-    L = despeckle(L, w, h, specks); K = C.length; mean = means(L); area = new Float64Array(K + 1); for (let i = 0; i < n; i++) area[L[i] < 0 ? K : L[i]]++;
+    // with the background gone, loose dots go whole and the rest of the subject only joins the subject, so thin strings stay
+    if (alone) { const m = dots(Uint8Array.from(L, (v) => (v < 0 ? 1 : 0)), w, h, specks > 1 ? Math.max(specks, n * 0.0003) : 1); for (let i = 0; i < n; i++) if (m[i]) L[i] = -1; }
+    L = despeckle(L, w, h, specks, alone); K = C.length; mean = means(L); area = new Float64Array(K + 1); for (let i = 0; i < n; i++) area[L[i] < 0 ? K : L[i]]++;
     // how much of pixel i belongs to the other side, from its colour
     const share = (i, own, other) => { let a = 0, b = 0; for (let c = 0; c < 4; c++) { const d = other[c] - own[c]; a += (p[i * 4 + c] - own[c]) * d; b += d * d; } return b < 1e-4 ? 0 : Math.max(0, Math.min(1, a / b)); };
     const move = calm ? () => 0 : val ? (i, j) => { const a = val[i], b = val[j]; return Math.abs(b - a) < 1e-4 ? 0 : Math.max(-0.5, Math.min(0.5, (cut - a) / (b - a) - 0.5)); }
@@ -225,4 +291,4 @@ function trace(img, s) {
   list.sort(o.order === "Size" ? (a, b) => b.area - a.area : o.order === "Light on top" ? (a, b) => a.light - b.light : (a, b) => b.light - a.light);
   return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" data-traced="1">` + list.map((q) => `<path fill="${q.colour}" fill-rule="evenodd" d="${q.d}"/>`).join("") + "</svg>", style, colours: list.map((q) => q.colour), w, h, notes };
 }
-module.exports = { DEFAULTS, STYLES, BACKS, ORDERS, settings, trace, resize, labs, background, boxBlur, edges, inkMask };
+module.exports = { DEFAULTS, STYLES, BACKS, ORDERS, settings, trace, resize, labs, background, boxBlur, edges, inkMask, grain, degrain, dots, picture, bytes };

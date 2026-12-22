@@ -33,8 +33,8 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Model tab** (key M): edit any shape or import by its points, edges and faces (extrude, inset, bevel, loop cut, split, crease), and stack live modifiers (mirror, array, smooth, round edges, cut / join). The second shape of a cut can be hidden in renders.
 - **Sculpt tab** (key B): brushes that push, smooth, pinch and flatten a model. **Paint tab** (key P): colour, metal, relief and logos straight on a model.
 - **Text tab:** solid words in any font and logos from SVG files, with eight edge styles. They stay editable.
-- **Picture to 3D card (Build step):** any picture as a 3D object, with hard lines (crisp bevelled shapes) or shaded depth (a sculpted surface).
-- **Moves tab:** characters with bones play ready-made moves on the timeline. Pip, a sample character, comes with the app; `.vrm` files open too.
+- **Picture to 3D card** (Build step): any picture as a 3D object, with hard lines (crisp bevelled shapes) or shaded depth (a sculpted surface).
+- **Moves tab:** characters with bones play 56 ready-made moves on the timeline. Pip, a sample character, comes with the app; `.vrm` files open too.
 - **Physics tab:** objects fall, break, hang as cloth, smoke, burn or flow, and the sea gets real waves. Play and Render video work it out first.
 - **Export scene** writes USD and FBX, **Save EXR** writes linear light, depth and masks, and FBX / USD files can be imported.
 - **Terrain Lab** reads sharper survey heights and free aerial photos.
@@ -70,9 +70,10 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ### Pictures to 3D
 
-- **Library > Add > Picture, lines...** or **Picture, depth...**, or drop a PNG, JPG or WebP on empty ground with nothing selected. The picture is kept with the object, so every setting can be changed later, and the two looks can be switched.
+- **Build > Pictures to 3D > Hard lines...** or **Shaded depth...**, or drop a PNG, JPG or WebP on empty ground with nothing selected. The picture is kept with the object, so every setting can be changed later, and the two looks can be switched.
 - **Hard lines** (`trace.js`): colour areas, ink lines or a cut-out become smooth outlines with sharp corners, then a solid with the Text tab's edge styles. Neighbouring areas share one border, so there are no gaps.
 - **Shaded depth** (`relief.js`): *Shape* puffs up the outline and the areas between drawn lines, finds the drawn light and lets the shading correct the slopes. *Light* makes bright parts high. *AI photo* uses Depth Anything V2 Small on this computer (`depth/`, 50 MB, downloaded on first use only).
+- **Hard cases:** film grain is taken out before tracing (`degrain`), a background that glows or darkens is followed inwards from the edge (`backdrop`), loose dots such as stars go with it, and strings and feelers too thin for the grid are kept one point wide. To clear background seen *through* the subject, such as between two legs, set Background to Everywhere.
 - **Limits:** one picture has no back, so it is flat or mirrored. Very detailed photos in hard lines are simplified and can take several seconds. Desktop app only.
 - **Tests:** `TEST_ONLY="Picture 3D" node tests/run.js`, and `ONLY="pictures to 3D" node tests/app-tests.js` in the app folder.
 
