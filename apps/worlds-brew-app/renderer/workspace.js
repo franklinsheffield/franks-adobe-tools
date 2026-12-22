@@ -12,7 +12,7 @@ export const STEPS = [
   { id: "Build", tip: "Change the form of things: edit, sculpt, 3D text, mountains", cards: ["Model", "Sculpt", "Shape", "Text"], say: "Build: change the form of the selected object." },
   { id: "Surface", tip: "Finish, picture layers and paint", cards: ["Material", "Surfaces", "Paint"], say: "Surface: pick a finish, add layers, paint on top." },
   { id: "Light", tip: "Sky, sun, lamps and water", cards: ["Light", "Sky", "Water"], say: "Light: choose the sky, then the sun, lamps and water." },
-  { id: "Animate", tip: "Camera moves, object moves, characters, physics and the timeline", cards: ["Motion", "Moves", "Physics"], say: "Animate: pick a ready-made move, or set keys on the timeline." },
+  { id: "Animate", tip: "Camera moves, object moves, characters, physics and the timeline", cards: ["Motion", "Camera path", "Moves", "Physics"], say: "Animate: pick a ready-made move, or set keys on the timeline." },
   { id: "Render", tip: "Camera, picture size, renderer, files and Photoshop", cards: ["Camera", "Picture", "Send it out"], say: "Render: set the lens and the size, then press Render PNG." }
 ];
 const TOOL_STEP = { sculpt: "Build", edit: "Build", paint: "Surface" };
@@ -87,7 +87,7 @@ export function createWorkspace(h) {
     if (id === step) return; const was = step; step = id; insp.scrollTop = 0; scroll.scrollTop = 0;
     const home = TOOL_STEP[st.view.gizmo]; if (was && home && home !== id) h.leaveTool();   // a brush never stays on behind another step
     if (id === "Animate") { if (!h.timelineOpen()) { h.timeline(true); ownTimeline = true; } } else if (ownTimeline) { h.timeline(false); ownTimeline = false; }
-    draw(); if (!quiet) h.say(STEPS.find((s) => s.id === id).say);
+    draw(); if (h.onStep) h.onStep(id); if (!quiet) h.say(STEPS.find((s) => s.id === id).say);
   }
   let lastTool = st.view.gizmo;
   function sync() { const g = st.view.gizmo; if (g !== lastTool) { lastTool = g; if (TOOL_STEP[g] && TOOL_STEP[g] !== step) go(TOOL_STEP[g], true); } settle(); }
