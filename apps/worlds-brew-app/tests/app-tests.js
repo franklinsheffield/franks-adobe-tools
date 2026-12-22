@@ -767,6 +767,20 @@ async function uiTests() {
     assert.ok(r.active, "the cage opened"); assert.deepStrictEqual(r.pick, [true, "faces", 1, true]); assert.deepStrictEqual(r.tall, [2.4, 1]); assert.strictEqual(r.dial, 3); assert.deepStrictEqual(r.back, ["cube", 2]); assert.deepStrictEqual(r.left, [false, "move"]);
     assert.deepStrictEqual(r.cut, [0, true, true, true]); assert.ok(r.follows && r.alive, "the cut follows its second shape, also after opening the file"); assert.deepStrictEqual(r.opened, [true, true, true]); assert.deepStrictEqual(r.applied, [0, true]); assert.ok(r.wide > 7, "four copies: " + r.wide); assert.ok(r.keys, "keyframes move with the model's centre"); assert.ok(r.live, "the second shape shows as wires");
   });
+  await t("app 0.18: physics: a look on an object, worked out before playing, shown at any moment, edits show the scene again, Make permanent and undo, sea and settings save", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, P = w.phys, out = {}, wait = (ms) => new Promise((f) => setTimeout(f, ms)), at = (o) => w.vp.world.nodes.get(o).node.position.y;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, cam: { yaw: 20, pitch: 12, dist: 10, fov: 40, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("sphere", -1.5, 3, 0, 0.6, "Chrome"), S.obj("cube", 1, 2.5, 0, 0.7, "Stone")] }));
+      const [a, b] = w.st.scene.objs; w.select(a); w.st.sim.kind = "solid"; w.commit(); w.changed("val"); w.select(b); P.useLook("break", "Vase"); w.st.sim.break.pieces = 12; P.tune(); w.commit(); w.changed("val"); out.kinds = [a.sim.kind, b.sim.pieces]; w.st.scene.motion.dur = 1.2;
+      w.mot.play(); out.waits = [w.mot.playing, P.baking]; for (let i = 0; i < 300 && P.baking; i++) await wait(50); await wait(100); out.plays = w.mot.playing; w.mot.stop(); w.mot.seek(1.1); out.down = at(a); out.kept = a.y;
+      const was = P.result; await P.bake(); out.same = P.result === was; a.x += 0.5; w.commit(); w.changed("val"); out.edited = [P.shown, at(a)]; out.again = await P.bake(); w.mot.seek(1.1);
+      const h = w.hist.i; P.permanent(); out.perm = [a.sim === undefined, a.y < 1, b.type, w.hist.i - h]; w.undo(); out.undone = [!!w.st.scene.objs[0].sim, w.st.scene.objs[1].type];
+      w.st.sim.seaOn = true; w.commit(); w.changed("val"); const j = S.fromJSON(S.toJSON(w.st.scene)); out.saved = [j.sea.height, j.objs[1].sim.pieces, j.water, j.ground]; w.loadScene(S.withDefaults({ objs: [], water: true, sea: j.sea, motion: j.motion, cam: j.cam })); w.commit(); w.changed("val"); for (let i = 0; i < 100 && !P.shown; i++) await wait(20); w.vp.draw(); out.sea = [P.shown, !!w.vp.world.simSea];
+      w.loadScene(S.loadPreset("Chrome Garden")); out.gone = [P.shown, !!w.vp.world.simSea]; w.mot.show(false); return out;
+    });
+    assert.deepStrictEqual(r.kinds, ["solid", 12]); assert.deepStrictEqual(r.waits, [false, true]); assert.ok(r.plays, "plays once it is worked out"); assert.ok(r.down < 1 && r.kept === 3, "falls in the picture, not in the scene: " + r.down); assert.ok(r.same, "nothing changed, nothing to do");
+    assert.deepStrictEqual(r.edited, [false, 3]); assert.ok(r.again); assert.deepStrictEqual(r.perm, [true, true, "mesh", 1]); assert.deepStrictEqual(r.undone, [true, "cube"]); assert.deepStrictEqual(r.saved, [0.5, 12, true, false]); assert.deepStrictEqual(r.sea, [true, true]); assert.deepStrictEqual(r.gone, [false, false]);
+  });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {
     await W(() => { window.__wb.dirty = true; });

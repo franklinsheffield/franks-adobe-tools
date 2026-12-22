@@ -67,7 +67,8 @@ function clean(m) {
 }
 const clone = (m) => (m ? Object.assign({}, m, { tracks: m.tracks.map((tr) => Object.assign({}, tr, tr.k ? { k: tr.k.map((k) => Object.assign({}, k)) } : null, tr.strips ? { strips: tr.strips.map((q) => Object.assign({}, q)) } : null)) }) : m);   // baked values are shared: they are replaced, never edited
 const ensure = (scene) => scene.motion || (scene.motion = blank());
-const moves = (scene) => !!scene.motion && (scene.motion.tracks.some((tr) => !tr.off) || scene.motion.shake > 0 || scene.motion.look > 0);
+const simulated = (scene) => (scene.objs || []).some((o) => o.sim && o.sim.on !== false) || !!(scene.water && scene.sea && scene.sea.on !== false);   // physics moves things without keyframes
+const moves = (scene) => !!scene.motion && (simulated(scene) || scene.motion.tracks.some((tr) => !tr.off) || scene.motion.shake > 0 || scene.motion.look > 0);
 // new ids for objects (loading a file, adding a scene): map = old id -> new id. Tracks of objects that are not in it go away
 function remap(m, map) { m.tracks = m.tracks.filter((tr) => tr.on === "cam" || tr.on === "scene" || map.has(tr.on)); m.tracks.forEach((tr) => { if (map.has(tr.on)) tr.on = map.get(tr.on); }); m.look = map.get(m.look) || 0; return m; }
 

@@ -87,6 +87,7 @@ function meshGeo(o) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(UV, 2));
+  const box = o.mesh.buv; if (box && box.length === n * 2) UV.set(box);   // pieces of a broken object keep the old pattern coordinates
   if (o.mesh.uv && o.mesh.uv.length === n * 2) g.setAttribute("wbuv", new THREE.BufferAttribute(o.mesh.uv, 2));
   if (C) { const lin = new Float32Array(C.length); const tmp = new THREE.Color(); for (let i = 0; i < C.length; i += 3) { tmp.setRGB(C[i], C[i + 1], C[i + 2], SRGB); lin[i] = tmp.r; lin[i + 1] = tmp.g; lin[i + 2] = tmp.b; } g.setAttribute("color", new THREE.BufferAttribute(lin, 3)); }
   g.computeBoundingSphere(); g.computeBoundingBox();
@@ -283,9 +284,13 @@ export class World {
     u.pl = u.bulb = null;
   }
   drop(rec) { const n = rec.node; this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
-  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); }
+  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); }
   dispose() { for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
+
+// add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), picture(result, data, camera) on a
+// finished picture from a renderer that can't draw everything itself (smoke in Cinema)
+export const worldHooks = { sync: [], picture: [] };
 
 // put a Three camera where the Pixel Scape camera is
 export function placeCamera(camera, c, aspect) {

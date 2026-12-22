@@ -41,6 +41,14 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **EXR for compositing:** linear light with bright spots kept, depth in metres (`Z`), masks for objects, ground and sky, and Cryptomatte (pick any object by name). GPU and Cinema renders only; the Ray traced engine has no linear light. The exposure dial is included, the film look and bloom are not.
 - **Known limits:** a rigged character with a changing shape is saved in its rest pose. Checked in Blender 5.3 only. Its FBX reader shows objects at scale 0.01 (the size is right), dims lamps and turns softboxes into bulbs, so USD is the better choice for Blender.
 - **Code:** `plugins/worlds-brew/js/exchange.js` (the shared scene description), `usd.js`, `fbx.js`, `exr.js`; `renderer/studio-app.js` (what the window calls), `studioscene.js`, `compositing.js`. The writers are our own; Autodesk's FBX SDK is not used. Files are read with the USD and FBX loaders from three.js r188 (MIT), which `npm run sync` bundles. Tests: `TEST_ONLY="Studio formats" node tests/run.js` and `ONLY="studio formats" npm test`.
+**Physics engine (2026-12-21, not in the interface yet)**
+
+- **What it does:** solid objects fall, bounce, float and knock into each other; objects break in five patterns; cloth hangs, drapes and flaps; smoke and fire rise; water springs, bursts and rains onto terrain; the water plane becomes a rolling sea with foam, and things that fall in make rings.
+- **How it plays:** a simulation is worked out once for the length and frame rate of the Motion timeline, then shows any moment in any order. Only the settings are saved with a scene (`o.sim`, `scene.sea`, `scene.physics`), never the result.
+- **Code:** `plugins/worlds-brew/js/physics.js` is the front door (settings, looks, `bake`, `objectAt`, `snapshot`, `toTracks`); the parts are `simshape.js`, `simbreak.js`, `simcloth.js`, `simsmoke.js`, `simsea.js`. `renderer/simview.js` draws results in the live view, GPU and Cinema renders.
+- **Licences:** collisions use Rapier (`@dimforge/rapier3d-compat` 0.21.0, Apache 2.0); `npm run sync` copies it and its licence. Everything else is our own code. No Blender code.
+- **Known limits:** water is a height surface, so it can't splash or pour through the air. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it over the finished picture, so it casts no shadow and does not show in reflections. Make permanent leaves out the sea and smoke.
+- **Tests:** `TEST_ONLY=Physics node tests/run.js`, and in the app `npm run test:physics`.
 
 **0.16.0 (2026-12-21): Cinema render, real mountains, camera and light**
 

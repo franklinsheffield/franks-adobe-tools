@@ -11,6 +11,7 @@ import { createTexPaint } from "./texpaint.js";
 import * as KIT from "./kitlib-app.js";
 import { createMotion } from "./motion-app.js";
 import { createMeshEdit, modelCard, editDefaults, MODEL_HELP } from "./meshedit.js";
+import { createPhysics, physicsCard, PHYSICS_HELP } from "./physics-app.js";
 import { createSculptLive, sculptCard, sculptDefaults, SCULPT_HELP } from "./sculptlive.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
 
@@ -24,7 +25,7 @@ const CT = req("../engine/controls.js");
 const PNG = req("../engine/kit/png.js");
 const { createUI, el, clear } = req("../engine/kit/ui.js");
 const { pressGlow } = req("../engine/kit/layout.js");
-const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
+const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js");
@@ -49,6 +50,7 @@ const st = {
   medit: editDefaults(),   // model editing (meshedit.js)
   film: { format: "mp4", blur: true }
 };
+let phys = null;  // physics on the timeline (physics-app.js); null in the web build
 let mot = null;   // the motion timeline (motion-app.js); null in the web build
 const hasSel = () => st.sel !== NONE && st.scene.objs.includes(st.sel);
 // the selected surface layer (a stand-in when there is none, so the Surfaces dials always have something to read)
@@ -87,10 +89,11 @@ function setStatus(msg, err) { if (refs.status) { refs.status.textContent = msg;
 let TP = null;   // painting on models (texpaint.js)
 let uis = [];
 function changed(kind) {
-  if (kind === "drag") medit.tune();
+  if (kind === "drag") { medit.tune(); if (phys) phys.tune(); }
   if (kind !== "drag" && kind !== "view") uis.forEach((u) => u.refreshAll());
   else if (refs.insp) refs.insp.refreshAll();
   refreshObjList();
+  if (phys) phys.sync(kind);
   vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); sculpt.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs); medit.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs);
   if (TP) TP.sync();   // paint undo / redo, the brush ring
   if (refs.axes) refs.axes.update();
@@ -101,7 +104,7 @@ function changed(kind) {
 function select(o) { if (o && o !== NONE && net.canSelect && !net.canSelect(o)) return;
   st.sel = o || NONE; lastStretch = hasSel() ? { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 } : null; changed("sel"); netCall("sel"); }
 function edited() { // a committed Inspector edit
-  medit.tune();
+  medit.tune(); if (phys) phys.tune();
   if (hasSel() && st.view.lockScale && lastStretch && SC.applyLock(st.sel, lastStretch)) { /* spread W / H / D */ }
   if (hasSel()) lastStretch = { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 };
   if (hasLay() && st.lay.shader && (st.lay.shader.bt !== st.lay.shader.t || st.lay.shader.bs !== st.lay.shader.size)) { try { LIB.rebake(st.lay); } catch (err) { setStatus(String(err.message || err), true); } }   // shader Time / Detail changed: bake again
@@ -507,7 +510,7 @@ const yieldNow = () => new Promise((res) => { const ch = new MessageChannel(); c
 async function renderNow() {
   leaveSculpt();
   if (rendering) { cancelReq = true; return; }
-  if (mot) mot.stop(); const cam = (mot && mot.camera()) || st.scene.cam, t = mot ? mot.time : 0;   // the picture you see at the playhead
+  if (mot) mot.stop(); if (phys && phys.any()) await phys.ready(); const cam = (mot && mot.camera()) || st.scene.cam, t = mot ? mot.time : 0;   // the picture you see at the playhead
   const W = Math.max(16, Math.min(8000, Math.round(st.out.w))), H = Math.max(16, Math.min(8000, Math.round(st.out.h))), ray = st.out.engine === "ray", cine = st.out.engine === "cinema" && !WEB, gpu = !ray && !cine, q = st.out.quality;
   const what = (gpu ? "GPU " : cine ? "Cinema " : "Ray traced ") + (q === "final" ? "Final" : "Draft") + " " + W + " x " + H;
   rendering = true; cancelReq = false; finishReq = false; refs.go.textContent = gpu ? "Rendering..." : "Cancel render"; refs.meter.run(); setStatus("Rendering " + what + "..."); refs.led.set("busy");
@@ -515,8 +518,9 @@ async function renderNow() {
   try {
     const r = cine ? await (await import(CINEMA)).renderCinema(st.scene, cam, W, H, { quality: q, samples: st.out.samples || 0, t }, { status: (t) => { refs.status.textContent = what + ": " + t; }, frame: (c, done, total) => showProgress(c, done, total, what), stop: () => (cancelReq ? "cancel" : finishReq ? "finish" : "") })
       : gpu ? await renderGPU(st.scene, cam, W, H, { quality: q, passes: true, t }, { status: (t) => { refs.status.textContent = what + ": " + t; } })
-      : await E.render(st.scene, cam, W, H, { aa: q === "final" ? 2 : 1, passes: true, slice: 400 }, { yield: (p) => { refs.status.textContent = "Rendering " + what + "...  " + Math.round(p * 100) + "%"; return yieldNow(); }, cancelled: () => cancelReq });
+      : await E.render(phys ? phys.forStill(st.scene) : st.scene, cam, W, H, { aa: q === "final" ? 2 : 1, passes: true, slice: 400 }, { yield: (p) => { refs.status.textContent = "Rendering " + what + "...  " + Math.round(p * 100) + "%"; return yieldNow(); }, cancelled: () => cancelReq });
     if (!r) { refs.meter.idle(); document.getElementById("shot").hidden = true; setStatus("Render cancelled"); return; }
+    if (ray && phys && phys.shown) phys.over(r, st.scene, cam);
     const secs = (performance.now() - t0) / 1000; refs.lastRender = r; refs.lastSecs = secs; refs.meter.done(secs);
     refs.lastMeta = { scene: st.scene.name || "Scene", w: W, h: H, engine: gpu ? "gpu" : cine ? "cinema" : "ray", quality: q, app: VERSION };
     showShot(r, W, H, what); setStatus("Rendered " + what + " in " + secs.toFixed(1) + " s" + (cine ? ", " + r.samples + " samples" : ""));
@@ -529,6 +533,7 @@ async function renderFilm(file) {
   if (rendering) { cancelReq = true; return null; } if (!mot) return null; mot.stop(); leaveSculpt();
   if (!MO.moves(st.scene)) { setStatus("Nothing moves yet. Pick a camera move in the Motion tab first.", true); return null; }
   if (st.out.engine === "ray") { setStatus("Films are drawn by the GPU or Cinema. Choose one of them next to OUTPUT.", true); return null; }
+  if (phys && phys.any() && !(await phys.ready())) return null;
   const mp4 = st.film.format !== "png", base = (st.scene.name || "film").replace(/[^\w\- ]+/g, "");
   if (!file) file = await ipcRenderer.invoke("dlg:save", { title: mp4 ? "Save the film" : "Save the frames (a folder with this name)", name: base + (mp4 ? ".mp4" : ".png"), filters: [mp4 ? { name: "MP4 video", extensions: ["mp4"] } : { name: "PNG frames", extensions: ["png"] }] }); if (!file) return null;
   const box = document.getElementById("shot"), img = document.getElementById("shotimg"), row = box.querySelector(".shotrow"), left = el("span", { class: "lbl3 cineleft" }), secs = (s) => (s > 90 ? Math.round(s / 60) + " MIN" : Math.max(1, Math.round(s)) + " S");
@@ -964,7 +969,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, TP.card, meshCard, shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui)] : [])], { title: "Inspector" });
+  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, TP.card, meshCard, shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])], { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
 }
 function buildBar(ui) {
@@ -1137,7 +1142,8 @@ TP = createTexPaint({ canvas, vp, st, commit, changed, select, setStatus, decode
 uis.push(TP.ui); TP.ui.help.onChange((on) => { if (lui.help.on !== on) lui.help.setOn(on); }); lui.help.onChange((on) => { if (TP.ui.help.on !== on) TP.ui.help.setOn(on); });
 buildTop(lui); buildLibrary(lui); buildToolbar(lui); buildPads(lui);
 if (!WEB) mot = createMotion({ st, vp, mount: document.getElementById("motion"), btn, help: (n, i) => lui.helpAt(n, i), hasSel, select, commit, before: () => (hist.list[hist.i] || {}).scene, say: setStatus, busy: () => rendering, leave: () => leaveSculpt(),
-  sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()) });
+  sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()), ready: () => (phys ? phys.ready() : true) });
+if (mot) { phys = createPhysics({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, busy: () => rendering, refresh: () => uis.forEach((u) => u.refreshAll()) }); st.sim = phys.sim; }
 buildInspector(ui); buildBar(lui);
 TL = TLAB.createTerrainLab({ mount: root, glow: GLOW, version: VERSION,
   createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP }, o)),
@@ -1160,4 +1166,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { sculpt, medit, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { sculpt, medit, get phys() { return phys; }, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };

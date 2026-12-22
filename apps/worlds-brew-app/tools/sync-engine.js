@@ -12,7 +12,9 @@ const SRC = [[path.join(REPO, "plugins/worlds-brew/js"), null, OUT], [path.join(
 function files() {
   const list = [[path.join(APP, "node_modules/three/examples/jsm/controls/TransformControls.js"), path.join(APP, "renderer/vendor/TransformControls.js")],   // packaged apps leave out node_modules/*/examples
     [path.join(APP, "node_modules/manifold-3d/manifold.js"), path.join(APP, "renderer/vendor/manifold.js")], [path.join(APP, "node_modules/manifold-3d/manifold.wasm"), path.join(APP, "renderer/vendor/manifold.wasm")], [path.join(APP, "node_modules/manifold-3d/LICENSE"), path.join(APP, "renderer/vendor/manifold.LICENSE")],   // Cut / join (Apache 2.0)
-    [path.join(APP, "node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"), path.join(APP, "renderer/vendor/meshopt_decoder.module.js")]];   // 3D library models (meshopt-compressed)
+    [path.join(APP, "node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"), path.join(APP, "renderer/vendor/meshopt_decoder.module.js")],   // 3D library models (meshopt-compressed)
+    // the physics collision engine (Rapier, Apache 2.0), one file with its WebAssembly inside; loaded on first use
+    ...[["dist/rapier.mjs", "rapier.js"], ["LICENSE", "rapier-LICENSE.txt"]].map(([a, b]) => [path.join(APP, "node_modules/@dimforge/rapier3d-compat", a), path.join(APP, "renderer/vendor", b)])];
   for (const [dir, only, to] of SRC) for (const f of fs.readdirSync(dir)) if ((!only || only.includes(f)) && /\.(js|css)$/.test(f)) list.push([path.join(dir, f), path.join(to, f)]);
   return list;
 }

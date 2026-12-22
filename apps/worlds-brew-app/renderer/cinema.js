@@ -4,7 +4,7 @@
 //   2. renderCinema()  adds one light sample per pixel at a time (three-gpu-pathtracer, on the graphics card), showing progress
 //   3. finish          noise filter guided by the scene's shapes, sky, haze, bloom, exposure and film look
 import * as THREE from "three";
-import { World, placeCamera, applyLook } from "./view3d.js";
+import { World, placeCamera, applyLook, worldHooks } from "./view3d.js";
 import { picTexture } from "./surfaces.js";
 import { GLSL as TERRAIN, uniforms as terrainUniforms } from "./terrainlook.js";
 import { passBuffers } from "./gpurender.js";
@@ -202,6 +202,7 @@ export function prepareScene(r, data, world, final) {
     const clear = (data.clarity || 0) / 100, wm = world.waterMat, m = new THREE.MeshPhysicalMaterial({ color: wm.color.clone().lerp(new THREE.Color(1, 1, 1), clear), roughness: 0.02, metalness: 0, ior: 1.33, transmission: clear, thickness: 1, attenuationDistance: 1 + clear * 8, attenuationColor: wm.color.clone().lerp(new THREE.Color(1, 1, 1), 0.3), specularIntensity: Math.min(1, (data.waterRefl == null ? 100 : data.waterRefl) / 100), side: THREE.DoubleSide });
     if (data.ripple > 0) { m.normalMap = rippleMap().clone(); m.normalMap.repeat.set(48, 48); m.normalMap.needsUpdate = true; m.normalScale.setScalar(Math.min(1.2, data.ripple * 0.16)); }
     if (!clear) { m.thickness = 0; m.attenuationDistance = Infinity; }
+    if (world.simSea) { m.vertexColors = true; m.needsUpdate = true; }   // foam travels in the sheet's own colours
     mats.push(m); place(new THREE.Mesh(world.waterGeo, m), world.water); if (clear) glass = true;
   }
   const env = skyEquirect(r, world, glass && final ? 4096 : 2048); scene.environment = env; scene.environmentIntensity = SKY_LIGHT * (data.ambPow == null ? 100 : data.ambPow) / 100; scene.background = glass ? env : null;
@@ -308,7 +309,8 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const n = Math.max(1, Math.floor(pt.samples)); say("Finishing..."); show(n, opt.denoise !== false);
     const out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0);
     let extra = null; if (opt.linear) { say("Linear light and masks..."); await breathe(); const C = await import("./compositing.js"), lit = RT(W, H); draw(r, qF, lit); extra = Object.assign({ linear: C.readLinear(r, lit, W, H) }, C.studioPasses(r, world, data, flat, W, H, final ? 16 : 8)); }
-    return Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
+    const pic = Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
+    worldHooks.picture.forEach((f) => f(pic, data, cam)); return pic;
   } finally {
     if (pt) pt.dispose(); if (prep) prep.dispose(); if (guide) guide.dispose(); rts.forEach((t) => t.dispose()); quads.forEach((q) => q.material.dispose()); world.dispose(); r.setSize(1, 1, false);
   }

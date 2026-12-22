@@ -8,7 +8,8 @@
   "scripts": {
     "sync": "node tools/sync-engine.js",
     "start": "npm run sync && electron .",
-    "test": "node tests/app-tests.js",
+    "test": "node tests/app-tests.js && node tests/physics-tests.js",
+    "test:physics": "node tests/physics-tests.js",
     "dist:mac": "npm run sync && electron-builder --mac --publish never",
     "dist:win": "npm run sync && electron-builder --win zip --x64 --publish never",
     "web": "npm run sync && node web/build.js",
@@ -24,6 +25,7 @@
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@discord/embedded-app-sdk": "^2.5.0",
     "buffer": "^6.0.3",
     "electron": "38.2.0",
