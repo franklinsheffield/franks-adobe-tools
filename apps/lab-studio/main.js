@@ -9,6 +9,9 @@ const { watchFolder } = require("./src/folder-watch.js");
 const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
 const IMG_RE = /\.(png|jpe?g|webp)$/i;
 let win = null;
+// a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
+const QUIET = !!process.env.LS_SELFTEST;
+if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 if (process.env.LS_USERDATA) app.setPath("userData", process.env.LS_USERDATA);   // checks keep their saved looks apart
 
 function createWindow() {
@@ -17,7 +20,7 @@ function createWindow() {
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  win.once("ready-to-show", () => win.show());
+  if (!QUIET) win.once("ready-to-show", () => win.show());
   // packaged-build / container check: LS_SELFTEST=<out.png> [LS_IMAGE=<file>] [LS_MODE=print|pixel] [LS_MODEL=<glb>] saves a screenshot and quits
   if (process.env.LS_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
@@ -27,7 +30,7 @@ function createWindow() {
       ok = await win.webContents.executeJavaScript("window.__ls.selftest(" + JSON.stringify({ image: process.env.LS_IMAGE || "", mode: process.env.LS_MODE || "effects", model: process.env.LS_MODEL || "", m3: process.env.LS_M3 || "", tool: process.env.LS_TOOL || "", look: process.env.LS_LOOK || "", exportDir: process.env.LS_EXPORT || "", batchDir: process.env.LS_BATCH || "", watchDir: process.env.LS_WATCH || "", aiShot: process.env.LS_AI_SHOT || "", clip: process.env.LS_CLIP || "", state: process.env.LS_STATE || "", max: process.env.LS_MAX || "" }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 400));
-    const img = await win.webContents.capturePage();
+    const img = await win.webContents.capturePage(undefined, { stayHidden: true });
     fs.writeFileSync(process.env.LS_SELFTEST, img.toPNG());
     fs.writeFileSync(process.env.LS_SELFTEST + ".txt", "ui " + ok + "\n" + log.join("\n") + "\n");
     app.quit();

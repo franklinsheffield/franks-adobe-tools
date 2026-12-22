@@ -6,6 +6,9 @@ const fs = require("fs");
 
 const VIDEOS = [{ name: "Video or GIF", extensions: ["mp4", "mov", "m4v", "webm", "mkv", "gif"] }];
 let win = null;
+// a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
+const QUIET = !!process.env.ML_SELFTEST;
+if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 require("./src/stems-main.js").mount(() => win);
 if (process.env.ML_USERDATA) app.setPath("userData", process.env.ML_USERDATA);   // checks keep their saved looks apart
 
@@ -15,7 +18,7 @@ function createWindow() {
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  win.once("ready-to-show", () => win.show());
+  if (!QUIET) win.once("ready-to-show", () => win.show());
   // container / packaged-build check: ML_SELFTEST=<out.png> [ML_VIDEO=<file>] [ML_LOOK=<id>] [ML_EXPORT=<file or dir>] [ML_PROJECT=<file.moshlab to write and reopen>]
   if (process.env.ML_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
@@ -28,7 +31,7 @@ function createWindow() {
       }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 500));
-    const img = await win.webContents.capturePage();
+    const img = await win.webContents.capturePage(undefined, { stayHidden: true });
     fs.writeFileSync(process.env.ML_SELFTEST, img.toPNG());
     fs.writeFileSync(process.env.ML_SELFTEST + ".txt", "ui " + ok + "\n" + log.join("\n") + "\n");
     app.quit();
