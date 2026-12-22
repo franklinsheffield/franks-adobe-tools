@@ -1,7 +1,7 @@
 {
   "name": "mosh-lab",
   "productName": "Mosh Lab",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Mosh Lab (MO-15): datamosh and glitch video, standalone",
   "main": "main.js",
   "private": true,

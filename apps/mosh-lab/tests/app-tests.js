@@ -22,21 +22,25 @@ test("every control in the window has hover help", () => {
   }
   assert.deepStrictEqual(missing, []);
 });
-test("layer card controls get help text", () => {
-  for (const k of ["amount", "residual", "block", "repeat", "decay", "lo", "hi"]) assert(new RegExp('dial\\("' + k + '",[^\\n]*"[^"]{12,}"\\)').test(js), k);
-  assert(/toggle\("Liquid",[^\n]*"[^"]{12,}"/.test(js));
+const Ctl = require("../src/controls.js");
+test("every setting of every effect has a control with help, and its default fits the dial", () => {
+  for (const [id, e] of Object.entries(M.EFFECTS)) for (const [k, v] of Object.entries(e.defaults)) { const c = Ctl.CONTROLS[k]; assert(c && c.label && c.help.length > 12, id + "." + k); assert(Ctl.clean(c, v) && (c.kind !== "num" || Ctl.fit(c, v) === v), id + "." + k + " default"); }
+  for (const [k, c] of Object.entries(Ctl.MASK_CONTROLS)) assert(c.label && c.help.length > 12 && Ctl.fit(c, c.def) === c.def, k);
+  assert.deepStrictEqual(Object.keys(Ctl.MASK).sort(), Object.keys(M.MASKS).filter((k) => k !== "none").sort());
+  for (const l of M.LOOKS) for (const x of l.layers) for (const [k, v] of Object.entries(x.params || {})) assert(k in M.EFFECTS[x.fx].defaults && Ctl.clean(Ctl.CONTROLS[k], v) && (Ctl.CONTROLS[k].kind !== "num" || Ctl.fit(Ctl.CONTROLS[k], v) === v), l.id + " " + k);
+  for (const x of js.matchAll(/act\("(\w+)", "([^"]*)"/g)) assert(x[2].length > 12, x[1]);
 });
 test("2.0 strength and mask controls carry help text", () => {
   for (const k of ["add", "fin", "fout", "beat", "clear"]) assert(new RegExp("data-k=" + k + " data-help='[^']{12,}'").test(js), k);
-  assert(/dial\("lo", "From", 0.45, "[^"]{12,}"\)/.test(js) && /toggle\("Invert",[^\n]*"[^"]{12,}"/.test(js));
+  assert(/toggle\("Invert",[^\n]*"[^"]{12,}"/.test(js));
   for (const id of Object.keys(M.MASKS)) assert(M.MASKS[id].name, id);
 });
 test("every effect has a name, help and defaults", () => {
   for (const [id, e] of Object.entries(M.EFFECTS)) { assert(e.name && e.help.length > 15 && e.defaults, id); }
 });
-test("16 looks with unique ids and known effects", () => {
-  assert.strictEqual(M.LOOKS.length, 16);
-  assert.strictEqual(new Set(M.LOOKS.map((l) => l.id)).size, 16);
+test("28 looks with unique ids and known effects", () => {
+  assert.strictEqual(M.LOOKS.length, 28);
+  assert.strictEqual(new Set(M.LOOKS.map((l) => l.id)).size, 28);
   for (const l of M.LOOKS) for (const x of l.layers) assert(M.EFFECTS[x.fx], l.id + " " + x.fx);
 });
 test("cut looks without cuts start a third of the way in", () => {
@@ -90,6 +94,15 @@ test("looks: a saved look stretches to a clip of another length", () => {
   const e = JSON.parse(JSON.stringify(Project.saveLook("mine", { seed: 7, layers: layers() }, 100))); assert(Project.isLook(e));
   const l = Project.loadLook(e, 200); assert.strictEqual(l.seed, 7);
   assert.deepStrictEqual(l.layers.map((x) => [x.in, x.out]), [[20, 80], [100, 200]]); assert.deepStrictEqual(l.layers[0].keys, [[20, 0], [40, 1], [80, 0.25]]);
+});
+
+test("2.3 project and look: dial keys, blend, opacity, mute, range survive; nonsense is dropped or brought into range", () => {
+  const L = [{ fx: "split", in: 10, out: 40, params: { amount: 0.5, angle: 45 }, seed: 1, dials: { amount: [[10, 0.2], [40, 1]], "mask.size": [[20, 0.4]], opacity: [[10, 1]] }, blend: "screen", opacity: 0.5, curve: "smooth", feeds: true, mute: true, drive: "angle", mask: { kind: "centre", x: 0.2 } }];
+  const p = Project.loadProject(saved({ layers: L, range: [5, 60] })); assert.deepStrictEqual(p.range, [5, 60]); assert.deepStrictEqual(Project.readLayers(p.layers, 100, (v) => v), L);
+  assert.deepStrictEqual(Project.loadLook(JSON.parse(JSON.stringify(Project.saveLook("x", { seed: 1, layers: L }, 100))), 200).layers[0].dials.amount, [[20, 0.2], [80, 1]]);
+  const bad = Project.readLayers([{ ...L[0], params: { amount: 9, angle: "x", nope: 1 }, dials: { amount: [[10, 99], ["a", 1]], depth: [[1, 2]], constructor: [[1, 1]] }, blend: "toString", curve: "zig", drive: "nope", opacity: 7 }], 100, (v) => v)[0];
+  assert.deepStrictEqual([bad.params, bad.dials, bad.blend, bad.curve, bad.drive, bad.opacity], [{ amount: 1 }, { amount: [[10, 1]] }, undefined, undefined, undefined, 1]);
+  const old = JSON.parse(saved()); old.version = 1; delete old.range; assert.strictEqual(Project.loadProject(JSON.stringify(old)).range, null);
 });
 
 // ---------- 2.2: song splitter ----------
