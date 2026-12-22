@@ -771,7 +771,7 @@ async function uiTests() {
       for (const ext of ["usdz", "usda", "fbx"]) {
         const files = await A.exportScene(sc, "studio." + ext, { pictures: 256 }); out[ext] = { files: files.map((f) => f.name) }; if (ext === "usda") continue;
         const back = await A.importStudio("studio." + ext, bytes(files[0].bytes)), w = window.__wb, keep = w.st.scene.objs.length; out[ext].notes = back.notes; out[ext].models = [];
-        for (const m of back.models) { const n = w.st.scene.objs.length; await w.importModelData(m.name, m.buf); const o = w.st.scene.objs[n]; Object.assign(o, m.at); out[ext].models.push({ name: m.name, tris: o.mesh.tris, pic: !!(o.layers && o.layers.length), at: [o.x, o.y, o.z] }); }
+        for (const m of back.models) { const n = w.st.scene.objs.length; await w.importModelData(m.name, m.buf); const o = w.st.scene.objs[n]; Object.assign(o, m.at); out[ext].models.push({ name: m.name, tris: o.mesh.tris, pic: !!(o.layers && o.layers.length), uv: [0, 1].map((c) => { let a = Infinity, b = -Infinity, bad = 0; for (let i = c; i < o.mesh.uv.length; i += 2) { const v = o.mesh.uv[i]; if (!Number.isFinite(v)) bad++; a = Math.min(a, v); b = Math.max(b, v); } return bad ? -1 : b - a; }), at: [o.x, o.y, o.z] }); }
         w.st.scene.objs.length = keep;
       }
       const x = await A.renderEXR(sc, sc.cam, 96, 54, { engine: "gpu", quality: "draft" }), text = String.fromCharCode(...x.bytes.slice(0, 1500)); let near = 1e9; for (const z of x.res.z) near = Math.min(near, z);
@@ -779,7 +779,7 @@ async function uiTests() {
       out.exr = { magic: [...x.bytes.slice(0, 4)], channels: ["CryptoObject00.R", "matte.objects", "matte.sky", "Z"].filter((c) => text.includes(c + "\0")), near, far: x.res.z[0], linear: x.res.linear.length, ray }; return out;
     });
     assert.deepStrictEqual(r.usdz.files, ["studio.usdz"]); assert.deepStrictEqual(r.fbx.files, ["studio.fbx"]); assert.ok(r.usda.files[0] === "studio.usda" && r.usda.files.length > 1 && r.usda.files.slice(1).every((f) => f.startsWith("studio_textures/")), r.usda.files.join());
-    for (const e of ["usdz", "fbx"]) { const m = r[e].models, box = m.find((q) => q.name.startsWith("Cube")), ball = m.find((q) => q.name.startsWith("Sphere")); assert.deepStrictEqual(r[e].notes, []); assert.ok(box && box.pic, e + ": the bricks came back " + JSON.stringify(m)); assert.ok(ball && Math.abs(ball.at[0] - 2) < 0.01 && Math.abs(ball.at[1] - 1) < 0.01, e + ": the ball is where it was " + JSON.stringify(ball)); }
+    for (const e of ["usdz", "fbx"]) { const m = r[e].models, box = m.find((q) => q.name.startsWith("Cube")), ball = m.find((q) => q.name.startsWith("Sphere")); assert.deepStrictEqual(r[e].notes, []); assert.ok(box && box.pic, e + ": the bricks came back " + JSON.stringify(m)); assert.ok(box.uv.every((v) => v > 0.5), e + ": the picture is spread over the box, not one flat colour " + box.uv); assert.ok(ball && Math.abs(ball.at[0] - 2) < 0.01 && Math.abs(ball.at[1] - 1) < 0.01, e + ": the ball is where it was " + JSON.stringify(ball)); }
     assert.deepStrictEqual(r.exr.magic, [0x76, 0x2f, 0x31, 0x01]); assert.strictEqual(r.exr.channels.length, 4, r.exr.channels.join()); assert.ok(r.exr.near > 4 && r.exr.near < 9, "depth in metres: " + r.exr.near); assert.ok(r.exr.far > 1e9, "sky is far away"); assert.strictEqual(r.exr.linear, 96 * 54 * 4); assert.ok(/ray tracer/i.test(r.exr.ray));
   });
   await t("app 0.18: Export scene writes the files, FBX and USD come back in place as one undo step, Save EXR writes the shot, sculpting ends first", async () => {
