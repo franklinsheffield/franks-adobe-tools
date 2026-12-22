@@ -956,6 +956,17 @@ async function uiTests() {
     });
     assert.deepStrictEqual(r, { calm: [false, false], set: [100, 0, 100], on: [["rain", "rain"], true], wet: true, differs: [true, true], saved: 100, controls: [true, true, true, true, true], undone: [0, false] });
   });
+  await t("app 0.20: reflections in a Final picture: the drops are left out, a hidden metal object stays hidden", async () => {
+    const r = await W(async () => {
+      const S = window.__wb.S, G = await import("./gpurender.js"), g = G.openGPU(96, 54, { quality: "final" }), out = {};
+      try {
+        const sc = S.withDefaults({ sky: "Noon", ground: true, clouds: 0, rain: 100, cam: { yaw: 20, pitch: 6, dist: 9, fov: 50, tx: 0, ty: 1.5, tz: 0 }, objs: [S.obj("sphere", -1, 1, 0, 1, "Chrome"), S.obj("cube", 2, 1, 0, 1, "Gold", { hide: true })] });
+        g.frame(sc, sc.cam, 1); const seen = g.world.weather.filter((m) => m.visible).map((m) => { const was = m.onBeforeRender, q = { n: 0 }; m.onBeforeRender = function () { q.n++; return was.apply(this, arguments); }; return q; });
+        g.frame(sc, sc.cam, 1); out.drawn = seen.map((q) => q.n); out.shown = sc.objs.map((o) => { const n = g.world.nodes.get(o); return !!(n && n.node.visible); });
+      } finally { g.close(); } return out;
+    });
+    assert.deepStrictEqual(r, { drawn: [1, 1], shown: [true, false] });
+  });
   await t("app 0.20: plants: a field stands on a mountain, dials grow it again, the wind moves it in the view, renders and films, undo and Make a model", async () => {
     const r = await W(async () => {
       const w = window.__wb, S = w.S, P = w.plants, out = {}, wd = w.vp.world, was = Object.assign({}, w.st.out), pts = (o) => wd.nodes.get(o).node.geometry.attributes.position.array;

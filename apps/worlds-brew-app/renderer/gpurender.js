@@ -53,8 +53,9 @@ export function openGPU(W, H, opt) {
   let env = null, crt = null, cc = null, pm = null, mix = null, fx = null;
   // Final: metals and glossy surfaces reflect the scene itself (a cube map taken at the camera's aim point)
   const reflect = (data, cam) => {
-    const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) { metals.push(m); hide.push(rec.node); } }
+    const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) { metals.push(m); if (rec.node.visible) hide.push(rec.node); } }
     if (!metals.length) return;
+    for (const m of world.weather || []) if (m.visible) hide.push(m);   // rain and snow right beside this camera would cover its whole view
     if (!crt) { crt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }); cc = new THREE.CubeCamera(0.1, 1200, crt); pm = new THREE.PMREMGenerator(r); }
     cc.position.set(cam.tx, Math.max(cam.ty, (data.waterLvl || 0) + 0.3), cam.tz); hide.forEach((n) => { n.visible = false; });
     world.scene.add(cc); cc.update(r, world.scene); world.scene.remove(cc); hide.forEach((n) => { n.visible = true; });
