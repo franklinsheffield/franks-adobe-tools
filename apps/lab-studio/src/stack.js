@@ -1,0 +1,75 @@
+"use strict";
+// Effect stack: several Lab effects on one picture, each working on the result of the one above it.
+// A step is { tool, look, P, on, blend: { mode, opacity } }. Blend uses the same maths as the Photoshop panels (shared/blend.js).
+// Also the settings side of My looks: what a saved look holds, and reading looks exported from the Photoshop panels.
+const path = require("path");
+const T = require("./tools.js"), Raster = require("./raster.js"), Looks = require("./state/looks.js");
+const Blend = require(path.join(__dirname, "..", "engines", "core", "blend.js"));
+const MAX = 8;
+
+function step(tool, look) { return { tool, look: look || 0, P: T.settingsFor(tool, look || 0), on: true, blend: { mode: "NORMAL", opacity: 100 } }; }
+
+// settings for a picture that is `src.w` wide on screen and `full` in the file: screens keep their printed size
+function scaled(s, src, full) {
+  const Q = JSON.parse(JSON.stringify(s.P)); Q.scale = src.w / full.w; Q.fullW = full.w; Q.fullH = full.h;
+  if (s.tool === "dithers-brew") Q.ppi = Q.ppi || 300;
+  return Q;
+}
+// back to the look the step started from
+function reset(s) { s.P = s.base ? JSON.parse(JSON.stringify(s.base)) : T.settingsFor(s.tool, s.look); }
+function lookName(s) { const l = T.looks(s.tool)[s.look]; return l ? l.name : s.name || "Custom"; }
+function opaque(rgb, w, h) { const d = Raster.rgbToRgba(rgb, w, h); return { w, h, c: 4, data: new Uint8Array(d.buffer) }; }
+function onWhite(src) { return Raster.mix(new Uint8Array(src.w * src.h * 3), src, 0); }
+function blended(r, src, tool, blend) {
+  const b = Blend.norm(blend);
+  if (b.mode === "NORMAL") return Raster.mix(r.rgb, src, b.opacity);
+  const top = Blend.flatten(T.load(tool).engine, r.res, src), n = src.w * src.h, px = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.round(top.rgb[i * 3 + c] * 255); px[i * 4 + 3] = Math.round(top.alpha[i] * 255); }
+  return Blend.blendPreview(px, onWhite(src), src.w, src.h, b);
+}
+// cache is an array kept by the caller: a step whose input and settings did not change is not rendered again.
+// o: { cache, onStep(i, n, step), layers: true to also get every step's own layers in `done` }
+async function render(steps, src, full, o) {
+  const { cache, onStep, layers } = o || {};
+  let input = src, rgb = null; const done = [], live = steps.filter((s) => s.on), keep = [];
+  for (let i = 0; i < live.length; i++) {
+    const s = live[i], key = s.tool + JSON.stringify(s.P) + full.w + "x" + full.h;
+    let c = cache && cache.find((x) => x.input === input && x.key === key);
+    if (!c) { if (onStep) await onStep(i, live.length, s); c = { input, key, r: await T.render(s.tool, input, scaled(s, input, full)) }; }
+    const bk = JSON.stringify(Blend.norm(s.blend));
+    if (c.bk !== bk) { c.bk = bk; c.rgb = blended(c.r, input, s.tool, s.blend); c.out = null; }
+    rgb = c.rgb; if (cache) keep.push(c); if (layers) done.push({ step: s, r: c.r });
+    if (i < live.length - 1) { if (!c.out) c.out = opaque(rgb, src.w, src.h); input = c.out; }
+  }
+  if (cache) cache.splice(0, cache.length, ...keep);
+  return { rgb: rgb || onWhite(src), done };
+}
+
+// ---------- looks ----------
+function saveStep(name, s) { return { name, tool: s.tool, p: Object.assign(JSON.parse(JSON.stringify(s.P)), { blend: Blend.norm(s.blend) }) }; }
+function saveStack(name, steps) { return { name, steps: steps.map((s) => Object.assign(saveStep("", s), { on: s.on, name: lookName(s) })) }; }
+// a saved or imported look -> a step (only settings this app has; anything missing or of the wrong type uses the default)
+function loadStep(e) {
+  const S = T.load(e.tool).state, D = S.DEFAULTS;
+  let p = JSON.parse(JSON.stringify(e.p || {}));
+  if (S.normAscii) p = S.normAscii(p);
+  const known = {}; for (const k of Object.keys(p)) if (k in D) known[k] = p[k];
+  const P = S.merge(D, Looks.fit(D, known));
+  return { tool: e.tool, look: -1, name: e.name || "", base: S.clone(P), P, on: e.on !== false, blend: Blend.norm(p.blend) };
+}
+function loadStack(e) { return e.steps.filter((x) => x && T.tool(x.tool)).slice(0, MAX).map(loadStep); }
+// The Photoshop panels export [{ name, p }] with no tool name: the settings themselves say which tool they belong to.
+function toolOf(e) {
+  if (T.tool(e.tool)) return e.tool;
+  const skip = new Set(["deck", "blend", "_off", "view", "out", "src"]), keys = Object.keys(e.p || {}).filter((k) => !skip.has(k));
+  let best = null, top = 0, tie = false;
+  for (const t of T.TOOLS) {
+    const D = T.load(t.id).state.DEFAULTS, hit = keys.filter((k) => k in D).length, score = hit * 2 - (keys.length - hit) - Object.keys(D).filter((k) => !skip.has(k) && !keys.includes(k)).length;
+    if (hit && (best === null || score > top)) { best = t.id; top = score; tie = false; } else if (hit && score === top) tie = true;
+  }
+  return tie || top <= 0 ? null : best;
+}
+// Colour Deck and switched-off cards exist only in the Photoshop panels
+function lossy(e) { const p = e.p || {}; return !!((p.deck && p.deck.mode && p.deck.mode !== "off") || (Array.isArray(p._off) && p._off.length)); }
+
+module.exports = { MAX, MODES: Blend.MODES, step, reset, lookName, render, saveStep, saveStack, loadStep, loadStack, toolOf, lossy };
