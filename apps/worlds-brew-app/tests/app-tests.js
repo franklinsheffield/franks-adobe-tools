@@ -10,6 +10,7 @@ let failed = 0;
 const ONLY = process.env.ONLY;   // ONLY="part of a name" runs the matching tests alone
 async function t(name, fn) { if (ONLY && !name.includes(ONLY)) return; try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e && e.stack || e).split("\n").slice(0, 8).join("\n     ")); } }
 const hash = (a) => { let h = 2166136261; for (let i = 0; i < a.length; i++) { h ^= a[i]; h = Math.imul(h, 16777619); } return h >>> 0; };
+const WEBP_8X8 = "UklGRi4AAABXRUJQVlA4TCIAAAAvB8ABALkyRPQ/dhHR/wBhtlFJzh90ryMYjwmICYB6sP8A";
 const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny GeoTIFF / PNG writers for the My photo tests
 
 (async () => {
@@ -116,6 +117,52 @@ const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny Geo
       assert.strictEqual(back.tris, m.tris, "the .glb reads back"); assert.deepStrictEqual(M.gltfImages("Test.glb", ab).map((x) => x.mime), ["image/jpeg"], "the photo is inside");
       const hp = require("../engine/pngdec.js").decodePNG(PNGX.encodeGray16(dem.n, dem.n, B.heightValues(dem))); assert.ok(hp.gray16 && hp.gray16[dem.n - 1] === 65535 && hp.gray16[0] === 0, "16-bit heightmap, white = highest");
     } finally { NET.get = get0; }
+  });
+  await t("sharper real places: lossless WebP tiles decode exactly, the finest survey is used, gaps fall back a zoom, Japan and failures use the standard heights", async () => {
+    const WEBP = require("../geo/webp.js"), MH = require("../geo/mapterhorn.js"), NET = require("../geo/net.js"), DEM = require("../geo/dem.js"), PNGX = require("../geo/png.js"), P = require("../geo/proj.js");
+    // a real 8 x 8 lossless WebP (written by libwebp): red = x * 30, green = y * 30, blue = x * y
+    const im = WEBP.decode(Buffer.from(WEBP_8X8, "base64")); assert.deepStrictEqual([im.w, im.h, im.ch], [8, 8, 4]);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) assert.deepStrictEqual([...im.d.subarray((y * 8 + x) * 4, (y * 8 + x) * 4 + 4)], [x * 30, y * 30, x * y, 255], "pixel " + x + "," + y);
+    assert.throws(() => WEBP.decode(Buffer.from("not a picture, just some text")), /not a WebP/);
+    assert.deepStrictEqual([MH.allowed(35.36, 138.73), MH.allowed(43.1, 141.3), MH.allowed(37.5, 127), MH.allowed(36, -112), MH.allowed(45.97, 7.65)], [false, false, true, true, true], "Japan is left out");
+    assert.ok(MH.pixelM(36, 16) < 1 && MH.zoomFor(36, 1) === 16, "1 m data sits at zoom 16");
+    const get0 = NET.get, box = { lat: 36.075, lon: -112.13, w: 3000, d: 3000, turn: 0 };
+    try {
+      NET.get = async (url) => { if (url.includes("mapterhorn")) throw new Error("no connection"); return PNGX.encodeRGBA(256, 256, new Uint8Array(262144).map((_, i) => [131, 232, 0, 255][i % 4])); };   // 1000 m everywhere
+      MH.reset(); const a = await DEM.heights(box, 33, { source: "sharp" }); assert.ok(Math.abs(a.min - 1000) < 1 && a.source === "AWS Terrain Tiles" && /standard ones/.test(a.note), "falls back and says so"); assert.strictEqual(a.measuredM, a.pixelM);
+      const j = await DEM.heights({ lat: 35.36, lon: 138.73, w: 3000, d: 3000, turn: 0 }, 33, { source: "sharp" }); assert.ok(/Japan/.test(j.note)); assert.ok(j.measuredM >= 30);
+    } finally { NET.get = get0; MH.reset(); }
+  });
+  await t("sharper real places: aerial photos land in the right place, blank and missing parts stay empty, only the free countries are asked", async () => {
+    const AIR = require("../geo/aerial.js"), NET = require("../geo/net.js"), PNGX = require("../geo/png.js"), P = require("../geo/proj.js"), F = require("../geo/fetch.js"), W2 = 2 * Math.PI * 6378137;
+    const ids = (lat, lon) => AIR.sourcesFor({ lat, lon, w: 3000, d: 3000, turn: 0 }).map((s) => s.id); assert.deepStrictEqual([ids(36, -112), ids(45.976, 7.658), ids(43.6, 1.44), ids(27.98, 86.92)], [["us"], ["ch", "fr"], ["fr"], []]);
+    const get0 = NET.get, asked = []; const box = { lat: 36.075, lon: -112.13, w: 4000, d: 3000, turn: 20 };
+    // a fake service: red = longitude, green = latitude (0..255 across 0.1 degrees), and nothing west of the box's middle
+    NET.get = async (url) => { asked.push(url); const b = /bbox=([^&]*)/.exec(url)[1].split(",").map(Number), n = 64, d = new Uint8Array(n * n * 4);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = b[0] + (x + 0.5) / n * (b[2] - b[0]), Y = b[3] - (y + 0.5) / n * (b[3] - b[1]), g = P.tileLonLat(X / W2 + 0.5, 0.5 - Y / W2, 0), q = (y * n + x) * 4; d[q] = Math.round((g.lon + 112.18) * 2550); d[q + 1] = Math.round((g.lat - 36.025) * 2550); d[q + 3] = g.lon < -112.13 ? 0 : 255; } return PNGX.encodeRGBA(n, n, d); };
+    try {
+      const p = await AIR.photo(box, 400), fr = P.boxFrame(box); assert.deepStrictEqual([p.w, p.h, p.used], [400, 300, ["USGS / USDA aerial photo"]]); assert.ok(asked.length > 0 && asked.length < 20 && asked.every((u) => u.startsWith("https://imagery.nationalmap.gov/")));
+      assert.ok(p.missing > 0.4 && p.missing < 0.6, "half the box has no picture: " + p.missing.toFixed(2));
+      let seen = 0; for (let y = 5; y < 300; y += 29) for (let x = 5; x < 400; x += 31) {
+        const g = fr.at((x + 0.5) / 400, (y + 0.5) / 300), q = (y * 400 + x) * 4; if (Math.abs(g.lon + 112.13) < 0.005) continue; assert.strictEqual(p.d[q + 3], g.lon > -112.13 ? 255 : 0, "empty exactly where there is no picture"); if (!p.d[q + 3]) continue; seen++;
+        assert.ok(Math.abs(p.d[q] - (g.lon + 112.18) * 2550) < 3 && Math.abs(p.d[q + 1] - (g.lat - 36.025) * 2550) < 3, "pixel " + x + "," + y + " shows its own spot on the map"); }
+      assert.ok(seen > 40);
+      const sat = { w: 400, h: 300, d: new Uint8Array(480000).fill(77), dates: ["2026-08-19"], credit: "S2" }; p.source = "Air"; F.under(p, sat); assert.strictEqual(p.missing, 0); assert.strictEqual(p.d[0], 77, "the satellite photo fills the gap"); assert.ok(/Sentinel-2/.test(p.source) && /S2/.test(p.credit), "both are credited");
+    } finally { NET.get = get0; }
+  });
+  await t("close-up detail: only added below the real spacing, follows the ground's roughness, keeps the colours, never when Off", () => {
+    const DT = require("../geo/detail.js"), B = require("../geo/build.js"), n = 257, h = new Float32Array(n * n), box = { w: 2560, d: 2560 };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = i < 128 ? 500 : 500 + 60 * Math.sin(i / 9) * Math.cos(j / 11);   // a flat lake, then rough hills
+    const dem = { n, h, min: 440, max: 560, measuredM: 30 };
+    assert.strictEqual(DT.ground(dem, box, "off"), dem); assert.strictEqual(DT.ground(Object.assign({}, dem, { measuredM: 1 }), box, "strong").h, h, "a survey finer than the grid is left alone");
+    const g = DT.ground(dem, box, "natural", 5), rms = (a, b) => { let s = 0, c = 0; for (let j = 0; j < n; j++) for (let i = a; i < b; i++) { s += (g.h[j * n + i] - h[j * n + i]) ** 2; c++; } return Math.sqrt(s / c); };
+    assert.ok(rms(0, 110) < 0.01 && rms(150, n) > 0.3 && rms(150, n) < 15, "flat water stays flat, hills get bumps: " + rms(0, 110).toFixed(3) + " / " + rms(150, n).toFixed(2) + " m"); assert.deepStrictEqual(g.invented, { belowM: 30, level: "natural" });
+    assert.deepStrictEqual(DT.ground(dem, box, "natural", 5).h, g.h, "the same place always gets the same detail"); assert.strictEqual(dem.h, h, "the measured heights are kept");
+    const pic = { w: 256, h: 256, d: new Uint8Array(262144) }; for (let i = 0; i < 65536; i++) { const v = (((i % 256) / 16 | 0) + (i / 4096 | 0)) % 2 ? 60 : 0; pic.d.set([90 + v, 60 + v * 2 / 3, 30 + v / 3, 255], i * 4); }
+    const q = DT.photo(pic, 256, 10, "natural", 3); assert.notDeepStrictEqual(q.d, pic.d); assert.strictEqual(DT.photo(pic, 25600, 10, "natural"), pic, "no grain when the photo is as fine as its pixels");
+    for (let i = 0; i < 65536; i += 997) { const a = q.d[i * 4] / q.d[i * 4 + 1], b = pic.d[i * 4] / pic.d[i * 4 + 1]; assert.ok(Math.abs(a - b) < 0.12, "brightness changes, colour doesn't"); }
+    const r = DT.relief(dem, box, 65, B.resample, { band: 0.06 }); assert.ok(r.w === 257 && r.h > 257 && r.rangeM > 0.5, "the scene mesh's missing heights as a picture"); assert.strictEqual(DT.relief(dem, box, 257, B.resample), null, "nothing left out");
+    const t2 = DT.tile(64, 1, 7); let jump = 0, step = 0; for (let y = 0; y < 64; y++) { jump += Math.abs(t2.d[(y * 64 + 63) * 4] - t2.d[y * 64 * 4]); step += Math.abs(t2.d[(y * 64 + 31) * 4] - t2.d[(y * 64 + 32) * 4]); } assert.ok(jump < step * 2 + 200, "the texture repeats without a seam");
   });
   await t("Terrain Lab heights: bad source pixels (spikes and garbage patches) are repaired, real slopes are left alone", () => {
     const DEM = require("../geo/dem.js"), n = 64, h = new Float32Array(n * n);

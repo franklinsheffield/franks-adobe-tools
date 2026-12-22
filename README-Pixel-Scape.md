@@ -49,6 +49,15 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Licences:** collisions use Rapier (`@dimforge/rapier3d-compat` 0.21.0, Apache 2.0); `npm run sync` copies it and its licence. Everything else is our own code. No Blender code.
 - **Known limits:** water is a height surface, so it can't splash or pour through the air. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it over the finished picture, so it casts no shadow and does not show in reflections. Make permanent leaves out the sea and smoke.
 - **Tests:** `TEST_ONLY=Physics node tests/run.js`, and in the app `npm run test:physics`.
+**Sharper real places in Terrain Lab (2026-12-21)**
+
+- **Heights:** the desktop app now reads Mapterhorn, which joins 134 open national surveys. Ground spacing is about 0.5 to 2 m where a laser survey exists (US, Switzerland, New Zealand, UK, France, Germany, the Nordics and more) and 30 m elsewhere. If it can't be reached, the older 10 to 30 m source is used and the readout says so.
+- **Aerial photos:** free photos for the US (USGS / USDA NAIP), Switzerland (swisstopo) and France (IGN). Everywhere else, and when a service doesn't answer, the 10 m Sentinel-2 satellite photo is used with a note.
+- **Close-up detail** (Off / Natural / Strong): adds bumps and grain finer than the survey and photo, matched to how rough the real ground is nearby. **This detail is invented, not measured.** The panel, the layer name and `terrain.json` (`invented`) say so, with the sizes below which it applies. Off adds nothing.
+- **In a scene:** up to 512 x 512 mesh and a 4,096 px photo. Fine measured relief and close-up detail arrive as surface layers. The scene side of this (`t.layers` in `addTerrain`) ships with 0.17.
+- **Credits and licences:** the terms of the sources allow paid use, and most ask for credit, which the panel and `terrain.json` carry. swisstopo needs "(c) swisstopo" and may limit heavy use. Japan stays on the older heights because its data came to Mapterhorn under its own approval.
+- **Browser / Discord version:** unchanged sources and smaller sizes.
+- **Code:** `geo/mapterhorn.js`, `geo/webp.js` (lossless WebP reader), `geo/aerial.js`, `geo/detail.js`, `geo/fetch.js`.
 
 **0.16.0 (2026-12-21): Cinema render, real mountains, camera and light**
 
