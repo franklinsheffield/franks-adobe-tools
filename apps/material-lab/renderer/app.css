@@ -105,3 +105,6 @@ body.dragging .drop { display: grid; border-color: var(--select); box-shadow: in
 .switch input { accent-color: var(--select); }
 .note { color: var(--soft); font-size: 10px; }
 .side h2 .tag { float: right; color: var(--accent); letter-spacing: 0.06em; }
+
+/* undo bar and My looks (2.1) */
+.history { position: sticky; top: -10px; z-index: 5; background: #000; padding: 10px 0 8px; margin-top: -10px; }
