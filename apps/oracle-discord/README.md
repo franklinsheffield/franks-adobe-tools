@@ -107,6 +107,17 @@ House, else your last pick, else the Oracle. "Ask another House" buttons replay 
 - Card: Actions > House guide > `send` (default #🚪-choose-your-house, or give a channel id). `misses` lists questions the
   guide couldn't answer (kept 60 days, question text only), to add as entries.
 
+## The Living Server (`src/live/`)
+Fourteen server-wide features, **all off until switched on**: quiet map, Daily Dispatch, Moments, pings, The Pulse, House Cup,
+Table's open, Great Work, game night, first ten minutes, chat riddle, study partners, play by post and the Exhibition.
+- **Who does what:** the bot Worker answers every `live:` button (`buttons.js`); the Activity Worker's 10-minute cron runs
+  `tick.js` (each job once a day, retried if Discord fails) and serves `/api/live` to the in-game page (`activity/src/live/panel.js`).
+- **Switches and ids** live in the KV key `live:config`. Set them with **Actions > Living server** (`scripts/live-setup.js`):
+  `plan` (read only), `setup` (roles, rooms, weekly event), `cards`, `map` (undo: `map-undo`), then `on`. Everything but `plan` needs `confirm: yes`.
+- **Rules:** the House Cup scores play only, never spending. Moments can be switched off per member. The Pulse is counts only.
+  Pings go only to members who asked. Play by post uses the referee (`activity/referee.mjs`), so neither side can see hidden pieces.
+- `riddle.js` imports `timeline/factfib-prompts.js`, not `factfib.js`, to keep the game page out of the bot Worker.
+
 ## Human Design
 `src/humandesign/`: chart (26 activations, design moment at 88° of solar arc, true node), branded bodygraph PNG, and original Science is Magic interpretation text. Verified against Ra Uru Hu's published chart and 400 random charts from an independent engine.
 

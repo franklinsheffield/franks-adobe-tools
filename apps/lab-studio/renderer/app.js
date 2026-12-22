@@ -10,8 +10,9 @@ const Raster = require(path.join(SRC, "raster.js"));
 const Print = require(path.join(SRC, "print.js"));
 const Riso = require(path.join(SRC, "riso.js"));
 const Pixel = require(path.join(SRC, "pixel.js"));
-const Stack = require(path.join(SRC, "stack.js"));
+const Stack = require(path.join(SRC, "stack.js")), Tone = require(path.join(SRC, "tone.js"));
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
+const { state: plusState, createPlus } = require(path.join(__dirname, "fxplus.js")), { dial } = require(path.join(__dirname, "dials.js"));
 const { createProofMode } = require(path.join(__dirname, "proof.js"));
 
 const $ = (id) => document.getElementById(id);
@@ -24,9 +25,10 @@ const st = {
     model: null, m3: { directions: 8, camera: "three-quarter", light: 45, toon: 3, clip: -1, frames: 6 }, frames: null, framesKey: "" },
   watchDir: null, last: null
 };
+Object.assign(st, plusState());   // tone, motion, clip, view and export settings of Effects mode
 const PX_GLOW = "#ff5c8a";
 const cur = () => st.fx[st.cur];
-let hist = null, looks = null;   // undo history and My looks, made at the end of this file
+let hist = null, looks = null, plus = null;   // undo history and My looks, made at the end of this file
 
 // ---------- status ----------
 function status(msg, kind) { $("status").textContent = msg; $("led").className = "led" + (kind ? " " + kind : ""); }
@@ -47,10 +49,11 @@ async function openImage(file) {
     setImage(full, path.basename(file).replace(/\.[^.]+$/, ""), file);
   } catch (e) { status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
 }
-function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && st.mode === "pixel") ? openClip(file) : openImage(file); }
-function setImage(full, name, file) {
+function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && (st.mode === "pixel" || st.mode === "effects")) ? (st.mode === "effects" ? plus.openClip(file) : openClip(file)) : openImage(file); }
+function setImage(full, name, file, clip) {
   if (hist) hist.commit();
-  st.img = { full, name, file, prev: Raster.fit(full, PREVIEW_MAX) };
+  st.img = { full, name, file, prev: Raster.fit(full, st.view.quality) };
+  if (plus) plus.opened(clip);
   // print size starts at the picture's size at 300 PPI (rounded to 1/4 in), so plates are a sensible size
   st.print.widthIn = Math.max(1, Math.round(full.w / 300 * 4) / 4); $("widthIn").value = st.print.widthIn;
   if (hist) hist.absorb();   // the new picture's print size is not a change to undo
@@ -73,7 +76,7 @@ function drawOriginal() {
 
 // ---------- render loop (never overlaps; re-runs once if something changed mid-render) ----------
 let running = false, dirty = false, idle = [];
-function schedule() { if (hist) hist.touch(); dirty = true; if (!running) loop(); }
+function schedule(same) { if (hist) hist.touch(); if (plus && same !== "position") plus.changed(); dirty = true; if (!running) loop(); }
 async function loop() {
   running = true;
   while (dirty) {
@@ -104,13 +107,15 @@ function fxName() {
 }
 function fxSlug() { const live = st.fx.filter((s) => s.on); return live.length === 1 ? slug(Tools.tool(live[0].tool).name) : live.length ? "stack" : "original"; }
 async function renderEffects() {
-  const { prev, full } = st.img, r = await Stack.render(st.fx, prev, full, { cache: st.fxCache });
+  await plus.frameIn();
+  const { prev, full } = st.img, r = await Stack.render(plus.steps(st.pos), prev, full, Object.assign({ cache: st.fxCache }, plus.options()));
   st.last = { rgb: r.rgb };
-  draw(r.rgb, prev.w, prev.h);
+  plus.paint(r.rgb, prev);
 }
 function renderFull(src, layers) {
-  return Stack.render(st.fx, src, src, { layers, onStep: async (i, n, s) => { if (n > 1) { status("Effect " + (i + 1) + "/" + n + ": " + Tools.tool(s.tool).name + "...", "busy"); await tick(); } } });
+  return Stack.render(plus.steps(st.pos), src, src, Object.assign({ layers, onStep }, plus.options()));
 }
+async function onStep(i, n, s) { if (n > 1) { status("Effect " + (i + 1) + "/" + n + ": " + Tools.tool(s.tool).name + "...", "busy"); await tick(); } }
 // the stack list: top row works first, each row works on the result above it
 function buildStack() {
   const box = $("stack"); box.innerHTML = "";
@@ -127,7 +132,7 @@ function buildStack() {
       small("\u00d7", "Remove this effect", st.fx.length === 1, () => { st.fx.splice(i, 1); if (st.cur > i || st.cur >= st.fx.length) st.cur--; showStep(); schedule(); }));
     box.appendChild(row);
   });
-  $("addStep").disabled = $("dupStep").disabled = st.fx.length >= Stack.MAX;
+  $("addStep").disabled = $("dupStep").disabled = st.fx.length >= Stack.MAX; $("stackCount").textContent = st.fx.length + " / " + Stack.MAX;
 }
 function moveStep(i, d) {
   const sel = cur(); [st.fx[i], st.fx[i + d]] = [st.fx[i + d], st.fx[i]];
@@ -150,11 +155,16 @@ function buildTools() {
 function showStep() {
   const s = cur();
   if (st.mode === "effects") document.documentElement.style.setProperty("--tool", Tools.tool(s.tool).glow);
-  buildStack(); buildTools(); buildLooks(); buildSettings();
-  $("blend").value = s.blend.mode; $("mix").value = s.blend.opacity; $("mixOut").textContent = Math.round(s.blend.opacity);
+  buildStack(); buildTools(); buildLooks(); buildSettings(); buildMix(); $("blend").value = s.blend.mode;
+  if (plus) { plus.buildMask(); plus.buildTime(); }
 }
-// a tool or look picked for the selected step; its on/off, blend and mix stay
-function selectTool(id, look) { const s = cur(); st.fx[st.cur] = Object.assign(Stack.step(id, look), { on: s.on, blend: s.blend }); showStep(); schedule(); }
+function buildMix() {
+  const s = cur(), box = $("mixRow"); box.innerHTML = "";
+  box.append(dial({ label: "Mix", help: "How strong this effect is. 0 = not at all.", min: 0, max: 100, step: 1, def: 100, get: () => s.blend.opacity, set: (v) => { s.blend.opacity = v; schedule(); }, anim: plus && plus.animOf(s, "@mix") }));
+  box.querySelector("input[type=range]").id = "mix";
+}
+// a tool or look picked for the selected step; its on/off, blend, mix and mask stay
+function selectTool(id, look) { const s = cur(); st.fx[st.cur] = Object.assign(Stack.step(id, look), { on: s.on, blend: s.blend }, s.mask && { mask: s.mask }, s.anim && { anim: Stack.ownAnim(s) }); showStep(); schedule(); }
 function buildLooks() {
   const sel = $("look"), s = cur(); sel.innerHTML = "";
   if (s.look < 0) sel.appendChild(new Option(Stack.lookName(s), -1));
@@ -176,29 +186,14 @@ function buildSettings() {
     box.appendChild(d);
   });
 }
+// one setting of the selected tool: exact values, double-click to reset to the look, ~ to move it over time
 function control(it) {
-  const row = document.createElement("label"); row.className = "field";
-  const name = document.createElement("span"); name.textContent = it.label; row.appendChild(name);
-  const P = cur().P, now = Schema.get(P, it.path);
-  const change = (v) => { Schema.set(P, it.path, v); schedule(); };
-  if (it.kind === "number") {
-    const r = document.createElement("input"); r.type = "range"; r.min = Math.min(it.min, now); r.max = Math.max(it.max, now); r.step = it.step; r.value = now;
-    const o = document.createElement("output"); o.textContent = fmt(now, it.step);
-    r.oninput = () => { o.textContent = fmt(+r.value, it.step); change(+r.value); };
-    row.append(r, o);
-  } else if (it.kind === "bool") {
-    const c = document.createElement("input"); c.type = "checkbox"; c.checked = !!now; c.onchange = () => change(c.checked); row.appendChild(c);
-  } else if (it.kind === "color") {
-    const c = document.createElement("input"); c.type = "color"; c.value = normHex(now); c.oninput = () => change(c.value.toUpperCase()); row.appendChild(c);
-  } else if (it.kind === "choice") {
-    const s = document.createElement("select");
-    for (const v of it.options) { const o = document.createElement("option"); o.value = v; o.textContent = v; s.appendChild(o); }
-    s.value = now; s.onchange = () => change(s.value); row.appendChild(s);
-  }
-  return row;
+  const s = cur(), start = Schema.get(s.base || Tools.settingsFor(s.tool, s.look), it.path);
+  return dial(Object.assign({}, it, {
+    help: it.label + (it.kind === "number" ? ", from " + it.min + " to " + it.max + "." : "."), def: start == null ? undefined : start,
+    get: () => Schema.get(s.P, it.path), set: (v) => { Schema.set(s.P, it.path, v); schedule(); }, anim: plus && plus.animOf(s, it.path.join("."))
+  }));
 }
-const fmt = (v, step) => (step < 1 ? (+v).toFixed(2) : String(Math.round(v)));
-function normHex(h) { h = String(h || "#000000"); if (h.length === 4) h = "#" + h.slice(1).split("").map((c) => c + c).join(""); return h.toLowerCase(); }
 
 // ---------- Print mode ----------
 function printSize() {
@@ -618,7 +613,7 @@ function setMode(m) {
   $("view").classList.toggle("pixel", m === "pixel");
   if (m !== "pixel") $("view").style.width = $("view").style.height = "";
   document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff7eb6" : Tools.tool(cur().tool).glow);
-  $("shared").hidden = m === "proof"; if (looks) looks.refresh(); if (hist) hist.refresh();
+  $("shared").hidden = m === "proof"; if (looks) looks.refresh(); if (hist) hist.refresh(); if (plus) plus.sync();
   if (m === "proof") { $("drop").classList.add("hidden"); if (!st.proofShown) { const cv = $("view"); cv.width = 1; cv.height = 1; } }
   schedule();
 }
@@ -632,8 +627,7 @@ function layerRGBA(L, w, h) {
 }
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 async function exportEffect(src, file) {
-  const { rgb } = await renderFull(src, false);
-  await ipcRenderer.invoke("fs:write", file, Print.png(rgb, src.w, src.h, 3));
+  await plus.still(src, file, onStep);
 }
 async function exportPlates(src, dir, base) {
   const size = printSize.call(null), work = Raster.resize(src, size.w, size.h), J = job(1);
@@ -656,11 +650,7 @@ async function doExport() {
   await whenIdle();
   try {
     if (st.mode === "effects") {
-      const file = await ipcRenderer.invoke("dlg:save", { title: "Export image", name: st.img.name + "-" + fxSlug() + ".png" });
-      if (!file) return;
-      status("Rendering full size...", "busy"); await tick();
-      await exportEffect(st.img.full, file);
-      status("Saved " + path.basename(file), "ok"); ipcRenderer.invoke("shell:show", file);
+      await plus.doExport();
     } else {
       const dir = await ipcRenderer.invoke("dlg:dir", { title: "Choose a folder for the plates" });
       if (!dir) return;
@@ -691,7 +681,7 @@ async function doExportLayers() {
 // ---------- batch + watch ----------
 async function processFile(file, outDir) {
   const src = await decode(await ipcRenderer.invoke("fs:read", file)), base = path.basename(file).replace(/\.[^.]+$/, "");
-  if (st.mode === "effects") await exportEffect(src, path.join(outDir, base + "-" + fxSlug() + ".png"));
+  if (st.mode === "effects") await exportEffect(src, path.join(outDir, base + "-" + fxSlug() + "." + plus.stillExt()));
   else if (st.mode === "pixel") { const r = Pixel.pixelate(Raster.fit(src, PREVIEW_MAX), st.px.P); await ipcRenderer.invoke("fs:write", path.join(outDir, base + "-pixel-x" + st.px.P.exportScale + ".png"), pxPNG(r, st.px.P.exportScale)); }
   else { const keep = st.img; st.img = { full: src }; try { await exportPlates(src, path.join(outDir, base + " plates"), base); } finally { st.img = keep; } }
 }
@@ -728,7 +718,7 @@ ipcRenderer.on("watch:file", async (e, file) => {
 function wire() {
   document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
   $("openBtn").onclick = async () => {
-    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images, 3D models and clips", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf", "gif", "mp4", "m4v", "mov", "webm"] }] } : {});
+    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images, 3D models and clips", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf", "gif", "mp4", "m4v", "mov", "webm"] }] } : st.mode === "effects" ? { title: "Open image, video or GIF", filters: [{ name: "Images, videos and GIFs", extensions: ["png", "jpg", "jpeg", "webp", "gif", "mp4", "m4v", "mov", "webm"] }] } : {});
     if (f) openAny(f[0]);
   };
   $("exportBtn").onclick = doExport; $("layersBtn").onclick = doExportLayers;
@@ -739,10 +729,9 @@ function wire() {
   $("dupStep").onclick = () => addStep(JSON.parse(JSON.stringify(cur())));
   for (const [id, label] of Stack.MODES) $("blend").appendChild(new Option(label, id));
   $("blend").onchange = () => { cur().blend.mode = $("blend").value; schedule(); };
-  $("mix").oninput = () => { cur().blend.opacity = +$("mix").value; $("mixOut").textContent = $("mix").value; schedule(); };
   const cmp = $("compareBtn");
-  cmp.onmousedown = () => drawOriginal();
-  const back = () => { if (st.mode === "effects" && st.last && st.last.rgb && st.img) draw(st.last.rgb, st.img.prev.w, st.img.prev.h); };
+  cmp.onmousedown = () => { plus.stop(); drawOriginal(); };
+  const back = () => plus.redraw();
   cmp.onmouseup = back; cmp.onmouseleave = back;
   // drag and drop anywhere
   window.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
@@ -760,18 +749,19 @@ function wire() {
 }
 
 const Proof = createProofMode({ status, drawSnapshot(bm) { st.proofShown = true; const cv = $("view"); cv.width = bm.width; cv.height = bm.height; cv.getContext("2d").drawImage(bm, 0, 0); } });
-wire(); buildPrintPanel(); buildPixelPanel(); showStep(); Proof.init();
+plus = createPlus({ st, cur, status, tick, schedule, whenIdle, draw, setImage, decode, showStep, fxSlug, onStep });
+wire(); buildPrintPanel(); buildPixelPanel(); showStep(); plus.sync(); Proof.init();
 
 // ---------- undo / redo: every setting in Effects, Print Lab and Pixel Lab ----------
 hist = StateUI.mountHistory({
   parent: $("shared"), ignore: ["mode", "cur"], enabled: () => st.mode !== "proof", status: (m) => status(m, "ok"),
-  get: () => { const { view, ...print } = st.print; return { mode: st.mode, cur: st.cur, fx: st.fx, print, px: { look: st.px.look, P: st.px.P, m3: st.px.m3 } }; },
+  get: () => { const { view, ...print } = st.print; return { mode: st.mode, cur: st.cur, fx: st.fx, tone: st.tone, motion: st.motion, print, px: { look: st.px.look, P: st.px.P, m3: st.px.m3 } }; },
   set(s) {
-    st.fx = s.fx; st.cur = Math.min(s.cur, s.fx.length - 1); Object.assign(st.print, s.print);
+    st.fx = s.fx; st.cur = Math.min(s.cur, s.fx.length - 1); st.tone = s.tone; st.motion = s.motion; Object.assign(st.print, s.print);
     const clips = st.px.model ? st.px.model.info.clips.length : 0; if (s.px.m3.clip >= clips) s.px.m3.clip = st.px.m3.clip;
     Object.assign(st.px, s.px);
     if (s.mode !== "proof" && s.mode !== st.mode) setMode(s.mode);
-    showStep(); syncPrintPanel(); $("pxLook").value = st.px.look; buildPixelSettings(); syncTurntable(); schedule();
+    showStep(); plus.sync(); syncPrintPanel(); $("pxLook").value = st.px.look; buildPixelSettings(); syncTurntable(); schedule();
   }
 });
 
@@ -781,7 +771,8 @@ const kindOf = (e) => (e.steps ? "effects" : e.tool === "print" || e.tool === "p
 function currentLook(name) {
   if (st.mode === "print") { const { view, widthIn, ...p } = st.print; return JSON.parse(JSON.stringify({ name, tool: "print", p })); }
   if (st.mode === "pixel") return JSON.parse(JSON.stringify({ name, tool: "pixel", p: st.px.P }));
-  return st.fx.length > 1 ? Stack.saveStack(name, st.fx) : Stack.saveStep(name, cur());
+  const toned = Object.values(st.tone).some(Tone.active);
+  return st.fx.length > 1 || toned ? Stack.saveStack(name, st.fx, { tone: st.tone, motion: st.motion }) : Stack.saveStep(name, cur());
 }
 function applyLook(e) {
   if (e.tool === "print") {
@@ -795,7 +786,9 @@ function applyLook(e) {
     st.px.P = p; st.px.look = -1; $("pxLook").value = -1; buildPixelSettings();
   } else if (e.steps) {
     const fx = Stack.loadStack(e); if (!fx.length) throw new Error("it has no effects this app knows");
-    st.fx = fx; st.cur = 0; showStep();
+    st.fx = fx; st.cur = 0; st.tone = Stack.loadTone(e);
+    if (e.motion && e.motion.secs >= 0.5 && e.motion.secs <= 20 && e.motion.fps >= 1 && e.motion.fps <= 60) st.motion = { secs: e.motion.secs, fps: e.motion.fps };
+    showStep(); plus.sync();
   } else { st.fx[st.cur] = Object.assign(Stack.loadStep(e), { on: cur().on }); showStep(); }
   schedule();
 }
@@ -860,6 +853,36 @@ async function stateSelftest() {
   return "ok state " + $("status").textContent;
 }
 
+// 2.2 check in the real app (LS_MAX=<folder for the exports>, LS_CLIP=<video or gif>): masks, tone, motion, variations, formats, clips
+async function maxSelftest(o) {
+  const fs = require("fs"), ok = (c, m) => { if (!c) throw new Error("max check: " + m); }, shot = () => $("view").toDataURL(), rest = async () => { await tick(); await whenIdle(); }, out = [], dir = o.max;
+  const pick = (el, v) => { el.value = v; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); }, named = (box, text) => [...$(box).querySelectorAll(".dial")].find((d) => d.querySelector("span").textContent === text);
+  const save = async (f, name) => { st.out.format = f; const t0 = performance.now(), file = await plus.doExport(path.join(dir, name)); ok(file && fs.existsSync(file), f + " saved: " + $("status").textContent); out.push(name + " " + fs.statSync(file).size + "B " + Math.round(performance.now() - t0) + "ms [" + $("status").textContent + "]"); };
+  const pointer = (type, x, y) => { const r = $("view").getBoundingClientRect(); $("view").dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: r.left + r.width * x, clientY: r.top + r.height * y })); };
+  $("view").setPointerCapture = () => {};
+  await rest(); hist.reset(); const one = shot();
+  // mask
+  pick($("maskCard").querySelector("select"), "oval"); await rest(); const masked = shot(); ok(masked !== one, "mask changes the picture");
+  document.querySelector('[data-pick="place"]').click(); pointer("pointerdown", 0.25, 0.3); pointer("pointerup", 0.25, 0.3); await rest(); ok(cur().mask.x === 25 && cur().mask.y === 30 && shot() !== masked, "place mask on the picture");
+  pick($("maskCard").querySelector("select"), "picture"); document.querySelector('[data-pick="paint"]').click(); pointer("pointerdown", 0.2, 0.5); pointer("pointermove", 0.8, 0.5); pointer("pointerup", 0.8, 0.5); await rest(); ok(cur().mask.picture.name === "Painted by hand" && Buffer.from(cur().mask.picture.b64, "base64").some((v) => v > 200), "paint a mask");
+  hist.commit(); while (!$("undoBtn").disabled) $("undoBtn").click(); await rest(); ok(!cur().mask && shot() === one, "undo back to no mask");
+  // tone: typed value, then double-click to reset
+  const box = named("tone-pre", "Exposure"), ex = box.querySelector(".exact"); ex.value = "35"; ex.dispatchEvent(new Event("change")); await rest(); ok(st.tone.pre.exposure === 35 && box.querySelector("input[type=range]").value === "35" && shot() !== one, "typed exposure " + st.tone.pre.exposure + " " + box.querySelector("input[type=range]").value + " " + (shot() !== one) + " " + $("status").textContent);
+  box.querySelector("span").dispatchEvent(new MouseEvent("dblclick")); await rest(); ok(st.tone.pre.exposure === 0 && shot() === one, "double-click resets");
+  // stills
+  for (const f of ["png", "jpg", "webp", "tiff"]) await save(f, "still." + f);
+  st.out.scale = 2; await save("png", "still-200.png"); st.out.scale = 1;
+  // variations
+  await plus.grid(); ok(plus.tiles.length === 10, "ten tiles"); plus.tiles[3].click(); await rest(); ok($("grid").hidden && shot() !== one, "a variation is used"); hist.commit(); $("undoBtn").click(); await rest(); ok(shot() === one, "undo the variation");
+  // motion on a still
+  const mix = $("mixRow"); mix.querySelector(".wave").click(); await rest(); ok(!$("timebar").hidden && plus.total() === 72, "time bar appears"); pick($("pos"), 36); await rest(); ok(shot() !== one, "the dial moves");
+  st.motion = { secs: 1, fps: 12 }; plus.buildTime(); await plus.toggle(); ok(plus.playing, "preview plays: " + $("status").textContent); plus.stop(); st.out.max = 480; st.out.from = 0; st.out.to = plus.total();
+  for (const [f, n] of [["mp4", "loop.mp4"], ["webm", "loop.webm"], ["gif", "loop.gif"], ["sheet", "loop-sheet.png"], ["pngs", "loop-frames.png"]]) await save(f, n);
+  if (o.clip) { hist.commit(); await openAny(o.clip); ok(st.clip && !$("timebar").hidden, "clip opened: " + $("status").textContent); await rest(); const a = shot(); pick($("pos"), Math.floor(plus.total() / 2)); await rest(); ok(shot() !== a, "scrubbing"); st.out.from = 2; st.out.to = Math.min(plus.total(), 26); await save("mp4", "clip.mp4"); await save("gif", "clip.gif"); }
+  st.view.split = true; plus.redraw(); fs.writeFileSync(path.join(dir, "log.txt"), out.join("\n"));
+  return "ok max\n" + out.join("\n");
+}
+
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
   st, Proof,
@@ -870,6 +893,7 @@ window.__ls = {
     if (o.tool) { const t = Tools.TOOLS.find((x) => x.id === o.tool || x.name.toLowerCase().startsWith(o.tool.toLowerCase())); if (t) selectTool(t.id); }
     if (o.look) { const l = Tools.looks(cur().tool).find((x) => x.name.toLowerCase().includes(o.look.toLowerCase())); if (l) selectTool(cur().tool, l.i); }
     if (o.state) return stateSelftest();
+    if (o.max) return maxSelftest(o);
     if (o.mode === "pixel") {
       setMode("pixel");
       if (o.look) { const i = Pixel.LOOKS.findIndex((l) => l.name.toLowerCase().includes(o.look.toLowerCase())); if (i >= 0) pixelLook(i); }

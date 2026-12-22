@@ -31,9 +31,5 @@ jobs:
       - name: Server layout (${{ inputs.mode }})
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.ORACLE_DISCORD_BOT_TOKEN }}
-          SNAPSHOT_OUT: ${{ runner.temp }}/snapshot.json
         run: |
           case "${{ inputs.mode }}" in plan2|stage2|backstage-plan|backstage) node scripts/server-switch.js "${{ inputs.mode }}" ;; team) node scripts/team-roles.js ;; names) node scripts/channel-names.js names ;; names-apply) CONFIRM=rename node scripts/channel-names.js names-apply ;; *) node scripts/server-layout.js "${{ inputs.mode }}" ;; esac
-      - uses: actions/upload-artifact@v4
-        if: inputs.mode == 'snapshot'
-        with: { name: server-snapshot, path: "${{ runner.temp }}/snapshot.json", retention-days: 90 }

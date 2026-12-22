@@ -367,6 +367,8 @@ const T = {
   "scene.sky": "The sky: time of day and colour.",
   "scene.haze": "Haze towards the horizon, for depth.",
   "scene.clouds": "How cloudy the sky is.",
+  "scene.cloud3d": "Clouds with real depth, lit and shaded by the sun. Off draws them flat, which is faster. Ray traced renders always draw them flat.",
+  "scene.cloudGo": "How fast the clouds drift while the film plays. Wind, in the Water card, sets the direction.",
   "scene.fog": "Ground fog in low areas.",
   "scene.fogH": "How high the fog reaches.",
   "scene.ground": "Ground plane: the endless floor under the scene. Turn off for objects floating in space.",
