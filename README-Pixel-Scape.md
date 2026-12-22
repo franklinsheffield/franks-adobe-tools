@@ -57,11 +57,11 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ### Physics
 
-- **What it does:** solid objects fall, bounce, float and knock into each other; objects break in five patterns; cloth hangs, drapes and flaps; smoke and fire rise; water springs, bursts and rains onto terrain; the water plane becomes a rolling sea with foam, and things that fall in make rings.
+- **What it does:** solid objects fall, bounce, float and knock into each other; objects break in five patterns, with uneven breaks, chips and dust; cloth hangs, drapes and flaps; smoke and fire rise, fire lights what is near it and smoke casts a shadow; liquid pours, splashes and fills (water, milk, honey, paint); water springs, bursts and rains onto terrain; the water plane becomes a rolling sea with foam, and things that fall in make rings.
 - **How it plays:** a simulation is worked out once for the length and frame rate of the Motion timeline, then shows any moment in any order. Only the settings are saved with a scene (`o.sim`, `scene.sea`, `scene.physics`), never the result.
-- **Code:** `plugins/worlds-brew/js/physics.js` is the front door (settings, looks, `bake`, `objectAt`, `snapshot`, `toTracks`); the parts are `simshape.js`, `simbreak.js`, `simcloth.js`, `simsmoke.js`, `simsea.js`. `renderer/simview.js` draws results in the live view, GPU and Cinema renders.
+- **Code:** `plugins/worlds-brew/js/physics.js` is the front door (settings, looks, `bake`, `objectAt`, `snapshot`, `toTracks`); the parts are `simshape.js`, `simbreak.js`, `simcloth.js`, `simsmoke.js`, `simliquid.js`, `simsea.js`. `renderer/simview.js` draws results in the live view, GPU and Cinema renders.
 - **Licences:** collisions use Rapier (`@dimforge/rapier3d-compat` 0.21.0, Apache 2.0); `npm run sync` copies it and its licence. Everything else is our own code. No Blender code.
-- **Known limits:** water is a height surface, so it can't splash or pour through the air. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it over the finished picture, so it casts no shadow and does not show in reflections. Make permanent leaves out the sea and smoke.
+- **Known limits:** the Water kind is a height surface made for terrain; use Liquid for anything that splashes or pours. Liquid does not push objects. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it and its shadow over the finished picture, so it does not show in reflections or bend through water. Each fire adds up to two lamps. Make permanent leaves out the sea, smoke and dust.
 - **Tests:** `TEST_ONLY=Physics node tests/run.js`, and in the app `npm run test:physics`.
 
 ### Studio file formats (USD, FBX, EXR)

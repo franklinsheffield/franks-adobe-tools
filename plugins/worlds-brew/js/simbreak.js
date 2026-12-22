@@ -193,7 +193,7 @@ function solids(scene, list, ctx, opt) {
   const still = [], fl = H.floorAt(scene), rough = (c) => c.setFriction(0.7).setRestitution(0.1);
   const bed = fl == null ? (scene.waterLvl || 0) - 40 : fl; world.createCollider(rough(R.ColliderDesc.cuboid(500, 5, 500)).setTranslation(0, bed - 5, 0));
   for (const o of scene.objs) {
-    if (list.includes(o) || o.type === "light" || (o.sim && ["cloth", "smoke", "flow"].includes(o.sim.kind) && o.sim.on !== false)) continue;
+    if (list.includes(o) || o.type === "light" || (o.sim && ["cloth", "smoke", "flow", "liquid"].includes(o.sim.kind) && o.sim.on !== false)) continue;
     let ds = null; const P = H.place(o);
     if (o.type === "terrain") { const n = 128, v = new Float32Array(n * n * 3), f = new Uint32Array((n - 1) * (n - 1) * 6), S = require("./scene.js"); let k = 0;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / (n - 1), w = j / (n - 1); v[k++] = (u * 2 - 1) * o.s; v[k++] = S.groundAt(o, u, w) * o.h; v[k++] = (w * 2 - 1) * o.s; } k = 0;

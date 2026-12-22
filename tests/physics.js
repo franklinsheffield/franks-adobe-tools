@@ -83,6 +83,10 @@ module.exports = async function (t) {
     const L = require(J + "/simliquid.js"), s = P.clean("liquid", sim("liquid", "Water", { rate: 40, area: 2, tall: 2, detail: 32, walls: true })), l = L.liquid(S.obj("sphere", 0, 1.6, 0, 0.12, "Matte"), s, [], { fps: 30, gravity: 9.81, floor: 0 }); for (let i = 0; i < 30; i++) l.step(); near(typeof l.litres === "function" ? l.litres() : l.litres, 40, 4, "litres after a second");
   });
 
+  await t("Physics: solid things fall through an object that is a liquid", async () => {
+    const w = S.obj("cube", 0, 0.5, 0, 0.5, "Matte", { sim: sim("liquid", "Water block", { detail: 24, area: 2, tall: 1.5, start: 9 }) }), b = S.obj("sphere", 0, 3, 0, 0.2, "Matte", { sim: sim("solid", "Crate") }), r = await bake(scene([w, b], 1.5)); near(P.objectAt(r, b.id, 1.5).pose[1], 0.2, 0.05, "ball on the ground");
+  });
+
   await t("Physics: finer cloth keeps its corners and is smooth in between", () => {
     const C = require(J + "/simcloth.js"), n = 5, X = [], tri = [], uv = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) X.push(i, (i + j) % 2 * 0.2, j); for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; tri.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); } for (const q of tri) uv.push(q % n, Math.floor(q / n));
     const f = C.finer({ tri: Uint32Array.from(tri), uv: Float32Array.from(uv), muv: null, col: null, n: n * n }), Y = f.spread(Float32Array.from(X)); assert.strictEqual(f.tri.length, tri.length * 16); assert.strictEqual(f.uv.length, f.tri.length * 2); assert.strictEqual(Y.length, f.n * 3); for (const c of [0, n - 1, n * n - n, n * n - 1]) for (let e = 0; e < 3; e++) near(Y[c * 3 + e], X[c * 3 + e], 1e-6, "corner"); let hi = 0; for (let i = 0; i < f.n; i++) { const x = Y[i * 3], z = Y[i * 3 + 2]; if (x > 1 && x < 3 && z > 1 && z < 3) hi = Math.max(hi, Math.abs(Y[i * 3 + 1] - 0.1)); } assert.ok(hi < 0.05, "ridges left: " + hi);
