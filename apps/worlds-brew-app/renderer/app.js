@@ -14,6 +14,7 @@ import { createMeshEdit, modelCard, editDefaults, MODEL_HELP } from "./meshedit.
 import { createPhysics, physicsCard, PHYSICS_HELP } from "./physics-app.js";
 import { createChars, movesCard, MOVES_HELP } from "./char-app.js";
 import { createText, textCard, TEXT_HELP } from "./text-app.js";
+import { createFur, furCard, furBrush, FUR_HELP } from "./furpanel.js";
 import { createSculptLive, sculptCard, sculptDefaults, SCULPT_HELP } from "./sculptlive.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
 
@@ -27,7 +28,7 @@ const CT = req("../engine/controls.js");
 const PNG = req("../engine/kit/png.js");
 const { createUI, el, clear } = req("../engine/kit/ui.js");
 const { pressGlow } = req("../engine/kit/layout.js");
-const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, MOVES_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
+const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, MOVES_HELP, FUR_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js");
@@ -49,6 +50,7 @@ const st = {
   view: { gizmo: "move", step: "med", stick: true, camLock: false, libPack: "Classic", addPack: "Shapes", moveGroup: "Walk", myKind: "Textures", brush: "raise", bsize: 0.12, bpow: 0.5, lockScale: true, realH: 1.8, matchId: 0 },
   out: { quality: "final", engine: "gpu", w: 1920, h: 1080, autoSend: false },
   sculpt: sculptDefaults(),
+  furb: furBrush(),   // the fur brush (furpanel.js)
   medit: editDefaults(),   // model editing (meshedit.js)
   film: { format: "mp4", blur: true }
 };
@@ -91,6 +93,7 @@ function setStatus(msg, err) { if (refs.status) { refs.status.textContent = msg;
 
 // ---- change hub
 let TP = null;   // painting on models (texpaint.js)
+let fur = null;   // the fur brush (furpanel.js)
 let uis = [];
 function changed(kind) {
   if (kind === "drag") { medit.tune(); if (txt) txt.tune(false); if (chars) chars.tune(); if (phys) phys.tune(); }
@@ -100,6 +103,7 @@ function changed(kind) {
   if (phys) phys.sync(kind);
   if (chars) chars.sync(kind);
   vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); sculpt.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs); medit.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs);
+  if (fur) fur.sync();
   if (TP) TP.sync();   // paint undo / redo, the brush ring
   if (refs.axes) refs.axes.update();
   updateHint();
@@ -181,6 +185,7 @@ function keyHints() {
   if (drag && drag.kind === "move") return [K("Shift", "lift instead"), K("Esc", "deselect after")];
   if (drag && (drag.kind === "orbit" || drag.kind === "pan")) return [K("Drag", drag.kind === "orbit" ? "orbit" : "pan"), K("Wheel", "zoom")];
   if (g === "paint" && TP) return TP.keys();
+  if (g === "fur" && fur) return fur.keys();
   if (sculpt.active) return [K("Drag", "sculpt"), K("Shift", "smooth"), K("Ctrl", "invert"), K("[ ]", "brush size"), K("Alt-drag", "orbit"), K("Esc", "finish")];
   if (medit.active) return [K("Click", "pick"), K("Shift", "add"), K("1 2 3", "kind"), K("X", "extrude"), K("I", "inset"), K("V", "bevel"), K("C", "cut"), K("Esc", "finish")];
   if (g === "sculpt") return [K("Drag", "sculpt terrain"), K("Alt-drag", "orbit"), K("Right-drag", "pan"), K("W", "back to move")];
@@ -545,7 +550,7 @@ async function renderNow() {
 }
 // ---- render the film: every frame at the output size, to an MP4 or a folder of PNGs
 async function renderFilm(file) {
-  if (rendering) { cancelReq = true; return null; } if (!mot) return null; mot.stop(); leaveSculpt();
+  if (rendering) { cancelReq = true; return null; } if (!mot) return null; mot.stop(); leaveSculpt(); if (MO.alive(st.scene)) MO.ensure(st.scene);
   if (!MO.moves(st.scene)) { setStatus("Nothing moves yet. Pick a camera move in the Motion tab first.", true); return null; }
   if (st.out.engine === "ray") { setStatus("Films are drawn by the GPU or Cinema. Choose one of them next to OUTPUT.", true); return null; }
   if (phys && phys.any() && !(await phys.ready())) return null;
@@ -830,6 +835,8 @@ function buildInspector(ui) {
     only(row("Colour", ui.hexField(() => (surf() ? st.sel.pcol : "#C8C8C8"), (v) => { if (surf()) st.sel.pcol = v; })), custom),
     only(el("div", { class: "row wrap" }, [sliderRow("Metal", "sel.pmet", 0, 1, 0.01, ""), sliderRow("Roughness", "sel.prough", 0, 1, 0.01, ""), sliderRow("Lacquer", "sel.pcoat", 0, 1, 0.01, "")]), custom),
     only(el("div", { class: "row wrap" }, [sliderRow("Glass", "sel.pglass", 0, 1, 0.01, ""), sliderRow("Bend", "sel.pior", 1, 2.3, 0.01, ""), sliderRow("Velvet", "sel.psheen", 0, 1, 0.01, ""), sliderRow("Glow", "sel.pglow", 0, 20, 0.1, "")]), custom),
+    only(el("div", { class: "lbl3", text: "LIGHT THROUGH IT" }), custom), only(el("div", { class: "row wrap" }, [sliderRow("Light in", "sel.ptrans", 0, 1, 0.01, ""), sliderRow("Depth", "sel.pdeep", 1, 100, 1, "%")]), custom),
+    only(row("Inside", ui.hexField(() => (surf() && st.sel.pscat) || "#FF7A4A", (v) => { if (surf()) st.sel.pscat = v; })), () => custom() && st.sel.ptrans > 0),
     only(row("Pattern", segGroup("sel.pat", ["None", "Marble", "Wood", "Grid", "Noise"].map((p) => ({ v: p, l: p })))), surf),
     only(el("div", { class: "row wrap" }, [sliderRow("Hue", "sel.hue", 0, 359, 1, " deg")]), () => surf() && !custom()),
     only(el("div", { class: "row wrap" }, [sliderRow("Tex scale", "sel.ts", 0.1, 5, 0.05, "x"), sliderRow("Bump", "sel.bump", 0, 1, 0.01, "")]), surf),
@@ -952,7 +959,7 @@ function buildInspector(ui) {
   presetSel.addEventListener("change", async () => { const v = presetSel.value; presetSel.value = ""; if (!v || !canLayer()) return; await addPreset(v.slice(2), v[0] === "s"); });
   const presetName = el("input", { type: "text", class: "num wide", placeholder: "Preset name", title: "Name for the saved stack", "data-key": "lay.presetName" });
   const laySeg = (path, opts) => segGroup(path, opts.map((v) => ({ v, l: v })));
-  const lay = (node) => only(node, hasLay);
+  const lay = (node) => only(node, hasLay), canMove = () => hasLay() && !!st.lay.img, mvKind = () => (canMove() ? SF.motion.kindOf(st.lay) : 0);
   const picName = el("span", { class: "lbl2" }); bind(() => { picName.textContent = hasLay() ? "PICTURE  " + String(st.lay.img ? st.lay.img.name : "none").slice(0, 20).toUpperCase() : ""; });
   const maskName = el("span", { class: "lbl2" }); bind(() => { maskName.textContent = hasLay() && st.lay.mask === "Bitmap" ? "MASK  " + String(st.lay.mimg ? st.lay.mimg.name : "none - load one").slice(0, 20).toUpperCase() : ""; });
   const nameIn = el("input", { type: "text", class: "num wide", title: "Layer name", "data-key": "lay.name" }); bind(() => { if (document.activeElement !== nameIn) nameIn.value = hasLay() ? st.lay.name : ""; });
@@ -971,6 +978,8 @@ function buildInspector(ui) {
     only(el("div", { class: "row wrap" }, [sliderRow("Time", "lay.shader.t", 0, 60, 0.1, " s"), (() => { const sz = el("select", { "data-key": "lay.shader.size" }); [256, 512, 1024, 2048].forEach((v) => sz.appendChild(el("option", { value: v, text: v + " px" }))); bind(() => { if (hasLay() && st.lay.shader) sz.value = String(st.lay.shader.size || 512); }); sz.addEventListener("change", () => { if (hasLay() && st.lay.shader) { st.lay.shader.size = +sz.value; edited(); } }); return row("Detail", sz); })(), btn("Bake", () => rebakeShader(), "Draw the shader again at this time and detail")]), () => hasLay() && !!st.lay.shader),
     lay(el("div", { class: "lbl3", text: "WRAP" })), lay(row("", laySeg("lay.wrap", SF.WRAPS))),
     lay(el("div", { class: "row wrap" }, [sliderRow("Tile", "lay.tile", 0.1, 20, 0.05, "x"), sliderRow("Turn", "lay.rot", 0, 359, 1, " deg"), sliderRow("Offset X", "lay.ox", -1, 1, 0.01, ""), sliderRow("Offset Y", "lay.oy", -1, 1, 0.01, "")])),
+    only(el("div", { class: "lbl3", text: "MOVING" }), canMove), only(row("", laySeg("lay.mv", SF.motion.KINDS)), () => canMove() && !st.lay.paint), only(row("", laySeg("lay.mv", ["Still", "Pulse"])), () => canMove() && !!st.lay.paint),
+    only(el("div", { class: "row wrap" }, [sliderRow("Speed", "lay.mvSpeed", -2, 2, 0.01, "x"), only(sliderRow("Direction", "lay.mvDir", 0, 359, 1, " deg"), () => mvKind() === 1), only(sliderRow("Amount", "lay.mvAmt", 0, 100, 1, "%"), () => mvKind() > 1), only(sliderRow("Waves", "lay.mvSize", 1, 8, 1, ""), () => mvKind() === 2 || mvKind() === 3)]), () => mvKind() > 0),
     lay(el("div", { class: "lbl3", text: "BLEND" })), lay(row("", laySeg("lay.blend", SF.BLENDS))),
     lay(el("div", { class: "row wrap" }, [sliderRow("Opacity", "lay.opacity", 0, 100, 1, "%")])),
     lay(el("div", { class: "lbl3", text: "MASK" })), lay(row("", laySeg("lay.mask", SF.MASKS))),
@@ -985,7 +994,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])], { title: "Inspector" });
+  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])], { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
 }
 function buildBar(ui) {
@@ -1157,6 +1166,7 @@ new MutationObserver(sweepAll).observe(root, { childList: true, subtree: true })
 TP = createTexPaint({ canvas, vp, st, commit, changed, select, setStatus, decodeImage, LIB, ipcRenderer, blocked: () => pal.isOpen || (TL && TL.isOpen),
   createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP }, o)) });
 uis.push(TP.ui); TP.ui.help.onChange((on) => { if (lui.help.on !== on) lui.help.setOn(on); }); lui.help.onChange((on) => { if (TP.ui.help.on !== on) TP.ui.help.setOn(on); });
+fur = createFur({ canvas, vp, st, commit, changed, say: setStatus, refresh: () => uis.forEach((u) => u.refreshAll()), blocked: () => pal.isOpen || (TL && TL.isOpen) });
 buildTop(lui); buildLibrary(lui); buildToolbar(lui); buildPads(lui);
 if (!WEB) mot = createMotion({ st, vp, mount: document.getElementById("motion"), btn, help: (n, i) => lui.helpAt(n, i), hasSel, select, commit, before: () => (hist.list[hist.i] || {}).scene, say: setStatus, busy: () => rendering, leave: () => leaveSculpt(),
   sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()), ready: () => (phys ? phys.ready() : true) });
@@ -1184,4 +1194,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { sculpt, medit, get txt() { return txt; }, get chars() { return chars; }, get phys() { return phys; }, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get chars() { return chars; }, get phys() { return phys; }, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };

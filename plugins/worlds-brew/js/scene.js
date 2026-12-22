@@ -6,6 +6,7 @@ const QOI = require("./qoi.js");
 const MOD = require("./models.js");
 const MO = require("./motion.js");
 const OE = require("./objedit.js");
+const FUR = require("./fur.js");
 
 const MATS = {
   Chrome: { col: [0.78, 0.8, 0.84], refl: 0.75, spec: 1.0 },
@@ -17,12 +18,16 @@ const MATS = {
   Checker: { col: [0.95, 0.95, 0.95], refl: 0.1, spec: 0.4, tex: 2 },
   Custom: { col: [0.8, 0.8, 0.8], refl: 0.05, spec: 0.5 },   // 0.16: every property is a dial (see PBR)
 };
-// the Custom material's dials: colour, metal, roughness, glass (see-through), glass bend (IOR), lacquer coat, cloth sheen, glow
-const PBR = { pcol: "#C8C8C8", pmet: 0, prough: 0.5, pglass: 0, pior: 1.5, pcoat: 0, psheen: 0, pglow: 0 };
+// the Custom material's dials: colour, metal, roughness, glass (see-through), glass bend (IOR), lacquer coat, cloth sheen, glow,
+// and light that glows through (0.19): how much, how deep it gets (% of the size) and the colour it picks up inside
+const PBR = { pcol: "#C8C8C8", pmet: 0, prough: 0.5, pglass: 0, pior: 1.5, pcoat: 0, psheen: 0, pglow: 0, ptrans: 0, pdeep: 30, pscat: "#FF7A4A" };
 const FINISHES = {
   Porcelain: { pcol: "#F2EFE8", prough: 0.22, pcoat: 0.6 }, Clay: { pcol: "#B8795A", prough: 0.95 }, Rubber: { pcol: "#1B1B1D", prough: 0.75 },
   "Car paint": { pcol: "#A60F1A", pmet: 0.55, prough: 0.38, pcoat: 1 }, Steel: { pcol: "#C4C7CC", pmet: 1, prough: 0.28 }, Copper: { pcol: "#E08A5B", pmet: 1, prough: 0.2 },
   Glass: { pcol: "#F4FBFF", prough: 0, pglass: 1, pior: 1.5 }, "Frosted glass": { pcol: "#E6F4FF", prough: 0.35, pglass: 1, pior: 1.45 }, Emerald: { pcol: "#19C37A", prough: 0.02, pglass: 1, pior: 1.58 },
+  Wax: { pcol: "#F1DFC0", prough: 0.38, ptrans: 0.9, pdeep: 40, pscat: "#FFA55A" }, Skin: { pcol: "#D9A283", prough: 0.46, ptrans: 0.55, pdeep: 14, pscat: "#FF4A2E" },
+  Jade: { pcol: "#4E9A6B", prough: 0.12, pcoat: 0.6, ptrans: 0.85, pdeep: 45, pscat: "#8CF0A8" }, Leaf: { pcol: "#4C7F2A", prough: 0.5, ptrans: 1, pdeep: 25, pscat: "#C8F04A" },
+  Milk: { pcol: "#F6F1E6", prough: 0.12, ptrans: 0.75, pdeep: 30, pscat: "#FFE3C0" }, Gummy: { pcol: "#E2342B", prough: 0.18, pcoat: 0.5, ptrans: 1, pdeep: 90, pscat: "#FF5A3C" },
   Velvet: { pcol: "#5A1230", prough: 0.9, psheen: 1 }, Lamp: { pcol: "#FFD9A0", prough: 0.6, pglow: 6 },
 };
 function finish(o, name) { const f = FINISHES[name]; if (f) Object.assign(o, PBR, f, { mat: "Custom", refl: null, hue: 0 }); return o; }
@@ -137,7 +142,7 @@ function obj(type, x, y, z, s, mat, extra) {
     col: "#FFE2B0", pow: 100, range: 6, glow: true, shadow: true,
     kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2,   // lamps (0.16)
     detail: 70, weather: 60, tlook: "Alpine", snow: 72,   // mountains (0.16, terrainhd.js)
-    mesh: null, smooth: true, sx: 1, sy: 1, sz: 1, disp: 0, pat: "None", ts: 1, bump: 0, img: null }, PBR, extra || {});
+    mesh: null, smooth: true, sx: 1, sy: 1, sz: 1, disp: 0, pat: "None", ts: 1, bump: 0, img: null }, PBR, FUR.DEFAULTS, extra || {});
 }
 function meshObj(m, x, z, s, mat, extra) { const o = obj("mesh", x, 0, z, s, mat, Object.assign({ mesh: m }, extra || {})); o.y = m.hy * s; return o; }
 const SAMPLES = MOD.SAMPLES;
@@ -147,7 +152,7 @@ const BASE = { sky: "Noon", sunAz: 200, sunAlt: 30, haze: 15, fog: 0, fogH: 1, c
 // lighting and water settings every scene gets (older saved scenes are filled in by withDefaults)
 const DEFAULTS = { sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
   camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 };   // 0.16: the lens (lens.js)
-const OBJ_DEFAULTS = Object.assign({ detail: 70, weather: 60, tlook: "Alpine", snow: 72, kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2 }, PBR);
+const OBJ_DEFAULTS = Object.assign({ detail: 70, weather: 60, tlook: "Alpine", snow: 72, kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2 }, PBR, FUR.DEFAULTS);
 function withDefaults(s) { Object.keys(DEFAULTS).forEach((k) => { if (s[k] === undefined) s[k] = DEFAULTS[k]; });
   (s.objs || []).forEach((o) => { for (const k in OBJ_DEFAULTS) if (o[k] === undefined) o[k] = OBJ_DEFAULTS[k]; }); return s; }
 // a point light: an object of type "light" (position x / y / z, colour, brightness %, reach)
@@ -203,7 +208,7 @@ function toJSON(scene) {
     if (o.mesh) c.mesh = MOD.meshToJSON(o.mesh); if (o.rig) c.rig = { glb: MOD.b64(o.rig.glb) }; if (o.edit) c.edit = OE.save(o);
     if (o.hmap) { const hm = o.hmap; c.hmap = { id: hm.id, name: hm.name, d: b64u8(new Uint8Array(hm.d.buffer, hm.d.byteOffset, hm.d.byteLength)) }; if (hm.hi) c.hmap.hi = { n: hm.hi.n, d: b64u8(new Uint8Array(hm.hi.d.buffer, hm.hi.d.byteOffset, hm.hi.d.byteLength)) }; }
     if (o.img) c.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: b64u8(o.img.d) };
-    if (o.layers) c.layers = o.layers.map(packLayer);
+    if (o.layers) c.layers = o.layers.map(packLayer); if (o.furMap) c.furMap = FUR.used(o.furMap) ? FUR.packMap(o.furMap, b64u8) : null;
     return c; }) }));
 }
 const pic = (p) => (p ? { w: p.w, h: p.h, name: p.name, d: b64u8(p.d) } : null);
@@ -217,7 +222,7 @@ function fromJSON(text) {
   const s = JSON.parse(text), ids = new Map();
   s.objs = s.objs.map((o) => { const was = o.id; o.id = UID++; if (was != null) ids.set(was, o.id); if (o.mesh) o.mesh = MOD.meshFromJSON(o.mesh); if (o.rig) o.rig = typeof o.rig.glb === "string" ? { glb: new Uint8Array(MOD.unb64(o.rig.glb)) } : undefined; if (o.edit) o.edit = OE.load(o, o.edit);
     if (o.img) { const raw = typeof atob === "function" ? atob(o.img.d) : Buffer.from(o.img.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: u }; }
-    if (o.layers) o.layers = o.layers.map(unpackLayer);
+    if (o.layers) o.layers = o.layers.map(unpackLayer); if (o.furMap) o.furMap = FUR.unpackMap(o.furMap, (s) => new Uint8Array(MOD.unb64(s)));
     if (o.hmap && typeof o.hmap.d === "string") { const raw = typeof atob === "function" ? atob(o.hmap.d) : Buffer.from(o.hmap.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); const hi = o.hmap.hi; o.hmap = { id: o.hmap.id, name: o.hmap.name, d: new Float32Array(u.buffer) }; if (hi) { const r2 = typeof atob === "function" ? atob(hi.d) : Buffer.from(hi.d, "base64").toString("binary"), u2 = new Uint8Array(r2.length); for (let i = 0; i < r2.length; i++) u2[i] = r2.charCodeAt(i); o.hmap.hi = { n: hi.n, d: new Uint16Array(u2.buffer) }; } }
     if (typeof o.sculpt === "string") { const raw = typeof atob === "function" ? atob(o.sculpt) : Buffer.from(o.sculpt, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.sculpt = new Float32Array(u.buffer); }
     return o; });
