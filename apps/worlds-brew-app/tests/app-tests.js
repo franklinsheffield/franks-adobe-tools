@@ -781,6 +781,23 @@ async function uiTests() {
     assert.deepStrictEqual(r.kinds, ["solid", 12]); assert.deepStrictEqual(r.waits, [false, true]); assert.ok(r.plays, "plays once it is worked out"); assert.ok(r.down < 1 && r.kept === 3, "falls in the picture, not in the scene: " + r.down); assert.ok(r.same, "nothing changed, nothing to do");
     assert.deepStrictEqual(r.edited, [false, 3]); assert.ok(r.again); assert.deepStrictEqual(r.perm, [true, true, "mesh", 1]); assert.deepStrictEqual(r.undone, [true, "cube"]); assert.deepStrictEqual(r.saved, [0.5, 12, true, false]); assert.deepStrictEqual(r.sea, [true, true]); assert.deepStrictEqual(r.gone, [false, false]);
   });
+  await t("app 0.18: 3D text and logos: add, type, fonts, dials with a rough model while dragging, part colours, undo, saving, separate letters, SVG colours", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, X = w.txt, out = {}, was = w.vp.paused, set = (k, v) => { const n = document.querySelector('[data-key="' + k + '"]'); n.value = v; n.dispatchEvent(new Event("change")); }, foot = (o) => { let y = 1e9; const v = o.mesh.v; for (let i = 1; i < v.length; i += 3) y = Math.min(y, v[i]); return o.y + y * o.s; }; w.vp.paused = true;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, cam: { yaw: 25, pitch: 12, dist: 9, fov: 40, tx: 0, ty: 1, tz: 0 }, objs: [] })); document.querySelector('#lib [data-help="btn:Add 3D text"]').click();
+      const one = w.st.sel; out.added = [one.type, one.text.text, one.ry, w.refs.tabs.__tabs.current, Math.abs(foot(one)) < 0.02];
+      const h0 = w.hist.i; set("txt.text", "LAB\nPX"); out.typed = [w.st.sel.text.text, w.st.sel.mesh.name, w.hist.i - h0, Math.abs(foot(w.st.sel)) < 0.02]; const wide = w.st.sel.mesh; set("txt.font", "1"); out.font = [w.st.sel.text.font.file, w.st.sel.mesh !== wide];
+      const full = w.st.sel.mesh.tris; w.st.txt.depth = 0.5; w.changed("drag"); out.rough = w.st.sel.mesh.tris < full; X.tune(true); w.commit(); w.changed("val"); out.fine = [w.st.sel.mesh.tris === full, w.st.sel.text.depth, w.st.sel.text.quality];
+      X.useLook("Framed"); X.change((m) => { m.colours = Object.assign({}, m.colours, { side: "#c02040" }); }); out.colour = [w.st.sel.vc, w.st.sel.mesh.tc.length === w.st.sel.mesh.tris * 3, w.st.sel.text.colours.face]; w.undo(); out.undone = [!!w.st.sel.mesh.tc, w.st.txt.bevel, w.st.txt.colours.side]; w.redo();
+      const j = S.fromJSON(S.toJSON(w.st.scene)).objs[0]; out.saved = [j.text.text, j.mesh.part.length === j.mesh.tris, j.text.font.file]; const bad = w.st.sel.mesh; set("txt.text", "  "); out.empty = [w.st.sel.mesh === bad, w.st.sel.text.text];
+      const c = w.st.sel, L = X.apart(); out.apart = [L.length, w.st.scene.objs.length, L.every((o) => !o.text), L.every((o) => Math.hypot(o.x - c.x, o.y - c.y, o.z - c.z) < c.s * 1.8)]; w.undo(); out.joined = [w.st.scene.objs.length, w.st.scene.objs[0].text.text];
+      X.addLogo("Lab.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#103050"/><path d="M30 20h15v45h25v15H30z" fill="#5effc8"/></svg>'); const n = w.st.sel.mesh.tris; out.logo = [w.st.sel.text.kind, w.st.sel.vc, X.colours().map((q) => q.colour)]; X.skip("#5effc8"); out.less = w.st.sel.mesh.tris !== n; X.fixed(); out.plain = !w.st.sel.text;
+      out.miss = w.uis.flatMap((u) => u.help.missing().map((m) => m.key)); w.vp.paused = was; w.loadScene(S.loadPreset("Chrome Garden")); return out;
+    });
+    assert.deepStrictEqual(r.added, ["mesh", "PIXEL", 25, "Text", true]); assert.deepStrictEqual(r.typed, ["LAB\nPX", "LAB", 1, true]); assert.deepStrictEqual(r.font, ["ArchivoBlack.woff", true]); assert.ok(r.rough, "rough while dragging"); assert.deepStrictEqual(r.fine, [true, 0.5, "Normal"]);
+    assert.deepStrictEqual(r.colour, [true, true, null]); assert.deepStrictEqual(r.undone, [false, "Rim", null]); assert.deepStrictEqual(r.saved, ["LAB\nPX", true, "ArchivoBlack.woff"]); assert.deepStrictEqual(r.empty, [true, "LAB\nPX"]);
+    assert.deepStrictEqual(r.apart, [5, 5, true, true]); assert.deepStrictEqual(r.joined, [1, "LAB\nPX"]); assert.deepStrictEqual(r.logo, ["logo", true, ["#103050", "#5effc8"]]); assert.ok(r.less); assert.ok(r.plain); assert.deepStrictEqual(r.miss, []);
+  });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {
     await W(() => { window.__wb.dirty = true; });

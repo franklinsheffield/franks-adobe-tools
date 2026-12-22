@@ -176,7 +176,7 @@ export function createMeshEdit(vp, hooks) {
     else if (!grab) { edit(o); if (cur.sel && cur.sel.kind !== q.mode) setSel(q.mode, picked(q.mode)); }
     group.visible = true; vp.selBox.visible = false; if (vp.tc.object) vp.tc.detach(); draw();
   }
-  return { get active() { return !!obj; }, get object() { return obj; }, get sel() { return obj ? sel() : null; }, get mesh() { return obj ? edit(obj).base : null; }, get ready() { return !!wasm; }, get errors() { return errorsFor === hooks.selected() ? errors : []; }, tc, OE,
+  return { follow, get active() { return !!obj; }, get object() { return obj; }, get sel() { return obj ? sel() : null; }, get mesh() { return obj ? edit(obj).base : null; }, get ready() { return !!wasm; }, get errors() { return errorsFor === hooks.selected() ? errors : []; }, tc, OE,
     sync, tune, settle, op, all, loop, mode, tool, setSel: (k, l) => { setSel(k, l); hooks.changed("val"); }, over, engine, mods, modNow, dials, addMod, seconds, stackOps, can: OE.can, screen: (p) => screen(p) };
 }
 
