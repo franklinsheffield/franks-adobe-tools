@@ -5,7 +5,7 @@ export async function run(dir) {
   const save = () => fs.writeFileSync(path.join(dir, "results.json"), JSON.stringify(out, null, 1)), wait = (ms) => new Promise((q) => setTimeout(q, ms));
   const gl = w.vp.renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info"); out.card = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); save();
   // for trying the check itself on a slow computer: WB_SELFTEST_SCALE=0.1 shrinks the pictures, WB_SELFTEST_ONLY="film|window" runs the steps whose names hold one of the words
-  const env = window.require("process").env, K = +env.WB_SELFTEST_SCALE || 1, only = env.WB_SELFTEST_ONLY, px = (n) => Math.max(2, Math.round(n * K / 2) * 2);
+  const env = window.process.env, K = +env.WB_SELFTEST_SCALE || 1, only = env.WB_SELFTEST_ONLY, px = (n) => Math.max(2, Math.round(n * K / 2) * 2);
   const step = async (name, fn) => {
     if (only && !only.split("|").some((q) => name.includes(q))) return;
     const t = performance.now(), r = { name }; try { Object.assign(r, await fn()); } catch (err) { r.error = String((err && err.stack) || err); out.ok = false; }

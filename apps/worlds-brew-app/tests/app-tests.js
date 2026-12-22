@@ -345,7 +345,7 @@ async function uiTests() {
     assert.ok(r.orbit, "dragging beside the model orbits"); assert.deepStrictEqual([r.kept, r.histDuring], [1, 0]); assert.deepStrictEqual(r.after, [false, true, 1, 1, "move"]); assert.deepStrictEqual(r.back, [true, 1.4]);
   });
   await t("app: Scale card (x2, real height, Person, lock) and the R handles", async () => {
-    await W(() => window.__wb.refs.tabs.__tabs.choose("Scale"));
+    await W(() => { const w = window.__wb; if (!w.st.scene.objs.includes(w.st.sel)) w.select(w.st.scene.objs.find((o) => o.type !== "terrain" && o.type !== "light")); w.refs.tabs.__tabs.choose("Scale"); });   // also when this test runs first
     const s0 = await W(() => window.__wb.st.sel.s);
     await win.locator("#insp [role=button]", { hasText: "x2" }).click();
     assert.strictEqual(await W(() => window.__wb.st.sel.s), +(s0 * 2).toFixed(3));
@@ -795,7 +795,7 @@ async function uiTests() {
   });
   await t("app: camera path: views become points, dragging moves only that point, double-click adds, Delete removes, one undo each, the view stays put", async () => {
     const r = await W(async () => {
-      const w = window.__wb, c = w.cpath, out = {}, cv = w.vp.canvas, was = w.vp.paused, near = (a, b, e) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < (e || 1e-3); w.loadScene(w.S.loadPreset("Chrome Garden")); w.vp.paused = true; w.space.go("Animate"); w.space.tabs.choose("Camera path");
+      const w = window.__wb, c = w.cpath, out = {}, cv = w.vp.canvas, was = w.vp.paused, before = w.st.scene, near = (a, b, e) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < (e || 1e-3); w.loadScene(w.S.loadPreset("Chrome Garden")); w.vp.paused = true; w.space.go("Animate"); w.space.tabs.choose("Camera path");
       const cam = () => w.st.scene.cam, fly = (o) => { Object.assign(cam(), o); w.changed("view"); c.addView(); }, copy = () => JSON.parse(JSON.stringify(c.points)), draw = () => { w.vp.draw(); return copy(); };
       fly({ yaw: 20, pitch: 14, dist: 12 }); fly({ yaw: 80, pitch: 30, dist: 16 }); fly({ yaw: 140, pitch: 10, dist: 9 }); w.vp.draw(); out.inside = [c.visible, !!w.vp.tc2.object]; c.clear(); c.overview(); const p0 = draw(); out.shown = [c.visible, p0.length, w.st.scene.motion.dur >= 4]; const view = JSON.stringify(cam());
       const ev = (k, x, y, o) => cv.dispatchEvent(new PointerEvent(k, Object.assign({ pointerId: 1, button: 0, buttons: 1, bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: "mouse" }, o))), h0 = w.hist.i;
@@ -806,7 +806,7 @@ async function uiTests() {
       const mid = w.CP.posOf(w.CP.camAt(w.st.scene, 1)); w.vp.draw(); const m = w.vp.project(mid.x, mid.y, mid.z); cv.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true, clientX: m.x, clientY: m.y })); const p3 = draw(); out.added = [p3.length, near(p3[1].pos, mid, 0.5), c.at > 0.5 && c.at < 1.5];
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true })); out.removed = [draw().length, w.st.scene.objs.length > 0]; w.undo(); out.back = draw().length;
       c.close(); const p4 = draw(); out.loop = near(p4[p4.length - 1].pos, p4[0].pos); c.even(); w.select(w.st.scene.objs[0]); out.cleared = c.at; w.space.go("Scene"); w.vp.draw(); out.elsewhere = c.visible; w.space.go("Animate"); w.mot.play(); w.vp.draw(); out.playing = [w.mot.playing, c.visible]; w.mot.stop();
-      c.pick(0); c.through(); w.vp.draw(); const e = w.vp.camera.position, a = c.points[0].pos; out.through = [near(e, a, 0.01), c.visible]; w.space.go("Scene"); w.vp.paused = was; return out;
+      c.pick(0); c.through(); w.vp.draw(); const e = w.vp.camera.position, a = c.points[0].pos; out.through = [near(e, a, 0.01), c.visible]; w.space.go("Scene"); w.loadScene(before); w.vp.paused = was; return out;
     });
     assert.deepStrictEqual(r.inside, [true, false], "standing on a new point: the route shows, its arrows don't"); assert.deepStrictEqual(r.shown, [true, 3, true]); assert.deepStrictEqual(r.drag, [true, true, true, true, 1, true]); assert.deepStrictEqual(r.aim, [true, true]); assert.deepStrictEqual(r.undo, [true, true, true]);
     assert.deepStrictEqual(r.arrows, [true, true, false, true, true, true], "the arrows show on a picked point and move it"); assert.deepStrictEqual(r.added, [4, true, true]); assert.deepStrictEqual(r.removed, [3, true]); assert.strictEqual(r.back, 4); assert.ok(r.loop); assert.strictEqual(r.cleared, null); assert.strictEqual(r.elsewhere, false); assert.deepStrictEqual(r.playing, [true, false]); assert.deepStrictEqual(r.through, [true, false], "Look through shows what the point sees, without its own path");
