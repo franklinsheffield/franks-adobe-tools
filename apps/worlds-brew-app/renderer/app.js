@@ -990,7 +990,7 @@ function buildInspector(ui) {
   const all = [objCard, scaleCard, matCard, surfCard, TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
   if (!WEB) { refs.cards = all; return; }   // arranged by workspace.js
   refs.tabs = ui.tabs(all, { title: "Inspector" });
-  box.appendChild(refs.tabs);
+  box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
 }
 function buildBar(ui) {
   const bar = document.getElementById("bar"), { segGroup } = ui;
