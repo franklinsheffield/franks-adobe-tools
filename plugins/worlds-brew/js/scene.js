@@ -6,6 +6,7 @@ const QOI = require("./qoi.js");
 const MOD = require("./models.js");
 const MO = require("./motion.js");
 const OE = require("./objedit.js");
+const MOOD = require("./mood.js");
 
 const MATS = {
   Chrome: { col: [0.78, 0.8, 0.84], refl: 0.75, spec: 1.0 },
@@ -144,9 +145,11 @@ const SAMPLES = MOD.SAMPLES;
 
 /* 12 built-in scenes (Frank's spec: 12 for the gate-2 contact sheet) */
 const BASE = { sky: "Noon", sunAz: 200, sunAlt: 30, haze: 15, fog: 0, fogH: 1, clouds: 30, water: false, ground: false, waterLvl: 0 };
+// the sky's colours, with the scene's own (moods) in place of the preset's
+const skyOf = (scene) => MOOD.skyOf(scene, SKIES);
 // lighting and water settings every scene gets (older saved scenes are filled in by withDefaults)
-const DEFAULTS = { sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
-  camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 };   // 0.16: the lens (lens.js)
+const DEFAULTS = Object.assign({ sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
+  camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 }, MOOD.DEFAULTS);   // 0.16: the lens (lens.js); moods and effects (mood.js)
 const OBJ_DEFAULTS = Object.assign({ detail: 70, weather: 60, tlook: "Alpine", snow: 72, kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2 }, PBR);
 function withDefaults(s) { Object.keys(DEFAULTS).forEach((k) => { if (s[k] === undefined) s[k] = DEFAULTS[k]; });
   (s.objs || []).forEach((o) => { for (const k in OBJ_DEFAULTS) if (o[k] === undefined) o[k] = OBJ_DEFAULTS[k]; }); return s; }
@@ -226,4 +229,4 @@ function fromJSON(text) {
   return withDefaults(s);
 }
 
-module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };
+module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, skyOf, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };

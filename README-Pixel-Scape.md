@@ -71,6 +71,17 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Known limits:** a rigged character with a changing shape is saved in its rest pose. Checked in Blender 5.3 only. Its FBX reader shows objects at scale 0.01 (the size is right), dims lamps and turns softboxes into bulbs, so USD is the better choice for Blender.
 - **Code:** `plugins/worlds-brew/js/exchange.js` (the shared scene description), `usd.js`, `fbx.js`, `exr.js`; `renderer/studio-app.js` (what the window calls), `studioscene.js`, `compositing.js`. The writers are our own; Autodesk's FBX SDK is not used. Files are read with the USD and FBX loaders from three.js r188 (MIT), which `npm run sync` bundles. Tests: `TEST_ONLY="Studio formats" node tests/run.js` and `ONLY="studio formats" npm test`.
 
+### Moods and light effects
+
+- **Mood tab:** 18 ready-made moods set the sky, sun, colours and effects together. Objects, lamps and the camera are left alone. **Strength** runs from the scene as it was (0) to the full mood (100), and dials moved by hand stay put. **No mood** brings the old light back.
+- **Own moods:** Save mood keeps the scene's light and look in `Documents/Pixel Scape/Library/Moods`. Share mood writes a small `.pxmood` file for someone else. The sun is stored as seen from the camera, so backlight stays backlight in another scene.
+- **Effects:** sun rays, soft glow, red halo, light leak, dark edges, film grain, colour fringe, warmth, tint, contrast, colour, faded blacks, two-colour toning, and own colours for the sky, horizon and shade.
+- **Light shapers:** window, blinds, leaves, bars or slit: a cut-out model between the sun and the view centre. **Lamps over time:** candle, fire, pulse, neon buzz, TV, strobe, lightning, party.
+- **Over time:** the dials are ordinary scene settings, so they take motion keys. With REC on, picking another mood later on the timeline fades from one to the other.
+- **Code:** `plugins/worlds-brew/js/mood.js` (settings, moods, lamps, shapers), `renderer/moodfx.js` (one pass over the finished picture in the live view, GPU, Cinema, ray traced and film renders), `renderer/mood-app.js` (the tab). Sky colours are read through `skyOf(scene)` in `scene.js`. All our own code.
+- **Known limits:** sun rays need the sun in or near the picture. Cinema shows the effects when the render finishes, not while it builds up. Save EXR leaves the effects out, so they can be graded later. A light shaper stays where it is when the sun moves: pick it again.
+- **Tests:** `TEST_ONLY=Moods node tests/run.js`, and `ONLY=moods npm test` in the app.
+
 ### Sharper real places in Terrain Lab
 
 - **Heights:** the desktop app now reads Mapterhorn, which joins 134 open national surveys. Ground spacing is about 0.5 to 2 m where a laser survey exists (US, Switzerland, New Zealand, UK, France, Germany, the Nordics and more) and 30 m elsewhere. If it can't be reached, the older 10 to 30 m source is used and the readout says so.
