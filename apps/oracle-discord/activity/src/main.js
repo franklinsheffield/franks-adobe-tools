@@ -43,6 +43,8 @@ import { codexclash, codexclashCodex } from "./codex/room.js";
 import { gambit, gambitCodex } from "./gambit/room.js";
 import { boardroom, boardroomCodex, hallOf, BOARD_GAMES } from "./boardroom/room.js";
 import { FRAMED, framedCodex } from "./boardroom/games.js";
+import { anyOn, hangHtml, LIVE_CSS, liveHtml, myTurns } from "./live/panel.js";
+import { roomOf } from "./live/post-table.js";
 import { ARCADE_ROOMS, arcadeCodex } from "./arcade/room.js";
 import { illuminator, illuminatorCodex } from "./illuminator/room.js";
 import { SCRIPTORIUM_TOYS, plateSvg } from "./toys/scriptorium.js"; // the House toys (no scores): Just for fun tab
@@ -585,6 +587,7 @@ function greet() {
     ...(state.prog.half || (gk.state && gkDone(gk.state.steps || {})) ? [{ id: "gkey", emoji: "🗝️", label: "Green Key", hint: "Read something, make something, play someone", badge: state.prog.half ? "" : `${gkDone((gk.state || {}).steps || {})}/${GK_STEPS.length}` }] : []),
     ...(hasRing(state.prog) ? [{ id: "trick", emoji: "💍", label: "The ring", hint: "Backstage, the credits and your one secret" }]
       : (state.prog.trick || {}).offered && trickStage(state.prog) !== "locked" ? [{ id: "trick", emoji: "🎩", label: "The Last Trick", hint: "Five acts, one word", badge: `${actsDone(state.prog)}/5` }] : []),
+    ...(anyOn(state.live) ? [{ id: "live", emoji: "🏰", label: "The Living Server", hint: "What everyone is doing together", badge: myTurns(state.live) ? `Your turn: ${myTurns(state.live)}` : "" }] : []),
     { id: "credits", emoji: "🎬", label: "Credits", hint: "Roll the end credits for this House" },
     { id: "card", emoji: "🪪", label: "My card", hint: "Your rank, streak and Houses" },
     { id: "invite", emoji: "💌", label: "Invite a friend", hint: "Bring someone to the server", badge: state.prog.invited ? "" : `+💎${INVITE_REWARD}` },
@@ -593,7 +596,7 @@ function greet() {
   ui(homeHtml(items, savedTab(), esc)); wireHome($("ui"), { reduced });
   $("ui").querySelector(".hm-quick")?.insertAdjacentHTML("beforebegin", eventBanner(esc));
   const ACT = { store: () => $("store-btn").click(), trophies: () => $("trophy-btn").click(), grimoire: () => $("grimoire-btn").click(), library: () => openLibrary(),
-    relics: () => openHouseRelics(), crate: () => openRecordCrate(), secrets: () => openHouseSecrets(), dossier: () => openDossier(), trick: () => openTrick(), gkey: () => openGreenKey(), credits: () => rollCredits(false), card: () => showProfile(), invite: () => inviteFriend(), doors: () => showDoors() };
+    relics: () => openHouseRelics(), crate: () => openRecordCrate(), secrets: () => openHouseSecrets(), dossier: () => openDossier(), trick: () => openTrick(), gkey: () => openGreenKey(), live: () => openLive(), credits: () => rollCredits(false), card: () => showProfile(), invite: () => inviteFriend(), doors: () => showDoors() };
   $("ui").querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => ACT[b.dataset.act]?.()));
   hallMode();
   { const dv = dailyVisit(state.prog, HOST(), new Date().toISOString().slice(0, 10)); if (dv) { saveProgress(); showStats(); setTimeout(() => mood.bubble(`First visit today: +${HOST().token.emoji} 1 ${HOST().token.name}.`, 3600, HOST().token.emoji), reduced ? 0 : 2600); } }
@@ -613,6 +616,25 @@ function greet() {
 function strayCheck() {
   const home = strayFind(state.prog, HOST(), HOSTS, new Date().toISOString().slice(0, 10)); if (!home) return;
   saveProgress(); showStats(); setTimeout(() => { mood.emote("wow", { quiet: true }); mood.bubble(strayLine(HOST(), home), 6000, home.token.emoji); }, reduced ? 0 : 2200);
+}
+/** The Living Server (live/panel.js): off, and invisible, until a feature is switched on in "live:config". */
+const livePost = (body) => fetch(api("/api/live/post"), { method: "POST", headers: { authorization: "Bearer " + state.token, "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+async function loadLive() {
+  if (!state.token) return null;
+  const v = await fetch(api("/api/live"), { headers: { authorization: "Bearer " + state.token } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (v) state.live = v; return state.live || null;
+}
+const liveStyle = () => { if (document.getElementById("lv-style")) return; const s = document.createElement("style"); s.id = "lv-style"; s.textContent = LIVE_CSS; document.head.append(s); };
+async function openLive(line) {
+  state.inRoom = null; delete document.body.dataset.room; clearReading(); table.idle(); cap("🏰 The Living Server"); liveStyle();
+  const v = await loadLive(); if (!v) return greet();
+  say(line || (myTurns(v) ? "Someone is waiting for your move." : "Everything the server is doing together, on one page."));
+  ui(liveHtml(v, esc, api("/api/live/exhibit"))); $("lv-back").onclick = greet;
+  const on = (sel, f) => $("ui").querySelectorAll(sel).forEach((b) => (b.onclick = async () => { b.disabled = true; await f(b.dataset).catch(() => openLive("That didn't go through. Try again in a minute.")); }));
+  on("[data-pgo]", async (d) => openRoom(roomOf(d.pgame), { post: d.pgo }));
+  on("[data-pyes]", async (d) => { const r = await livePost({ op: "accept", id: d.pyes }); if (r.error) return openLive(`No luck: ${r.error}.`); chime(2); openRoom(roomOf(d.pgame), { post: d.pyes }); });
+  on("[data-pnew]", async (d) => { const r = await livePost({ op: "new", game: d.pnew }); if (!r.error) chime(2); openLive(r.error ? `No luck: ${r.error}.` : "Your challenge is up. You'll get a message when someone takes it."); });
+  on("[data-pcancel]", async (d) => { await livePost({ op: "cancel", id: d.pcancel }); openLive("Taken back."); });
 }
 function openHouseRelics(note) {
   const H = HOST(); state.inRoom = null; delete document.body.dataset.room; clearReading(); table.idle(); cap(H.relicLabel);
@@ -708,6 +730,7 @@ function openMap() {
   const places = placesFor({ here: HOST().id, canEnter: (id) => canEnter(state.prog, id, state.gate),
     hint: (id) => { const u = unlockHint(state.prog, id); return u.now ? "Pick it at the Five Doors" : u.level ? `Opens with your House pick at Level ${u.level}` : "Opens with a later House pick"; } });
   const kesc = (t) => keepName(esc(t)), tb = $("table"); tb.className = "table castle"; tb.innerHTML = castlePlanSvg(places, kesc); // the engraved estate plan (Frank 2026-12-02, v3)
+  liveStyle(); tb.insertAdjacentHTML("beforeend", hangHtml(state.live, esc, api("/api/live/exhibit"))); // the Exhibition's winner
   say(`The whole castle, ${state.name}. Lit doors are open to you. Each wing has its own host, games, rewards and study; playing together happens in the Common Grounds.`);
   const btn = (p) => `<button class="c${p.here ? " main" : ""}" type="button" data-go="${p.id}"${p.open && !p.here ? "" : ' aria-disabled="true"'}><b>${p.emoji} ${kesc(p.name)}</b>${p.here ? " · you are here" : ""}<br><small>${kesc(p.open ? p.what : "🔒 " + p.hint)}</small></button>`;
   ui(`<div class="cx-top"><b>🏰 The castle</b> · ${places.filter((p) => p.open).length} of ${places.length} places open</div>
@@ -737,7 +760,7 @@ function openRoom(id, arg = null) {
   const quiet = r.row === "board" && id !== "boardroom" && quietGames(); // the hub still talks; the games keep quiet document.body.classList.toggle("oracle-quiet", quiet);
   const roomAward = (xp, es) => { const eb = eventBoost(id, xp, es); xp = eb.xp; es = eb.es; const r = award(xp, es); if (!mood.mood() && (xp || es)) mood.emote(r.rankUp ? "cheer" : "joy", { quiet: true }); if (xp || es) strayCheck(); return r; };
   r.open({ $, esc, say, ui, talkThrough, cap, clearReading, table, tableEl: $("table"), state, saveProgress, showStats, chime, applyLook, greet, wait, reduced, award: roomAward, trophy, logEvent, emote: quiet ? () => {} : mood.emote, bubble: quiet ? () => {} : mood.bubble, banter: quiet ? () => {} : roomBanter, quiet: { on: quietGames, set: setQuietGames }, invite: roomInvite, study: (rid = id, back) => openStudy(rid, back),
-    arg, go: (rid, a) => openRoom(rid, a), map: () => openMap(), gclue: () => clueFor(gk.state || (state.prog.half ? { half: true } : null), levelOf(state.prog)), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
+    arg, livePost: state.token ? livePost : null, go: (rid, a) => openRoom(rid, a), map: () => openMap(), gclue: () => clueFor(gk.state || (state.prog.half ? { half: true } : null), levelOf(state.prog)), reading: (k) => { const sys = systemByKey(k); if (sys) choose(sys); } }); // reading: open one of the Oracle's readings (e.g. "astrology") // arg: optional entry hint from another room (e.g. { ghost } or { script }); go: jump to another room
 }
 
 function choose(sys) {
@@ -1700,7 +1723,7 @@ const warmGreeting = () => Promise.race([new Promise((ok) => setTimeout(ok, 4000
   setHost(hostFor({ channelId: state.channelId, search: location.search })); dressHouse();
   setMultiHere(!!HOST().hall); // Frank 2026-12-01: House wings are solo; playing together happens in the Common Grounds rooms (Party Room, Board Room, Battle Grounds)
   if (HOST().hall) { const d = $("doors-btn"); d.textContent = HOST().hall === "party" ? "🎭 Tables" : "♟️ Tables"; d.title = d.ariaLabel = `Back to ${HOST().house}'s tables`; }
-  await loadProgress(); loadStep("Counting your Essence…", 55);
+  await loadProgress(); loadLive(); loadStep("Counting your Essence…", 55);
   await checkBoost();
   await checkWallet();
   await checkLevel(); loadStep("Warming her voice…", 75);
@@ -1847,6 +1870,7 @@ function boostThanks() {
   const line = pickLine(kind === "thanks" ? BOOST_THANKS : BOOSTER_HELLO, {});
   setTimeout(() => { if (kind === "thanks") { chime(3); mood.gesture("snap"); } mood.emote(kind === "thanks" ? "love" : "joy", { say: line }); }, reduced ? 0 : 3200);
 }
+if (PREVIEW) window.__liveTest = () => { state.token = "preview"; return openLive(); };
 if (PREVIEW) window.__boostTest = () => { state.booster = true; award(0, 500); state.boostNews = "thanks"; showStats(); boostThanks(); };
 
 // ---- the Trophy Case (trophies.js): full-screen cabinet, the collect moment, showcase pins ----
