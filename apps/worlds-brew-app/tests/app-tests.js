@@ -411,6 +411,7 @@ async function uiTests() {
     await win.keyboard.press("Control+k"); await win.keyboard.press("Escape"); assert.ok(!(await W(() => window.__wb.pal.isOpen)), "Esc closes");
   });
   await t("app: view ball: smooth axis snaps, same axis again = opposite, drag orbits, ZOOM / PAN / FRAME / HOME, camera lock; key hints", async () => {
+    await W(() => { const w = window.__wb; w.loadScene(w.S.loadPreset("Chrome Garden")); });   // its own scene, whichever tests ran before
     await W(() => { const w = window.__wb; w.st.scene.cam.yaw = 30; w.st.scene.cam.pitch = 20; w.changed("view"); });
     assert.strictEqual(await win.locator(".axisgizmo .agaxis").count(), 6);
     const cam = () => W(() => { const c = window.__wb.st.scene.cam; return [c.yaw, c.pitch, c.dist, c.tx, c.ty, c.tz]; });
