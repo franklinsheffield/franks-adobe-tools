@@ -27,6 +27,7 @@ p();
 p("| Font | Used in | Licence file |");
 p("|---|---|---|");
 p("| Orbitron (Matt McInerney) | Lab Suite panels, AE Console, OBS Lab Console, Pixel Scape | `fonts/OFL-Orbitron.txt` |");
+for (const f of JSON.parse(fs.readFileSync(path.join(ROOT, "apps/worlds-brew-app/fonts/fonts.json"), "utf8"))) p(`| ${f.name} | Pixel Scape 3D text | \`apps/worlds-brew-app/fonts/OFL.txt\` |`);
 for (const f of fs.readdirSync(path.join(ROOT, "apps/oracle-discord/activity/src/fonts")).filter((f) => f.startsWith("LICENSE-")))
   p(`| ${f.replace(/^LICENSE-|-\d.*$/g, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).replace("Vt323", "VT323")} | Oracle Chamber / Common Grounds Arcade | \`apps/oracle-discord/activity/src/fonts/${f}\` |`);
 p();
@@ -60,7 +61,8 @@ p("- Pixel Scape library: third-party CC0 / CC BY models are credited per model 
 p();
 p("## Software libraries");
 p();
-p("- three.js (MIT), earcut (ISC), Electron and Chromium (MIT / BSD and others, see the app's LICENSES.chromium.html).");
+p("- three.js (MIT) with fflate (MIT) in its file readers, earcut (ISC), opentype.js (MIT), Clipper by Angus Johnson, JavaScript version by Timo (Boost Software License 1.0), Manifold (Apache 2.0), Rapier (Apache 2.0), Electron and Chromium (MIT / BSD and others, see the app's LICENSES.chromium.html).");
+p("- Pixel Scape's FBX writer is our own; its fixed file id and footer bytes are the ones Assimp's exporter uses (BSD-3-Clause). Autodesk's FBX SDK is not used.");
 p("- astronomy-engine (MIT) in the Oracle Chamber.");
 p();
 fs.writeFileSync(path.join(ROOT, "CREDITS.md"), out.join("\n"));

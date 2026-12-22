@@ -10,19 +10,25 @@ const Raster = require(path.join(SRC, "raster.js"));
 const Print = require(path.join(SRC, "print.js"));
 const Riso = require(path.join(SRC, "riso.js"));
 const Pixel = require(path.join(SRC, "pixel.js"));
+const Stack = require(path.join(SRC, "stack.js")), Tone = require(path.join(SRC, "tone.js"));
+const StateUI = require(path.join(SRC, "state", "state-ui.js"));
+const { state: plusState, createPlus } = require(path.join(__dirname, "fxplus.js")), { dial } = require(path.join(__dirname, "dials.js"));
 const { createProofMode } = require(path.join(__dirname, "proof.js"));
 
 const $ = (id) => document.getElementById(id);
 const PREVIEW_MAX = 1100, FULL_MAX = 10000, OUT_DIR = "Lab Studio";
 
 const st = {
-  mode: "effects", img: null, tool: "dithers-brew", look: 0, P: null, mix: 100,
+  mode: "effects", img: null, fx: [Stack.step("dithers-brew", 0)], cur: 0, fxCache: [], openCards: new Set(),   // fx = the effect stack, cur = the step being edited
   print: { inks: [], paper: Riso.PAPERS[1], screen: "round", lpi: 45, dpi: 600, widthIn: 0, view: "proof" },
   px: { look: 0, P: Pixel.settings(0), source: "image", grid: true, result: null, sheet: null, loaded: null,
     model: null, m3: { directions: 8, camera: "three-quarter", light: 45, toon: 3, clip: -1, frames: 6 }, frames: null, framesKey: "" },
   watchDir: null, last: null
 };
+Object.assign(st, plusState());   // tone, motion, clip, view and export settings of Effects mode
 const PX_GLOW = "#ff5c8a";
+const cur = () => st.fx[st.cur];
+let hist = null, looks = null, plus = null;   // undo history and My looks, made at the end of this file
 
 // ---------- status ----------
 function status(msg, kind) { $("status").textContent = msg; $("led").className = "led" + (kind ? " " + kind : ""); }
@@ -43,11 +49,14 @@ async function openImage(file) {
     setImage(full, path.basename(file).replace(/\.[^.]+$/, ""), file);
   } catch (e) { status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
 }
-function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && st.mode === "pixel") ? openClip(file) : openImage(file); }
-function setImage(full, name, file) {
-  st.img = { full, name, file, prev: Raster.fit(full, PREVIEW_MAX) };
+function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && (st.mode === "pixel" || st.mode === "effects")) ? (st.mode === "effects" ? plus.openClip(file) : openClip(file)) : openImage(file); }
+function setImage(full, name, file, clip) {
+  if (hist) hist.commit();
+  st.img = { full, name, file, prev: Raster.fit(full, st.view.quality) };
+  if (plus) plus.opened(clip);
   // print size starts at the picture's size at 300 PPI (rounded to 1/4 in), so plates are a sensible size
   st.print.widthIn = Math.max(1, Math.round(full.w / 300 * 4) / 4); $("widthIn").value = st.print.widthIn;
+  if (hist) hist.absorb();   // the new picture's print size is not a change to undo
   $("drop").classList.add("hidden");
   if (st.mode === "pixel" && st.px.source !== "image") return pixelSource("image");
   schedule();
@@ -67,7 +76,7 @@ function drawOriginal() {
 
 // ---------- render loop (never overlaps; re-runs once if something changed mid-render) ----------
 let running = false, dirty = false, idle = [];
-function schedule() { dirty = true; if (!running) loop(); }
+function schedule(same) { if (hist) hist.touch(); if (plus && same !== "position") plus.changed(); dirty = true; if (!running) loop(); }
 async function loop() {
   running = true;
   while (dirty) {
@@ -87,21 +96,49 @@ const whenIdle = () => (running ? new Promise((r) => idle.push(r)) : Promise.res
 function previewNote() {
   if (st.mode === "pixel") return pixelNote();
   const f = st.img.full;
-  return st.mode === "effects" ? Tools.tool(st.tool).name + " - " + lookName() + " (" + f.w + " x " + f.h + ")" : "Print Lab - " + st.print.inks.length + " ink(s), " + printSize().w + " x " + printSize().h + " px at " + st.print.dpi + " DPI";
+  return st.mode === "effects" ? fxName() + " (" + f.w + " x " + f.h + ")" : "Print Lab - " + st.print.inks.length + " ink(s), " + printSize().w + " x " + printSize().h + " px at " + st.print.dpi + " DPI";
 }
-function lookName() { const l = Tools.looks(st.tool)[st.look]; return l ? l.name : "Custom"; }
 
 // ---------- Effects mode ----------
-function scaled(P, src, full) { const Q = JSON.parse(JSON.stringify(P)); Q.scale = src.w / full.w; Q.fullW = full.w; Q.fullH = full.h; if (st.tool === "dithers-brew") Q.ppi = Q.ppi || 300; return Q; }
+function fxName() {
+  const live = st.fx.filter((s) => s.on);
+  if (!live.length) return "Original (every effect is off)";
+  return live.length === 1 ? Tools.tool(live[0].tool).name + " - " + Stack.lookName(live[0]) : live.map((s) => Tools.tool(s.tool).name.replace(" Lab", "")).join(" > ");
+}
+function fxSlug() { const live = st.fx.filter((s) => s.on); return live.length === 1 ? slug(Tools.tool(live[0].tool).name) : live.length ? "stack" : "original"; }
 async function renderEffects() {
-  const { prev, full } = st.img, r = await Tools.render(st.tool, prev, scaled(st.P, prev, full));
-  st.last = r;
-  draw(Raster.mix(r.rgb, prev, st.mix), prev.w, prev.h);
+  await plus.frameIn();
+  const { prev, full } = st.img, r = await Stack.render(plus.steps(st.pos), prev, full, Object.assign({ cache: st.fxCache }, plus.options()));
+  st.last = { rgb: r.rgb };
+  plus.paint(r.rgb, prev);
 }
-async function renderFull(src) {
-  const r = await Tools.render(st.tool, src, scaled(st.P, src, src));
-  return { r, rgb: Raster.mix(r.rgb, src, st.mix) };
+function renderFull(src, layers) {
+  return Stack.render(plus.steps(st.pos), src, src, Object.assign({ layers, onStep }, plus.options()));
 }
+async function onStep(i, n, s) { if (n > 1) { status("Effect " + (i + 1) + "/" + n + ": " + Tools.tool(s.tool).name + "...", "busy"); await tick(); } }
+// the stack list: top row works first, each row works on the result above it
+function buildStack() {
+  const box = $("stack"); box.innerHTML = "";
+  st.fx.forEach((s, i) => {
+    const t = Tools.tool(s.tool), row = document.createElement("div"); row.className = "step" + (i === st.cur ? " sel" : "") + (s.on ? "" : " off"); row.style.setProperty("--glow", t.glow);
+    const on = document.createElement("label"); on.className = "dot"; on.title = "Turn this effect on or off";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = s.on; cb.setAttribute("aria-label", t.name + " on"); cb.onchange = () => { s.on = cb.checked; buildStack(); schedule(); };
+    on.append(cb, document.createElement("i"));
+    const pick = document.createElement("button"); pick.className = "pick"; pick.title = "Edit this effect";
+    pick.innerHTML = "<b></b><span></span>"; pick.querySelector("b").textContent = (i + 1) + ". " + t.name.replace(" Lab", ""); pick.querySelector("span").textContent = Stack.lookName(s);
+    pick.onclick = () => { st.cur = i; showStep(); if (hist) hist.touch(); };
+    const small = (txt, title, off, fn) => { const b = document.createElement("button"); b.className = "mini"; b.textContent = txt; b.title = title; b.setAttribute("aria-label", title); b.disabled = off; b.onclick = fn; return b; };
+    row.append(on, pick, small("\u2191", "Move up (works earlier)", i === 0, () => moveStep(i, -1)), small("\u2193", "Move down (works later)", i === st.fx.length - 1, () => moveStep(i, 1)),
+      small("\u00d7", "Remove this effect", st.fx.length === 1, () => { st.fx.splice(i, 1); if (st.cur > i || st.cur >= st.fx.length) st.cur--; showStep(); schedule(); }));
+    box.appendChild(row);
+  });
+  $("addStep").disabled = $("dupStep").disabled = st.fx.length >= Stack.MAX; $("stackCount").textContent = st.fx.length + " / " + Stack.MAX;
+}
+function moveStep(i, d) {
+  const sel = cur(); [st.fx[i], st.fx[i + d]] = [st.fx[i + d], st.fx[i]];
+  st.cur = st.fx.indexOf(sel); buildStack(); schedule();
+}
+function addStep(s) { if (st.fx.length >= Stack.MAX) return; st.fx.splice(st.cur + 1, 0, s); st.cur++; showStep(); schedule(); }
 function buildTools() {
   const box = $("tools"); box.innerHTML = "";
   for (const t of Tools.TOOLS) {
@@ -109,57 +146,54 @@ function buildTools() {
     b.style.setProperty("--glow", t.glow); b.title = t.blurb;
     b.innerHTML = '<span class="n"></span><span class="c"></span>';
     b.querySelector(".n").textContent = t.name.replace(" Lab", ""); b.querySelector(".c").textContent = t.code;
-    b.className = t.id === st.tool ? "on" : "";
+    b.className = t.id === cur().tool ? "on" : "";
     b.onclick = () => selectTool(t.id);
     box.appendChild(b);
   }
 }
-function selectTool(id, look) {
-  st.tool = id; st.look = look || 0; st.P = Tools.settingsFor(id, st.look);
-  document.documentElement.style.setProperty("--tool", Tools.tool(id).glow);
-  buildTools(); buildLooks(); buildSettings(); schedule();
+// everything in the side panel that belongs to the selected step
+function showStep() {
+  const s = cur();
+  if (st.mode === "effects") document.documentElement.style.setProperty("--tool", Tools.tool(s.tool).glow);
+  buildStack(); buildTools(); buildLooks(); buildSettings(); buildMix(); $("blend").value = s.blend.mode;
+  if (plus) { plus.buildMask(); plus.buildTime(); }
 }
+function buildMix() {
+  const s = cur(), box = $("mixRow"); box.innerHTML = "";
+  box.append(dial({ label: "Mix", help: "How strong this effect is. 0 = not at all.", min: 0, max: 100, step: 1, def: 100, get: () => s.blend.opacity, set: (v) => { s.blend.opacity = v; schedule(); }, anim: plus && plus.animOf(s, "@mix") }));
+  box.querySelector("input[type=range]").id = "mix";
+}
+// a tool or look picked for the selected step; its on/off, blend, mix and mask stay
+function selectTool(id, look) { const s = cur(); st.fx[st.cur] = Object.assign(Stack.step(id, look), { on: s.on, blend: s.blend }, s.mask && { mask: s.mask }, s.anim && { anim: Stack.ownAnim(s) }); showStep(); schedule(); }
 function buildLooks() {
-  const sel = $("look"); sel.innerHTML = "";
+  const sel = $("look"), s = cur(); sel.innerHTML = "";
+  if (s.look < 0) sel.appendChild(new Option(Stack.lookName(s), -1));
   let grp = null, cat = null;
-  for (const l of Tools.looks(st.tool)) {
+  for (const l of Tools.looks(s.tool)) {
     if (l.cat !== cat) { cat = l.cat; grp = document.createElement("optgroup"); grp.label = cat; sel.appendChild(grp); }
     const o = document.createElement("option"); o.value = l.i; o.textContent = l.name; grp.appendChild(o);
   }
-  sel.value = st.look;
+  sel.value = s.look;
 }
 function buildSettings() {
   const box = $("settings"); box.innerHTML = "";
-  Schema.build(st.tool, st.P).forEach((g, gi) => {
-    const d = document.createElement("details"); d.className = "card"; d.open = gi === 0;
+  Schema.build(cur().tool, cur().P).forEach((g, gi) => {
+    const d = document.createElement("details"), id = cur().tool + ":" + g.group; d.className = "card";
+    d.open = st.openCards.has(id) || (gi === 0 && !st.openCards.has(id + ":shut"));   // cards stay as you left them, also after an undo
+    d.ontoggle = () => { st.openCards[d.open ? "add" : "delete"](id); st.openCards[d.open ? "delete" : "add"](id + ":shut"); };
     const s = document.createElement("summary"); s.textContent = g.group; d.appendChild(s);
     for (const it of g.items) d.appendChild(control(it));
     box.appendChild(d);
   });
 }
+// one setting of the selected tool: exact values, double-click to reset to the look, ~ to move it over time
 function control(it) {
-  const row = document.createElement("label"); row.className = "field";
-  const name = document.createElement("span"); name.textContent = it.label; row.appendChild(name);
-  const cur = Schema.get(st.P, it.path);
-  const change = (v) => { Schema.set(st.P, it.path, v); schedule(); };
-  if (it.kind === "number") {
-    const r = document.createElement("input"); r.type = "range"; r.min = Math.min(it.min, cur); r.max = Math.max(it.max, cur); r.step = it.step; r.value = cur;
-    const o = document.createElement("output"); o.textContent = fmt(cur, it.step);
-    r.oninput = () => { o.textContent = fmt(+r.value, it.step); change(+r.value); };
-    row.append(r, o);
-  } else if (it.kind === "bool") {
-    const c = document.createElement("input"); c.type = "checkbox"; c.checked = !!cur; c.onchange = () => change(c.checked); row.appendChild(c);
-  } else if (it.kind === "color") {
-    const c = document.createElement("input"); c.type = "color"; c.value = normHex(cur); c.oninput = () => change(c.value.toUpperCase()); row.appendChild(c);
-  } else if (it.kind === "choice") {
-    const s = document.createElement("select");
-    for (const v of it.options) { const o = document.createElement("option"); o.value = v; o.textContent = v; s.appendChild(o); }
-    s.value = cur; s.onchange = () => change(s.value); row.appendChild(s);
-  }
-  return row;
+  const s = cur(), start = Schema.get(s.base || Tools.settingsFor(s.tool, s.look), it.path);
+  return dial(Object.assign({}, it, {
+    help: it.label + (it.kind === "number" ? ", from " + it.min + " to " + it.max + "." : "."), def: start == null ? undefined : start,
+    get: () => Schema.get(s.P, it.path), set: (v) => { Schema.set(s.P, it.path, v); schedule(); }, anim: plus && plus.animOf(s, it.path.join("."))
+  }));
 }
-const fmt = (v, step) => (step < 1 ? (+v).toFixed(2) : String(Math.round(v)));
-function normHex(h) { h = String(h || "#000000"); if (h.length === 4) h = "#" + h.slice(1).split("").map((c) => c + c).join(""); return h.toLowerCase(); }
 
 // ---------- Print mode ----------
 function printSize() {
@@ -237,6 +271,14 @@ function buildPrintPanel() {
     st.print.view = b.dataset.view; document.querySelectorAll("[data-view]").forEach((x) => x.classList.toggle("on", x === b)); schedule();
   });
   setInks(Riso.SETS[0].inks);
+}
+
+// puts st.print back into the panel after an undo or a saved look; every Print control needs a line here
+function syncPrintPanel() {
+  const p = st.print; buildInks();
+  $("paper").value = Riso.PAPERS.findIndex((x) => x.name === p.paper.name); $("screen").value = p.screen;
+  $("lpi").value = p.lpi; $("lpiOut").textContent = p.lpi; $("dpi").value = p.dpi; $("widthIn").value = p.widthIn;
+  document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === p.view));
 }
 
 // ---------- Pixel mode (PX-12) ----------
@@ -334,10 +376,13 @@ function pixelSource(src) {
   $("pxTurntable").hidden = src !== "model"; $("pxClipCard").hidden = src !== "clip";
   $("pxOpenModel").hidden = src === "clip"; $("pxOpenClip").hidden = src !== "clip";
   if (src === "clip") $("pxModelInfo").textContent = st.px.clip ? st.px.clip.info : "Open a video (MP4, MOV, WebM) or an animated GIF.";
-  const m = st.px.m3; $("pxDirs").value = m.directions; $("pxCam").value = m.camera; $("pxLight").value = m.light; $("pxLightOut").textContent = m.light;
-  $("pxToon").value = m.toon; $("pxToonOut").textContent = m.toon; $("pxClip").value = m.clip; $("pxFrames").value = m.frames; $("pxFramesOut").textContent = m.frames;
+  syncTurntable();
   if (src === "model") $("pxModelInfo").textContent = st.px.model ? st.px.model.infoText || st.px.model.name : "Open a GLB or glTF file.";
   schedule();
+}
+function syncTurntable() {
+  const m = st.px.m3; $("pxDirs").value = m.directions; $("pxCam").value = m.camera; $("pxLight").value = m.light; $("pxLightOut").textContent = m.light;
+  $("pxToon").value = m.toon; $("pxToonOut").textContent = m.toon; $("pxClip").value = m.clip; $("pxFrames").value = m.frames; $("pxFramesOut").textContent = m.frames;
 }
 function px3d() {
   if (window.PX3D) return Promise.resolve(window.PX3D);
@@ -350,7 +395,9 @@ async function openModel(file) {
     st.px.model = { name: path.basename(file).replace(/\.[^.]+$/, ""), file, info }; st.px.framesKey = "";
     const clip = $("pxClip"); clip.innerHTML = '<option value="-1">None (still)</option>';
     info.clips.forEach((n, i) => { const o = document.createElement("option"); o.value = i; o.textContent = n; clip.appendChild(o); });
+    if (hist) hist.commit();
     st.px.m3.clip = info.clips.length ? 0 : -1; clip.value = st.px.m3.clip;
+    if (hist) hist.absorb();   // the new model's first animation is not a change to undo
     if (info.clips.length > 1) { const o = document.createElement("option"); o.value = -2; o.textContent = "All animations (" + info.clips.length + ")"; clip.appendChild(o); }
     st.px.model.infoText = st.px.model.name + ": " + info.triangles.toLocaleString() + " triangles, " + (info.clips.length ? info.clips.length + " animation(s)" : "no animation");
     $("pxModelInfo").textContent = st.px.model.infoText;
@@ -565,7 +612,8 @@ function setMode(m) {
   $("plates").hidden = true;
   $("view").classList.toggle("pixel", m === "pixel");
   if (m !== "pixel") $("view").style.width = $("view").style.height = "";
-  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff7eb6" : Tools.tool(st.tool).glow);
+  document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff7eb6" : Tools.tool(cur().tool).glow);
+  $("shared").hidden = m === "proof"; if (looks) looks.refresh(); if (hist) hist.refresh(); if (plus) plus.sync();
   if (m === "proof") { $("drop").classList.add("hidden"); if (!st.proofShown) { const cv = $("view"); cv.width = 1; cv.height = 1; } }
   schedule();
 }
@@ -579,8 +627,7 @@ function layerRGBA(L, w, h) {
 }
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 async function exportEffect(src, file) {
-  const { rgb } = await renderFull(src);
-  await ipcRenderer.invoke("fs:write", file, Print.png(rgb, src.w, src.h, 3));
+  await plus.still(src, file, onStep);
 }
 async function exportPlates(src, dir, base) {
   const size = printSize.call(null), work = Raster.resize(src, size.w, size.h), J = job(1);
@@ -603,11 +650,7 @@ async function doExport() {
   await whenIdle();
   try {
     if (st.mode === "effects") {
-      const file = await ipcRenderer.invoke("dlg:save", { title: "Export image", name: st.img.name + "-" + slug(Tools.tool(st.tool).name) + ".png" });
-      if (!file) return;
-      status("Rendering full size...", "busy"); await tick();
-      await exportEffect(st.img.full, file);
-      status("Saved " + path.basename(file), "ok"); ipcRenderer.invoke("shell:show", file);
+      await plus.doExport();
     } else {
       const dir = await ipcRenderer.invoke("dlg:dir", { title: "Choose a folder for the plates" });
       if (!dir) return;
@@ -624,17 +667,21 @@ async function doExportLayers() {
   if (!dir) return;
   status("Rendering full size...", "busy"); await tick();
   try {
-    const src = st.img.full, { r } = await renderFull(src), out = path.join(dir, st.img.name + " layers");
-    const ls = r.res.layers.filter((L) => !L.hidden);
-    for (let i = 0; i < ls.length; i++) await ipcRenderer.invoke("fs:write", path.join(out, String(i + 1).padStart(2, "0") + "-" + slug(ls[i].name || "layer") + ".png"), Print.png(layerRGBA(ls[i], src.w, src.h), src.w, src.h, 4));
-    status("Saved " + ls.length + " layer(s) to " + out, "ok"); ipcRenderer.invoke("shell:show", out);
+    const src = st.img.full, { done } = await renderFull(src, true), out = path.join(dir, st.img.name + " layers");
+    let n = 0;
+    for (let k = 0; k < done.length; k++) for (const L of done[k].r.res.layers.filter((x) => !x.hidden)) {
+      const file = String(++n).padStart(2, "0") + "-" + (done.length > 1 ? slug(Tools.tool(done[k].step.tool).name) + "-" : "") + slug(L.name || "layer") + ".png";
+      await ipcRenderer.invoke("fs:write", path.join(out, file), Print.png(layerRGBA(L, src.w, src.h), src.w, src.h, 4));
+    }
+    if (!n) return status("Every effect is off, so there are no layers to save.", "err");
+    status("Saved " + n + " layer(s) to " + out, "ok"); ipcRenderer.invoke("shell:show", out);
   } catch (e) { console.error(e); status("Layer export failed: " + e.message, "err"); }
 }
 
 // ---------- batch + watch ----------
 async function processFile(file, outDir) {
   const src = await decode(await ipcRenderer.invoke("fs:read", file)), base = path.basename(file).replace(/\.[^.]+$/, "");
-  if (st.mode === "effects") await exportEffect(src, path.join(outDir, base + "-" + slug(Tools.tool(st.tool).name) + ".png"));
+  if (st.mode === "effects") await exportEffect(src, path.join(outDir, base + "-" + fxSlug() + "." + plus.stillExt()));
   else if (st.mode === "pixel") { const r = Pixel.pixelate(Raster.fit(src, PREVIEW_MAX), st.px.P); await ipcRenderer.invoke("fs:write", path.join(outDir, base + "-pixel-x" + st.px.P.exportScale + ".png"), pxPNG(r, st.px.P.exportScale)); }
   else { const keep = st.img; st.img = { full: src }; try { await exportPlates(src, path.join(outDir, base + " plates"), base); } finally { st.img = keep; } }
 }
@@ -671,17 +718,20 @@ ipcRenderer.on("watch:file", async (e, file) => {
 function wire() {
   document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
   $("openBtn").onclick = async () => {
-    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images, 3D models and clips", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf", "gif", "mp4", "m4v", "mov", "webm"] }] } : {});
+    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images, 3D models and clips", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf", "gif", "mp4", "m4v", "mov", "webm"] }] } : st.mode === "effects" ? { title: "Open image, video or GIF", filters: [{ name: "Images, videos and GIFs", extensions: ["png", "jpg", "jpeg", "webp", "gif", "mp4", "m4v", "mov", "webm"] }] } : {});
     if (f) openAny(f[0]);
   };
   $("exportBtn").onclick = doExport; $("layersBtn").onclick = doExportLayers;
   $("batchBtn").onclick = () => doBatch(); $("watchBtn").onclick = () => toggleWatch();
-  $("look").onchange = () => { st.look = +$("look").value; st.P = Tools.settingsFor(st.tool, st.look); buildSettings(); schedule(); };
-  $("resetBtn").onclick = () => { st.P = Tools.settingsFor(st.tool, st.look); buildSettings(); schedule(); };
-  $("mix").oninput = () => { st.mix = +$("mix").value; $("mixOut").textContent = st.mix; if (st.last && st.last.rgb && st.img) draw(Raster.mix(st.last.rgb, st.img.prev, st.mix), st.img.prev.w, st.img.prev.h); };
+  $("look").onchange = () => { const i = +$("look").value; if (i >= 0) selectTool(cur().tool, i); };
+  $("resetBtn").onclick = () => { Stack.reset(cur()); buildSettings(); schedule(); };
+  $("addStep").onclick = () => addStep(Stack.step(cur().tool === "mobglow" ? "crt-phaser" : "mobglow", 0));
+  $("dupStep").onclick = () => addStep(JSON.parse(JSON.stringify(cur())));
+  for (const [id, label] of Stack.MODES) $("blend").appendChild(new Option(label, id));
+  $("blend").onchange = () => { cur().blend.mode = $("blend").value; schedule(); };
   const cmp = $("compareBtn");
-  cmp.onmousedown = () => drawOriginal();
-  const back = () => { if (st.last && st.last.rgb && st.img) draw(Raster.mix(st.last.rgb, st.img.prev, st.mix), st.img.prev.w, st.img.prev.h); };
+  cmp.onmousedown = () => { plus.stop(); drawOriginal(); };
+  const back = () => plus.redraw();
   cmp.onmouseup = back; cmp.onmouseleave = back;
   // drag and drop anywhere
   window.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
@@ -699,7 +749,73 @@ function wire() {
 }
 
 const Proof = createProofMode({ status, drawSnapshot(bm) { st.proofShown = true; const cv = $("view"); cv.width = bm.width; cv.height = bm.height; cv.getContext("2d").drawImage(bm, 0, 0); } });
-wire(); buildPrintPanel(); buildPixelPanel(); selectTool("dithers-brew"); Proof.init();
+plus = createPlus({ st, cur, status, tick, schedule, whenIdle, draw, setImage, decode, showStep, fxSlug, onStep });
+wire(); buildPrintPanel(); buildPixelPanel(); showStep(); plus.sync(); Proof.init();
+
+// ---------- undo / redo: every setting in Effects, Print Lab and Pixel Lab ----------
+hist = StateUI.mountHistory({
+  parent: $("shared"), ignore: ["mode", "cur"], enabled: () => st.mode !== "proof", status: (m) => status(m, "ok"),
+  get: () => { const { view, ...print } = st.print; return { mode: st.mode, cur: st.cur, fx: st.fx, tone: st.tone, motion: st.motion, print, px: { look: st.px.look, P: st.px.P, m3: st.px.m3 } }; },
+  set(s) {
+    st.fx = s.fx; st.cur = Math.min(s.cur, s.fx.length - 1); st.tone = s.tone; st.motion = s.motion; Object.assign(st.print, s.print);
+    const clips = st.px.model ? st.px.model.info.clips.length : 0; if (s.px.m3.clip >= clips) s.px.m3.clip = st.px.m3.clip;
+    Object.assign(st.px, s.px);
+    if (s.mode !== "proof" && s.mode !== st.mode) setMode(s.mode);
+    showStep(); plus.sync(); syncPrintPanel(); $("pxLook").value = st.px.look; buildPixelSettings(); syncTurntable(); schedule();
+  }
+});
+
+// ---------- My looks: one effect, a whole stack, a print setup or a pixel look ----------
+const { Looks } = StateUI, isHex = (h) => /^#[0-9a-f]{6}$/i.test(h);
+const kindOf = (e) => (e.steps ? "effects" : e.tool === "print" || e.tool === "pixel" ? e.tool : "effects");
+function currentLook(name) {
+  if (st.mode === "print") { const { view, widthIn, ...p } = st.print; return JSON.parse(JSON.stringify({ name, tool: "print", p })); }
+  if (st.mode === "pixel") return JSON.parse(JSON.stringify({ name, tool: "pixel", p: st.px.P }));
+  const toned = Object.values(st.tone).some(Tone.active);
+  return st.fx.length > 1 || toned ? Stack.saveStack(name, st.fx, { tone: st.tone, motion: st.motion }) : Stack.saveStep(name, cur());
+}
+function applyLook(e) {
+  if (e.tool === "print") {
+    const p = Looks.fit(st.print, e.p), inks = (p.inks || []).filter((k) => k && isHex(k.hex) && Number.isFinite(k.angle) && Number.isFinite(k.density)).slice(0, 4);
+    if (inks.length) p.inks = JSON.parse(JSON.stringify(inks)); else delete p.inks;
+    p.paper = Riso.PAPERS.find((x) => p.paper && x.name === p.paper.name) || st.print.paper;
+    delete p.view; delete p.widthIn; Object.assign(st.print, p); syncPrintPanel();
+  } else if (e.tool === "pixel") {
+    const p = Object.assign({}, Pixel.DEFAULTS, Looks.fit(Pixel.DEFAULTS, e.p)), colors = (Array.isArray(p.colors) ? p.colors : []).filter((c) => typeof c === "string" && isHex(c));
+    if (p.palette === "custom" && colors.length) { p.colors = colors; st.px.loaded = { name: e.name, colors }; } else if (p.palette !== "auto" && !Pixel.palette(p.palette)) p.palette = "auto";
+    st.px.P = p; st.px.look = -1; $("pxLook").value = -1; buildPixelSettings();
+  } else if (e.steps) {
+    const fx = Stack.loadStack(e); if (!fx.length) throw new Error("it has no effects this app knows");
+    st.fx = fx; st.cur = 0; st.tone = Stack.loadTone(e);
+    if (e.motion && e.motion.secs >= 0.5 && e.motion.secs <= 20 && e.motion.fps >= 1 && e.motion.fps <= 60) st.motion = { secs: e.motion.secs, fps: e.motion.fps };
+    showStep(); plus.sync();
+  } else { st.fx[st.cur] = Object.assign(Stack.loadStep(e), { on: cur().on }); showStep(); }
+  schedule();
+}
+function readLooks(text) {
+  let odd = 0; const out = [];
+  for (const e of Looks.parse(text)) {
+    if (!e.steps && e.tool !== "print" && e.tool !== "pixel") { e.tool = Stack.toolOf(e); if (!e.tool) continue; if (Stack.lossy(e)) odd++; }
+    if (e.steps && !Stack.loadStack(e).length) continue;
+    out.push(e);
+  }
+  return { looks: out, note: odd ? odd + " used the Colour Deck or switched-off cards, which only the Photoshop panels have, so they may look different here." : "" };
+}
+// one file per tool, in the Photoshop panels' own format, so a look can go back into Photoshop too
+async function writeLooks(list, dir) {
+  const files = new Map();
+  for (const e of list) { const f = e.steps ? "stacks" : e.tool === "print" ? "print-lab" : e.tool === "pixel" ? "pixel-lab" : slug(Tools.tool(e.tool).name); if (!files.has(f)) files.set(f, []); files.get(f).push(e); }
+  for (const [f, l] of files) await ipcRenderer.invoke("fs:write", path.join(dir, f + "-looks.json"), JSON.stringify(l, null, 2));
+  return files.size;
+}
+const ready = ipcRenderer.invoke("app:userData").then((dir) => {
+  looks = StateUI.mountLooks({
+    parent: $("shared"), file: path.join(dir, "my-looks.json"), status, show: (e) => kindOf(e) === st.mode, current: currentLook, apply: applyLook,
+    group: (e) => (e.steps ? "Stacks" : kindOf(e) === "effects" ? Tools.tool(e.tool).name : ""),
+    async doExport(list) { const d = await ipcRenderer.invoke("dlg:dir", { title: "Export looks: choose a folder" }); if (!d) return ""; const out = path.join(d, "Lab Studio looks"), n = await writeLooks(list, out); ipcRenderer.invoke("shell:show", out); return "Saved " + list.length + " look(s) in " + n + " file(s) to " + out; },
+    async doImport() { const f = await ipcRenderer.invoke("dlg:open", { title: "Import looks (from Lab Studio or a Photoshop Lab panel)", filters: [{ name: "Looks", extensions: ["json"] }] }); return f ? readLooks(new TextDecoder().decode(await ipcRenderer.invoke("fs:read", f[0]))) : null; }
+  });
+});
 status("Open or drop an image to start.", "");
 
 // Proof mode check: record two saves in a watch folder, finish, save the .proof + card, verify (LS_MODE=proof LS_WATCH=<dir>)
@@ -708,21 +824,83 @@ async function proofSelftest(o) {
   setMode("proof"); $("proofTitle").value = "Self-test piece";
   await Proof.start(dir);
   for (let i = 1; i <= 2; i++) { fs.copyFileSync(img, path.join(dir, "piece.png")); fs.writeFileSync(path.join(dir, "piece.kra"), "krita " + i); await new Promise((r) => setTimeout(r, 1800)); }
+  // 2.1: an answer without ticks stops Finish; then a stated sheet is saved and signed
+  const tick = (id) => { const e = $(id); if (e.type === "checkbox") e.checked = true; e.dispatchEvent(new Event("input", { bubbles: true })); };
+  $("proofAiMode").value = "some"; tick("proofAiMode");
+  if (await Proof.finish(img, path.join(dir, "piece.proof"))) return "AI use: finished without ticks";
+  tick("proofAi_parts"); tick("proofAi_realistic"); $("proofAiNote").value = "Background made with a local model"; tick("proofAiNote");
+  const sheet = await Proof.saveAI(path.join(dir, "piece-ai-use.txt")), shown = $("proofAiList").textContent.split("\n").length;
+  if (o.aiShot) return "ok ai card " + shown;
   const res = await Proof.finish(img, path.join(dir, "piece.proof"));
   const card = await Proof.saveCard(path.join(dir, "piece-process-card.png"));
   const replay = await Proof.saveReplay(path.join(dir, "piece-replay.webm"));
   const rsize = replay && fs.existsSync(replay) ? fs.statSync(replay).size : 0;
-  return "ok proof " + (res && res.ok) + " steps=" + (res && res.stats.steps) + " snaps=" + (res && res.stats.snapshots) + " card=" + !!card + " replay=" + rsize + " " + $("status").textContent;
+  return "ok proof " + (res && res.ok) + " steps=" + (res && res.stats.steps) + " snaps=" + (res && res.stats.snapshots) + " card=" + !!card + " replay=" + rsize + " ai=" + JSON.stringify(res && res.manifest.aiUse) + " sheet=" + !!sheet + " cleared=" + ($("proofAiMode").value === "unset") + " " + $("status").textContent;
+}
+
+// 2.1 check in the real app (LS_STATE=1): stack, undo / redo, My looks (LS_USERDATA keeps them out of the real folder)
+async function stateSelftest() {
+  const ok = (c, m) => { if (!c) throw new Error("state check: " + m); }, shot = () => $("view").toDataURL(), rest = async () => { await tick(); await whenIdle(); };
+  const key = (k, shift) => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: k, ctrlKey: true, shiftKey: !!shift, cancelable: true }));
+  const type = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("input")); $(id).dispatchEvent(new Event("change")); };
+  await rest(); hist.reset(); const one = shot();
+  $("addStep").click(); hist.commit(); await rest(); const two = shot(); ok(st.fx.length === 2 && two !== one, "second effect changes the picture");
+  type("blend", "MULTIPLY"); hist.commit(); await rest(); const three = shot(); ok(three !== two, "blend mode changes the picture");
+  for (const v of [90, 70, 40]) type("mix", v); hist.commit(); await rest(); const n = hist.steps; ok(n === 4, "a drag is one step, got " + n);
+  key("z"); await rest(); ok(shot() === three && $("mix").value === "100", "undo mix");
+  key("z"); key("z"); await rest(); ok(st.fx.length === 1 && shot() === one && $("undoBtn").disabled, "undo to the start");
+  key("z", true); key("y"); await rest(); ok(shot() === three, "redo twice");
+  $("myName").value = "Check stack"; $("mySave").click(); ok(looks.store.list.some((e) => e.steps && e.steps.length === 2), "stack saved");
+  key("z"); key("z"); await rest();
+  const opt = [...$("myLook").options].find((x) => x.textContent === "Check stack"); type("myLook", opt.value); await rest(); ok(shot() === three, "saved stack gives the same picture");
+  setMode("print"); hist.commit(); type("lpi", 20); hist.commit(); setMode("effects"); await rest(); key("z"); await rest(); ok(st.mode === "print" && st.print.lpi === 45 && $("lpi").value === "45", "undo goes back to the tab it changed");
+  setMode("effects"); await rest();
+  const full = await renderFull(st.img.full, true); ok(full.done.length === 2 && full.rgb.length === st.img.full.w * st.img.full.h * 3, "full-size stack");
+  $("myLooks").open = true;
+  return "ok state " + $("status").textContent;
+}
+
+// 2.2 check in the real app (LS_MAX=<folder for the exports>, LS_CLIP=<video or gif>): masks, tone, motion, variations, formats, clips
+async function maxSelftest(o) {
+  const fs = require("fs"), ok = (c, m) => { if (!c) throw new Error("max check: " + m); }, shot = () => $("view").toDataURL(), rest = async () => { await tick(); await whenIdle(); }, out = [], dir = o.max;
+  const pick = (el, v) => { el.value = v; el.dispatchEvent(new Event("input")); el.dispatchEvent(new Event("change")); }, named = (box, text) => [...$(box).querySelectorAll(".dial")].find((d) => d.querySelector("span").textContent === text);
+  const save = async (f, name) => { st.out.format = f; const t0 = performance.now(), file = await plus.doExport(path.join(dir, name)); ok(file && fs.existsSync(file), f + " saved: " + $("status").textContent); out.push(name + " " + fs.statSync(file).size + "B " + Math.round(performance.now() - t0) + "ms [" + $("status").textContent + "]"); };
+  const pointer = (type, x, y) => { const r = $("view").getBoundingClientRect(); $("view").dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: r.left + r.width * x, clientY: r.top + r.height * y })); };
+  $("view").setPointerCapture = () => {};
+  await rest(); hist.reset(); const one = shot();
+  // mask
+  pick($("maskCard").querySelector("select"), "oval"); await rest(); const masked = shot(); ok(masked !== one, "mask changes the picture");
+  document.querySelector('[data-pick="place"]').click(); pointer("pointerdown", 0.25, 0.3); pointer("pointerup", 0.25, 0.3); await rest(); ok(cur().mask.x === 25 && cur().mask.y === 30 && shot() !== masked, "place mask on the picture");
+  pick($("maskCard").querySelector("select"), "picture"); document.querySelector('[data-pick="paint"]').click(); pointer("pointerdown", 0.2, 0.5); pointer("pointermove", 0.8, 0.5); pointer("pointerup", 0.8, 0.5); await rest(); ok(cur().mask.picture.name === "Painted by hand" && Buffer.from(cur().mask.picture.b64, "base64").some((v) => v > 200), "paint a mask");
+  hist.commit(); while (!$("undoBtn").disabled) $("undoBtn").click(); await rest(); ok(!cur().mask && shot() === one, "undo back to no mask");
+  // tone: typed value, then double-click to reset
+  const box = named("tone-pre", "Exposure"), ex = box.querySelector(".exact"); ex.value = "35"; ex.dispatchEvent(new Event("change")); await rest(); ok(st.tone.pre.exposure === 35 && box.querySelector("input[type=range]").value === "35" && shot() !== one, "typed exposure " + st.tone.pre.exposure + " " + box.querySelector("input[type=range]").value + " " + (shot() !== one) + " " + $("status").textContent);
+  box.querySelector("span").dispatchEvent(new MouseEvent("dblclick")); await rest(); ok(st.tone.pre.exposure === 0 && shot() === one, "double-click resets");
+  // stills
+  for (const f of ["png", "jpg", "webp", "tiff"]) await save(f, "still." + f);
+  st.out.scale = 2; await save("png", "still-200.png"); st.out.scale = 1;
+  // variations
+  await plus.grid(); ok(plus.tiles.length === 10, "ten tiles"); plus.tiles[3].click(); await rest(); ok($("grid").hidden && shot() !== one, "a variation is used"); hist.commit(); $("undoBtn").click(); await rest(); ok(shot() === one, "undo the variation");
+  // motion on a still
+  const mix = $("mixRow"); mix.querySelector(".wave").click(); await rest(); ok(!$("timebar").hidden && plus.total() === 72, "time bar appears"); pick($("pos"), 36); await rest(); ok(shot() !== one, "the dial moves");
+  st.motion = { secs: 1, fps: 12 }; plus.buildTime(); await plus.toggle(); ok(plus.playing, "preview plays: " + $("status").textContent); plus.stop(); st.out.max = 480; st.out.from = 0; st.out.to = plus.total();
+  for (const [f, n] of [["mp4", "loop.mp4"], ["webm", "loop.webm"], ["gif", "loop.gif"], ["sheet", "loop-sheet.png"], ["pngs", "loop-frames.png"]]) await save(f, n);
+  if (o.clip) { hist.commit(); await openAny(o.clip); ok(st.clip && !$("timebar").hidden, "clip opened: " + $("status").textContent); await rest(); const a = shot(); pick($("pos"), Math.floor(plus.total() / 2)); await rest(); ok(shot() !== a, "scrubbing"); st.out.from = 2; st.out.to = Math.min(plus.total(), 26); await save("mp4", "clip.mp4"); await save("gif", "clip.gif"); }
+  st.view.split = true; plus.redraw(); fs.writeFileSync(path.join(dir, "log.txt"), out.join("\n"));
+  return "ok max\n" + out.join("\n");
 }
 
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
   st, Proof,
   async selftest(o) {
+    await ready;
     if (o.mode === "proof") return proofSelftest(o);
     if (o.image) await openImage(o.image); else setImage(Tools.demoImage(1200, 800), "demo");
     if (o.tool) { const t = Tools.TOOLS.find((x) => x.id === o.tool || x.name.toLowerCase().startsWith(o.tool.toLowerCase())); if (t) selectTool(t.id); }
-    if (o.look) { const l = Tools.looks(st.tool).find((x) => x.name.toLowerCase().includes(o.look.toLowerCase())); if (l) { st.look = l.i; $("look").value = l.i; st.P = Tools.settingsFor(st.tool, l.i); buildSettings(); schedule(); } }
+    if (o.look) { const l = Tools.looks(cur().tool).find((x) => x.name.toLowerCase().includes(o.look.toLowerCase())); if (l) selectTool(cur().tool, l.i); }
+    if (o.state) return stateSelftest();
+    if (o.max) return maxSelftest(o);
     if (o.mode === "pixel") {
       setMode("pixel");
       if (o.look) { const i = Pixel.LOOKS.findIndex((l) => l.name.toLowerCase().includes(o.look.toLowerCase())); if (i >= 0) pixelLook(i); }
@@ -736,7 +914,7 @@ window.__ls = {
     if (o.mode === "print" || o.mode === "plates") { setMode("print"); if (o.mode === "plates") document.querySelector('[data-view="plates"]').click(); }
     await tick(); await whenIdle();
     if (o.exportDir) {   // also write the real export files (plates or full-size image)
-      if (st.mode === "effects") await exportEffect(st.img.full, path.join(o.exportDir, st.img.name + "-" + slug(Tools.tool(st.tool).name) + ".png"));
+      if (st.mode === "effects") await exportEffect(st.img.full, path.join(o.exportDir, st.img.name + "-" + fxSlug() + ".png"));
       else await exportPlates(st.img.full, path.join(o.exportDir, st.img.name + " plates"), st.img.name);
       await whenIdle();
     }
@@ -748,6 +926,6 @@ window.__ls = {
       await new Promise((r) => setTimeout(r, 1500)); await whenIdle();
       return "ok watch " + fs.readdirSync(path.join(o.watchDir, OUT_DIR)).join(",") + " " + $("status").textContent;
     }
-    return "ok " + st.mode + " " + st.tool + " " + $("status").textContent;
+    return "ok " + st.mode + " " + cur().tool + " " + $("status").textContent;
   }
 };

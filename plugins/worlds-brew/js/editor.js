@@ -4,17 +4,35 @@
 const S = require("./scene.js");
 const M = require("./models.js");
 const { clamp, vnoise } = require("./noise.js");
+const MO = require("./motion.js"), { rotMat } = MO;
 
 const CREATE = [["terrain", "Terrain"], ["sphere", "Sphere"], ["cube", "Cube"], ["cylinder", "Cylinder"], ["cone", "Cone"], ["torus", "Torus"],
   ["water", "Water"], ["ground", "Ground"], ["light", "Light"], ["pawn", "Pawn"], ["rock", "Rock"]];
 const MAT_FOR = { terrain: "Stone", sphere: "Chrome", cube: "Gold", cylinder: "Glossy", cone: "Matte", torus: "Neon" };
 
 // a small deterministic offset per new object so new objects don't stack exactly
-function spot(scene, k) { const n = scene.objs.length + (k || 0), a = n * 2.399963; return [Math.cos(a) * (1.2 + n * 0.35), Math.sin(a) * (1.2 + n * 0.35)]; }
+// where a new object goes: along a spiral around the camera's target, at the first place clear of the objects there
+function spot(scene, k) {
+  const c = scene.cam, at = (n) => { const a = n * 2.399963, r = 1.2 + n * 0.35; return [Math.cos(a) * r, Math.sin(a) * r]; }, first = scene.objs.length + (k || 0);
+  const free = ([dx, dz]) => !scene.objs.some((o) => o.type !== "terrain" && o.type !== "light" && Math.hypot(o.x - c.tx - dx, o.z - c.tz - dz) < o.s * Math.max(o.sx || 1, o.sz || 1) + 0.9);
+  for (let i = 0; i < 40; i++) { const p = at(first + i); if (free(p)) return p; }
+  return at(first);
+}
 const groundY = (scene) => (scene.water ? scene.waterLvl || 0 : 0);
 
+// how far a tipped or rolled object reaches below its centre
+function reachDown(o) {
+  const R = rotMat(o), a = R[3] * o.s * (o.sx || 1), b = R[4] * o.s * (o.sy || 1), c = R[5] * o.s * (o.sz || 1), rim = Math.hypot(a, c);
+  if (o.type === "mesh") { const v = M.meshVerts(o).v; let mn = 1e9; for (let i = 0; i < v.length; i += 3) mn = Math.min(mn, a * v[i] + b * v[i + 1] + c * v[i + 2]); return -mn; }
+  if (o.type === "cube") return Math.abs(a) + Math.abs(b) + Math.abs(c);
+  if (o.type === "cylinder") return rim + Math.abs(b);
+  if (o.type === "cone") return Math.max(rim + b, -b);
+  if (o.type === "torus") return rim * 0.72 + Math.hypot(rim, b) * 0.28;
+  return Math.hypot(rim, b);
+}
 function dropToGround(scene, o) {
   if (o.type === "light") { o.y = +(groundY(scene) + 1.5).toFixed(3); return o; }
+  if (o.type !== "terrain" && (o.rx || o.rz)) { o.y = +(groundY(scene) + reachDown(o)).toFixed(3); return o; }
   if (o.type === "mesh") { const v = M.meshVerts(o).v; let mn = 1e9; for (let i = 1; i < v.length; i += 3) mn = Math.min(mn, v[i]); o.y = +(groundY(scene) - mn * o.s * o.sy).toFixed(3); }
   else if (o.type === "terrain") o.y = 0;
   else o.y = +(groundY(scene) + (o.type === "torus" ? o.s * 0.28 : o.s) * (o.sy || 1)).toFixed(3);
@@ -43,6 +61,7 @@ function duplicate(scene, o) {
   if (!o) return null;
   const n = S.obj(o.type, o.x + o.s * 2.2, o.y, o.z, o.s, o.mat, {});
   Object.keys(o).forEach((k) => { if (k !== "id" && k !== "x" && k[0] !== "_") n[k] = o[k]; });
+  if (scene.motion) { MO.copyTracks(scene.motion, o.id, n.id); const tr = MO.track(scene.motion, n.id, "x"), d = o.s * 2.2; if (tr && tr.k) tr.k.forEach((k) => { k.v += d; }); else if (tr) tr.bake = Object.assign({}, tr.bake, { v: tr.bake.v.map((v) => v + d) }); }
   scene.objs.push(n); return n;
 }
 function remove(scene, o) { scene.objs = scene.objs.filter((x) => x !== o); return scene.objs[scene.objs.length - 1] || null; }

@@ -6,7 +6,9 @@ import { fillPolygon, smoothClosed, thin, polygonArea, partsFromDrawing, partsFr
 import { inflateCharacter, normals } from "../src/inflate.js";
 import { carve, assignParts } from "../src/carve.js";
 import { buildRig, skinWeights, humanoidMissing, guessKinds } from "../src/rig.js";
-import { evaluate, setKey, reduceKeys, emptyPose, clonePose, aim, ik2, jointPositions, libraryClip, LIBRARY, canUse, parentWorldQuat } from "../src/anim.js";
+import { evaluate, setKey, reduceKeys, emptyPose, clonePose, aim, ik2, jointPositions, libraryClip, LIBRARY, parentWorldQuat } from "../src/anim.js";
+import { allMoves, GROUPS } from "../src/motion/library.js";
+import { figureTarget, moveClip, canMove } from "../src/motion/figure.js";
 import { writeGLB } from "../src/glb.js";
 import { quat, v3 } from "../src/geom.js";
 import { PROVIDERS } from "../src/ai.js";
@@ -453,12 +455,20 @@ function aimFrom(R, p, i, from, dir) {
   p.rot[R.joints[i].name] = quat.normalize(quat.mul(quat.conj(parentWorldQuat(R, p, i)), w));
 }
 
+// ready-made moves, one group at a time. Wiggle (under Dance) is the one that also works on creatures and props
+let libGroup = GROUPS[0];
+function addLibraryMove(id) {
+  const c = LIBRARY.includes(id) ? { ...libraryClip(fig.rig, id), name: cap(id) } : moveClip(figureTarget(fig.rig, fig.mesh, fig.skin), id);
+  doc.clips.push(c); clipIdx = doc.clips.length - 1; loop = c.loop; $("loopBtn").classList.toggle("on", loop); time = 0; renderClips();
+}
 function renderLib() {
-  const box = $("lib"); box.innerHTML = "";
-  for (const n of LIBRARY) {
-    const b = document.createElement("button"); b.textContent = cap(n); b.disabled = !fig || !fig.rig || !canUse(fig.rig, n);
-    b.title = b.disabled ? "Needs a humanoid rig (body, head, two arms, two legs)" : "Add the " + n + " clip";
-    b.onclick = () => { const c = libraryClip(fig.rig, n); c.name = cap(n); doc.clips.push(c); clipIdx = doc.clips.length - 1; time = 0; renderClips(); togglePlay(true); };
+  const tabs = $("libGroups"), box = $("lib"); tabs.innerHTML = ""; box.innerHTML = "";
+  for (const g of GROUPS) { const b = document.createElement("button"); b.textContent = g; b.classList.toggle("on", g === libGroup); b.onclick = () => { libGroup = g; renderLib(); }; tabs.appendChild(b); }
+  const list = allMoves().filter((m) => m.group === libGroup); if (libGroup === "Dance") list.push(...LIBRARY.map((id) => ({ id, name: cap(id), any: true })));
+  for (const m of list) {
+    const b = document.createElement("button"), ok = fig && fig.rig && (m.any || canMove(fig.rig, m.id)); b.textContent = m.name; b.disabled = !ok;
+    b.title = !fig || !fig.rig ? "Build 3D first" : !ok ? "Needs a body, two arms and two legs. Wiggle, under Dance, works on anything" : `Add ${m.name}` + (m.length ? `: ${m.length.toFixed(1)} s, ${m.loop ? "repeats" : "plays once"}` : "");
+    b.onclick = () => { addLibraryMove(m.id + ($("libMirror").checked && !m.any ? ":mirrored" : "")); togglePlay(true); };
     box.appendChild(b);
   }
 }
@@ -700,7 +710,7 @@ window.__fl = {
       setTab(o.tab === "motion" ? "motion" : "clean");
     }
     if (o.look) { currentLook = o.look; for (const b of $("looks").children) b.classList.toggle("on", b.dataset.look === o.look); vp.setLook(o.look); }
-    if (o.clip) { const c = libraryClip(fig.rig, o.clip); c.name = cap(o.clip); doc.clips.push(c); clipIdx = doc.clips.length - 1; renderClips(); seek(+o.time || 0); }
+    if (o.clip) { addLibraryMove(o.clip); seek(+o.time || 0); }
     if (o.puppet) {
       // drag the right hand's end with Shift (two-bone IK) and the head's end: the pose must change and a key appear
       const hs = vp.handles, hand = hs.find((h) => h.end !== undefined && fig.rig.joints[h.joint].role === "rightHand"), head = hs.find((h) => h.end !== undefined && fig.rig.joints[h.joint].role === "head");

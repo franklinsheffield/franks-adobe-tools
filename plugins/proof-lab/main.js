@@ -6,6 +6,7 @@
 // posted image. Anyone can check it on the Verify page. Evidence of the process, not a certificate.
 // ======================================================================
 const R = require("./js/record.js");
+const AI = require("./js/aiuse.js");
 const { createRecorder } = require("./js/recorder.js");
 const PP = require("./js/ps-proof.js");
 const PS = require("./core/ps-io.js");
@@ -17,11 +18,15 @@ const { SUITE } = require("./core/brand.js");
 const HELP = require("./help.js");
 const LabLicence = require("./js/licence.js");
 const nacl = require("./js/nacl-fast.js");
+const Zip = require("./js/zipstore.js");
 const TITLE = BRAND.NAME, CODE = "PF-13", GLOW = "#ff7eb6";
 PS.configure({ appName: TITLE, presetFile: "settings.json", exportName: "proof-lab-settings.json" });
 
 const DEFAULTS = { gapS: 20, maxPx: 1024, finishWith: "png", saveTo: "ask" };
-let state = Object.assign({}, DEFAULTS), key = null, journal = null, built = false, timer = null, clock = null, startedMs = 0, busy = false;
+// the AI-use sheet belongs to one piece: it is never loaded from saved settings and is cleared after Finish
+const AI_DEFAULTS = { aiMode: "unset", aiRealistic: false, aiNote: "" };
+AI.USES.forEach((u) => (AI_DEFAULTS["ai_" + u.id] = false));
+let state = Object.assign({}, DEFAULTS, AI_DEFAULTS), key = null, journal = null, built = false, timer = null, clock = null, startedMs = 0, busy = false;
 const refs = {};
 // ---- Lab licence (2.0): a Proof Lab key from the Lab Store. Records are evidence, so they are never marked:
 // past the trial an unlicensed panel can still finish and verify, but cannot start NEW records.
@@ -42,7 +47,7 @@ const recorder = createRecorder({ readState: PP.readState, snapshot: () => PP.sn
 
 const ui = createUI({ getState: () => state, onChange: () => { recorder.setGap(state.gapS); PS.saveData("settings.json", state).catch(() => {}); refresh(); },
   brand: "console", glow: GLOW, storeKey: BRAND.LEGACY, helpText: HELP });
-const { el, card, selectRow } = ui;
+const { el, card, selectRow, checkRow, textRow } = ui;
 
 function setStatus(msg, isErr) {
   if (!refs.status) return;
@@ -69,7 +74,28 @@ function refresh() {
   refs.idTxt.textContent = key ? R.artistId(key.publicKey) : "...";
   refs.resumeCard.style.display = journal && !s ? "" : "none";
   if (journal) refs.resumeTxt.textContent = "“" + journal.manifest.title + "”, " + journal.manifest.steps.length + " entries, started " + journal.manifest.startedAt.slice(0, 16).replace("T", " ") + " UTC.";
+  refreshAI();
   setLed();
+}
+// what the AI-use card says now: null = not stated
+function aiUse() {
+  if (state.aiMode === "unset") return null;
+  return AI.clean({ uses: state.aiMode === "none" ? [] : AI.USES.map((u) => u.id).filter((id) => state["ai_" + id]), realistic: state.aiRealistic, note: state.aiNote });
+}
+const aiMissing = () => state.aiMode === "some" && !AI.USES.some((u) => state["ai_" + u.id]);
+function refreshAI() {
+  const some = state.aiMode === "some", v = aiMissing() ? null : aiUse();
+  refs.aiSome.style.display = some ? "" : "none";
+  refs.aiNote.style.display = state.aiMode === "unset" ? "none" : "";
+  refs.aiText.textContent = v ? AI.wording(v) : some ? "Tick what AI did." : "Optional. Choose an answer to add a signed AI-use sheet to the record.";
+  refs.aiList.textContent = v && v.uses.length ? AI.advice(v).map((p) => p.name + ": " + AI.ASK[p.ask].toLowerCase()).join("\n") : "";
+  toggle(refs.aiSave, !!v);
+}
+async function saveAI() {
+  const v = aiMissing() ? null : aiUse(); if (!v) return;
+  const st = PP.readState(), s = recorder.session, title = s ? s.manifest.title : st ? st.title : "Untitled";
+  try { if (await PP.saveBytes(title + "-ai-use.txt", Zip.utf8(AI.sheet(v, title)), ["txt"], state.saveTo === "folder")) setStatus("AI-use sheet saved. Check each platform's page before you post."); }
+  catch (e) { setStatus(e.message, true); }
 }
 function refreshLic(extra) {
   if (!refs.licTxt) return;
@@ -91,7 +117,7 @@ async function start() {
   const st = PP.readState();
   if (!st) return setStatus("Open the document you are working on first.", true);
   if (journal) return setStatus("Continue or discard the unfinished record first.", true);
-  const s = R.createSession({ key, title: st.title, app: TITLE, appVersion: "2.0.0", host: PP.host(), onStep });
+  const s = R.createSession({ key, title: st.title, app: TITLE, appVersion: "2.1.0", host: PP.host(), onStep });
   startedMs = Date.now();
   await recorder.start(s, st);
   run();
@@ -106,6 +132,7 @@ async function pause() {
 }
 async function finish() {
   const s = recorder.session; if (!s || busy) return;
+  if (aiMissing()) return setStatus("Tick what AI did in the AI use card, or set it to Not stated. Still recording.", true);
   busy = true; refresh(); refs.led.set("busy");
   try {
     if (s.paused) s.resume();
@@ -122,12 +149,13 @@ async function finish() {
       if (!picked) { setStatus("Finish cancelled: still recording."); return; }
       art = { bytes: picked.bytes, w: 0, h: 0 };
     }
-    s.finish(art.bytes, { w: art.w, h: art.h });
+    s.finish(art.bytes, { w: art.w, h: art.h, aiUse: aiUse() });
     const proof = s.pack();
     const saved = await PP.saveBytes(s.manifest.title + ".proof", proof, ["proof"], state.saveTo === "folder");
     if (!saved) { setStatus("The record is signed but was not saved. Press Finish again to choose where.", true); return; }
     recorder.stop(); clearInterval(timer); clearInterval(clock);
     await PP.journalClear(); journal = null;
+    Object.assign(state, AI_DEFAULTS); ui.refreshAll();
     const ok = R.verify(proof, art.bytes).ok;
     setStatus((ok ? "Saved and checked. " : "Saved, but the self-check failed: tell Frank. ") + "Post the image and share the .proof file; anyone can open it on the Proof Lab Verify page.");
   } catch (e) {
@@ -174,6 +202,17 @@ function build(root) {
   refs.resumeCard = card("Unfinished record", [refs.resumeTxt, el("div", { class: "row even" }, [cont, drop])], { fold: false });
   sc.appendChild(refs.resumeCard);
 
+  refs.aiText = el("div", { class: "info" }); refs.aiList = el("div", { class: "info pl-ai" });
+  refs.aiSave = el("button", { class: "btn small", text: "Save AI-use sheet" }); refs.aiSave.addEventListener("click", saveAI);
+  ui.helpAt(refs.aiSave, { key: "ai.save", name: "Save AI-use sheet", kind: "button" });
+  refs.aiSome = el("div", {}, AI.USES.map((u) => checkRow(u.label, "ai_" + u.id)).concat([checkRow("Looks or sounds real", "aiRealistic")]));
+  refs.aiNote = textRow("Note", "aiNote", "Tools used, or anything to add");
+  sc.appendChild(card("AI use", [
+    selectRow("AI in this piece", "aiMode", [{ v: "unset", l: "Not stated" }, { v: "none", l: "No AI used" }, { v: "some", l: "Some AI used" }]),
+    refs.aiSome, refs.aiNote, refs.aiText, refs.aiList, el("div", { class: "row even" }, [refs.aiSave]),
+    el("div", { class: "pl-limits", text: "Your own statement, signed with the record. Rules read " + AI.RULES_READ + ". " + AI.NOT_ADVICE }),
+  ]));
+
   sc.appendChild(card("Settings", [
     selectRow("Snapshot gap", "gapS", [{ v: 10, l: "10 s" }, { v: 20, l: "20 s" }, { v: 30, l: "30 s" }, { v: 60, l: "1 min" }, { v: 120, l: "2 min" }]),
     selectRow("Snapshot size", "maxPx", [{ v: 512, l: "512 px" }, { v: 768, l: "768 px" }, { v: 1024, l: "1024 px" }]),
@@ -216,7 +255,7 @@ function build(root) {
 
 async function init() {
   if (built) return;
-  try { const saved = await PS.loadData("settings.json"); if (saved) state = Object.assign({}, DEFAULTS, saved); } catch (e) { /* defaults */ }
+  try { const saved = await PS.loadData("settings.json"); if (saved) state = Object.assign({}, DEFAULTS, saved, AI_DEFAULTS); } catch (e) { /* defaults */ }
   recorder.setGap(state.gapS);
   build(document.getElementById("app"));
   try { key = await PP.loadKey(); } catch (e) { setStatus("Could not make an artist key: " + e.message, true); }
@@ -239,6 +278,6 @@ try {
 } catch (e) { /* older hosts */ }
 setTimeout(() => { init(); }, 0);
 
-const _api = { _test: { get state() { return state; }, refs, recorder, start, pause, finish, init, lic, licState, get key() { return key; } } };
+const _api = { _test: { get state() { return state; }, refs, recorder, start, pause, finish, init, ui, saveAI, aiUse, lic, licState, get key() { return key; } } };
 try { window.__proofLab = _api; } catch (e) { /* console access for smoke tests */ }
 if (typeof module !== "undefined" && module && module.exports) module.exports = _api;

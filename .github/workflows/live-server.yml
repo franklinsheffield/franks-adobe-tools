@@ -1,0 +1,42 @@
+# The Living Server (apps/oracle-discord/scripts/live-setup.js). Run by hand only; every mode but plan needs confirm = yes.
+#   plan: read only   setup: ping roles, three rooms, weekly event   map / map-undo: hide or show the quiet rooms
+#   cards: the two pinned button cards   on / off: switch features (comma list, or "all")   unhang: empty the Exhibition frame
+name: Living server
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to do"
+        required: true
+        default: plan
+        type: choice
+        options: [plan, setup, map, map-undo, cards, "on", "off", unhang]
+      features:
+        description: "For on/off: dispatch, moments, pings, pulse, cup, tables, greatwork, night, riddle, start, partners, bypost, exhibition, or all"
+        required: false
+        default: ""
+      confirm:
+        description: "Type yes to change the live server"
+        required: false
+        default: ""
+permissions:
+  contents: read
+concurrency: live-server
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: apps/oracle-discord } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Living server
+        env:
+          MODE: ${{ inputs.mode }}
+          FEATURES: ${{ inputs.features }}
+          CONFIRM: ${{ inputs.confirm }}
+          DISCORD_BOT_TOKEN: ${{ secrets.ORACLE_DISCORD_BOT_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/live-setup.js "$MODE"

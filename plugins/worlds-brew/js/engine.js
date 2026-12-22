@@ -5,6 +5,10 @@
 // reflections, water ripples, aerial haze, height fog and procedural clouds.
 const { clamp, vnoise, fbm } = require("./noise.js");
 const { matOf, SKIES, heightmap, hmAt, camBasis, withDefaults } = require("./scene.js");
+const { rotMat } = require("./motion.js");
+// an object's own directions <-> the world's (b = an entry of O below)
+const toW = (b, x, y, z) => { const R = b.R; return R ? [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z] : [b.c * x + b.sn * z, y, -b.sn * x + b.c * z]; };
+const toL = (b, x, y, z) => { const R = b.R; return R ? [R[0] * x + R[3] * y + R[6] * z, R[1] * x + R[4] * y + R[7] * z, R[2] * x + R[5] * y + R[8] * z] : [b.c * x - b.sn * z, y, b.sn * x + b.c * z]; };
 const { meshVerts } = require("./models.js");
 const SF = require("./surface.js");
 const LENS = require("./lens.js");
@@ -33,30 +37,31 @@ function compile(scene) {
   // point lights: objects of type "light"
   const LT = scene.objs.filter((o) => o.type === "light").map((o) => { const c = hexRGB(o.col, [1, 0.9, 0.7]), k = (o.pow == null ? 100 : o.pow) / 100 * 1.6;
     return { x: o.x, y: o.y, z: o.z, r: c[0] * k, g: c[1] * k, b: c[2] * k, R: Math.max(0.3, o.range || 6), sh: o.shadow !== false, glow: o.glow !== false, s: Math.max(0.05, o.s || 0.25), o: o.kind && o.kind !== "Bulb" ? o : null }; });
-  const O = scene.objs.filter((o) => o.type !== "light").map((o) => {
+  const O = scene.objs.filter((o) => o.type !== "light" && !o.hide).map((o) => {
     const m = matOf(o), ry = o.ry * Math.PI / 180;
     let col = m.col;
     if (o.hue && o.mat !== "Custom") { const h = o.hue / 360 * 6, s = 0.7, v = Math.max(...m.col); const c = v * s, x = c * (1 - Math.abs(h % 2 - 1)), mm = v - c;
       const r = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h) % 6]; col = [r[0] + mm, r[1] + mm, r[2] + mm]; }
-    return { o, type: o.type, x: o.x, y: o.y, z: o.z, s: o.s, c: Math.cos(ry), sn: Math.sin(ry), col, refl: o.refl != null ? o.refl : m.refl, spec: m.spec, emit: m.emit || 0, tex: m.tex || 0,
+    const R = o.type !== "terrain" && (o.rx || o.rz) ? rotMat(o) : null;   // tipped or rolled over (0.17): the full turn; null = upright
+    return { o, type: o.type, x: o.x, y: o.y, z: o.z, s: o.s, c: Math.cos(ry), sn: Math.sin(ry), R, col, refl: o.refl != null ? o.refl : m.refl, spec: m.spec, emit: m.emit || 0, tex: m.tex || 0,
       hm: o.type === "terrain" ? heightmap(o) : null, sc: !!o.sculpt, H: o.h, pat: o.pat || "None", ts: o.ts || 1, bump: o.bump || 0, img: o.img || null,
       lay: SF.active(o) ? SF.frame(o) : null,
       ax: o.sx || 1, ay: o.sy || 1, az: o.sz || 1, nu: o.type !== "terrain" && o.type !== "mesh" && ((o.sx || 1) !== 1 || (o.sy || 1) !== 1 || (o.sz || 1) !== 1) };
   });
-  O.forEach((b) => { if (b.nu) b.u = Object.assign({}, b, { nu: false, x: 0, y: 0, z: 0, c: 1, sn: 0 });
+  O.forEach((b) => { if (b.nu) b.u = Object.assign({}, b, { nu: false, x: 0, y: 0, z: 0, c: 1, sn: 0, R: null });
     if (b.lay) { const E = Math.max(...b.lay.e), tl = Math.max(1, ...b.o.layers.map((L) => (L.on && L.img && L.bump ? L.tile || 1 : 1)));   // surface relief
       b.bumpy = b.o.layers.some((L) => L.on && L.img && L.bump); b.reliefA = 0.015 * E; b.reliefE = 2 * E / (tl * 256); } });
   // ---- imported models: world-space triangles + a bounding volume tree for fast ray hits
   const MT = [], MN = [], MOWN = [], MC = [], MUV = [];
   O.forEach((b, k) => { if (b.type !== "mesh") return; const o = b.o, m = meshVerts(o), f = o.mesh.f, sx = o.s * o.sx, sy = o.s * o.sy, sz = o.s * o.sz, tc = o.vc !== false ? o.mesh.tc : null;
     for (let t = 0; t < f.length; t += 3) { if (tc) MC.push(tc[t] / 255 * 0.92, tc[t + 1] / 255 * 0.92, tc[t + 2] / 255 * 0.92); else MC.push(-1, -1, -1); for (let j = 0; j < 3; j++) { const i = f[t + j] * 3, lx = m.v[i] * sx, ly = m.v[i + 1] * sy, lz = m.v[i + 2] * sz;
-      MT.push(o.x + b.c * lx + b.sn * lz, o.y + ly, o.z - b.sn * lx + b.c * lz); if (o.mesh.uv) MUV.push(o.mesh.uv[(t + j) * 2], o.mesh.uv[(t + j) * 2 + 1]); else MUV.push(-1e9, 0); const nx = m.n[i] / o.sx, ny = m.n[i + 1] / o.sy, nz = m.n[i + 2] / o.sz; MN.push(b.c * nx + b.sn * nz, ny, -b.sn * nx + b.c * nz); } MOWN.push(k); } });
+      const w = toW(b, lx, ly, lz); MT.push(o.x + w[0], o.y + w[1], o.z + w[2]); if (o.mesh.uv) MUV.push(o.mesh.uv[(t + j) * 2], o.mesh.uv[(t + j) * 2 + 1]); else MUV.push(-1e9, 0); const nx = m.n[i] / o.sx, ny = m.n[i + 1] / o.sy, nz = m.n[i + 2] / o.sz; MN.push(...toW(b, nx, ny, nz)); } MOWN.push(k); } });
   const TA = new Float32Array(MT), NA = new Float32Array(MN), UVA = new Float32Array(MUV);
   // surface layers on an object: colour, shine, glow and relief (see surface.js)
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   function applyLayers(b, px, py, pz, nx, ny, nz, tri, mu, mv, cr, cg, cb, spec, refl) {
     const F = b.lay, wx = px - b.x, wy = py - b.y, wz = pz - b.z;
-    const lp = [b.c * wx - b.sn * wz, wy, b.sn * wx + b.c * wz], ln = [b.c * nx - b.sn * nz, ny, b.sn * nx + b.c * nz];
+    const lp = toL(b, wx, wy, wz), ln = toL(b, nx, ny, nz);
     let uv = null; if (tri >= 0 && UVA[tri * 6] > -1e8) { const w = 1 - mu - mv, p = tri * 6; uv = [UVA[p] * w + UVA[p + 2] * mu + UVA[p + 4] * mv, UVA[p + 1] * w + UVA[p + 3] * mu + UVA[p + 5] * mv]; }
     const base = { r: cr, g: cg, b: cb, rough: 1 - Math.min(1, spec), metal: refl }, r0 = base.rough, m0 = base.metal;
     const res = SF.shade(b.o, F, lp, ln, ny, uv, base);
@@ -67,7 +72,7 @@ function compile(scene) {
       const hAt = (d) => SF.shade(b.o, F, [lp[0] + d[0] * e, lp[1] + d[1] * e, lp[2] + d[2] * e], ln, ny, uv, junk).h;
       const g1 = (hAt(t1) - res.h) * A / e, g2 = (hAt(t2) - res.h) * A / e;
       let qx = ln[0] - g1 * t1[0] - g2 * t2[0], qy = ln[1] - g1 * t1[1] - g2 * t2[1], qz = ln[2] - g1 * t1[2] - g2 * t2[2]; const l = Math.hypot(qx, qy, qz) || 1; qx /= l; qy /= l; qz /= l;
-      out.nx = b.c * qx + b.sn * qz; out.ny = qy; out.nz = -b.sn * qx + b.c * qz;
+      [out.nx, out.ny, out.nz] = toW(b, qx, qy, qz);
     }
     return out;
   }
@@ -114,7 +119,8 @@ function compile(scene) {
   }
   function sdo(b, x, y, z) {
     let px = x - b.x, py = y - b.y, pz = z - b.z;
-    const lx = b.c * px - b.sn * pz; pz = b.sn * px + b.c * pz; px = lx;
+    if (b.R) { const R = b.R, ax = R[0] * px + R[3] * py + R[6] * pz, ay = R[1] * px + R[4] * py + R[7] * pz; pz = R[2] * px + R[5] * py + R[8] * pz; px = ax; py = ay; }
+    else { const lx = b.c * px - b.sn * pz; pz = b.sn * px + b.c * pz; px = lx; }
     if (b.nu) { const k = Math.min(b.ax, b.ay, b.az); return sdo(b.u, px / b.ax, py / b.ay, pz / b.az) * k; }   // width / height / depth stretch
     const s = b.s;
     switch (b.type) {
