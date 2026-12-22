@@ -26,6 +26,7 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Code for the window:** `renderer/meshedit.js`, `sculptlive.js`, `texpaint.js`, `text-app.js`, `char-app.js`, `physics-app.js`, `studio-app.js`. Each joins one engine module to `app.js`.
 
 - **After the Mac test:** the ground picture repeats without a seam, scroll bars are dark, new objects land clear of the ones already there, and an object set to Breaks falls if it is off the ground.
+- **Sky, clouds and ground (next version):** the sky turns gold, red and dark as the sun sets, clouds take that light in the live view and the GPU engine, and the ground has grit and relief up close.
 ### Modelling
 
 - **Editable mesh** (`plugins/worlds-brew/js/polymesh.js`): points, edges and many-sided faces, with extrude, inset, bevel (flat or round), loop cut, subdivide (split or Catmull-Clark, with creases), box / plane / cylinder / sphere to start from, and edge-loop and sharp-edge picking. `fromModel` / `toModel` convert to and from the `models.js` format with colours and texture coordinates; `place` keeps an edited object where it was in the scene.
