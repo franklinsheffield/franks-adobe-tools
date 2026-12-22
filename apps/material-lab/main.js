@@ -7,6 +7,9 @@ const fs = require("fs");
 const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
 const IMG_RE = /\.(png|jpe?g|webp)$/i;
 let win = null;
+// a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
+const QUIET = !!process.env.ML_SELFTEST;
+if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 if (process.env.ML_USERDATA) app.setPath("userData", process.env.ML_USERDATA);   // checks keep their saved looks apart
 
 function createWindow() {
@@ -15,7 +18,7 @@ function createWindow() {
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  win.once("ready-to-show", () => win.show());
+  if (!QUIET) win.once("ready-to-show", () => win.show());
   // container / packaged-build check: ML_SELFTEST=<out.png> [ML_IMAGE=file] [ML_VIEW=maps|sphere|tile|albedo...] [ML_LOOK=Brick]
   // [ML_EXPORT=dir] [ML_TARGET=unreal] [ML_SET='{"source":{"mix":60}}'] [ML_DOCS=dir (stands in for Documents, for the Pixel Scape send)] saves a screenshot and quits
   if (process.env.ML_SELFTEST) win.webContents.once("did-finish-load", async () => {
@@ -26,7 +29,7 @@ function createWindow() {
       ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "", state: process.env.ML_STATE || "", max: process.env.ML_MAX || "", set: process.env.ML_SET ? JSON.parse(process.env.ML_SET) : null }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 400));
-    const img = await win.webContents.capturePage();
+    const img = await win.webContents.capturePage(undefined, { stayHidden: true });
     fs.writeFileSync(process.env.ML_SELFTEST, img.toPNG());
     fs.writeFileSync(process.env.ML_SELFTEST + ".txt", "ui " + ok + "\n" + log.join("\n") + "\n");
     app.quit();

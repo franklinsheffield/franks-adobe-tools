@@ -1,7 +1,7 @@
 "use strict";
 // Proof Lab Verify page logic. Uses window.ProofRecord / ProofCard (inlined by tools/build-proof-verify.js).
 (function () {
-  const R = window.ProofRecord, Card = window.ProofCard, $ = (id) => document.getElementById(id);
+  const R = window.ProofRecord, Card = window.ProofCard, AI = window.ProofAI, $ = (id) => document.getElementById(id);
   let proofBytes = null, artBytes = null, res = null, urls = [], playing = null;
 
   R.LIMITS.forEach((l) => { const li = document.createElement("li"); li.textContent = l; $("limits").appendChild(li); });
@@ -27,7 +27,9 @@
     const ul = $("checks"); ul.innerHTML = "";
     res.checks.forEach((c) => { const li = document.createElement("li"); li.className = c.ok ? "" : "bad"; li.textContent = c.detail; ul.appendChild(li); });
     if (!artBytes && res.manifest) { const li = document.createElement("li"); li.className = "bad"; li.style.opacity = ".6"; li.textContent = "No artwork added, so the final image was not compared."; ul.appendChild(li); }
+    $("aiCard").hidden = !(res.manifest && res.manifest.aiUse);
     if (!res.manifest) return;
+    if (res.manifest.aiUse) $("aiText").textContent = AI.wording(res.manifest.aiUse) || "This page cannot read the statement.";
     const m = res.manifest, st = res.stats;
     $("stats").innerHTML = "";
     [["Title", m.title], ["Artist key", m.artistId, "id"], ["Steps", st.steps], ["Active time", R.fmtDuration(st.activeSeconds)],
@@ -87,6 +89,7 @@
     } catch (e) { $("stepInfo").textContent = "Replay failed: " + e.message; }
     btn.disabled = false; btn.textContent = "Save replay video";
   };
+  $("aiBtn").onclick = () => save(new Blob([AI.sheet(res.manifest.aiUse, res.manifest.title)], { type: "text/plain" }), slug() + "-ai-use.txt");
   $("jsonBtn").onclick = () => {
     if (!res || !res.manifest) return;
     const m = res.manifest, rows = m.steps.map((s) => [s.i + 1, s.t, s.kind, JSON.stringify(s.name), s.layers, s.hash].join(","));

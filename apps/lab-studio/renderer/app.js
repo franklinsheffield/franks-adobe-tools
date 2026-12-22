@@ -824,11 +824,18 @@ async function proofSelftest(o) {
   setMode("proof"); $("proofTitle").value = "Self-test piece";
   await Proof.start(dir);
   for (let i = 1; i <= 2; i++) { fs.copyFileSync(img, path.join(dir, "piece.png")); fs.writeFileSync(path.join(dir, "piece.kra"), "krita " + i); await new Promise((r) => setTimeout(r, 1800)); }
+  // 2.1: an answer without ticks stops Finish; then a stated sheet is saved and signed
+  const tick = (id) => { const e = $(id); if (e.type === "checkbox") e.checked = true; e.dispatchEvent(new Event("input", { bubbles: true })); };
+  $("proofAiMode").value = "some"; tick("proofAiMode");
+  if (await Proof.finish(img, path.join(dir, "piece.proof"))) return "AI use: finished without ticks";
+  tick("proofAi_parts"); tick("proofAi_realistic"); $("proofAiNote").value = "Background made with a local model"; tick("proofAiNote");
+  const sheet = await Proof.saveAI(path.join(dir, "piece-ai-use.txt")), shown = $("proofAiList").textContent.split("\n").length;
+  if (o.aiShot) return "ok ai card " + shown;
   const res = await Proof.finish(img, path.join(dir, "piece.proof"));
   const card = await Proof.saveCard(path.join(dir, "piece-process-card.png"));
   const replay = await Proof.saveReplay(path.join(dir, "piece-replay.webm"));
   const rsize = replay && fs.existsSync(replay) ? fs.statSync(replay).size : 0;
-  return "ok proof " + (res && res.ok) + " steps=" + (res && res.stats.steps) + " snaps=" + (res && res.stats.snapshots) + " card=" + !!card + " replay=" + rsize + " " + $("status").textContent;
+  return "ok proof " + (res && res.ok) + " steps=" + (res && res.stats.steps) + " snaps=" + (res && res.stats.snapshots) + " card=" + !!card + " replay=" + rsize + " ai=" + JSON.stringify(res && res.manifest.aiUse) + " sheet=" + !!sheet + " cleared=" + ($("proofAiMode").value === "unset") + " " + $("status").textContent;
 }
 
 // 2.1 check in the real app (LS_STATE=1): stack, undo / redo, My looks (LS_USERDATA keeps them out of the real folder)

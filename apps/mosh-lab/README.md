@@ -11,13 +11,13 @@ the previous *output* frame by that motion, plus a share of the codec-style resi
 same settings give the same video on every machine. No ffmpeg is bundled.
 
 Effects: Melt (keyframe drop), Bloom (P-frame repeat), Drift, Vector swap (motion from a second clip), Block rot,
-Tear, Pixel sort. 16 looks; cut looks melt after every detected cut.
+Tear, Pixel sort, and the 11 effects of 2.3 below. 28 looks; cut looks melt after every detected cut.
 
 ## Use
 
 1. Open or drop a video (MP4, MOV, WebM, MKV, GIF). Cuts are found automatically (red ticks on the timeline).
 2. Pick a look, or add layers. Drag a layer bar to move it, drag its ends to trim it.
-3. Export: MP4 (H.264, else HEVC/VP9), WebM (VP9), GIF, or PNG frames. Audio is copied (or re-encoded for WebM).
+3. Export: MP4 (H.264, else HEVC/VP9), WebM (VP9), GIF, MOV, or PNG frames. Audio is copied (or re-encoded for WebM).
 
 Preview uses a 480 px proxy of the first 1800 frames; export runs on the full clip at full size.
 
@@ -44,6 +44,35 @@ Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/
 ## Third-party
 
 Mediabunny (MPL-2.0, unmodified, video demux/decode/encode/mux through WebCodecs) and gifenc (MIT).
+Song splitter: ONNX Runtime Web (MIT, shipped) and HT-Demucs v4 by Meta (MIT) as an ONNX file by StemSplitio (MIT, downloaded on
+first use from huggingface.co/StemSplitio/htdemucs-onnx).
+
+## New in 2.3
+
+- **11 effects**: Echo, Stutter, Tunnel, Smear, Slit scan, Mirror (up to a kaleidoscope), Scan bend, RGB split, Crush, Acid, TV static.
+  They lie on top of the mosh; **Feed into the mosh** lets Melt, Bloom, Drift and Vector swap drag them along. 12 new looks.
+- **Blend mode and opacity** on every layer (10 modes).
+- **Keyframes on every dial**, opacity and mask dials included: press the diamond, move the playhead, change the dial. Straight, smooth or
+  jump between keys. The time spread of Slit scan is the one dial without keys. Keys move with their layer.
+- Dials take typed values; double-click a name to reset it. New dials on the mosh effects: Motion, Push, Push angle, Refresh every.
+- **Follow the beat** can move any dial, not only the strength.
+- Layers: mute, solo, copy, up, down. Only the picked layer is open. New masks: one colour, random patches, bars; the oval can be moved.
+- **Surprise me**, **9 new** and **9 like this** (moving previews).
+- **Part**: export and play only a part of the clip (keys I and O). Save one frame as PNG. MOV, 1440p and a quality setting.
+- Fixed: exports of clips with whole-millisecond times (WebM) could skip or double single frames. Frames are now fetched by number.
+- `src/glitch.js` (effects, blending), `src/controls.js` (every dial), `src/vary.js`. Project files are version 2; version 1 files still open.
+- Headless check: `ML_MAX=dir` runs every effect, the panel controls and every export format on `ML_VIDEO` (a clip of 72 frames or more).
+
+## New in 2.2: follow one part of the song
+
+- Each layer has **Listen to**: Whole sound, Drums, Bass, Vocals or Other instruments. **Follow the beat** then writes the
+  layer's keys from that part. Drums and Whole sound jump on hits (`Mosh.beatKeys`); the others follow loudness (`Mosh.levelKeys`).
+- The first time, the app asks to download the song splitter (166 MB, once, SHA-256 checked). After that it works offline and
+  the song never leaves the computer. It needs about 2 GB of free memory while it runs. Cancel split stops it at once.
+- Splits are remembered per clip in the app's data folder (`song-splitter/clips`). The keys are saved in projects and looks.
+- How: `src/stems.js` (pieces, loudness, download), `src/stem-worker.js` (own process), `src/stems-main.js` (IPC and the
+  question), `Video.stereoMix`. Only the loudness of each part per frame is kept, not the separated sound.
+- Headless check: `ML_STEMS=drums,bass,vocals,other` with `ML_VIDEO` makes one layer per part (downloads without asking).
 
 ## New in 2.1
 
