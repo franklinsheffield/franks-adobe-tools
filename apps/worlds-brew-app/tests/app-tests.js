@@ -662,6 +662,7 @@ async function uiTests() {
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "wbpbr-")), PNGE = require("../engine/kit/png.js");
     for (const s of ["Rock A", "Rock B", "Moss"]) { fs.mkdirSync(path.join(parent, "sets", s), { recursive: true }); const px = new Uint8Array(4 * 4 * 4).fill(120);
       fs.writeFileSync(path.join(parent, "sets", s, s.replace(" ", "_") + "_basecolor.png"), Buffer.from(PNGE.encodePNG(px, 4, 4, 4))); fs.writeFileSync(path.join(parent, "sets", s, s.replace(" ", "_") + "_height.png"), Buffer.from(PNGE.encodePNG(px, 4, 4, 4))); }
+    await W((d) => window.__wb.LIB.setRoot(d), fs.mkdtempSync(path.join(os.tmpdir(), "wblib-")));   // its own library, also when the tests run in parts
     const imp = await W((p) => window.__wb.importPathsToLibrary("Shaders", [p]), path.join(parent, "sets"));
     assert.deepStrictEqual(imp.added.slice().sort(), ["Moss", "Rock A", "Rock B"]); assert.deepStrictEqual(imp.skipped, []);
   });
@@ -839,6 +840,14 @@ async function uiTests() {
     });
     assert.ok(r.active, "the cage opened"); assert.deepStrictEqual(r.pick, [true, "faces", 1, true]); assert.deepStrictEqual(r.tall, [2.4, 1]); assert.strictEqual(r.dial, 3); assert.deepStrictEqual(r.back, ["cube", 2]); assert.deepStrictEqual(r.left, [false, "move"]);
     assert.deepStrictEqual(r.cut, [0, true, true, true]); assert.ok(r.follows && r.alive, "the cut follows its second shape, also after opening the file"); assert.deepStrictEqual(r.opened, [true, true, true]); assert.deepStrictEqual(r.applied, [0, true]); assert.ok(r.wide > 7, "four copies: " + r.wide); assert.ok(r.keys, "keyframes move with the model's centre"); assert.ok(r.live, "the second shape shows as wires");
+  });
+  await t("app 0.18: an object set to Breaks falls when it is off the ground and stays fixed when it stands on it", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, cam: { yaw: 20, pitch: 12, dist: 10, fov: 40, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("cube", -2, 4, 0, 0.7, "Stone"), S.obj("cube", 2, 0.7, 0, 0.7, "Stone")] }));
+      return w.st.scene.objs.slice().map((o) => { w.select(o); w.st.sim.kind = "break"; w.commit(); w.changed("val"); return w.st.scene.objs.find((q) => q.id === o.id).sim.anchor; });
+    });
+    assert.deepStrictEqual(r, [false, true]);
   });
   await t("app 0.18: physics: a look on an object, worked out before playing, shown at any moment, edits show the scene again, Make permanent and undo, sea and settings save", async () => {
     const r = await W(async () => {

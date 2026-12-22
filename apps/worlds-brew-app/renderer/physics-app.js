@@ -5,14 +5,14 @@ import { bakeScene, setTime, applySim, overSmoke } from "./simview.js";
 import { worldHooks } from "./view3d.js";
 
 const req = window.require;
-const PH = req("../engine/physics.js"), MO = req("../engine/motion.js");
+const PH = req("../engine/physics.js"), MO = req("../engine/motion.js"), CT = req("../engine/controls.js");
 const KINDS = Object.keys(PH.KINDS), LABEL = { solid: "Solid", break: "Breaks", cloth: "Cloth", smoke: "Smoke, fire", flow: "Water" }, FIRST = 6;   // the first settings of each kind are always shown
 worldHooks.sync.push(applySim); worldHooks.picture.push(overSmoke);
 
 /* h = { st, mot, scene(), selected(), commit(), changed(kind), say(text, isError), busy(), leave() } */
 export function createPhysics(h) {
   let res = null, baking = null, stop = false, shown = false, work = {}, seaWork = null, failed = "";
-  const sc = h.scene, base = () => MO.sceneAt(sc(), 0), can = (o) => !!o && o.type !== "light" && o.type !== "terrain", any = () => PH.has(sc());
+  const sc = h.scene, base = () => MO.sceneAt(sc(), 0), can = (o) => !!o && o.type !== "light" && o.type !== "terrain", any = () => PH.has(sc()), onGround = (o) => o.y - CT.rest(sc(), Object.assign({}, o)).y < 0.05;
   const kind = () => { const o = h.selected(); return o && o.sim && o.sim.on !== false && PH.KINDS[o.sim.kind] ? o.sim.kind : "none"; };
   h.mot.hooks.push((scene, t) => { if (res && shown) setTime(res, t); });
   function clear() { shown = false; setTime(null); }
@@ -28,7 +28,7 @@ export function createPhysics(h) {
     const o = h.selected(); if (work.o && work.o === o && o.sim === work.src && JSON.stringify(PH.clean(o.sim.kind, o.sim)) !== JSON.stringify(work.m)) { o.sim = Object.assign({}, work.m); work.src = o.sim; }
     if (seaWork && sc().sea === seaWork.src && JSON.stringify(PH.clean("sea", seaWork.src)) !== JSON.stringify(seaWork.m)) { sc().sea = Object.assign({}, seaWork.m); seaWork.src = sc().sea; }
   }
-  function setKind(k) { const o = h.selected(); if (!can(o)) return; if (k === "none") { delete o.sim; return; } o.sim = PH.look(k, Object.keys(PH.LOOKS[k])[0]); MO.ensure(sc()); }
+  function setKind(k) { const o = h.selected(); if (!can(o)) return; if (k === "none") { delete o.sim; return; } o.sim = PH.look(k, Object.keys(PH.LOOKS[k])[0]); if (k === "break" && !onGround(o)) o.sim = Object.assign({}, o.sim, { anchor: false }); MO.ensure(sc()); }   // lifted off the ground: it falls
   function useLook(k, name) { if (k === "sea") sc().sea = PH.look("sea", name, sc().sea); else { const o = h.selected(); if (!o) return; o.sim = PH.look(k, name, kind() === k ? o.sim : null); } h.commit(); h.changed("val"); h.say(name); }
 
   // work the scene out. Quick when nothing changed; parts that did not change are kept

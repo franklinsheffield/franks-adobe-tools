@@ -11,6 +11,7 @@
   --glowbg: oklch(0.27 0.05 var(--mint-h));
   --ax-x: oklch(0.72 0.17 25); --ax-y: oklch(0.72 0.17 145); --ax-z: oklch(0.72 0.17 255);   /* axis colours, equal brightness */
 }
+* { scrollbar-width: thin; scrollbar-color: var(--soft) transparent; }   /* dark, also where the system always shows scroll bars */
 html, body { height: 100%; overflow: hidden; user-select: none; }
 #app { height: 100vh; padding: 0; overflow: hidden; display: grid; grid-template-columns: 290px minmax(400px, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "top top top" "lib centre insp" "bar bar bar"; }
 #top { grid-area: top; display: flex; align-items: stretch; border-bottom: 1px solid var(--soft); }
