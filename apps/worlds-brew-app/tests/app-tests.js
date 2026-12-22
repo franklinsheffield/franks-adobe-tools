@@ -944,6 +944,32 @@ async function uiTests() {
     });
     assert.deepStrictEqual(r, { old: 0, on: [8, 24], differs: true, speed: true, drift: [true, true] });
   });
+  await t("app 0.20: weather: a look from the Light step shows in the view, renders with every engine's drops, saves, undoes, and keeps the view moving", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, out = {}, was = Object.assign({}, w.st.out), wd = w.vp.world, load = () => w.loadScene(S.withDefaults({ sky: "Noon", ground: true, clouds: 0, objs: [], cam: { yaw: 20, pitch: 6, dist: 12, fov: 50, tx: 0, ty: 1.5, tz: 0 } }));
+      const pic = async (engine) => { Object.assign(w.st.out, { engine, quality: "draft", w: 160, h: 90 }); await w.renderNow(); return Array.from(w.refs.lastPng).join(); };
+      load(); out.calm = [!!(wd.weather && wd.weather.some((m) => m.visible)), wd.moving(w.st.scene)]; const dry = { gpu: await pic("gpu"), ray: await pic("ray") }, rough = wd.ground.material.roughness;
+      w.space.go("Light"); [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Downpour").click(); out.set = [w.st.scene.rain, w.st.scene.snow, w.st.scene.wet]; out.on = [wd.weather.filter((m) => m.visible).map((m) => m.userData.kindOf), wd.moving(w.st.scene)]; out.wet = wd.ground.material.roughness < rough * 0.5;
+      out.differs = [await pic("gpu") !== dry.gpu, await pic("ray") !== dry.ray]; out.saved = S.fromJSON(S.toJSON(w.st.scene)).rain; out.controls = ["rain", "snow", "wxWind", "wind", "wet"].map((k) => !!document.querySelector('#insp [data-help="scene.' + k + '"]'));
+      w.undo(); out.undone = [w.st.scene.rain, wd.weather.some((m) => m.visible)]; w.space.go("Scene"); Object.assign(w.st.out, was); return out;
+    });
+    assert.deepStrictEqual(r, { calm: [false, false], set: [100, 0, 100], on: [["rain", "rain"], true], wet: true, differs: [true, true], saved: 100, controls: [true, true, true, true, true], undone: [0, false] });
+  });
+  await t("app 0.20: plants: a field stands on a mountain, dials grow it again, the wind moves it in the view, renders and films, undo and Make a model", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, P = w.plants, out = {}, wd = w.vp.world, was = Object.assign({}, w.st.out), pts = (o) => wd.nodes.get(o).node.geometry.attributes.position.array;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, clouds: 0, cam: { yaw: 20, pitch: 10, dist: 14, fov: 45, tx: 0, ty: 1.5, tz: 0 }, objs: [S.obj("terrain", 0, 0, 0, 8, "Stone", { h: 3 })] })); w.space.go("Scene");
+      [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Bush field").click(); const o = w.st.sel; out.added = [P.is(o), o.plant.count, w.st.pl.count, w.st.pl.kind]; out.high = o.y + o.s * o.mesh.hy > 1;   // up on the mountain
+      const m0 = o.mesh, x = o.x, z = o.z; w.st.pl.season = "Autumn"; w.st.pl.count = 6; w.changed("drag"); out.draft = o.mesh !== m0; P.tune(true); w.commit(); w.changed("val"); out.grown = [o.plant.count, o.plant.season, o.plant.quality, o.x === x && o.z === z];
+      const m1 = o.mesh; w.st.pl.sway = 80; P.tune(true); w.commit(); w.changed("val"); out.windOnly = [o.mesh === m1, o.plant.sway];
+      wd.waveT = 1; wd.sync(w.st.scene, null); const a = Array.from(pts(o).slice(0, 6000)); wd.waveT = 2; wd.sync(w.st.scene, null); out.blows = [wd.moving(w.st.scene), a.some((v, i) => Math.abs(v - pts(o)[i]) > 1e-4)];
+      const still = P.forStill(w.st.scene).objs.find((q) => q.id === o.id); out.still = [still !== o, still.mesh.v.length === o.mesh.v.length, still.mesh.f === o.mesh.f];
+      const pic = async (t) => { Object.assign(w.st.out, { engine: "gpu", quality: "draft", w: 160, h: 90 }); w.mot.seek(t); await w.renderNow(); return Array.from(w.refs.lastPng).join(); }; const p1 = await pic(0.5), p2 = await pic(1.5), p3 = await pic(0.5); out.film = [p1 !== p2, p1 === p3]; w.mot.seek(0);
+      o.x += 2; w.commit(); w.changed("val"); out.moved = P.moved(); P.replant(); out.fits = !P.moved(); const n = w.st.scene.objs.length;
+      P.fixed(); out.fixed = [!o.plant, wd.moving(w.st.scene)]; w.undo(); const u = w.st.scene.objs.find((q) => q.id === o.id); out.undone = P.is(u); for (let i = 0; i < 5; i++) w.undo(); out.back = [n, w.st.scene.objs.length]; Object.assign(w.st.out, was); return out;
+    });
+    assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
+  });
   await t("app 0.18: an object set to Breaks falls when it is off the ground and stays fixed when it stands on it", async () => {
     const r = await W(async () => {
       const w = window.__wb, S = w.S;

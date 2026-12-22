@@ -144,14 +144,24 @@ function material(o) {
   mat.envMapIntensity = mat.metalness > 0.5 || mat.transmission > 0 ? 1.1 : o.mat === "Glossy" || mat.clearcoat > 0.4 ? 0.6 : 0.3;
   if (o.bump > 0) { mat.bumpMap = PATTERNS.Noise(); mat.bumpScale = o.bump * 3; }
   if (SF.active(o)) attachLayers(mat, o);   // surface layers (bitmaps over the base material)
+  if (o.plant && !SF.active(o) && !(custom && o.ptrans > 0)) leafy(mat);
   if (custom && o.ptrans > 0) translucent(mat, o);   // light that glows through
   return mat;
+}
+// leaves are thin: light from behind shines through them, a little yellower. The shadow map still decides what gets light at all
+function leafy(mat) {
+  mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>
+void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  reflectedLight.directDiffuse += max(0.0, -dot(geometryNormal, directLight.direction)) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(0.95, 0.9, 0.35)); }
+#undef RE_Direct
+#define RE_Direct RE_Direct_Leaf`); }; mat.customProgramCacheKey = () => "leaf";
 }
 function disposeMat(m) { if (!m) return; if (m.map) m.map.dispose(); m.dispose(); }
 
 // what has to change for an object's geometry / material to be rebuilt (anything else is just a transform)
 function texKey(o) { return o.img ? (o.img.name + o.img.w + "x" + o.img.h + "#" + (o.img.__k || (o.img.__k = Math.random().toString(36).slice(2)))) : ""; }
-function lookKey(o) { if (o.type === "terrain") return "terrain"; const textured = o.img || (o.pat && o.pat !== "None"); return [o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
+function lookKey(o) { if (o.type === "terrain") return "terrain"; const textured = o.img || (o.pat && o.pat !== "None"); return [o.plant ? "leaf" : "", o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
 function geoKey(o, scene) {
   if (o.type === "mesh") return o.mesh.id + "|" + o.disp + "|" + o.smooth + "|" + (o.vc !== false);
   return o.type;
@@ -238,6 +248,7 @@ export class World {
     if (gm.map !== gmap) { gm.map = gmap.clone(); gm.map.needsUpdate = true; gm.map.repeat.set(800, 800); if (sc.sky !== "Night") gm.map.repeat.set(40, 40); gm.roughness = sc.sky === "Night" ? 0.5 : 0.95;
       if (sc.sky === "Night") gm.normalMap = null; else { gm.normalMap = PATTERNS.grit(); gm.normalMap.repeat.set(218, 218); gm.normalScale.setScalar(0.55); }   // about 7 units a tile, so it never lines up with the picture
       gm.needsUpdate = true; }
+    const wet = Math.max(0, Math.min(1, (sc.wet || 0) / 100)), dry = sc.sky === "Night" ? 0.5 : 0.95; gm.roughness = dry + (0.16 - dry) * wet; gm.color.setScalar(1 - 0.45 * wet); if (gm.normalMap) gm.normalScale.setScalar(0.55 - 0.4 * wet);   // rain fills the grit, darkens the ground and makes it shine
     // water
     this.water.visible = !!sc.water; this.water.position.y = sc.waterLvl || 0;
     this.waterMat.color.copy(hexCol(sc.waterCol || "#05171F")); this.waterMat.opacity = 1 - (sc.clarity || 0) / 100 * 0.65;
@@ -288,12 +299,12 @@ export class World {
     }
     for (const [o, rec] of this.nodes) if (!seen.has(o)) { this.drop(rec); this.nodes.delete(o); }
   }
-  moving(sc) { return sc.objs.some((o) => swaying(o) || SF.motion.anyMoving(o)); }
+  moving(sc) { return sc.rain > 0 || sc.snow > 0 || sc.objs.some((o) => swaying(o) || SF.motion.anyMoving(o)) || worldHooks.moving.some((f) => f(sc)); }
   // surfaces and fur that move by themselves: bring them to this moment. -> true when something moved
   updateSurfaces(sc) {
     let any = false; setClock(this.waveT, sc);
     for (const [o, rec] of this.nodes) { const n = rec.node, sway = swaying(o); if (!sway && !SF.motion.anyMoving(o)) continue; any = true; if (n.material && n.material.userData.wbUpdate) n.material.userData.wbUpdate(o, n); if (sway) syncFur(this, o, n, sc); }
-    if (any) hideOnSim(this); return any;
+    worldHooks.tick.forEach((f) => f(this, sc)); if (any) hideOnSim(this); return any;
   }
   mountain(o) {
     if (this.terrain === "quick") return HD.ready(o, LIVE) || HD.quick(o);
@@ -339,9 +350,10 @@ export class World {
   dispose() { for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
 
-// add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), picture(result, data, camera) on a
+// add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), moving(scene) -> true while the live view
+// has to keep drawing, tick(world, scene) on each of those frames (plants in the wind), picture(result, data, camera) on a
 // finished picture from a renderer that can't draw everything itself (smoke in Cinema)
-export const worldHooks = { sync: [(w, sc) => flicker(w, sc, w.waveT)], picture: [] };   // lamps that flicker come first
+export const worldHooks = { sync: [(w, sc) => flicker(w, sc, w.waveT)], picture: [], moving: [], tick: [] };   // lamps that flicker come first
 
 // put a Three camera where the Pixel Scape camera is
 export function placeCamera(camera, c, aspect) {

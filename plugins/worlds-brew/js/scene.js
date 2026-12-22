@@ -177,7 +177,7 @@ const BASE = { sky: "Noon", sunAz: 200, sunAlt: 30, haze: 15, fog: 0, fogH: 1, c
 // the sky's colours for the sun's height, with the scene's own (moods) in place of them
 const skyOf = (scene) => { const now = skyAt(scene); return MOOD.skyOf(scene, { Noon: now, [scene.sky]: now }); };
 // lighting and water settings every scene gets (older saved scenes are filled in by withDefaults)
-const DEFAULTS = Object.assign({ cloud3d: 0, cloudGo: 0, sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
+const DEFAULTS = Object.assign({ rain: 0, snow: 0, wxWind: 30, wet: 0, cloud3d: 0, cloudGo: 0, sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
   camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 }, MOOD.DEFAULTS);   // 0.16: the lens (lens.js); moods and effects (mood.js)
 const OBJ_DEFAULTS = Object.assign({ detail: 70, weather: 60, tlook: "Alpine", snow: 72, kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2 }, PBR, FUR.DEFAULTS);
 function withDefaults(s) { Object.keys(DEFAULTS).forEach((k) => { if (s[k] === undefined) s[k] = DEFAULTS[k]; });

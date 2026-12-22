@@ -4,6 +4,7 @@
 // SCENE SETTINGS (all optional; a scene without them has no weather)
 //   rain, snow   0..100, how much falls
 //   wxWind       0..100, how hard the wind pushes it (default 30). The direction is the scene's own `wind`, as for the waves
+//   wet          0..100, how wet the ground plane looks (drawn by the GPU engine, the live view and Cinema)
 //
 // HOW IT WORKS
 //   The drops live in boxes that wrap around the camera. A drop keeps its place in the world while the camera moves past it, and
@@ -15,7 +16,9 @@
 const { camBasis, skyAt } = require("./scene.js");
 
 const D2R = Math.PI / 180, WRAP_FADE = 0.8, NEAR = 0.05;   // NEAR: fraction of the smallest box, closer drops are left out
-// n at 100 %, size: box edges (across, up) as a share of the camera distance
+// REACH: the drops have a size of their own, in scene units, so a zoom or a dolly moves past them and never makes them jump
+const REACH = 14;
+// n at 100 %, size: box edges (across, up) as a share of REACH
 const LAYERS = {
   rain: [{ n: 9000, size: [2.6, 1.5] }, { n: 2600, size: [0.9, 0.6] }],
   snow: [{ n: 15000, size: [3.0, 1.7] }, { n: 4000, size: [1.0, 0.7] }],
@@ -36,11 +39,16 @@ function seeds(kind, layer) { const key = kind + layer; if (!cache.has(key)) cac
 
 const wrap = (v, lo, size) => v - Math.floor((v - lo) / size) * size;
 
+// which way the wind blows and how hard
+function wind(scene) { const wa = (scene.wind == null ? 30 : scene.wind) * D2R; return { x: Math.cos(wa), z: Math.sin(wa), push: (scene.wxWind == null ? 30 : scene.wxWind) / 100 }; }
+// drops take the light of the sky: bright by day, dim at night. 0..1 as shown on screen
+function light(scene) { const sky = skyAt(scene); return [0, 1, 2].map((j) => Math.min(1, Math.pow(sky.hor[j] * 0.45 + sky.amb[j] * 0.7 + sky.sun[j] * 0.12, 1 / 1.6))); }
+
 /* Every drop of both kinds: a list of { kind, n, width, pos, fade }.
    pos: 6 numbers a drop (the drop, then where it was a moment ago), width: in scene units, fade: 0..1 towards the edge of the box. */
 function drops(scene, cam, t) {
-  const B = camBasis(cam, 1), D = Math.max(0.5, cam.dist || 14), out = [];
-  const wa = (scene.wind == null ? 30 : scene.wind) * D2R, push = (scene.wxWind == null ? 30 : scene.wxWind) / 100, wx = Math.cos(wa), wz = Math.sin(wa);
+  const B = camBasis(cam, 1), D = REACH, out = [];
+  const { x: wx, z: wz, push } = wind(scene);
   for (const kind of ["rain", "snow"]) {
     const amt = amount(scene, kind); if (!amt) continue;
     LAYERS[kind].forEach((L, li) => {
@@ -80,7 +88,7 @@ function stroke(cover, W, H, x0, y0, x1, y1, rad, al) {
    engine.render gives with passes on); leave it out and nothing hides the drops. Returns the picture. */
 function paint(rgba, W, H, scene, cam, t, depth) {
   if (!active(scene)) return rgba;
-  const B = camBasis(cam, W / H), F = H / 2 / B.tan, near = NEAR * (cam.dist || 14), sky = skyAt(scene), focus = (cam.dist || 14) * 0.12;
+  const B = camBasis(cam, W / H), F = H / 2 / B.tan, near = NEAR * REACH, focus = REACH * 0.12, lit = light(scene).map((v) => 255 * v);
   for (const g of drops(scene, cam, t)) {
     const cover = new Float32Array(W * H), rain = g.kind === "rain";
     const see = (k) => { const x = g.pos[k] - B.ex, y = g.pos[k + 1] - B.ey, z = g.pos[k + 2] - B.ez; return [x * B.rx + z * B.rz, x * B.ux + y * B.uy + z * B.uz, x * B.fx + y * B.fy + z * B.fz]; };
@@ -92,10 +100,13 @@ function paint(rgba, W, H, scene, cam, t, depth) {
       const size = g.width / a[2] * F / 2, blur = Math.max(0, focus - a[2]) / focus * H * 0.004, rad = Math.max(0.5, size + blur);   // near drops are out of focus: larger and fainter
       stroke(cover, W, H, x0, y0, x1, y1, rad, g.fade[i] * Math.min(1, size * 2) * Math.pow(size / Math.max(size, size + blur), 1.3) * (rain ? 0.45 : 0.95));
     }
-    // drops take the light of the sky: bright by day, dim at night
-    const lit = [0, 1, 2].map((j) => 255 * Math.min(1, Math.pow(sky.hor[j] * 0.45 + sky.amb[j] * 0.7 + sky.sun[j] * 0.12, 1 / 1.6)));
     for (let p = 0; p < cover.length; p++) { const v = cover[p]; if (v > 0) for (let j = 0; j < 3; j++) rgba[p * 4 + j] += (lit[j] - rgba[p * 4 + j]) * v; }
   }
   return rgba;
 }
-module.exports = { active, drops, paint, LAYERS };
+// ready-made weather for the buttons
+const LOOKS = {
+  Drizzle: { rain: 25, snow: 0, wxWind: 10, wet: 35 }, Rain: { rain: 60, snow: 0, wxWind: 30, wet: 70 }, Downpour: { rain: 100, snow: 0, wxWind: 75, wet: 100 },
+  Flurry: { rain: 0, snow: 20, wxWind: 20, wet: 0 }, Snowfall: { rain: 0, snow: 60, wxWind: 25, wet: 0 }, Blizzard: { rain: 0, snow: 100, wxWind: 100, wet: 0 }, Clear: { rain: 0, snow: 0, wxWind: 30, wet: 0 }
+};
+module.exports = { active, amount, drops, paint, wind, light, seeds, LAYERS, LOOKS, REACH, NEAR, FALL, WIDTH, SHUTTER };

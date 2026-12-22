@@ -28,7 +28,7 @@ const wait = () => new Promise((r) => setTimeout(r, 0));
 export function passBuffers(r, world, data, camera, W, H) {
   const objs = data.objs.filter((o) => o.type !== "light"), swaps = [];
   for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side); swaps.push([n, n.material]); n.material = m; const f = n.userData.fur; if (f) { swaps.push([f, f.material]); f.material = idMat(objs.indexOf(o), THREE.DoubleSide); } }
-  const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false;
+  const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false; const drops = (world.weather || []).filter((m) => m.visible); drops.forEach((m) => { m.visible = false; });
   const fog = world.scene.fog; world.scene.fog = null;
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: true });
   r.setSize(W, H, false); r.setClearColor(0x000000, 0); r.setRenderTarget(rt); r.clear(); r.render(world.scene, camera); r.setRenderTarget(null);
@@ -36,7 +36,7 @@ export function passBuffers(r, world, data, camera, W, H) {
   const depth = new Float32Array(W * H), ids = new Int16Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = ((H - 1 - y) * W + x) * 4, p = y * W + x; if (f[s + 1] < 1) { depth[p] = -1; ids[p] = -1; } else { depth[p] = f[s]; ids[p] = Math.round(f[s + 1] - 10); } }
   for (const [n, m] of swaps) { if (m) { n.material.dispose(); n.material = m; } else n.visible = true; }
-  world.water.material.dispose(); world.ground.material.dispose(); world.water.material = keep[0]; world.ground.material = keep[1]; world.sky.visible = true; world.scene.fog = fog;
+  world.water.material.dispose(); world.ground.material.dispose(); world.water.material = keep[0]; world.ground.material = keep[1]; world.sky.visible = true; world.scene.fog = fog; drops.forEach((m) => { m.visible = true; });
   return { depth, ids, f };
 }
 

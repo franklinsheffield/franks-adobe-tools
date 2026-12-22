@@ -55,7 +55,7 @@ export function createMotion(h) {
   const SETS = { position: ["x", "y", "z"], turn: ["rx", "ry", "rz"], size: ["s", "sx", "sy", "sz"], look: LOOK, light: LIGHT };
   function key(what) {
     if (what === "camera") return act(camKeys, "Camera key at " + clock(t) + " s");
-    if (what === "sky") return act(() => { const M = MO.ensure(sc()); for (const p of ["sunAz", "sunAlt", "sunPow", "haze", "fog", "clouds", "waterLvl", "waveH"]) if (typeof sc()[p] === "number") MO.setKey(M, "scene", p, t, sc()[p]); }, "Sky and water key at " + clock(t) + " s");
+    if (what === "sky") return act(() => { const M = MO.ensure(sc()); for (const p of ["sunAz", "sunAlt", "sunPow", "haze", "fog", "clouds", "waterLvl", "waveH"].concat(["rain", "snow", "wet"].filter((q) => sc()[q] > 0 || MO.track(M, "scene", q)))) if (typeof sc()[p] === "number") MO.setKey(M, "scene", p, t, sc()[p]); }, "Sky and water key at " + clock(t) + " s");
     if (!h.hasSel()) { h.say("Select an object first.", true); return; } const o = st.sel; let n = 0;
     act(() => { const M = MO.ensure(sc()); for (const p of SETS[what]) { const pi = MO.info(o.id, p), d = /^r[xyz]$/.test(p) ? 0 : /^s[xyz]$/.test(p) ? 1 : null, v = o[p] == null ? d : o[p]; if (pi && v != null && (pi.col ? /^#[0-9a-f]{6}$/i.test(v) : Number.isFinite(v))) { MO.setKey(M, o.id, p, t, v); n++; } } }, what[0].toUpperCase() + what.slice(1) + " key at " + clock(t) + " s");
   }
