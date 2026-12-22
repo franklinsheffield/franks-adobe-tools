@@ -6,7 +6,7 @@ import { worldHooks } from "./view3d.js";
 
 const req = window.require;
 const PH = req("../engine/physics.js"), MO = req("../engine/motion.js");
-const KINDS = Object.keys(PH.KINDS), LABEL = { solid: "Solid", break: "Breaks", cloth: "Cloth", smoke: "Smoke, fire", flow: "Water" }, FIRST = 6;   // the first settings of each kind are always shown
+const KINDS = Object.keys(PH.KINDS), LABEL = { solid: "Solid", break: "Breaks", cloth: "Cloth", smoke: "Smoke, fire", flow: "Water", liquid: "Liquid" }, FIRST = 6;   // the first settings of each kind are always shown
 worldHooks.sync.push(applySim); worldHooks.picture.push(overSmoke);
 
 /* h = { st, mot, scene(), selected(), commit(), changed(kind), say(text, isError), busy(), leave() } */

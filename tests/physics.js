@@ -1,5 +1,5 @@
 "use strict";
-// Pixel Scape physics tests: breaking, falling and floating things, cloth, smoke, running water, the sea, and how a baked
+// Pixel Scape physics tests: breaking, falling and floating things, cloth, smoke, running water, liquid, the sea, and how a baked
 // result plays back. Run them alone with TEST_ONLY="Physics" node tests/run.js
 const path = require("path"), assert = require("assert");
 const J = path.resolve(__dirname, "../plugins/worlds-brew/js");
@@ -60,6 +60,32 @@ module.exports = async function (t) {
     const o = S.obj("cube", 0, 2, 0, 0.5, "Matte", { sim: sim("solid", "Rubber") }), sc = scene([o], 0.5), back = S.fromJSON(S.toJSON(sc)); assert.deepStrictEqual(back.objs[0].sim, o.sim);
     const r = await bake(sc); assert.strictEqual(P.stale(sc, r), false); o.sim.bounce = 1; assert.strictEqual(P.stale(sc, r), true);
     P.clearCache(); assert.strictEqual(await P.bake(scene([S.obj("sphere", 0, 1, 0, 0.3, "Matte", { sim: sim("smoke", "Campfire", { detail: 32 }) })], 3), {}, { stop: () => true }), null, "cancelled");
+  });
+
+  await t("Physics: uneven breaks still close, still fit together and keep the shape", () => {
+    for (const type of ["cube", "sphere"]) {
+      const o = S.obj(type, 0, 0, 0, 1, "Matte"), cut = B.fracture(o, 12, { pattern: "Chunks", seed: 3 }), odd = B.roughen(o, cut, 60, 20000), vol = (f) => f.reduce((v, q) => v + Math.abs(B.measure(q.polys).vol), 0); near(vol(odd) / vol(cut), 1, 0.006, type + " volume");
+      let moved = 0; for (const q of odd) { const E = new Map(); for (const { p } of q.polys) p.forEach((a, i) => { const b = p[(i + 1) % p.length], x = a.slice(0, 3).join(), y = b.slice(0, 3).join(); if (x === y) return; const k = x < y ? x + "|" + y : y + "|" + x; E.set(k, (E.get(k) || 0) + (x < y ? 1 : -1)); for (let e = 0; e < 3; e++) assert.ok(Math.abs(a[e]) < 1.001, type + " sticks out"); }); assert.ok([...E.values()].every((v) => v === 0), type + " has a gap"); moved += q.polys.length; } assert.ok(moved > 5000, moved + " triangles");
+    }
+    const same = []; assert.strictEqual(B.roughen(null, same, 0), same, "0 leaves the pieces as they are");
+  });
+
+  await t("Physics: chips and dust come out when it breaks, not before, and chips land on the ground", async () => {
+    const o = S.obj("cube", 0, 0.5, 0, 0.5, "Matte", { sim: sim("break", "Explode", { pieces: 10, time: 0.5, chips: 60, dust: 60 }) }), r = await bake(scene([o], 2.5)), u = r.bodies.units[0]; assert.strictEqual(u.chips.n, 60);
+    assert.ok(u.chips.F[5].every((v, i) => (i % 7 ? true : v !== v)), "no chips yet"); assert.strictEqual(P.dustAt(r, o.id, 0.3), null); assert.ok(P.dustAt(r, o.id, 0.8).smoke.data.sum > 1, "dust in the air");
+    const F = u.chips.F[u.chips.F.length - 1]; for (let i = 0; i < 60; i++) { assert.ok(Number.isFinite(F[i * 7]), "chip " + i + " came off"); assert.ok(F[i * 7 + 1] > -0.01, "chip " + i + " above the ground"); }
+    const m = P.objectAt(r, o.id, 0.7); assert.ok(m.P.every(Number.isFinite) && m.N.every(Number.isFinite)); assert.strictEqual(m.uv.length / 2, m.P.length / 3);
+  });
+
+  await t("Physics: liquid stays level in a pool, and a stream brings the litres asked for", async () => {
+    const pool = S.obj("sphere", 0, 0.5, 0, 0.2, "Matte", { sim: sim("liquid", "Water", { mode: "Pool", pool: 0.5, area: 2, tall: 1.2, detail: 24 }) }), r = await bake(scene([pool], 1)), q = P.objectAt(r, pool.id, 1).liquid; let hi = -1e9; for (let i = 0; i < q.n; i++) hi = Math.max(hi, q.P[i * 3 + 1]); near(hi, 0.5, 0.08, "water level");
+    const E = new Map(); for (let i = 0; i < q.m; i += 3) for (let k = 0; k < 3; k++) { const a = q.I[i + k], b = q.I[i + (k + 1) % 3], e = a < b ? a + "|" + b : b + "|" + a; E.set(e, (E.get(e) || 0) + (a < b ? 1 : -1)); } assert.ok([...E.values()].every((v) => v === 0), "the skin is closed");
+    const L = require(J + "/simliquid.js"), s = P.clean("liquid", sim("liquid", "Water", { rate: 40, area: 2, tall: 2, detail: 32, walls: true })), l = L.liquid(S.obj("sphere", 0, 1.6, 0, 0.12, "Matte"), s, [], { fps: 30, gravity: 9.81, floor: 0 }); for (let i = 0; i < 30; i++) l.step(); near(typeof l.litres === "function" ? l.litres() : l.litres, 40, 4, "litres after a second");
+  });
+
+  await t("Physics: finer cloth keeps its corners and is smooth in between", () => {
+    const C = require(J + "/simcloth.js"), n = 5, X = [], tri = [], uv = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) X.push(i, (i + j) % 2 * 0.2, j); for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; tri.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); } for (const q of tri) uv.push(q % n, Math.floor(q / n));
+    const f = C.finer({ tri: Uint32Array.from(tri), uv: Float32Array.from(uv), muv: null, col: null, n: n * n }), Y = f.spread(Float32Array.from(X)); assert.strictEqual(f.tri.length, tri.length * 16); assert.strictEqual(f.uv.length, f.tri.length * 2); assert.strictEqual(Y.length, f.n * 3); for (const c of [0, n - 1, n * n - n, n * n - 1]) for (let e = 0; e < 3; e++) near(Y[c * 3 + e], X[c * 3 + e], 1e-6, "corner"); let hi = 0; for (let i = 0; i < f.n; i++) { const x = Y[i * 3], z = Y[i * 3 + 2]; if (x > 1 && x < 3 && z > 1 && z < 3) hi = Math.max(hi, Math.abs(Y[i * 3 + 1] - 0.1)); } assert.ok(hi < 0.05, "ridges left: " + hi);
   });
 
   await t("Physics: Make permanent gives plain objects that save and load", async () => {
