@@ -34,7 +34,7 @@ export function poseStrips(strips, t, find = getMove) {
     const f = fade > 0 ? Math.max(0, Math.min(1, (t - s.start) / fade)) : 1;
     pose = pose ? blendPoses(pose, p, f * f * (3 - 2 * f)) : p;
     // while one strip plays past the start of the next, only the newest one moves the character
-    const until = S[i + 1] ? Math.min(local, Math.max(0, S[i + 1].start - s.start)) : local; travel += m.speed * rate * until;
+    const until = S[i + 1] ? Math.min(local, Math.max(0, S[i + 1].start - s.start)) : local; travel += m.speed * rate * (m.loop || rate <= 0 ? until : Math.min(until, Math.max(0, m.length - from) / rate)); // a move that ends stops walking too
   });
   return { pose, travel };
 }

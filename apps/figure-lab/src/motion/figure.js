@@ -2,6 +2,7 @@
 import { v3, quat } from "../geom.js";
 import { makeTarget, retarget, localRotations, measureBody } from "./retarget.js";
 import { getMove, poseOf } from "./library.js";
+import "./recorded.js"; // adds the free recorded clips to the list
 
 export function figureTarget(rig, mesh = null, skin = null) {
   const joints = rig.joints.map((j, i) => {
