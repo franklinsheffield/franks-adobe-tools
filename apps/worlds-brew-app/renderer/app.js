@@ -12,6 +12,7 @@ import * as KIT from "./kitlib-app.js";
 import { createMotion } from "./motion-app.js";
 import { createMeshEdit, modelCard, editDefaults, MODEL_HELP } from "./meshedit.js";
 import { createPhysics, physicsCard, PHYSICS_HELP } from "./physics-app.js";
+import { createChars, movesCard, MOVES_HELP } from "./char-app.js";
 import { createText, textCard, TEXT_HELP } from "./text-app.js";
 import { createSculptLive, sculptCard, sculptDefaults, SCULPT_HELP } from "./sculptlive.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
@@ -26,7 +27,7 @@ const CT = req("../engine/controls.js");
 const PNG = req("../engine/kit/png.js");
 const { createUI, el, clear } = req("../engine/kit/ui.js");
 const { pressGlow } = req("../engine/kit/layout.js");
-const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
+const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, MOVES_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js");
@@ -37,7 +38,7 @@ const MODELS = req("../engine/models.js");
 const GB = req("../geo/build.js"), GB2 = req("../geo/buildings.js");
 
 const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photoshop bridge there
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.17.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.18.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -45,13 +46,14 @@ const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 
 const NONE = S.obj("sphere", 0, 0, 0, 1, "Matte");
 const st = {
   scene: S.loadPreset("Chrome Garden"), sel: NONE,
-  view: { gizmo: "move", step: "med", stick: true, camLock: false, libPack: "Classic", addPack: "Shapes", myKind: "Textures", brush: "raise", bsize: 0.12, bpow: 0.5, lockScale: true, realH: 1.8, matchId: 0 },
+  view: { gizmo: "move", step: "med", stick: true, camLock: false, libPack: "Classic", addPack: "Shapes", moveGroup: "Walk", myKind: "Textures", brush: "raise", bsize: 0.12, bpow: 0.5, lockScale: true, realH: 1.8, matchId: 0 },
   out: { quality: "final", engine: "gpu", w: 1920, h: 1080, autoSend: false },
   sculpt: sculptDefaults(),
   medit: editDefaults(),   // model editing (meshedit.js)
   film: { format: "mp4", blur: true }
 };
 let txt = null;   // 3D text and logos (text-app.js); null in the web build
+let chars = null;   // characters and their moves (char-app.js); null in the web build
 let phys = null;  // physics on the timeline (physics-app.js); null in the web build
 let mot = null;   // the motion timeline (motion-app.js); null in the web build
 const hasSel = () => st.sel !== NONE && st.scene.objs.includes(st.sel);
@@ -91,11 +93,12 @@ function setStatus(msg, err) { if (refs.status) { refs.status.textContent = msg;
 let TP = null;   // painting on models (texpaint.js)
 let uis = [];
 function changed(kind) {
-  if (kind === "drag") { medit.tune(); if (txt) txt.tune(false); if (phys) phys.tune(); }
+  if (kind === "drag") { medit.tune(); if (txt) txt.tune(false); if (chars) chars.tune(); if (phys) phys.tune(); }
   if (kind !== "drag" && kind !== "view") uis.forEach((u) => u.refreshAll());
   else if (refs.insp) refs.insp.refreshAll();
   refreshObjList();
   if (phys) phys.sync(kind);
+  if (chars) chars.sync(kind);
   vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); sculpt.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs); medit.sync(hasSel() ? st.sel : null, st.view.gizmo, st.scene.objs);
   if (TP) TP.sync();   // paint undo / redo, the brush ring
   if (refs.axes) refs.axes.update();
@@ -106,7 +109,7 @@ function changed(kind) {
 function select(o) { if (o && o !== NONE && net.canSelect && !net.canSelect(o)) return;
   st.sel = o || NONE; lastStretch = hasSel() ? { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 } : null; changed("sel"); netCall("sel"); }
 function edited() { // a committed Inspector edit
-  medit.tune(); if (txt) txt.tune(true); if (phys) phys.tune();
+  medit.tune(); if (txt) txt.tune(true); if (chars) chars.tune(); if (phys) phys.tune();
   if (hasSel() && st.view.lockScale && lastStretch && SC.applyLock(st.sel, lastStretch)) { /* spread W / H / D */ }
   if (hasSel()) lastStretch = { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 };
   if (hasLay() && st.lay.shader && (st.lay.shader.bt !== st.lay.shader.t || st.lay.shader.bs !== st.lay.shader.size)) { try { LIB.rebake(st.lay); } catch (err) { setStatus(String(err.message || err), true); } }   // shader Time / Detail changed: bake again
@@ -332,7 +335,7 @@ vpwrap.addEventListener("drop", async (e) => {
   for (const f of Array.from(e.dataTransfer.files || [])) {   // model files or images dropped from Finder / Explorer
     const ext = f.name.split(".").pop().toLowerCase(), buf = await f.arrayBuffer();
     if (ext === "svg" && txt) { txt.addLogo(f.name, new TextDecoder().decode(buf)); showTab("Text"); } else
-    if (["obj", "stl", "glb", "gltf"].includes(ext)) importModelData(f.name, buf, at);
+    if (["obj", "stl", "glb", "gltf"].concat(chars ? "vrm" : []).includes(ext)) importModelData(f.name, buf, at);
     else if (isStudio(f.name)) await importStudioFile(f.name, buf, f.path ? req("path").dirname(f.path) : null, at);
     else if (["png", "jpg", "jpeg", "webp"].includes(ext)) { const h = vp.pick(e.clientX, e.clientY), o = h ? h.obj : hasSel() ? st.sel : null; if (o && o.type !== "light") { o.img = await decodeImage(f.name, buf); select(o); commit(); setStatus("Surface image on " + ED.label(o).toLowerCase()); } else setStatus("Drop the image onto an object to wrap it.", true); }
   }
@@ -385,7 +388,9 @@ function rebakeShader() {
 }
 
 // ---- files
-async function importModelData(name, buf, at, part) {   // part = one of several: the caller selects, places and commits
+const still = (sc) => { const a = phys ? phys.forStill(sc) : sc; return chars ? chars.forStill(a) : a; };   // the scene at the playhead, for the ray tracer
+async function importModelData(name, buf, at, part) {   // .vrm is a .glb with a list of its bones
+  if (chars) name = name.replace(/\.vrm$/i, ".glb");   // part = one of several: the caller selects, places and commits
   try {
     await MeshoptDecoder.ready;   // the 3D library's files are meshopt-compressed (gltf-transform)
     // JPEG / WebP textures inside .glb / .gltf: decode them here (the model reader only reads PNG by itself)
@@ -396,8 +401,9 @@ async function importModelData(name, buf, at, part) {   // part = one of several
     const m = ED.parseModel(name, buf, { decoded, meshopt: MeshoptDecoder }), o = ED.addMesh(st.scene, m, "Matte");
     // one colour texture: also show it at full detail as a UV surface layer (the per-triangle colours stay underneath)
     if (m.texture) { o.layers = [SF.layer({ name: "Model texture", img: { w: m.texture.w, h: m.texture.h, d: m.texture.d, name }, wrap: "UV" })]; delete m.texture; }
+    const alive = !!chars && /\.glb$/i.test(name) && chars.adopt(o, buf);
     if (part) return o;
-    if (at) CT.placeAt(st.scene, o, at.x, at.z, true); select(o); commit(); changed("val"); setStatus("Imported " + name + " (" + m.tris.toLocaleString() + " triangles)");
+    if (at) CT.placeAt(st.scene, o, at.x, at.z, true); select(o); commit(); changed("val"); setStatus("Imported " + name + " (" + m.tris.toLocaleString() + " triangles)" + (alive ? ". It has bones: pick moves in the Moves tab." : "")); if (alive) showTab("Moves");
     return o;
   }
   catch (err) { if (part) throw err; setStatus(String(err.message || err), true); return null; }
@@ -416,7 +422,7 @@ async function addKitModel(m, at) {
   finally { kitBusy = false; }
 }
 async function importModel() {
-  const p = await ipcRenderer.invoke("dlg:open", { title: "Import model", filters: [{ name: "3D models", extensions: ["glb", "gltf", "obj", "stl"].concat(WEB ? [] : STUDIO_IN) }] }); if (!p) return;
+  const p = await ipcRenderer.invoke("dlg:open", { title: "Import model", filters: [{ name: "3D models", extensions: ["glb", "gltf", "obj", "stl"].concat(WEB ? [] : STUDIO_IN.concat("vrm")) }] }); if (!p) return;
   const b = await ipcRenderer.invoke("fs:read", p[0]), name = req("path").basename(p[0]), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   if (isStudio(name)) await importStudioFile(name, buf, req("path").dirname(p[0]), null); else importModelData(name, buf);
 }
@@ -527,7 +533,7 @@ async function renderNow() {
   try {
     const r = cine ? await (await import(CINEMA)).renderCinema(st.scene, cam, W, H, { quality: q, samples: st.out.samples || 0, t }, { status: (t) => { refs.status.textContent = what + ": " + t; }, frame: (c, done, total) => showProgress(c, done, total, what), stop: () => (cancelReq ? "cancel" : finishReq ? "finish" : "") })
       : gpu ? await renderGPU(st.scene, cam, W, H, { quality: q, passes: true, t }, { status: (t) => { refs.status.textContent = what + ": " + t; } })
-      : await E.render(phys ? phys.forStill(st.scene) : st.scene, cam, W, H, { aa: q === "final" ? 2 : 1, passes: true, slice: 400 }, { yield: (p) => { refs.status.textContent = "Rendering " + what + "...  " + Math.round(p * 100) + "%"; return yieldNow(); }, cancelled: () => cancelReq });
+      : await E.render(still(st.scene), cam, W, H, { aa: q === "final" ? 2 : 1, passes: true, slice: 400 }, { yield: (p) => { refs.status.textContent = "Rendering " + what + "...  " + Math.round(p * 100) + "%"; return yieldNow(); }, cancelled: () => cancelReq });
     if (!r) { refs.meter.idle(); document.getElementById("shot").hidden = true; setStatus("Render cancelled"); return; }
     if (ray && phys && phys.shown) phys.over(r, st.scene, cam);
     const secs = (performance.now() - t0) / 1000; refs.lastRender = r; refs.lastSecs = secs; refs.meter.done(secs);
@@ -979,7 +985,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])], { title: "Inspector" });
+  refs.tabs = ui.tabs([objCard, scaleCard, matCard, surfCard, TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])], { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
 }
 function buildBar(ui) {
@@ -1154,7 +1160,8 @@ uis.push(TP.ui); TP.ui.help.onChange((on) => { if (lui.help.on !== on) lui.help.
 buildTop(lui); buildLibrary(lui); buildToolbar(lui); buildPads(lui);
 if (!WEB) mot = createMotion({ st, vp, mount: document.getElementById("motion"), btn, help: (n, i) => lui.helpAt(n, i), hasSel, select, commit, before: () => (hist.list[hist.i] || {}).scene, say: setStatus, busy: () => rendering, leave: () => leaveSculpt(),
   sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()), ready: () => (phys ? phys.ready() : true) });
-if (mot) { phys = createPhysics({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, busy: () => rendering, refresh: () => uis.forEach((u) => u.refreshAll()) }); st.sim = phys.sim; }
+if (mot) { phys = createPhysics({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, busy: () => rendering, refresh: () => uis.forEach((u) => u.refreshAll()) }); st.sim = phys.sim;
+  chars = createChars({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, select, importFile: (n, b) => importModelData(n, b), openFile: () => importModel() }); Object.assign(HELP, chars.help); Object.defineProperty(st, "strip", { get: () => chars.dials() }); mot.onStrip = chars.pickStrip; }
 buildInspector(ui); buildBar(lui);
 TL = TLAB.createTerrainLab({ mount: root, glow: GLOW, version: VERSION,
   createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP }, o)),
@@ -1177,4 +1184,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { sculpt, medit, get txt() { return txt; }, get phys() { return phys; }, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { sculpt, medit, get txt() { return txt; }, get chars() { return chars; }, get phys() { return phys; }, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };

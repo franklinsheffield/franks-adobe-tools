@@ -13,6 +13,74 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.18.0 (2026-12-22): modelling, painting, sculpting, 3D text, characters, physics, studio files**
+
+- **Model tab** (key M): edit any shape or import by its points, edges and faces (extrude, inset, bevel, loop cut, split, crease), and stack live modifiers (mirror, array, smooth, round edges, cut / join). The second shape of a cut can be hidden in renders.
+- **Sculpt tab** (key B): brushes that push, smooth, pinch and flatten a model. **Paint tab** (key P): colour, metal, relief and logos straight on a model.
+- **Text tab:** solid words in any font and logos from SVG files, with eight edge styles. They stay editable.
+- **Moves tab:** characters with bones play 56 ready-made moves on the timeline. Pip, a sample character, comes with the app; `.vrm` files open too.
+- **Physics tab:** objects fall, break, hang as cloth, smoke, burn or flow, and the sea gets real waves. Play and Render video work it out first.
+- **Export scene** writes USD and FBX, **Save EXR** writes linear light, depth and masks, and FBX / USD files can be imported.
+- **Terrain Lab** reads sharper survey heights and free aerial photos.
+- **Known limits:** all of this is desktop only; the Discord build shows the results but has no controls for them. Changing words after editing the letters by hand takes the hand edits off. Characters bend without physics, export in their rest pose, and stand still once their points are edited in the Model tab.
+- **Code for the window:** `renderer/meshedit.js`, `sculptlive.js`, `texpaint.js`, `text-app.js`, `char-app.js`, `physics-app.js`, `studio-app.js`. Each joins one engine module to `app.js`.
+
+### Modelling
+
+- **Editable mesh** (`plugins/worlds-brew/js/polymesh.js`): points, edges and many-sided faces, with extrude, inset, bevel (flat or round), loop cut, subdivide (split or Catmull-Clark, with creases), box / plane / cylinder / sphere to start from, and edge-loop and sharp-edge picking. `fromModel` / `toModel` convert to and from the `models.js` format with colours and texture coordinates; `place` keeps an edited object where it was in the scene.
+- **Modifier stack** (`plugins/worlds-brew/js/modifiers.js`): mirror, array, subdivide, bevel and boolean, in any order, never changing the base mesh. A step that can't run is skipped and reported.
+- **For whoever connects it to the app:** keep the editable mesh (`pack` / `unpack`) and the modifier list with the object, because `toModel` output is triangles. The boolean needs `manifold-3d` 4.0.0 (Apache 2.0) added to the app's own dependencies, its `manifold.wasm` packaged, and its instance passed in as `ctx.manifold`. Shaded objects split points at hard edges, so the Displacement slider can open gaps there; use `toModel(mesh, { smooth: 180 })` when it is on.
+- **Tests:** `TEST_ONLY=Modelling node tests/run.js` and `TEST_ONLY=Modifiers node tests/run.js`.
+
+### Texture painting
+
+- **Unwrapping is automatic.** The first stroke lays the model's surface out flat (`unwrap.js`, our own, no outside code) and adds a paint layer to its Surfaces. Pictures already on the model move along. Shapes become models.
+- **Paint tab** (P): Paint, Erase, Soften, Raise, Lower, Fill (side, part or everything), Pick and Logo. The brush paints across the seams, because it works on the model and not on the flat picture.
+- **Paint with** a colour with its own roughness and metal, a built-in surface, or a texture or Material Lab folder from My library.
+- **Logo** prints a PNG, JPG or WebP as seen from the camera, flat, raised or pressed in.
+- **Layers:** paint is an ordinary surface layer with colour, height, roughness and metal, at 1,024, 2,048 or 4,096 px. The live view, GPU, Cinema, saved scenes and presets all carry it. **Export** saves it as four PNGs.
+- **Known limits:** terrain, water and lights can't be painted. The Ray traced engine shows the colour and shine, not the raised relief. A very large brush at 4,096 px is slow.
+- **Code:** `unwrap.js`, `paint.js`, `brush.js`, `qoi.js` in `plugins/worlds-brew/js`; controls in `renderer/texpaint.js`.
+- **Tests:** `TEST_ONLY="Texture painting" node tests/run.js`, and `PART=1` / `PART=2 node tests/paint-tests.js` in the app folder for the real app.
+
+### 3D text and logos
+
+- **Fonts:** eight free ones come with the app (`apps/worlds-brew-app/fonts`, SIL Open Font License), fonts on the computer are listed, and `.ttf .otf .ttc .woff` files can be opened. **Logos:** vector shapes only; live text and pictures in an SVG are skipped with a note.
+- **Code:** `plugins/worlds-brew/js/text3d.js`, `outline.js`, `skeleton.js`. Uses opentype.js (MIT) and Clipper (Boost licence).
+- **Tests:** `TEST_ONLY="3D text" node tests/run.js`.
+
+### Character moves
+
+- **Format:** the character's file is kept in the object (`o.rig.glb`) and its moves are the "strips" track of `motion.js`. `plugins/worlds-brew/js/charmotion.js` is made from Figure Lab's library by `tools/sync-motion.mjs`; don't edit it by hand.
+- **Pip** is written by `node apps/figure-lab/scripts/export-pip.mjs`.
+
+### Physics
+
+- **What it does:** solid objects fall, bounce, float and knock into each other; objects break in five patterns; cloth hangs, drapes and flaps; smoke and fire rise; water springs, bursts and rains onto terrain; the water plane becomes a rolling sea with foam, and things that fall in make rings.
+- **How it plays:** a simulation is worked out once for the length and frame rate of the Motion timeline, then shows any moment in any order. Only the settings are saved with a scene (`o.sim`, `scene.sea`, `scene.physics`), never the result.
+- **Code:** `plugins/worlds-brew/js/physics.js` is the front door (settings, looks, `bake`, `objectAt`, `snapshot`, `toTracks`); the parts are `simshape.js`, `simbreak.js`, `simcloth.js`, `simsmoke.js`, `simsea.js`. `renderer/simview.js` draws results in the live view, GPU and Cinema renders.
+- **Licences:** collisions use Rapier (`@dimforge/rapier3d-compat` 0.21.0, Apache 2.0); `npm run sync` copies it and its licence. Everything else is our own code. No Blender code.
+- **Known limits:** water is a height surface, so it can't splash or pour through the air. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it over the finished picture, so it casts no shadow and does not show in reflections. Make permanent leaves out the sea and smoke.
+- **Tests:** `TEST_ONLY=Physics node tests/run.js`, and in the app `npm run test:physics`.
+
+### Studio file formats (USD, FBX, EXR)
+
+- **Save a scene for other 3D apps:** `.usdz` (one file), `.usda` (text plus a pictures folder) or `.fbx` (pictures packed inside). Objects, mountains, materials, layered surfaces (baked to pictures), lamps, camera with its real lens, and movement (one step per frame, when the scene has motion). USD also carries the sky, glass and lacquer. FBX can't, so those stay behind.
+- **Bring models in:** `.fbx`, `.usd`, `.usda`, `.usdc`, `.usdz`. Each object arrives separately, at its real size and place, with its colour picture. Lamps, cameras, rigs and movement in the file are left out.
+- **EXR for compositing:** linear light with bright spots kept, depth in metres (`Z`), masks for objects, ground and sky, and Cryptomatte (pick any object by name). GPU and Cinema renders only; the Ray traced engine has no linear light. The exposure dial is included, the film look and bloom are not.
+- **Known limits:** a rigged character with a changing shape is saved in its rest pose. Checked in Blender 5.3 only. Its FBX reader shows objects at scale 0.01 (the size is right), dims lamps and turns softboxes into bulbs, so USD is the better choice for Blender.
+- **Code:** `plugins/worlds-brew/js/exchange.js` (the shared scene description), `usd.js`, `fbx.js`, `exr.js`; `renderer/studio-app.js` (what the window calls), `studioscene.js`, `compositing.js`. The writers are our own; Autodesk's FBX SDK is not used. Files are read with the USD and FBX loaders from three.js r188 (MIT), which `npm run sync` bundles. Tests: `TEST_ONLY="Studio formats" node tests/run.js` and `ONLY="studio formats" npm test`.
+
+### Sharper real places in Terrain Lab
+
+- **Heights:** the desktop app now reads Mapterhorn, which joins 134 open national surveys. Ground spacing is about 0.5 to 2 m where a laser survey exists (US, Switzerland, New Zealand, UK, France, Germany, the Nordics and more) and 30 m elsewhere. If it can't be reached, the older 10 to 30 m source is used and the readout says so.
+- **Aerial photos:** free photos for the US (USGS / USDA NAIP), Switzerland (swisstopo) and France (IGN). Everywhere else, and when a service doesn't answer, the 10 m Sentinel-2 satellite photo is used with a note.
+- **Close-up detail** (Off / Natural / Strong): adds bumps and grain finer than the survey and photo, matched to how rough the real ground is nearby. **This detail is invented, not measured.** The panel, the layer name and `terrain.json` (`invented`) say so, with the sizes below which it applies. Off adds nothing.
+- **In a scene:** up to 512 x 512 mesh and a 4,096 px photo. Fine measured relief and close-up detail arrive as surface layers. The scene side of this (`t.layers` in `addTerrain`) came with 0.17.
+- **Credits and licences:** the terms of the sources allow paid use, and most ask for credit, which the panel and `terrain.json` carry. swisstopo needs "(c) swisstopo" and may limit heavy use. Japan stays on the older heights because its data came to Mapterhorn under its own approval.
+- **Browser / Discord version:** unchanged sources and smaller sizes.
+- **Code:** `geo/mapterhorn.js`, `geo/webp.js` (lossless WebP reader), `geo/aerial.js`, `geo/detail.js`, `geo/fetch.js`.
+
 **0.17.0 (2026-12-21): motion timeline and video**
 
 - **Timeline** under the view: play, step, REC and a playhead. The camera, the sky and each object have a row; open a row to see its separate values. Drag keys to retime them, click one to change how it moves to the next key.
@@ -24,41 +92,6 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Known limits:** not in the Discord build. Motion blur is for the GPU engine only. MP4 has no sound. The Ray traced engine is for stills only.
 - **Code:** `plugins/worlds-brew/js/motion.js` (the saved format is described at the top), `renderer/motion-app.js`, `renderer/video.js`. MP4 writing uses Mediabunny 1.66.8 (MPL 2.0), bundled unchanged by `npm run sync`.
 - **Tests:** `TEST_PART=1/2 node tests/run.js` runs half the suite, so the halves can run side by side.
-**Texture painting (2026-12-21): paint straight onto a model**
-
-- **Unwrapping is automatic.** The first stroke lays the model's surface out flat (`unwrap.js`, our own, no outside code) and adds a paint layer to its Surfaces. Pictures already on the model move along. Shapes become models.
-- **Paint tab** (P): Paint, Erase, Soften, Raise, Lower, Fill (side, part or everything), Pick and Logo. The brush paints across the seams, because it works on the model and not on the flat picture.
-- **Paint with** a colour with its own roughness and metal, a built-in surface, or a texture or Material Lab folder from My library.
-- **Logo** prints a PNG, JPG or WebP as seen from the camera, flat, raised or pressed in.
-- **Layers:** paint is an ordinary surface layer with colour, height, roughness and metal, at 1,024, 2,048 or 4,096 px. The live view, GPU, Cinema, saved scenes and presets all carry it. **Export** saves it as four PNGs.
-- **Known limits:** terrain, water and lights can't be painted. The Ray traced engine shows the colour and shine, not the raised relief. A very large brush at 4,096 px is slow.
-- **Code:** `unwrap.js`, `paint.js`, `brush.js`, `qoi.js` in `plugins/worlds-brew/js`; controls in `renderer/texpaint.js`.
-- **Tests:** `TEST_ONLY="Texture painting" node tests/run.js`, and `PART=1` / `PART=2 node tests/paint-tests.js` in the app folder for the real app.
-**Next: studio file formats (USD, FBX, EXR)** (engine and tests ready, buttons still to come)
-
-- **Save a scene for other 3D apps:** `.usdz` (one file), `.usda` (text plus a pictures folder) or `.fbx` (pictures packed inside). Objects, mountains, materials, layered surfaces (baked to pictures), lamps, camera with its real lens, and movement (one step per frame, when the scene has motion). USD also carries the sky, glass and lacquer. FBX can't, so those stay behind.
-- **Bring models in:** `.fbx`, `.usd`, `.usda`, `.usdc`, `.usdz`. Each object arrives separately, at its real size and place, with its colour picture. Lamps, cameras, rigs and movement in the file are left out.
-- **EXR for compositing:** linear light with bright spots kept, depth in metres (`Z`), masks for objects, ground and sky, and Cryptomatte (pick any object by name). GPU and Cinema renders only; the Ray traced engine has no linear light. The exposure dial is included, the film look and bloom are not.
-- **Known limits:** a rigged character with a changing shape is saved in its rest pose. Checked in Blender 5.3 only. Its FBX reader shows objects at scale 0.01 (the size is right), dims lamps and turns softboxes into bulbs, so USD is the better choice for Blender.
-- **Code:** `plugins/worlds-brew/js/exchange.js` (the shared scene description), `usd.js`, `fbx.js`, `exr.js`; `renderer/studio-app.js` (what the window calls), `studioscene.js`, `compositing.js`. The writers are our own; Autodesk's FBX SDK is not used. Files are read with the USD and FBX loaders from three.js r188 (MIT), which `npm run sync` bundles. Tests: `TEST_ONLY="Studio formats" node tests/run.js` and `ONLY="studio formats" npm test`.
-**Physics engine (2026-12-21, not in the interface yet)**
-
-- **What it does:** solid objects fall, bounce, float and knock into each other; objects break in five patterns; cloth hangs, drapes and flaps; smoke and fire rise; water springs, bursts and rains onto terrain; the water plane becomes a rolling sea with foam, and things that fall in make rings.
-- **How it plays:** a simulation is worked out once for the length and frame rate of the Motion timeline, then shows any moment in any order. Only the settings are saved with a scene (`o.sim`, `scene.sea`, `scene.physics`), never the result.
-- **Code:** `plugins/worlds-brew/js/physics.js` is the front door (settings, looks, `bake`, `objectAt`, `snapshot`, `toTracks`); the parts are `simshape.js`, `simbreak.js`, `simcloth.js`, `simsmoke.js`, `simsea.js`. `renderer/simview.js` draws results in the live view, GPU and Cinema renders.
-- **Licences:** collisions use Rapier (`@dimforge/rapier3d-compat` 0.21.0, Apache 2.0); `npm run sync` copies it and its licence. Everything else is our own code. No Blender code.
-- **Known limits:** water is a height surface, so it can't splash or pour through the air. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it over the finished picture, so it casts no shadow and does not show in reflections. Make permanent leaves out the sea and smoke.
-- **Tests:** `TEST_ONLY=Physics node tests/run.js`, and in the app `npm run test:physics`.
-**Sharper real places in Terrain Lab (2026-12-21)**
-
-- **Heights:** the desktop app now reads Mapterhorn, which joins 134 open national surveys. Ground spacing is about 0.5 to 2 m where a laser survey exists (US, Switzerland, New Zealand, UK, France, Germany, the Nordics and more) and 30 m elsewhere. If it can't be reached, the older 10 to 30 m source is used and the readout says so.
-- **Aerial photos:** free photos for the US (USGS / USDA NAIP), Switzerland (swisstopo) and France (IGN). Everywhere else, and when a service doesn't answer, the 10 m Sentinel-2 satellite photo is used with a note.
-- **Close-up detail** (Off / Natural / Strong): adds bumps and grain finer than the survey and photo, matched to how rough the real ground is nearby. **This detail is invented, not measured.** The panel, the layer name and `terrain.json` (`invented`) say so, with the sizes below which it applies. Off adds nothing.
-- **In a scene:** up to 512 x 512 mesh and a 4,096 px photo. Fine measured relief and close-up detail arrive as surface layers. The scene side of this (`t.layers` in `addTerrain`) ships with 0.17.
-- **Credits and licences:** the terms of the sources allow paid use, and most ask for credit, which the panel and `terrain.json` carry. swisstopo needs "(c) swisstopo" and may limit heavy use. Japan stays on the older heights because its data came to Mapterhorn under its own approval.
-- **Browser / Discord version:** unchanged sources and smaller sizes.
-- **Code:** `geo/mapterhorn.js`, `geo/webp.js` (lossless WebP reader), `geo/aerial.js`, `geo/detail.js`, `geo/fetch.js`.
-
 **0.16.0 (2026-12-21): Cinema render, real mountains, camera and light**
 
 - **Mountains:** a terrain used to be a 96 x 96 grid. It now grows from that grid to 512 x 512 in the live view and 1,024 x 1,024 in Final renders. Each step adds sharper ridges, then simulated rain cuts gullies and leaves rubble. The surface is painted per pixel: layered rock, rubble, plants, wet gullies, snow and beaches.
@@ -71,13 +104,6 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Material:** Custom material with metal, roughness, lacquer, glass, velvet and glow, plus 11 finishes (Car paint, Copper, Glass, Clay and more).
 - **Known limits:** lens blur, bloom and sun softness show only in Cinema. The live view draws softboxes as wide soft spots. The Ray traced engine and the Photoshop panel still use the 96 grid. Cinema is not in the Discord build, where the live mountain is 256 x 256.
 - **Code:** `plugins/worlds-brew/js/lens.js` (camera and lamp maths), `terrainhd.js` (mountains); `renderer/cinema.js`, `renderer/terrainlook.js`. The path tracer is three-gpu-pathtracer 0.0.24 (MIT), the last version that runs on three r180; `npm run sync` bundles it.
-**Modelling core for 0.18 (2026-12-21, engine only, not in the app's interface yet)**
-
-- **Editable mesh** (`plugins/worlds-brew/js/polymesh.js`): points, edges and many-sided faces, with extrude, inset, bevel (flat or round), loop cut, subdivide (split or Catmull-Clark, with creases), box / plane / cylinder / sphere to start from, and edge-loop and sharp-edge picking. `fromModel` / `toModel` convert to and from the `models.js` format with colours and texture coordinates; `place` keeps an edited object where it was in the scene.
-- **Modifier stack** (`plugins/worlds-brew/js/modifiers.js`): mirror, array, subdivide, bevel and boolean, in any order, never changing the base mesh. A step that can't run is skipped and reported.
-- **For whoever connects it to the app:** keep the editable mesh (`pack` / `unpack`) and the modifier list with the object, because `toModel` output is triangles. The boolean needs `manifold-3d` 4.0.0 (Apache 2.0) added to the app's own dependencies, its `manifold.wasm` packaged, and its instance passed in as `ctx.manifold`. Shaded objects split points at hard edges, so the Displacement slider can open gaps there; use `toModel(mesh, { smooth: 180 })` when it is on.
-- **Tests:** `TEST_ONLY=Modelling node tests/run.js` and `TEST_ONLY=Modifiers node tests/run.js`.
-
 **0.15.0 (2026-11-27): Frank's 3D library inside Pixel Scape**
 
 - **3D library card** (left side, under Add): search about 6,800 free models from the web-pipeline-kit library (CC0, CC BY and public domain), filter by kind, then click one to add it in front of the camera or drag it into the view. The status line shows the licence, and the credit line for CC BY models.

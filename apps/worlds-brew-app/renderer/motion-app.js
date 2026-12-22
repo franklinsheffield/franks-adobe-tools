@@ -13,7 +13,7 @@ const clock = (t) => { const s = Math.max(0, t), m = Math.floor(s / 60); return 
 export function createMotion(h) {
   const st = h.st, sc = () => st.scene, m = () => st.scene.motion || null;
   let t = 0, playing = false, rec = false, free = true, open = false, picked = [], drag = null, raf = 0, viewT = null, quiet = false;
-  const unfolded = new Set(), hooks = [];   // hooks: fn(scene, t) before every drawn frame (physics, character moves)
+  let api = null; const unfolded = new Set(), hooks = [];   // hooks: fn(scene, t) before every drawn frame (physics, character moves)
 
   // ---- time
   const place = () => { if (m()) MO.pose(sc(), t); hooks.forEach((f) => f(sc(), t)); h.vp.world.waveT = t; h.sync(); };
@@ -99,7 +99,8 @@ export function createMotion(h) {
       const y = i * ROW + ROW / 2, sel = h.hasSel() && st.sel.id === r.on; if (sel) { b.fillStyle = "rgba(94,255,200,0.10)"; b.fillRect(0, i * ROW, W, ROW); }
       b.fillStyle = "rgba(255,255,255,0.12)"; b.fillRect(0, (i + 1) * ROW - 1, W, 1); b.fillStyle = r.sub ? "rgba(255,255,255,0.6)" : sel ? MINT : "#fff";
       if (!r.sub) b.fillText(unfolded.has(r.on) ? "\u25BE" : "\u25B8", 6, y); b.save(); b.beginPath(); b.rect(0, i * ROW, NAMES - 4, ROW); b.clip(); b.fillText(r.name, r.sub ? 30 : 18, y); b.restore();
-      r.trs.forEach((tr) => { const a = tr.bake ? tr.bake.t0 : 0; if (tr.bake) { b.fillStyle = "rgba(94,255,200,0.35)"; const n = tr.bake.v.length / (tr.p === "quat" ? 4 : 1); b.fillRect(X(a), y - 3, Math.max(2, X(Math.min(M.dur, a + n / tr.bake.fps)) - X(a)), 6); } (tr.strips || []).forEach((q) => { b.fillStyle = "rgba(94,255,200,0.35)"; b.fillRect(X(q.start), y - 5, X(Math.min(M.dur, q.start + q.length)) - X(q.start), 10); }); });
+      r.trs.forEach((tr) => { const a = tr.bake ? tr.bake.t0 : 0; if (tr.bake) { b.fillStyle = "rgba(94,255,200,0.35)"; const n = tr.bake.v.length / (tr.p === "quat" ? 4 : 1); b.fillRect(X(a), y - 3, Math.max(2, X(Math.min(M.dur, a + n / tr.bake.fps)) - X(a)), 6); } (tr.strips || []).forEach((q0) => { const q = drag && drag.strip === q0 ? Object.assign({}, q0, { start: q0.start + (drag.dt || 0) }) : q0; b.fillStyle = "rgba(94,255,200,0.35)"; b.fillRect(X(q.start), y - 5, X(Math.min(M.dur, q.start + q.length)) - X(q.start), 10); b.strokeStyle = MINT; b.lineWidth = 1; b.strokeRect(X(q.start) + 0.5, y - 5.5, X(Math.min(M.dur, q.start + q.length)) - X(q.start) - 1, 11);
+        const w = X(Math.min(M.dur, q.start + q.length)) - X(q.start); if (w > 30 && api && api.stripName) { b.save(); b.beginPath(); b.rect(X(q.start), y - 6, w - 4, 12); b.clip(); b.fillStyle = "#fff"; b.fillText(api.stripName(q.clip, tr.on), X(q.start) + 5, y); b.restore(); } }); });
       const K = r.trs.flatMap((tr) => tr.k || []); if (K.length > 1) { b.fillStyle = "rgba(94,255,200,0.25)"; const A = K.map((k) => k.t); b.fillRect(X(Math.min(...A)), y - 1, X(Math.min(M.dur, Math.max(...A))) - X(Math.min(...A)), 2); }
       const seen = new Map(); K.forEach((k) => { const on = isPicked(k), q = k.t + (on && drag && drag.dt || 0); if (q <= M.dur + 1e-6) { const id = q.toFixed(3); seen.set(id, { q, on: on || (seen.get(id) || {}).on }); } }); seen.forEach((v) => diamond(b, X(v.q), y, v.on, r.sub ? 4 : 5));
     });
@@ -107,13 +108,14 @@ export function createMotion(h) {
   }
   function draw() { picked = picked.filter((q) => m() && m().tracks.includes(q.tr) && q.tr.k && q.tr.k.includes(q.key)); head(); }
   const local = (e, c) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const scrub = (c) => { c.addEventListener("pointermove", (e) => { if (!drag) return; const p = local(e, c); if (drag.kind === "head") seek(T(p.x)); else if (drag.kind === "keys") { drag.moved = drag.moved || Math.abs(p.x - drag.x) > 3; if (drag.moved) { const M = m(), lo = Math.min(...picked.map((q) => q.key.t)), hi = Math.max(...picked.map((q) => q.key.t)); drag.dt = Math.round(Math.max(-lo, Math.min(M.dur - hi, T(p.x) - T(drag.x))) * M.fps) / M.fps; head(); } } });
-    const end = () => { const d = drag; drag = null; if (d && d.kind === "keys" && d.moved && d.dt) act(() => MO.moveKeys(m(), picked, d.dt), "Moved " + (picked.length === 1 ? "the key" : "keys") + " by " + (d.dt > 0 ? "+" : "") + d.dt.toFixed(2) + " s"); else draw(); }; c.addEventListener("pointerup", end); c.addEventListener("pointercancel", () => { drag = null; draw(); }); };
+  const scrub = (c) => { c.addEventListener("pointermove", (e) => { if (!drag) return; const p = local(e, c); if (drag.kind === "head") seek(T(p.x)); else if (drag.kind === "strip") { drag.moved = drag.moved || Math.abs(p.x - drag.x) > 3; if (drag.moved) { drag.dt = MO.snapT(m(), Math.max(0, Math.min(m().dur - 0.1, drag.strip.start + T(p.x) - T(drag.x)))) - drag.strip.start; draw(); } } else if (drag.kind === "keys") { drag.moved = drag.moved || Math.abs(p.x - drag.x) > 3; if (drag.moved) { const M = m(), lo = Math.min(...picked.map((q) => q.key.t)), hi = Math.max(...picked.map((q) => q.key.t)); drag.dt = Math.round(Math.max(-lo, Math.min(M.dur - hi, T(p.x) - T(drag.x))) * M.fps) / M.fps; head(); } } });
+    const end = () => { const d = drag; drag = null; if (d && d.kind === "keys" && d.moved && d.dt) act(() => MO.moveKeys(m(), picked, d.dt), "Moved " + (picked.length === 1 ? "the key" : "keys") + " by " + (d.dt > 0 ? "+" : "") + d.dt.toFixed(2) + " s"); else if (d && d.kind === "strip" && d.moved && d.dt) act(() => MO.setStrips(m(), d.tr.on, d.tr.strips.map((q) => (q === d.strip ? Object.assign({}, q, { start: q.start + d.dt }) : q)).sort((a, b) => a.start - b.start)), "Moved the move by " + (d.dt > 0 ? "+" : "") + d.dt.toFixed(2) + " s"); else draw(); }; c.addEventListener("pointerup", end); c.addEventListener("pointercancel", () => { drag = null; draw(); }); };
   scrub(ruler); scrub(body);
   ruler.addEventListener("pointerdown", (e) => { ruler.setPointerCapture(e.pointerId); stop(); drag = { kind: "head" }; seek(T(local(e, ruler).x)); });
   body.addEventListener("pointerdown", (e) => {
     const p = local(e, body), r = rows()[Math.floor(p.y / ROW)]; body.setPointerCapture(e.pointerId); stop();
     if (r && p.x < NAMES) { if (!r.sub && p.x < 18) { if (!unfolded.delete(r.on)) unfolded.add(r.on); draw(); } else { const o = sc().objs.find((q) => q.id === r.on); h.select(o || null); } return; }
+    const v = T(p.x), tr = r && r.trs.find((q) => q.strips), bar = tr && tr.strips.filter((q) => v >= q.start && v <= q.start + q.length).pop(); if (bar) { drag = { kind: "strip", strip: bar, tr, x: p.x, dt: 0 }; if (api.onStrip) api.onStrip(sc().objs.find((q) => q.id === tr.on), bar); return; }   // a character's move
     let best = null, bd = HIT; if (r) r.trs.forEach((tr) => (tr.k || []).forEach((k) => { const d = Math.abs(X(k.t) - p.x); if (d < bd) { bd = d; best = k.t; } }));
     if (best == null) { if (!e.shiftKey) picked = []; drag = { kind: "head" }; seek(T(p.x)); h.refresh(); return; }
     const here = r.trs.flatMap((tr) => (tr.k || []).filter((k) => Math.abs(k.t - best) < 1e-3).map((k) => ({ tr, key: k }))), all = here.every((q) => isPicked(q.key));
@@ -156,7 +158,8 @@ export function createMotion(h) {
     ]);
   }
   st.mot = mot; st.view.moveAmt = 1; head();
-  return { card, play, stop, toggle, seek, key, camMove, sunMove, clip, follow, record, viewed, camera, onKey, show, draw, hooks, removeKeys, rows, X,
+  api = { card, play, stop, toggle, seek, key, camMove, sunMove, clip, follow, record, viewed, camera, onKey, show, draw, hooks, removeKeys, rows, X,
     get time() { return t; }, get playing() { return playing; }, get rec() { return rec; }, set rec(v) { rec = v; recB.classList.toggle("rec", v); }, get picked() { return picked; }, get open() { return open; },
     restored() { MO.pose(sc(), t, true); draw(); }, loaded() { playing = false; label(); picked = []; t = 0; free = !MO.track(m(), "cam", "yaw"); if (m()) MO.pose(sc(), 0); draw(); } };
+  return api;
 }

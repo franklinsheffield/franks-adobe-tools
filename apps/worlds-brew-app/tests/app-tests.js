@@ -7,8 +7,9 @@
 const path = require("path"), fs = require("fs"), os = require("os"), assert = require("assert");
 const APP = path.resolve(__dirname, ".."), OUT = path.join(__dirname, "out");
 let failed = 0;
-const ONLY = process.env.ONLY;   // ONLY="part of a name" runs the matching tests alone
-async function t(name, fn) { if (ONLY && !name.includes(ONLY)) return; try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e && e.stack || e).split("\n").slice(0, 8).join("\n     ")); } }
+const ONLY = process.env.ONLY;   // ONLY="part of a name" runs the matching tests alone; "one|two" runs both
+const [PART, PARTS] = (process.env.PART || "1/1").split("/").map(Number), TOTAL = fs.readFileSync(__filename, "utf8").match(/^ +await t\(/gm).length; let count = 0;   // PART=2/3 runs the middle third (neighbours stay together: some tests carry on from the one before)
+async function t(name, fn) { const part = Math.floor(count++ * PARTS / TOTAL) + 1; if ((ONLY && !ONLY.split("|").some((s) => name.includes(s))) || (part !== PART && !/script errors/.test(name))) return; try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e && e.stack || e).split("\n").slice(0, 8).join("\n     ")); } }
 const hash = (a) => { let h = 2166136261; for (let i = 0; i < a.length; i++) { h ^= a[i]; h = Math.imul(h, 16777619); } return h >>> 0; };
 const WEBP_8X8 = "UklGRi4AAABXRUJQVlA4TCIAAAAvB8ABALkyRPQ/dhHR/wBhtlFJzh90ryMYjwmICYB6sP8A";
 const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny GeoTIFF / PNG writers for the My photo tests
@@ -414,7 +415,7 @@ async function uiTests() {
     assert.strictEqual(await win.locator(".axisgizmo .agaxis").count(), 6);
     const cam = () => W(() => { const c = window.__wb.st.scene.cam; return [c.yaw, c.pitch, c.dist, c.tx, c.ty, c.tz]; });
     const click = async (sel) => { const n = win.locator(sel); await n.dispatchEvent("pointerdown", { clientX: 5, clientY: 5 }); await n.dispatchEvent("pointerup", { clientX: 5, clientY: 5 }); };
-    const settle = () => win.waitForTimeout(450);
+    const settle = async () => { await win.waitForTimeout(450); let a = "", same = 0; for (let i = 0; i < 40 && same < 3; i++) { const b = (await cam()).join(); same = a === b ? same + 1 : 0; a = b; await win.waitForTimeout(100); } };   // a slow machine draws the snap late
     await click('.axisgizmo .agaxis[data-axis="+X"]');
     const mid = await cam(); assert.ok(mid[0] !== 90 || mid[1] !== 6, "snap is animated, not instant");
     await settle(); assert.deepStrictEqual((await cam()).slice(0, 2), [90, 6]);
@@ -844,6 +845,20 @@ async function uiTests() {
     assert.deepStrictEqual(r.added, ["mesh", "PIXEL", 25, "Text", true]); assert.deepStrictEqual(r.typed, ["LAB\nPX", "LAB", 1, true]); assert.deepStrictEqual(r.font, ["ArchivoBlack.woff", true]); assert.ok(r.rough, "rough while dragging"); assert.deepStrictEqual(r.fine, [true, 0.5, "Normal"]);
     assert.deepStrictEqual(r.colour, [true, true, null]); assert.deepStrictEqual(r.undone, [false, "Rim", null]); assert.deepStrictEqual(r.saved, ["LAB\nPX", true, "ArchivoBlack.woff"]); assert.deepStrictEqual(r.empty, [true, "LAB\nPX"]);
     assert.deepStrictEqual(r.apart, [5, 5, true, true]); assert.deepStrictEqual(r.joined, [1, "LAB\nPX"]); assert.deepStrictEqual(r.logo, ["logo", true, ["#103050", "#5effc8"]]); assert.ok(r.less); assert.ok(r.plain); assert.deepStrictEqual(r.miss, []);
+  });
+  await t("app 0.18: character moves: the sample character, moves at the playhead, walking forward or on the spot, dials, mirror, the timeline bar, undo, saving, stills and the ray tracer", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, C = w.chars, out = {}, was = w.vp.paused; w.vp.paused = true; w.loadScene(Object.assign(S.loadPreset("Chrome Garden"), { objs: [], cam: { yaw: 0, pitch: 10, dist: 8, fov: 40, tx: 0, ty: 1, tz: 0 }, motion: null }));
+      await C.sample(); const o = w.st.sel, node = () => w.vp.world.nodes.get(w.st.scene.objs[0]).node, still = node().geometry; out.added = [C.is(o), o.smooth, w.refs.tabs.__tabs.current, w.uis.flatMap((u) => u.help.missing().map((m) => m.key))];
+      document.querySelector('#insp [data-help="move.walk"]').click(); out.plays = w.mot.playing; w.mot.stop(); w.mot.seek(1); const g = node().geometry; out.posed = [g !== still, node().position.z > o.z + 0.3, o.z === w.st.scene.objs[0].z]; o.stay = true; w.changed("val"); out.spot = Math.abs(node().position.z - o.z) < 1e-6; o.stay = false;
+      w.mot.seek(2); C.add("wave"); w.mot.stop(); const L = () => C.list(C.me()); out.two = L().map((q) => [q.clip, q.start, q.blend]); w.st.strip.speed = 0.5; w.changed("drag"); w.commit(); w.changed("val"); out.dial = [L()[1].speed, C.pick]; C.mirror(); out.mirror = L()[1].clip; w.undo(); out.undone = L()[1].clip; w.redo();
+      const c = document.querySelector(".mbody"), b = c.getBoundingClientRect(), ev = (k, x) => c.dispatchEvent(new PointerEvent(k, { pointerId: 1, button: 0, buttons: 1, bubbles: true, clientX: b.left + x, clientY: b.top + 10 })), cap = c.setPointerCapture; c.setPointerCapture = () => {}; ev("pointerdown", w.mot.X(2.5)); ev("pointermove", w.mot.X(3.5)); ev("pointerup", w.mot.X(3.5)); c.setPointerCapture = cap; out.dragged = L()[1].start;
+      const j = S.fromJSON(S.toJSON(w.st.scene)); out.saved = [j.objs[0].rig.glb.length === o.rig.glb.length, j.motion.tracks[0].on === j.objs[0].id, j.motion.tracks[0].strips.length];
+      w.mot.seek(1); const q = C.forStill(w.st.scene).objs[0]; out.ray = [q.z > o.z + 0.3, q.mesh !== o.mesh, q.mesh.v.length === o.mesh.v.length]; w.st.out.w = 320; w.st.out.h = 180; const shot = async () => { await w.renderNow(); return Array.from(new Uint8Array(w.refs.lastPng)).join(); }, a = await shot(); w.mot.seek(1.4); out.stills = a !== (await shot());
+      C.clear(); out.rest = [node().geometry === still, L().length]; w.vp.paused = was; w.loadScene(S.loadPreset("Chrome Garden")); w.mot.show(false); return out;
+    });
+    assert.deepStrictEqual(r.added, [true, true, "Moves", []]); assert.ok(r.plays); assert.deepStrictEqual(r.posed, [true, true, true]); assert.ok(r.spot, "stays on the spot"); assert.deepStrictEqual(r.two, [["walk", 0, 0], ["wave", 2, 0.3]]);
+    assert.deepStrictEqual(r.dial, [0.5, 1]); assert.strictEqual(r.mirror, "wave:mirrored"); assert.strictEqual(r.undone, "wave"); assert.ok(Math.abs(r.dragged - 3) < 0.05, "bar dragged to " + r.dragged); assert.deepStrictEqual(r.saved, [true, true, 2]); assert.deepStrictEqual(r.ray, [true, true, true]); assert.ok(r.stills, "renders follow the playhead"); assert.deepStrictEqual(r.rest, [true, 0]);
   });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {

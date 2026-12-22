@@ -192,4 +192,4 @@ function meshFromJSON(j) { const v = new Float32Array(unb64(j.v)), f = new Uint3
 function exportOBJ(o) { const m = meshVerts(o), f = o.mesh.f, c = Math.cos(o.ry * Math.PI / 180), s = Math.sin(o.ry * Math.PI / 180), out = ["# Frank's Worlds Brew export: " + o.mesh.name];
   for (let i = 0; i < m.v.length; i += 3) { const lx = m.v[i] * o.s * o.sx, ly = m.v[i + 1] * o.s * o.sy, lz = m.v[i + 2] * o.s * o.sz; out.push("v " + (o.x + c * lx + s * lz).toFixed(5) + " " + (o.y + ly).toFixed(5) + " " + (o.z - s * lx + c * lz).toFixed(5)); }
   for (let i = 0; i < f.length; i += 3) out.push("f " + (f[i] + 1) + " " + (f[i + 1] + 1) + " " + (f[i + 2] + 1)); return out.join("\n") + "\n"; }
-module.exports = { needsMeshopt, finishMesh, vertexNormals, parseOBJ, parseSTL, parseGLB, parseGLTF, gltfImages, upright, meshVerts, lathe, toOBJ, SAMPLES, meshToJSON, meshFromJSON, exportOBJ };
+module.exports = { needsMeshopt, finishMesh, vertexNormals, parseOBJ, parseSTL, parseGLB, parseGLTF, gltfImages, upright, meshVerts, lathe, toOBJ, SAMPLES, meshToJSON, meshFromJSON, exportOBJ, b64, unb64 };
