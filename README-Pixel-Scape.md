@@ -13,6 +13,13 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.19.0 (2026-12-22): sky, light, fur and a six-step window**
+
+- **Six steps:** Scene, Build, Surface, Light, Animate, Render. Each step shows only its own cards.
+- **Sky:** sunset colours that follow the sun, deep clouds, and a ground with relief up close.
+- **Light:** moods, mood from a photo, moods along a film, beams and shafts, lens kit, light that follows music.
+- **Also new:** fur, moving surfaces, light through solids, any picture as a 3D object, 44 recorded character moves (100 in all), and steadier aerial photos in Terrain Lab.
+
 **Fur, moving surfaces and light through things (2026-12-22)**
 - **Fur tab:** real strands on any shape or model. Eight looks (Short coat, Soft fur, Teddy, Shaggy, Wool, Velour, Grass, Quills), then Length, Density, Thickness, Curl, Clumping and Lie flat. **Brush the fur** combs, lengthens, shortens and shaves in the view. Sway moves it like a light wind. The strands take the colour of the surface under them, paint included.
 - **Surfaces tab, Moving:** any layer can Flow, Churn, Ripple or Pulse. A looping film ends exactly where it starts. Ready-made: Lava, Rippling water, Silk, Energy, Data stream, Neon pulse. Paint layers can only pulse.
@@ -27,7 +34,7 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Sculpt tab** (key B): brushes that push, smooth, pinch and flatten a model. **Paint tab** (key P): colour, metal, relief and logos straight on a model.
 - **Text tab:** solid words in any font and logos from SVG files, with eight edge styles. They stay editable.
 - **Picture to 3D card (Build step):** any picture as a 3D object, with hard lines (crisp bevelled shapes) or shaded depth (a sculpted surface).
-- **Moves tab:** characters with bones play 56 ready-made moves on the timeline. Pip, a sample character, comes with the app; `.vrm` files open too.
+- **Moves tab:** characters with bones play ready-made moves on the timeline. Pip, a sample character, comes with the app; `.vrm` files open too.
 - **Physics tab:** objects fall, break, hang as cloth, smoke, burn or flow, and the sea gets real waves. Play and Render video work it out first.
 - **Export scene** writes USD and FBX, **Save EXR** writes linear light, depth and masks, and FBX / USD files can be imported.
 - **Terrain Lab** reads sharper survey heights and free aerial photos.
