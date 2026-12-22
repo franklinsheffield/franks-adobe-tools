@@ -17,7 +17,7 @@ const HD = req("../engine/terrainhd.js");
 const LIVE = window.__psWeb ? 256 : HD.LIVE;   // phones in the Discord build get a lighter live mountain
 // objects rest on, and the brush touches, the mountain that is on screen
 const shown = new WeakMap(); S.setFine((o, u, v) => { const r = shown.get(o); return r && r.base === S.heightmap(o) ? HD.at(r.hd, u, v) : null; });
-const { vnoise, fbm, tileFbm } = req("../engine/noise.js");
+const { hash2, vnoise, fbm, tileFbm } = req("../engine/noise.js");
 
 const SRGB = THREE.SRGBColorSpace, D2R = Math.PI / 180;
 const col3 = (a) => new THREE.Color().setRGB(a[0], a[1], a[2], SRGB);
@@ -35,6 +35,7 @@ function canvasTex(key, size, paint, srgb) {
   texCache.set(key, t); return t;
 }
 const grey = (k) => { const v = Math.max(0, Math.min(255, Math.round(k * 255))); return [v, v, v]; };
+const GROUND = window.__psWeb ? 1024 : 2048;   // pixels of the ground picture
 const PATTERNS = {
   stone: () => canvasTex("stone", 256, (u, v) => grey(0.7 + fbm(u * 8, v * 8, 4, 0.55) * 0.6 - 0.3)),
   checker: () => canvasTex("checker", 64, (u, v) => grey(((Math.floor(u * 2) + Math.floor(v * 2)) & 1) ? 1 : 0.15)),
@@ -42,7 +43,16 @@ const PATTERNS = {
   Wood: () => canvasTex("Wood", 256, (u, v) => { const x = u * 2 - 1, y = v * 2 - 1, r = Math.hypot(x, y * 0.2) * 5 + fbm(x * 0.7, y * 0.25, 3, 0.5) * 2.5, g = r - Math.floor(r), m = 0.55 + 0.45 * (1 - g * g * g); return [Math.round(m * 242), Math.round(m * 158), Math.round(m * 92)]; }),
   Grid: () => canvasTex("Grid", 128, (u, v) => { const f = (q) => { const z = q * 2 - Math.floor(q * 2); return z < 0.07 || z > 0.93; }; return grey(f(u) || f(v) ? 0.15 : 1); }),
   Noise: () => canvasTex("Noise", 256, (u, v) => grey(0.45 + 1.1 * (fbm(u * 6 + 1, v * 6, 5, 0.55) - 0.5) + 0.25)),
-  ground: () => canvasTex("ground", 1024, (u, v) => { const n = tileFbm(u * 24, v * 24, 24, 5, 0.5); return [Math.round((0.62 + n * 0.25) * 255), Math.round((0.52 + n * 0.2) * 255), Math.round((0.4 + n * 0.12) * 255)]; }),
+  ground: () => canvasTex("ground", GROUND, (u, v) => { const n = tileFbm(u * 24, v * 24, 24, 5, 0.5), g = hash2(Math.floor(u * GROUND), Math.floor(v * GROUND)) * 0.09 - 0.045, k = n * 1.1 - 0.05 + g; return [Math.round((0.62 + k * 0.25) * 255), Math.round((0.52 + k * 0.2) * 255), Math.round((0.4 + k * 0.12) * 255)]; }),
+  // the relief of the ground up close: grit and shallow hollows, as a repeating normal map
+  grit: () => {
+    if (texCache.has("grit")) return texCache.get("grit");
+    const N = GROUND / 2, H = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = tileFbm(x / N * 6, y / N * 6, 6, 7, 0.62) * 0.75;
+    const at = (x, y) => H[((y + N) % N) * N + (x + N) % N], k = N / 60;
+    const t = canvasTex("grit", N, (u, v) => { const x = Math.round(u * N), y = Math.round(v * N), dx = (at(x - 1, y) - at(x + 1, y)) * k, dy = (at(x, y + 1) - at(x, y - 1)) * k, l = Math.hypot(dx, dy, 1); return [(dx / l * 0.5 + 0.5) * 255, (dy / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255]; }, false);
+    t.anisotropy = 8; return t;
+  },
   night: () => canvasTex("night", 64, (u, v) => grey(((Math.floor(u * 2) + Math.floor(v * 2)) & 1) ? 0.08 : 0.16))
 };
 // an object's own image texture (o.img = { w, h, d: RGBA }), cached per image
@@ -186,7 +196,10 @@ export class World {
     let sunC = sk.sun; if (sc.sunCol) { const c = hexCol(sc.sunCol, null); if (c) { const lv = Math.max(...sk.sun), m = Math.max(c.r, c.g, c.b) || 1; sunC = [c.r / m * lv, c.g / m * lv, c.b / m * lv]; } }
     const az = sc.sunAz * Math.PI / 180, al = sc.sunAlt * Math.PI / 180, L = new THREE.Vector3(Math.cos(al) * Math.sin(az), Math.sin(al), Math.cos(al) * Math.cos(az));
     const u = this.skyMat.uniforms; u.zen.value.copy(toLin(sk.zen)); u.hor.value.copy(toLin(sk.hor)); u.sunDir.value.copy(L); u.glowC.value.copy(toLin(sunC)); u.gk.value = Math.min(1.6, 0.25 + sunK * 0.75); u.clouds.value = (sc.clouds || 0) / 100;
-    if (sk.own) { u.cloudC.value.copy(u.hor.value).multiplyScalar(1.35).addScalar(0.02); u.cloudC.value.clampScalar(0, 1); } else u.cloudC.value.set(1, 0.98, 0.95);
+    if (sk.own) { u.cloudC.value.copy(u.hor.value).multiplyScalar(1.35).addScalar(0.02); u.cloudC.value.clampScalar(0, 1); } else {   // white by day; a low sun colours them, and after dark only the moon or the last glow lights them
+      const lit = u.zen.value.clone().lerp(u.hor.value, 0.5).multiplyScalar(0.8).add(toLin(sunC).multiplyScalar(0.6)), k = sc.sky === "Night" ? 1 : THREE.MathUtils.smoothstep(20 - (sc.sunAlt == null ? 90 : sc.sunAlt), 0, 18);
+      u.cloudC.value.set(1, 0.98, 0.95).lerp(lit, k).clampScalar(0, 1);
+    }
     const lv = Math.max(...sunC) || 1; this.sun.color.copy(col3([sunC[0] / lv, sunC[1] / lv, sunC[2] / lv])); this.sun.intensity = Math.PI * lv * sunK * (sc.sunAlt < 0 ? 0 : 1) * 0.95;
     const cx = sc.cam ? sc.cam.tx : 0, cz = sc.cam ? sc.cam.tz : 0;
     this.sun.target.position.set(cx, 0, cz); this.sun.position.set(cx + L.x * 90, Math.max(2, L.y * 90), cz + L.z * 90);
@@ -197,7 +210,9 @@ export class World {
     // ground plane
     this.ground.visible = !!sc.ground;
     const gm = this.ground.material, gmap = sc.sky === "Night" ? PATTERNS.night() : PATTERNS.ground();
-    if (gm.map !== gmap) { gm.map = gmap.clone(); gm.map.needsUpdate = true; gm.map.repeat.set(800, 800); if (sc.sky !== "Night") gm.map.repeat.set(40, 40); gm.roughness = sc.sky === "Night" ? 0.5 : 0.95; gm.needsUpdate = true; }
+    if (gm.map !== gmap) { gm.map = gmap.clone(); gm.map.needsUpdate = true; gm.map.repeat.set(800, 800); if (sc.sky !== "Night") gm.map.repeat.set(40, 40); gm.roughness = sc.sky === "Night" ? 0.5 : 0.95;
+      if (sc.sky === "Night") gm.normalMap = null; else { gm.normalMap = PATTERNS.grit(); gm.normalMap.repeat.set(218, 218); gm.normalScale.setScalar(0.55); }   // about 7 units a tile, so it never lines up with the picture
+      gm.needsUpdate = true; }
     // water
     this.water.visible = !!sc.water; this.water.position.y = sc.waterLvl || 0;
     this.waterMat.color.copy(hexCol(sc.waterCol || "#05171F")); this.waterMat.opacity = 1 - (sc.clarity || 0) / 100 * 0.65;

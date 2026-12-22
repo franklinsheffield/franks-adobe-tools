@@ -23,7 +23,7 @@ module.exports = async function (t) {
     const back = S.fromJSON(S.toJSON(s)); assert.strictEqual(back.moodName, "Neon night"); back.moodAmt = 0; M.tune(back, K); assert.deepStrictEqual(look(back), look(scene()));
   });
   await t("Moods: own sky colours reach the ray tracer, and mood dials can be keyed over time", () => {
-    const s = S.withDefaults({ sky: "Noon", sunAz: 0, sunAlt: 40, haze: 0, fog: 0, fogH: 1, clouds: 0, water: false, ground: false, objs: [], cam: { yaw: 0, pitch: -30, dist: 5, fov: 40, tx: 0, ty: 1, tz: 0 } }); assert.strictEqual(S.skyOf(s), K.Noon); s.skyZen = s.skyHor = "#FF0000"; const k = S.skyOf(s); assert.deepStrictEqual(k.zen, [1, 0, 0]); assert.strictEqual(k.amb, K.Noon.amb); assert.ok(E.compile(s));
+    const s = S.withDefaults({ sky: "Noon", sunAz: 0, sunAlt: 40, haze: 0, fog: 0, fogH: 1, clouds: 0, water: false, ground: false, objs: [], cam: { yaw: 0, pitch: -30, dist: 5, fov: 40, tx: 0, ty: 1, tz: 0 } }); assert.deepStrictEqual(S.skyOf(s), K.Noon); s.skyZen = s.skyHor = "#FF0000"; const k = S.skyOf(s); assert.deepStrictEqual(k.zen, [1, 0, 0]); assert.deepStrictEqual(k.amb, K.Noon.amb); assert.ok(E.compile(s));
     MO.setKey(MO.ensure(s), "scene", "fxVig", 0, 0); MO.setKey(s.motion, "scene", "fxVig", 2, 80); assert.ok(Math.abs(MO.sceneAt(s, 1).fxVig - 40) < 1);
   });
   await t("Moods: lamps change over time, the same way every time, and steady ones stay steady", () => {
