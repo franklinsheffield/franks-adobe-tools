@@ -35,6 +35,7 @@ function canvasTex(key, size, paint, srgb) {
   texCache.set(key, t); return t;
 }
 const grey = (k) => { const v = Math.max(0, Math.min(255, Math.round(k * 255))); return [v, v, v]; };
+const CLOUD_FAST = 8, CLOUD_REST = 24;   // steps through the deep clouds in the live view
 const GROUND = window.__psWeb ? 1024 : 2048;   // pixels of the ground picture
 const PATTERNS = {
   stone: () => canvasTex("stone", 256, (u, v) => grey(0.7 + fbm(u * 8, v * 8, 4, 0.55) * 0.6 - 0.3)),
@@ -155,14 +156,31 @@ function geoKey(o, scene) {
 
 // ---- sky dome: the ray tracer's sky gradient, sun glow and clouds
 const SKY_VERT = `varying vec3 vDir; void main(){ vDir = normalize((modelMatrix * vec4(position, 0.0)).xyz); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
-const SKY_FRAG = `uniform vec3 zen; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 glowC; uniform float gk; uniform float clouds; uniform vec3 cloudC; varying vec3 vDir;
+const SKY_FRAG = `uniform vec3 zen; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 glowC; uniform float gk; uniform float clouds; uniform vec3 cloudC; uniform int steps; uniform vec2 drift; varying vec3 vDir;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
 float fb(vec2 p){ float a = 1.0, s = 0.0, n = 0.0; for (int o = 0; o < 5; o++) { s += a * vn(p); n += a; a *= 0.5; p *= 2.03; } return s / n; }
+// clouds with depth: a layer from 1 to 2 units up, walked through from the eye, and from each step a little way towards the sun
+float h3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float vn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); vec2 e = vec2(0.0, 1.0);
+  return mix(mix(mix(h3(i), h3(i+e.yxx), f.x), mix(h3(i+e.xyx), h3(i+e.yyx), f.x), f.y), mix(mix(h3(i+e.xxy), h3(i+e.yxy), f.x), mix(h3(i+e.xyy), h3(i+e.yyy), f.x), f.y), f.z); }
+float puff(vec3 p, bool fine){ float h = p.y - 1.0; if (h < 0.0 || h > 1.0) return 0.0; p.xz += drift;
+  float s = clamp((vn(p.xz * 0.6 + 11.0) * 0.6 + vn(p.xz * 1.6 + 5.0) * 0.4 - (0.74 - clouds * 0.62)) * 3.4, 0.0, 1.0); if (s <= 0.0) return 0.0;
+  float top = 0.2 + 0.8 * s; s *= smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(top * 0.45, top, h));
+  float e = abs(vn3(p * 3.4) * 2.0 - 1.0) * 0.55 + abs(vn3(p * 7.9 + 3.0) * 2.0 - 1.0) * 0.3; e += fine ? abs(vn3(p * 18.0) * 2.0 - 1.0) * 0.17 : 0.07;   // round billows: creases where the noise crosses its middle
+  return clamp((s - (1.0 - e) * 0.62 * (1.0 - s * 0.45)) * 1.7, 0.0, 1.0); }
+vec4 march(vec3 d, float sd){ float t0 = 1.0 / d.y, t1 = min(2.0 / d.y, t0 + 9.0), dt = (t1 - t0) / float(steps), t = t0 + dt * h2(gl_FragCoord.xy), T = 1.0; vec3 L = vec3(sunDir.x, max(sunDir.y, 0.06), sunDir.z), C = vec3(0.0);
+  float edge = 0.75 + 1.6 * pow(sd, 10.0); vec3 shade = mix(hor, zen, 0.45) * 0.5 + cloudC * 0.1;
+  for (int i = 0; i < steps; i++) { vec3 p = d * t; float q = puff(p, true);
+    if (q > 0.003) { float a = 0.0; for (int j = 1; j <= (steps > 12 ? 4 : 2); j++) a += puff(p + L * (0.05 * float(j * j)), false) * 0.05 * float(2 * j - 1) * (steps > 12 ? 1.0 : 2.0);
+      float sun = exp(-a * 9.0) * 0.8 + exp(-a * 2.2) * 0.25, w = exp(-q * dt * 11.0); C += T * (1.0 - w) * (cloudC * sun * edge * (0.65 + 0.35 * (1.0 - exp(-q * 9.0))) + shade * (0.55 + 0.6 * (p.y - 1.0))); T *= w; if (T < 0.02) break; }
+    t += dt; }
+  return vec4(C, 1.0 - T); }
 void main(){ vec3 d = normalize(vDir); float y = max(d.y, 0.0), k = pow(y, 0.45); vec3 c = mix(hor, zen, k);
   if (d.y < 0.0) c *= 1.0 - min(-d.y * 4.0, 1.0) * 0.35;
   float sd = max(dot(d, sunDir), 0.0); c += glowC * (pow(sd, 12.0) * 0.35 + pow(sd, 900.0) * 2.5) * gk;
-  if (clouds > 0.0 && d.y > 0.02) { float t = 40.0 / d.y; vec2 q = d.xz * t * 0.025; float cl = clamp((fb(q + vec2(3.1, 7.7)) - (0.72 - clouds * 0.42)) * 3.2, 0.0, 1.0) * min(d.y * 6.0, 1.0); c = mix(c, cloudC * (0.55 + 0.45 * y) + glowC * 0.08, cl * 0.85); }
+  if (clouds > 0.0 && steps > 0) { if (d.y > 0.03) { vec4 m = march(d, sd); float f = smoothstep(0.03, 0.16, d.y); c = mix(c, c * (1.0 - m.a) + m.rgb, f); } }
+  else if (clouds > 0.0 && d.y > 0.02) { float t = 40.0 / d.y; vec2 q = d.xz * t * 0.025; float cl = clamp((fb(q + vec2(3.1, 7.7)) - (0.72 - clouds * 0.42)) * 3.2, 0.0, 1.0) * min(d.y * 6.0, 1.0); c = mix(c, cloudC * (0.55 + 0.45 * y) + glowC * 0.08, cl * 0.85); }
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -180,9 +198,9 @@ export class World {
     this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); this.scene.add(this.hemi);
     this.skyMat = new THREE.ShaderMaterial({ vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { zen: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glowC: { value: new THREE.Vector3(1, 1, 1) }, gk: { value: 1 }, clouds: { value: 0 }, cloudC: { value: new THREE.Vector3() } } });
+      uniforms: { zen: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glowC: { value: new THREE.Vector3(1, 1, 1) }, gk: { value: 1 }, clouds: { value: 0 }, cloudC: { value: new THREE.Vector3() }, steps: { value: 0 }, drift: { value: new THREE.Vector2() } } });
     this.skyMat.toneMapped = true;
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), this.skyMat); this.sky.frustumCulled = false; this.sky.renderOrder = -1; this.scene.add(this.sky);
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), this.skyMat); this.sky.frustumCulled = false; this.sky.renderOrder = 5;   /* after the solid things, so the sky behind them costs nothing */  this.scene.add(this.sky);
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }));
     this.ground.rotation.x = -Math.PI / 2; this.ground.receiveShadow = true; this.scene.add(this.ground);
     this.waterGeo = new THREE.PlaneGeometry(240, 240, 160, 160); this.waterGeo.rotateX(-Math.PI / 2); this.waterBase = Float32Array.from(this.waterGeo.getAttribute("position").array);
@@ -196,6 +214,8 @@ export class World {
     let sunC = sk.sun; if (sc.sunCol) { const c = hexCol(sc.sunCol, null); if (c) { const lv = Math.max(...sk.sun), m = Math.max(c.r, c.g, c.b) || 1; sunC = [c.r / m * lv, c.g / m * lv, c.b / m * lv]; } }
     const az = sc.sunAz * Math.PI / 180, al = sc.sunAlt * Math.PI / 180, L = new THREE.Vector3(Math.cos(al) * Math.sin(az), Math.sin(al), Math.cos(al) * Math.cos(az));
     const u = this.skyMat.uniforms; u.zen.value.copy(toLin(sk.zen)); u.hor.value.copy(toLin(sk.hor)); u.sunDir.value.copy(L); u.glowC.value.copy(toLin(sunC)); u.gk.value = Math.min(1.6, 0.25 + sunK * 0.75); u.clouds.value = (sc.clouds || 0) / 100;
+    u.steps.value = sc.cloud3d && !window.__psWeb ? (typeof this.terrain === "number" ? 64 : CLOUD_FAST) : 0;   // fine in renders, coarse while the view moves; the viewport draws a finer one when it rests
+    const go = (sc.cloudGo || 0) / 100 * 0.12 * (this.waveT || 0), wa = (sc.wind || 0) * Math.PI / 180; u.drift.value.set(-Math.cos(wa) * go, -Math.sin(wa) * go);
     if (sk.own) { u.cloudC.value.copy(u.hor.value).multiplyScalar(1.35).addScalar(0.02); u.cloudC.value.clampScalar(0, 1); } else {   // white by day; a low sun colours them, and after dark only the moon or the last glow lights them
       const lit = u.zen.value.clone().lerp(u.hor.value, 0.5).multiplyScalar(0.8).add(toLin(sunC).multiplyScalar(0.6)), k = sc.sky === "Night" ? 1 : THREE.MathUtils.smoothstep(20 - (sc.sunAlt == null ? 90 : sc.sunAlt), 0, 18);
       u.cloudC.value.set(1, 0.98, 0.95).lerp(lit, k).clampScalar(0, 1);
@@ -220,7 +240,7 @@ export class World {
     this.waterMat.roughness = 0.03 + Math.min(0.2, (sc.ripple || 0) * 0.04);
     this.waveScene = sc; this.updateWaves(0);
     // sky reflections for metals and water
-    const key = [sc.sky, sc.sunAz, sc.sunAlt, sc.sunCol, sc.sunPow, sc.clouds, sc.skyZen, sc.skyHor].join("|");
+    const key = [sc.sky, sc.sunAz, sc.sunAlt, sc.sunCol, sc.sunPow, sc.clouds, sc.cloud3d, sc.skyZen, sc.skyHor].join("|");
     if (renderer && key !== this.skyKey) {
       this.skyKey = key;
       if (!this.pm) { this.pm = new THREE.PMREMGenerator(renderer); this.es = new THREE.Scene(); this.dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.skyMat); this.es.add(this.dome); }   // kept: a moving sun redraws this every frame
@@ -344,7 +364,7 @@ export class Viewport {
     this.tc.addEventListener("objectChange", () => { const n = this.tc.object; if (n && this.hooks.onGizmoChange) this.hooks.onGizmoChange(n.userData.obj, n, this.tc.mode); });
     this.data = null; this.sel = null; this.dirty = true; this.last = performance.now();
     const ro = new ResizeObserver(() => this.resize()); ro.observe(canvas.parentElement || canvas); this.resize();
-    const loop = (t) => { const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; if (!this.paused) { if (this.world.updateWaves(dt)) this.dirty = true; if (this.dirty) this.draw(); } requestAnimationFrame(loop); };
+    const loop = (t) => { const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; if (!this.paused) { if (this.world.updateWaves(dt)) this.dirty = true; if (this.dirty) { this.draw(); this.drawn = t; } else if (this.coarse && t - this.drawn > 220) this.draw(true); } requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
   }
   resize() { const p = this.canvas.parentElement, w = Math.max(50, p.clientWidth), h = Math.max(50, p.clientHeight); this.renderer.setSize(w, h, false); this.dirty = true; }
@@ -371,8 +391,9 @@ export class Viewport {
     };
     this.hdTimer = setTimeout(work, 220);
   }
-  draw() {
+  draw(rest) {   // rest = nothing moved for a moment: the clouds get their fine picture
     if (!this.data) return;
+    const cs = this.world.skyMat.uniforms.steps; if (cs.value) cs.value = rest ? CLOUD_REST : CLOUD_FAST; this.coarse = cs.value === CLOUD_FAST;
     const w = this.canvas.width, h = this.canvas.height; placeCamera(this.camera, (this.hooks.camera && this.hooks.camera()) || this.data.cam, w / h);   // playback can aim or shake the camera without changing the scene's own
     if (this.selBox.visible && this.sel) { const rec = this.world.nodes.get(this.sel); if (rec) this.selBox.setFromObject(rec.node); }
     if (this.peers) this.drawPeers();
