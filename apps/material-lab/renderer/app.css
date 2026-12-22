@@ -108,3 +108,20 @@ body.dragging .drop { display: grid; border-color: var(--select); box-shadow: in
 
 /* undo bar and My looks (2.1) */
 .history { position: sticky; top: -10px; z-index: 5; background: #000; padding: 10px 0 8px; margin-top: -10px; }
+
+/* 2.2: exact values, view row, variations, custom packing */
+:root { color-scheme: dark; }
+.top, .bottom { grid-template-columns: 340px 1fr; }
+.main { grid-template-columns: 340px 1fr; }
+#view { max-width: calc(100vw - 380px); max-height: calc(100vh - 200px); }
+.field input.exact[type=text] { flex: 0 0 52px; width: 52px; min-height: 22px; padding: 1px 4px; text-align: right; font: 11px ui-monospace, Menlo, monospace; }
+details.card > label + label { margin-top: 7px; }
+details.card > .row { margin-top: 9px; }
+.viewrow { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; }
+.viewrow.lit { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 8px; }
+.viewrow.lit .field > span:first-child { flex-basis: auto; }
+.grid.vary { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.vary .head { grid-column: 1 / -1; width: 240px; }
+.packfile { display: grid; gap: 5px; border-top: 1px solid var(--faint); padding-top: 7px; }
+.packtop { display: grid; grid-template-columns: minmax(0, 1fr) 76px 26px; gap: 6px; }
+.packtop button { padding: 0; }

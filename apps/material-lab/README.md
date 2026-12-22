@@ -1,4 +1,4 @@
-# Material Lab 2.1 (ML-14)
+# Material Lab 2.2 (ML-14)
 
 One photo of a surface in, a full tileable PBR material out: albedo, normal, height, roughness, metallic and ambient
 occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approved 2026-12-16): https://claude.ai/artifact/JMWQATZrELa8B5ivC97VEb
@@ -24,6 +24,22 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 
 **Batch folder** makes a material for every photo in a folder with the current settings, into `<folder>/Material Lab/`.
 
+## New in 2.2
+
+- **Straighten and frame**: drag four corners in the **Photo** view onto a flat square, or use turn, rotate, lean, zoom,
+  move and mirror. It belongs to the photo: looks keep it, a batch uses the dials but not the corners.
+- **Age and weather**: cracks, scratches, worn edges (or bare metal), rust, dirt, moss, snow and water. Each one changes
+  colour, height, roughness and metal together, and still tiles. For dirt, moss and snow, Amount is the share covered.
+- **Colour** (hue, warmth, contrast, tint, patchy tone, shaded cracks), **levels** for height, **output limits** for
+  roughness, fine grain and red flip for normals.
+- **Glow**, **cut-out** and **wear mask** maps. Engine targets write them only when the material uses them.
+- **Surprise me** and **9 variations**, with a wildness dial. Click the one you like; undo works.
+- Every dial has a box for an exact value; double-click its name to reset it.
+- **3D view**: sphere, cube, cylinder, floor; turn it, repeat, light strength and real depth.
+- **Six more targets**: Roblox, Minecraft (LabPBR), specular / gloss, every map, one 3D model (.glb), and **custom packing**
+  (up to 12 files, any map in any channel, 8 or 16-bit). Export sizes from 16 to 4096.
+- Fixed: the "Break up repeats" pattern came out different in the export than in the preview.
+
 ## New in 2.1
 
 - **Undo / Redo**: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y), or the two buttons at the top. One drag is one step, 200 steps.
@@ -40,7 +56,7 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 - **Unity HDRP** target with a packed MaskMap.
 
 Not in 2.0: AI depth (Smart depth needs Photoshop's subject mask, so it cannot run in the standalone app), multi-light
-capture, a material-ball .glb export. Pixel Scape's folder is unchanged.
+capture. Pixel Scape's folder is unchanged.
 
 ## How it works
 
@@ -59,13 +75,14 @@ bricks, fabric, ground). Height from a colour photo is a guess, as in every sing
 cd apps/material-lab
 npm install
 npm start
-npm test        # 12 tests: looks, height, normals (GL / DX), tiling, de-lighting, dials, PNG 8/16, targets, Pixel Scape names, sphere, help text
+npm test        # 2.2 layers, framing, packing, GLB, shapes, and: looks, height, normals (GL / DX), tiling, de-lighting, dials, PNG 8/16, targets, Pixel Scape names, sphere, help text
 ```
 
 Headless check: `ML_SELFTEST=out.png ML_IMAGE=photo.png [ML_LOOK=Brick] [ML_VIEW=maps|sphere|flat|tile|albedo|normal|height|rough|metal|ao]
 [ML_EXPORT=dir ML_TARGET=unreal] [ML_DOCS=dir] [ML_BATCH=dir] xvfb-run -a npx electron . --no-sandbox` saves a screenshot and quits.
 
 `ML_STATE=1` also checks undo and My looks; set `ML_USERDATA=dir` with it so your own saved looks are not touched.
+`ML_MAX=dir` checks the 2.2 controls and writes every export target into `dir`.
 Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/sync-lab-state.js` (repo root).
 
 ## Build
