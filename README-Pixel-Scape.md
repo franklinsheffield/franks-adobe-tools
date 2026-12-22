@@ -29,7 +29,7 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 - **Editable mesh** (`plugins/worlds-brew/js/polymesh.js`): points, edges and many-sided faces, with extrude, inset, bevel (flat or round), loop cut, subdivide (split or Catmull-Clark, with creases), box / plane / cylinder / sphere to start from, and edge-loop and sharp-edge picking. `fromModel` / `toModel` convert to and from the `models.js` format with colours and texture coordinates; `place` keeps an edited object where it was in the scene.
 - **Modifier stack** (`plugins/worlds-brew/js/modifiers.js`): mirror, array, subdivide, bevel and boolean, in any order, never changing the base mesh. A step that can't run is skipped and reported.
-- **For whoever connects it to the app:** keep the editable mesh (`pack` / `unpack`) and the modifier list with the object, because `toModel` output is triangles. The boolean needs `manifold-3d` 4.0.0 (Apache 2.0) added to the app's own dependencies, its `manifold.wasm` packaged, and its instance passed in as `ctx.manifold`. Shaded objects split points at hard edges, so the Displacement slider can open gaps there; use `toModel(mesh, { smooth: 180 })` when it is on.
+- **In the app:** the editable mesh (`pack` / `unpack`) and the modifier list are saved with the object, because `toModel` output is triangles. The boolean uses `manifold-3d` 4.0.0 (Apache 2.0), packaged with its `manifold.wasm`. Shaded objects split points at hard edges, so an edited object with Displacement on is built with `toModel(mesh, { smooth: 180 })` to keep gaps from opening.
 - **Tests:** `TEST_ONLY=Modelling node tests/run.js` and `TEST_ONLY=Modifiers node tests/run.js`.
 
 ### Texture painting
