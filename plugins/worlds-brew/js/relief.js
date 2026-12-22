@@ -72,6 +72,12 @@ function soften(F, w, h, times) {
   for (let k = 0; k < times; k++) { run(F, t, w, h, 1, w); run(t, F, h, w, w, 1); }
 }
 
+// cutting the far part away leaves loose bits: pieces under a fiftieth of the biggest one go too
+function crumbs(F, w, h) {
+  const id = new Int32Array(F.length), size = [0]; for (let s = 0; s < F.length; s++) { if (F[s] <= 0 || id[s]) continue; const k = size.length, st = [s]; id[s] = k; let c = 0; while (st.length) { const i = st.pop(), x = i % w; c++; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < F.length && F[j] > 0 && !id[j]) { id[j] = k; st.push(j); } } size.push(c); }
+  const least = size.reduce((a, b) => Math.max(a, b), 0) / 50; for (let i = 0; i < F.length; i++) if (id[i] && size[id[i]] < least) F[i] = -0.5;
+}
+
 /* ---------- the three ways to depth: height 0..1 per grid point ---------- */
 function fromShape(im, lab, on, o, F) {
   const { w, h } = im, n = w * h, L = new Float32Array(n); for (let i = 0; i < n; i++) L[i] = lab[i * 3];
@@ -102,7 +108,7 @@ function fromLight(lab, on, w, h) { const L = new Float32Array(w * h); for (let 
 function fromDepth(depth, lab, on, w, h) {
   const L = new Float32Array(w * h), Z = new Float32Array(w * h), D = depth.data, a = depth.w, b = depth.h; if (!D || D.length < a * b) throw new Error("The depth picture can't be read.");
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, fx = Math.max(0, Math.min(a - 1, (x + 0.5) * a / w - 0.5)), fy = Math.max(0, Math.min(b - 1, (y + 0.5) * b / h - 0.5)), X = Math.floor(fx), Y = Math.floor(fy), s = fx - X, t = fy - Y, X1 = Math.min(a - 1, X + 1), Y1 = Math.min(b - 1, Y + 1); L[i] = lab[i * 3]; Z[i] = (D[Y * a + X] * (1 - s) + D[Y * a + X1] * s) * (1 - t) + (D[Y1 * a + X] * (1 - s) + D[Y1 * a + X1] * s) * t; }
-  return { Z: stretch(Z, on, 0.002, 0.998), L };
+  soften(Z, w, h, 2); return { Z: stretch(Z, on, 0.002, 0.998), L };   // without the blur, cliffs in the depth come out as saw teeth
 }
 
 /* ---------- the solid ---------- */
@@ -158,7 +164,7 @@ function relief(img, s, depth, name) {
   const on = Uint8Array.from(F, (v) => (v > 0 ? 1 : 0)); if (!on.includes(1)) throw new Error("This picture is empty.");
   if (from === "Shape" && !cutOut) { notes.push("This picture has no plain or see-through background, so the whole picture swells as one."); }
   const r = from === "Shape" ? fromShape(im, lab, on, o, F) : from === "AI" ? fromDepth(depth, lab, on, w, h) : fromLight(lab, on, w, h), { L } = r; let Z = r.Z;
-  if (o.drop > 0 && from === "AI") { for (let i = 0; i < n; i++) F[i] = Math.min(F[i], (Z[i] - o.drop) * 6); for (let i = 0; i < n; i++) Z[i] = Math.max(0, (Z[i] - o.drop) / (1 - o.drop)); }
+  if (o.drop > 0 && from === "AI") { for (let i = 0; i < n; i++) F[i] = Math.min(F[i], (Z[i] - o.drop) * 6); crumbs(F, w, h); for (let i = 0; i < n; i++) Z[i] = Math.max(0, (Z[i] - o.drop) / (1 - o.drop)); }
   if (o.invert) for (let i = 0; i < n; i++) if (on[i]) Z[i] = 1 - Z[i];
   if (o.smooth > 0) { const q = Math.max(1, Math.round(o.smooth * w / 40)); const S = guided(Z, Z, w, h, q, 0.02 * o.smooth * o.smooth), full = boxBlur(Float32Array.from(on), w, h, q); for (let i = 0; i < n; i++) Z[i] += (S[i] - Z[i]) * Math.max(0, full[i] * 2 - 1); }   // less towards the outline, where the outside would pull it down
   if (o.fine > 0 && from !== "Light") { const B = boxBlur(boxBlur(Float32Array.from(L), w, h, 2), w, h, 2); for (let i = 0; i < n; i++) if (on[i]) Z[i] += Math.max(-0.2, Math.min(0.2, L[i] - B[i])) * o.fine * 0.12 * (o.invert ? -1 : 1); }
