@@ -17,6 +17,7 @@ import { createChars, movesCard, MOVES_HELP } from "./char-app.js";
 import { createText, textCard, TEXT_HELP } from "./text-app.js";
 import { createFur, furCard, furBrush, FUR_HELP } from "./furpanel.js";
 import { createMood, moodCard, MOOD_HELP } from "./mood-app.js";
+import { createMusic, musicCard, isMusic, MUSIC_HELP } from "./music-app.js";
 import { createSculptLive, sculptCard, sculptDefaults, SCULPT_HELP } from "./sculptlive.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
 
@@ -59,6 +60,7 @@ const st = {
 let txt = null;   // 3D text and logos (text-app.js); null in the web build
 let chars = null;   // characters and their moves (char-app.js); null in the web build
 let phys = null;  // physics on the timeline (physics-app.js); null in the web build
+let music = null;   // the film's track (music-app.js); null in the web build
 let mood = null;  // moods and light effects (mood-app.js)
 let mot = null;   // the motion timeline (motion-app.js); null in the web build
 const hasSel = () => st.sel !== NONE && st.scene.objs.includes(st.sel);
@@ -138,6 +140,7 @@ function pickColor(hex) {
 // ---- viewport
 const canvas = document.getElementById("vp");
 const vp = new Viewport(canvas, {
+  time: () => (mot ? mot.time : 0),
   onGizmoDrag(on, o) { if (on) { gz = o; if (o) { o._s0 = o.s; o._h0 = o.h; o._py0 = gizmoY; o._low = st.view.stick && o.type !== "light" && Math.abs(CT.rest(st.scene, Object.assign({}, o)).y - o.y) < 0.02; } } else { gz = null; commit(); changed("val"); } },
   onGizmoChange(o, n, mode) {
     if (!o) return;
@@ -343,6 +346,7 @@ vpwrap.addEventListener("drop", async (e) => {
   }
   for (const f of Array.from(e.dataTransfer.files || [])) {   // model files or images dropped from Finder / Explorer
     const ext = f.name.split(".").pop().toLowerCase(), buf = await f.arrayBuffer();
+    if (music && isMusic(f.name)) { await music.add(f.name, new Uint8Array(buf)); showTab("Music"); } else
     if (ext === "svg" && txt) { txt.addLogo(f.name, new TextDecoder().decode(buf)); showTab("Text"); } else
     if (["obj", "stl", "glb", "gltf"].concat(chars ? "vrm" : []).includes(ext)) importModelData(f.name, buf, at);
     else if (isStudio(f.name)) await importStudioFile(f.name, buf, f.path ? req("path").dirname(f.path) : null, at);
@@ -565,12 +569,12 @@ async function renderFilm(file) {
   clear(row); row.appendChild(left); row.appendChild(btn("Cancel", () => { cancelReq = true; }, "Stop and throw this film away", "btn cinecancel")); left.textContent = "Starting..."; img.removeAttribute("src"); box.hidden = false;
   rendering = true; cancelReq = false; refs.go.textContent = "Cancel render"; refs.meter.run(); setStatus("Rendering the film..."); refs.led.set("busy"); vp.paused = true; let shown = 0;
   try {
-    const r = await (await import(VIDEO)).renderVideo({ scene: st.scene, file, W: st.out.w, H: st.out.h, format: st.film.format, engine: st.out.engine, quality: st.out.quality, samples: st.out.samples || 0, blur: st.film.blur, before: (sc, t) => mot.hooks.forEach((f) => f(sc, t)) },
+    const r = await (await import(VIDEO)).renderVideo({ scene: st.scene, file, W: st.out.w, H: st.out.h, format: st.film.format, engine: st.out.engine, quality: st.out.quality, samples: st.out.samples || 0, blur: st.film.blur, audio: music ? await music.forFilm(st.scene.motion.dur) : null, before: (sc, t) => mot.hooks.forEach((f) => f(sc, t)) },
       { stop: () => cancelReq, status: (s) => { refs.status.textContent = "Film: " + s; }, frame: (c, done, total, wait) => { left.textContent = "FRAME " + done + " OF " + total + (done < total && done > 2 ? "   ABOUT " + secs(wait) + " LEFT" : ""); refs.status.textContent = "Film: frame " + done + " of " + total; const now = performance.now(); if (now - shown > 500 || done === total) { shown = now; img.src = c.toDataURL("image/jpeg", 0.85); } } });
     if (!r) { refs.meter.idle(); box.hidden = true; setStatus("Film cancelled"); return null; }
     refs.lastFilm = r; refs.meter.done(r.ms / 1000); const name = req("path").basename(r.file); clear(row);
     row.appendChild(el("span", { class: "lbl3", text: name + "   " + r.frames + " FRAMES   " + (r.bytes / 1e6).toFixed(1) + " MB" })); row.appendChild(btn("Show in folder", () => ipcRenderer.invoke("app:reveal", r.file), "", "btn")); row.appendChild(btn("Close", () => { box.hidden = true; }, "", "btn"));
-    setStatus("Saved " + name + ": " + r.frames + " frames in " + (r.ms / 1000).toFixed(1) + " s"); return r;
+    setStatus("Saved " + name + ": " + r.frames + " frames in " + (r.ms / 1000).toFixed(1) + " s" + (music && music.track && !r.sound ? ", without sound: " + ((await music.sound().catch(() => null)) ? "this computer can't put music in an MP4" : "the music file is missing") : "")); return r;
   } catch (err) { refs.meter.idle(); box.hidden = true; setStatus("Film failed: " + (err.message || err), true); return null; }
   finally { rendering = false; vp.paused = false; vp.dirty = true; refs.go.textContent = "Render PNG"; refs.led.set("ready"); }
 }
@@ -1000,7 +1004,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  const all = [objCard, scaleCard, matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, moodCard(ui, { el, btn, live: mood, scene: () => st.scene }), waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
+  const all = [objCard, scaleCard, matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, moodCard(ui, { el, btn, live: mood, scene: () => st.scene, mot }), ...(music ? [musicCard(ui, { el, btn, live: music, lamp: mood.lamp })] : []), waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
   if (!WEB) { refs.cards = all; return; }   // arranged by workspace.js
   refs.tabs = ui.tabs(all, { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
@@ -1199,7 +1203,8 @@ if (!WEB) mot = createMotion({ st, vp, mount: document.getElementById("motion"),
   sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()), ready: () => (phys ? phys.ready() : true) });
 if (mot) { phys = createPhysics({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, busy: () => rendering, refresh: () => uis.forEach((u) => u.refreshAll()) }); st.sim = phys.sim;
   chars = createChars({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, select, importFile: (n, b) => importModelData(n, b), openFile: () => importModel() }); Object.assign(HELP, chars.help); Object.defineProperty(st, "strip", { get: () => chars.dials() }); mot.onStrip = chars.pickStrip; }
-mood = createMood({ scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), select, commit, changed, say: setStatus, ipc: ipcRenderer, vp, root: () => LIB.root(), playing: () => !!(mot && mot.playing), busy: () => rendering }); st.lamp = mood.dials;
+mood = createMood({ scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), select, commit, changed, say: setStatus, ipc: ipcRenderer, vp, root: () => LIB.root(), playing: () => !!(mot && mot.playing), busy: () => rendering, time: () => (mot ? mot.time : 0), mot, decode: decodeImage }); st.lamp = mood.dials;
+if (mot) { mot.moodNamed = mood.named; music = createMusic({ scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, ipc: ipcRenderer, mot, root: () => LIB.root(), busy: () => rendering }); st.music = music.dials; Object.assign(HELP, MUSIC_HELP); }
 buildInspector(ui); buildBar(lui);
 if (!WEB) {
   const names = (g, o) => Object.keys(o).map((n) => [n, n + g]);
@@ -1244,4 +1249,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { get space() { return space; }, get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get chars() { return chars; }, get phys() { return phys; }, mood, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { get space() { return space; }, get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get chars() { return chars; }, get phys() { return phys; }, get music() { return music; }, mood, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };

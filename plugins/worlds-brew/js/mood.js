@@ -5,6 +5,7 @@
 //   mood file (.pxmood) = { kind: "pixel-scape-mood", v: 1, name, set: { setting: value } }   settings left out are neutral
 // While a mood is on, the scene remembers what was there before (moodBase) and what the mood asks for (moodSet), so the
 // strength dial can go up and down without losing either.
+const MUSIC = require("./music.js");
 const num = (def, lo, hi, dp) => ({ def, lo, hi, dp: dp == null ? 0 : dp }), col = () => ({ def: "", col: true }), pick = (def, of) => ({ def, of });
 const SKY = {
   sky: pick("Noon", ["Noon", "Dawn", "Dusk", "Alien", "Night"]), skyZen: col(), skyHor: col(), skyAmb: col(),
@@ -16,11 +17,15 @@ const SKY = {
 const FX = {
   fxWarm: num(0, -100, 100), fxTint: num(0, -100, 100), fxContrast: num(0, -100, 100), fxSat: num(0, -100, 100), fxFade: num(0, 0, 100),
   fxShadow: col(), fxHigh: col(), fxSplit: num(0, 0, 100),
-  fxRays: num(0, 0, 100), fxGlow: num(0, 0, 100), fxHalo: num(0, 0, 100), fxLeak: num(0, 0, 100), fxVig: num(0, 0, 100), fxGrain: num(0, 0, 100), fxFringe: num(0, 0, 100)
+  fxRays: num(0, 0, 100), fxGlow: num(0, 0, 100), fxHalo: num(0, 0, 100), fxLeak: num(0, 0, 100), fxVig: num(0, 0, 100), fxGrain: num(0, 0, 100), fxFringe: num(0, 0, 100),
+  // the lens kit, and light you can see in the air
+  fxFlare: num(0, 0, 100), fxStar: num(0, 0, 100), fxWide: num(0, 0, 100), fxBokeh: num(0, 0, 100), fxBokShape: pick("Round", ["Round", "Hexagon", "Oval", "Star", "Heart"]), fxBeams: num(0, 0, 100), fxShafts: num(0, 0, 100)
 };
+// how far the picture follows the music. Not part of a mood, so changing the mood keeps them
+const PULSE = { musGlow: num(0, 0, 100), musLight: num(0, 0, 100), musCol: num(0, 0, 100), musBand: pick("Beat", MUSIC.BANDS) };
 const ALL = Object.assign({}, SKY, FX), KEYS = Object.keys(ALL), KEEP = ["sunAz", "sunAlt", "fogH"];   // KEEP: left as they are when a mood doesn't mention them
 // what scene.js adds to every scene. moodAmt = the strength dial, moodWas = the strength last worked out
-const DEFAULTS = Object.assign({ skyZen: "", skyHor: "", skyAmb: "", moodName: "", moodAmt: 100 }, Object.fromEntries(Object.entries(FX).map(([k, p]) => [k, p.def])));
+const DEFAULTS = Object.assign({ skyZen: "", skyHor: "", skyAmb: "", moodName: "", moodAmt: 100 }, Object.fromEntries(Object.entries(FX).concat(Object.entries(PULSE)).map(([k, p]) => [k, p.def])));
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), isHex = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -98,7 +103,33 @@ function fromFile(text) {
   let j; try { j = JSON.parse(text); } catch (e) { throw new Error("This is not a Pixel Scape mood file."); }
   if (!j || j.kind !== "pixel-scape-mood") throw new Error("This is not a Pixel Scape mood file."); if (j.v > 1) throw new Error("This mood was made with a newer Pixel Scape."); return clean(j);
 }
-const active = (sc) => Object.keys(FX).some((k) => !FX[k].col && k !== "fxSplit" && sc[k]) || !!(sc.fxSplit && (sc.fxShadow || sc.fxHigh));
+const DIALS = Object.keys(FX).filter((k) => FX[k].hi != null && k !== "fxSplit"), track = (sc) => sc.motion && sc.motion.music || null, pulses = (sc) => !!(track(sc) && (sc.musGlow || sc.musLight || sc.musCol));
+const active = (sc) => DIALS.some((k) => sc[k]) || !!(sc.fxSplit && (sc.fxShadow || sc.fxHigh)) || pulses(sc);
+// the scene's effects with the music at t in them (a copy; the scene is left alone). gain = how much brighter the picture is, 1 = as it was
+function heard(sc, t) {
+  if (!pulses(sc)) return sc; const v = MUSIC.level(track(sc), sc.musBand, t), g = (sc.musLight || 0) / 100, c = (sc.musCol || 0) / 100;
+  return Object.assign({}, sc, { fxGlow: clamp((sc.fxGlow || 0) + (sc.musGlow || 0) * v, 0, 100), fxSat: clamp((sc.fxSat || 0) + 70 * c * (v - 0.35), -100, 100), gain: 1 + g * (v * 0.9 - 0.3), hue: c * v * 0.06 });
+}
+
+// ---- moods along a film: cues = [{ t, fade, name, set }], in time order. From t on, the look travels to the cue's in "fade" seconds.
+// The sky's kind and the film look are the first cue's all the way: they can't be mixed, and would jump halfway through a fade
+function onSky(set, first, SKIES) {
+  const out = Object.assign({}, set, { camLook: first.camLook, sky: first.sky }); if (set.sky === first.sky) return out;
+  for (const k of ["skyZen", "skyHor", "skyAmb", "sunCol"]) out[k] = shown(set, k, SKIES); const lv = (n) => Math.max(...(SKIES[n] || SKIES.Noon).sun);
+  out.sunPow = clamp(round(set.sunPow * lv(set.sky) / lv(first.sky), 0), 0, 1000); return out;
+}
+const cueOf = (cues, t) => { let i = 0; while (i + 1 < cues.length && cues[i + 1].t <= t + 1e-4) i++; return i; };
+function cuesAt(cues, t, SKIES) {
+  const i = cueOf(cues, t), c = cues[i], to = onSky(c.set, cues[0].set, SKIES); if (!i || t >= c.t + c.fade) return to;
+  const u = clamp((t - c.t) / Math.max(1e-3, c.fade), 0, 1), from = cuesAt(cues.slice(0, i), c.t, SKIES); return between(from, to, u * u * (3 - 2 * u), SKIES);   // a fade that was cut short goes on from where it had got to
+}
+// a full set of settings for a cue: everything the mood says, the rest neutral. Without a mood: the scene as it looks now
+const GEAR = ["fxFlare", "fxStar", "fxWide", "fxBokeh", "fxBokShape", "fxBeams", "fxShafts"];   // the lens and the air: a mood that says nothing about them leaves them on along the film
+function cueSet(sc, mood, SKIES) { const set = read(mood ? apply(Object.assign({}, sc, { moodBase: null, moodSet: null }), mood, 100, SKIES) : sc); if (mood) for (const k of GEAR) if (mood.set[k] === undefined && sc[k] !== undefined) set[k] = sc[k]; return set; }
+function cleanCues(list) {
+  const out = []; for (const c of Array.isArray(list) ? list : []) { if (!c || typeof c.t !== "number" || !isFinite(c.t) || c.t < 0) continue; const m = clean(c), az = c.set && c.set.sunAz, set = {}; for (const k of KEYS) set[k] = m.set[k] !== undefined ? m.set[k] : ALL[k].def; if (typeof az === "number" && isFinite(az)) set.sunAz = clamp(az, SKY.sunAz.lo, SKY.sunAz.hi);
+    out.push({ t: c.t, fade: clamp(typeof c.fade === "number" && isFinite(c.fade) ? c.fade : 2, 0, 60), name: m.name, set }); } return out.sort((a, b) => a.t - b.t).filter((c, i, a) => !i || c.t - a[i - 1].t > 1e-3).slice(0, 200);
+}
 
 const M = (name, set) => ({ name, set });
 const MOODS = [
@@ -123,13 +154,14 @@ const MOODS = [
 ];
 
 // ---- lamps that change over time
-const LAMPS = { Steady: "Always the same.", Candle: "A small flame that wavers.", Fire: "A campfire: larger, quicker jumps.", Pulse: "Slowly breathes up and down.", "Neon buzz": "A worn neon sign that drops out now and then.", TV: "The changing glow of a screen in a dark room.", Strobe: "On and off flashes, twice a second at speed 1.", Lightning: "Dark, with sudden double flashes.", Party: "Runs through every colour." };
+const LAMPS = { Steady: "Always the same.", Candle: "A small flame that wavers.", Fire: "A campfire: larger, quicker jumps.", Pulse: "Slowly breathes up and down.", "Neon buzz": "A worn neon sign that drops out now and then.", TV: "The changing glow of a screen in a dark room.", Strobe: "On and off flashes, twice a second at speed 1.", Lightning: "Dark, with sudden double flashes.", Party: "Runs through every colour.", Music: "Follows the track in the Music tab." };
 const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const noise = (x, s) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i + s * 57) * (1 - u) + hash(i + 1 + s * 57) * u; };
 const idOf = (o) => { let h = 7; for (const c of String(o.id == null ? 1 : o.id)) h = (h * 31 + c.charCodeAt(0)) % 9973; return h; };   // lamps side by side don't waver together
-// how bright a lamp is at t seconds (1 = its own setting) and how far its colour is turned, 0..1. The same t always gives the same light
-function lampAt(o, t) {
-  const kind = o.fl; if (!kind || kind === "Steady" || !LAMPS[kind]) return { k: 1, hue: 0 };
+// how bright a lamp is at t seconds (1 = its own setting) and how far its colour is turned, 0..1. music = the scene's track, at = where the film is when t is not. The same t always gives the same light
+function lampAt(o, t, music, at) {
+  const kind = o.fl; if (kind === "Music") return { k: music ? 1 + (0.04 + 1.4 * MUSIC.level(music, o.flBand, at == null ? t : at) - 1) * clamp((o.flAmt == null ? 100 : o.flAmt) / 100, 0, 1) : 1, hue: 0 };
+  if (!kind || kind === "Steady" || !LAMPS[kind]) return { k: 1, hue: 0 };
   const s = idOf(o), x = t * (o.flSpd == null ? 1 : o.flSpd), amt = clamp((o.flAmt == null ? 100 : o.flAmt) / 100, 0, 1); let k = 1, hue = 0;
   if (kind === "Candle") k = 0.72 + 0.4 * noise(x * 5, s) + 0.16 * noise(x * 13, s + 3) - (noise(x * 1.1, s + 7) > 0.82 ? 0.25 : 0);
   else if (kind === "Fire") k = 0.45 + 0.7 * noise(x * 7, s) + 0.45 * noise(x * 17, s + 3);
@@ -149,7 +181,7 @@ function turnHue(c, h) {
 }
 const flickers = (sc) => sc.objs.some((o) => o.type === "light" && o.fl && o.fl !== "Steady");
 // the scene with its lamps as they are at t, for the ray tracer (a copy; the scene is left alone)
-const lampsAt = (sc, t) => (flickers(sc) ? Object.assign({}, sc, { objs: sc.objs.map((o) => { if (o.type !== "light" || !o.fl || o.fl === "Steady") return o; const q = lampAt(o, t); return Object.assign({}, o, { pow: (o.pow == null ? 100 : o.pow) * q.k, col: turnHue(o.col, q.hue) }); }) }) : sc);
+const lampsAt = (sc, t) => (flickers(sc) ? Object.assign({}, sc, { objs: sc.objs.map((o) => { if (o.type !== "light" || !o.fl || o.fl === "Steady") return o; const q = lampAt(o, t, track(sc)); return Object.assign({}, o, { pow: (o.pow == null ? 100 : o.pow) * q.k, col: turnHue(o.col, q.hue) }); }) }) : sc);
 
 // ---- light shapers: a flat cut-out held between the sun and the view centre, so its shadow falls across the subject.
 // Ordinary models: move, turn, export and render them like any other. Sheets in the unit square, returned as points and triangles
@@ -169,4 +201,4 @@ function shaperAt(sc) {
   return { x: round(c.tx + L[0] * d, 2), y: round(c.ty + L[1] * d, 2), z: round(c.tz + L[2] * d, 2), s: round(Math.max(0.2, s), 2), ry: round((sc.sunAz % 360 + 360) % 360, 1), rx: round(-al / D, 1) };
 }
 
-module.exports = { SKY, FX, KEYS, DEFAULTS, MOODS, LAMPS, SHAPERS, skyOf, between, apply, tune, remove, capture, clean, toFile, fromFile, active, lampAt, turnHue, flickers, lampsAt, shaper, shaperAt, rgb, hex, isHex };
+module.exports = { SKY, FX, PULSE, KEYS, track, heard, cuesAt, cueOf, cueSet, cleanCues, DEFAULTS, MOODS, LAMPS, SHAPERS, skyOf, between, apply, tune, remove, capture, clean, toFile, fromFile, active, lampAt, turnHue, flickers, lampsAt, shaper, shaperAt, rgb, hex, isHex };

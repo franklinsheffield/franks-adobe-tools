@@ -12,7 +12,7 @@ export const STEPS = [
   { id: "Build", tip: "Change the form of things: edit, sculpt, 3D text, mountains", cards: ["Model", "Sculpt", "Shape", "Text"], say: "Build: change the form of the selected object." },
   { id: "Surface", tip: "Finish, picture layers and paint", cards: ["Material", "Surfaces", "Fur", "Paint"], say: "Surface: pick a finish, add layers, paint on top." },
   { id: "Light", tip: "Sky, sun, lamps and water", cards: ["Mood", "Light", "Sky", "Water"], say: "Light: pick a mood or a sky, then the sun, lamps and water." },
-  { id: "Animate", tip: "Camera moves, object moves, characters, physics and the timeline", cards: ["Motion", "Moves", "Physics"], say: "Animate: pick a ready-made move, or set keys on the timeline." },
+  { id: "Animate", tip: "Camera moves, object moves, characters, physics and the timeline", cards: ["Motion", "Moves", "Physics", "Music"], say: "Animate: pick a ready-made move, or set keys on the timeline." },
   { id: "Render", tip: "Camera, picture size, renderer, files and Photoshop", cards: ["Camera", "Picture", "Send it out"], say: "Render: set the lens and the size, then press Render PNG." }
 ];
 const TOOL_STEP = { sculpt: "Build", edit: "Build", paint: "Surface", fur: "Surface" };
