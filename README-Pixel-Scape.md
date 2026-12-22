@@ -13,6 +13,14 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**Fur, moving surfaces and light through things (2026-12-22)**
+- **Fur tab:** real strands on any shape or model. Eight looks (Short coat, Soft fur, Teddy, Shaggy, Wool, Velour, Grass, Quills), then Length, Density, Thickness, Curl, Clumping and Lie flat. **Brush the fur** combs, lengthens, shortens and shaves in the view. Sway moves it like a light wind. The strands take the colour of the surface under them, paint included.
+- **Surfaces tab, Moving:** any layer can Flow, Churn, Ripple or Pulse. A looping film ends exactly where it starts. Ready-made: Lava, Rippling water, Silk, Energy, Data stream, Neon pulse. Paint layers can only pulse.
+- **Material tab, Light through it:** Light in, Depth and Inside colour, with the finishes Wax, Skin, Jade, Leaf, Milk and Gummy.
+- **Limits:** the Ray traced engine draws moving surfaces, but no fur and no light through solids. Fur is hidden while physics moves the object as cloth or pieces. An animated character with fur grows it again on every frame, which is slow. In Cinema the glow is worked out once per frame from the lamps and the sun, not from bounced light.
+- **Code:** `fur.js`, `surfacemotion.js` in `plugins/worlds-brew/js`; `renderer/furview.js`, `furpanel.js`, `translucent.js`. `translucent(mat, look)` works on any MeshPhysicalMaterial.
+- **Tests:** `TEST_ONLY="Fur:"`, `"Moving"` or `"Translucent" node tests/run.js`; `ONLY="app: fur" node tests/app-tests.js` in the app folder.
+
 **0.18.0 (2026-12-22): modelling, painting, sculpting, 3D text, characters, physics, studio files**
 
 - **Model tab** (key M): edit any shape or import by its points, edges and faces (extrude, inset, bevel, loop cut, split, crease), and stack live modifiers (mirror, array, smooth, round edges, cut / join). The second shape of a cut can be hidden in renders.

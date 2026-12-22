@@ -27,7 +27,7 @@ const wait = () => new Promise((r) => setTimeout(r, 0));
 // distance + object id per pixel. f = the raw picture (bottom row first): r = distance, g = id + 10 (0 = sky)
 export function passBuffers(r, world, data, camera, W, H) {
   const objs = data.objs.filter((o) => o.type !== "light"), swaps = [];
-  for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side); swaps.push([n, n.material]); n.material = m; }
+  for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side); swaps.push([n, n.material]); n.material = m; const f = n.userData.fur; if (f) { swaps.push([f, f.material]); f.material = idMat(objs.indexOf(o), THREE.DoubleSide); } }
   const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false;
   const fog = world.scene.fog; world.scene.fog = null;
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: true });

@@ -20,7 +20,7 @@ export function createMotion(h) {
   let later = null; const refreshSoon = () => { if (!later) later = setTimeout(() => { later = null; h.refresh(); }, 120); };
   function seek(v, exact) { h.leave && h.leave(); const M = m() || MO.blank(); t = exact ? Math.max(0, Math.min(M.dur, v)) : MO.snapT(M, v); free = !MO.track(m(), "cam", "yaw"); place(); draw(); refreshSoon(); }
   function play() {
-    if (playing || h.busy()) return; h.leave && h.leave(); if (!m() || !MO.moves(sc())) { h.say("Nothing moves yet. Pick a camera move in the Motion tab, or press REC, move the playhead and move something.", true); return; }
+    if (playing || h.busy()) return; h.leave && h.leave(); if (MO.alive(sc())) MO.ensure(sc()); if (!m() || !MO.moves(sc())) { h.say("Nothing moves yet. Pick a camera move in the Motion tab, or press REC, move the playhead and move something.", true); return; }
     const go = h.ready ? h.ready() : true; if (go !== true) { go.then((ok) => { if (ok) play(); }); return; }   // physics works itself out first
     if (t >= m().dur - 1e-3) t = 0; playing = true; free = !MO.track(m(), "cam", "yaw"); let from = performance.now() - t * 1000; label();
     const step = (now) => {
@@ -48,7 +48,7 @@ export function createMotion(h) {
   function viewed() { if (playing) stop(); free = true; if (!rec) return; clearTimeout(viewT); viewT = setTimeout(() => { if (rec) act(() => camKeys(), "Camera key at " + clock(t) + " s"); free = false; }, 250); }
   function camKeys() { const M = MO.ensure(sc()); if (!MO.track(M, "cam", "yaw") && t > 1e-3 && rec) { const was = h.before(); if (was) { const now = Object.assign({}, sc().cam); Object.assign(sc().cam, was.cam); MO.keyCamera(sc(), 0); Object.assign(sc().cam, now); } } MO.keyCamera(sc(), t); free = false; }
 
-  const LOOK = ["hue", "refl", "pcol", "pmet", "prough", "pglass", "pcoat", "pglow"], LIGHT = ["pow", "col", "range", "ry", "tilt", "cone"];
+  const LOOK = ["hue", "refl", "pcol", "pmet", "prough", "pglass", "pcoat", "pglow", "ptrans", "furLen", "furCurl", "furLie", "furSway"], LIGHT = ["pow", "col", "range", "ry", "tilt", "cone"];
   const SETS = { position: ["x", "y", "z"], turn: ["rx", "ry", "rz"], size: ["s", "sx", "sy", "sz"], look: LOOK, light: LIGHT };
   function key(what) {
     if (what === "camera") return act(camKeys, "Camera key at " + clock(t) + " s");
