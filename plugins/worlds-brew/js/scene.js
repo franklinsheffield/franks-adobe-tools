@@ -39,6 +39,30 @@ const SKIES = {
   Alien: { zen: [0.02, 0.1, 0.13], hor: [0.22, 0.92, 0.72], sun: [0.95, 0.55, 1.1], amb: [0.18, 0.36, 0.38] },
   Night: { zen: [0.01, 0.012, 0.04], hor: [0.07, 0.09, 0.2], sun: [0.45, 0.5, 0.68], amb: [0.07, 0.08, 0.14] },
 };
+// The sky for the sun's height. High up it is the plain SKIES entry; towards the horizon a day sky turns gold, then red, and
+// below it every sky falls through twilight into night. Night itself never changes: its "sun" is the moon.
+// Each stop is [sun height in degrees, colours]; between two stops the colours blend smoothly.
+const LOW_SUN = [
+  [8, { zen: [0.16, 0.3, 0.62], hor: [1.0, 0.78, 0.52], sun: [1.15, 0.82, 0.52], amb: [0.36, 0.36, 0.42] }],
+  [2, { zen: [0.12, 0.16, 0.42], hor: [1.0, 0.52, 0.28], sun: [1.1, 0.5, 0.24], amb: [0.3, 0.24, 0.32] }],
+];
+const TWILIGHT = { zen: [0.05, 0.06, 0.2], hor: [0.62, 0.3, 0.3], sun: [0.25, 0.1, 0.06], amb: [0.16, 0.13, 0.22] };
+const SKY_PARTS = ["zen", "hor", "sun", "amb"];
+function skyStops(name) {
+  const own = SKIES[name] || SKIES.Noon, dark = Object.assign({}, SKIES.Night, { sun: [0, 0, 0] });
+  if (name === "Alien") { const dim = (k) => Object.fromEntries(SKY_PARTS.map((p) => [p, own[p].map((v) => v * k)])); return [[3, own], [-4, dim(0.35)], [-12, Object.assign(dim(0.08), { sun: [0, 0, 0] })]]; }
+  if (name === "Dawn" || name === "Dusk") return [[3, own], [-4, TWILIGHT], [-12, dark]];
+  return [[20, own], ...LOW_SUN, [-4, TWILIGHT], [-12, dark]];
+}
+function skyAt(scene) {
+  const own = SKIES[scene.sky] || SKIES.Noon, alt = scene.sunAlt == null ? 90 : +scene.sunAlt, copy = (s) => Object.fromEntries(SKY_PARTS.map((p) => [p, s[p].slice()]));
+  if (own === SKIES.Night) return copy(own);
+  const st = skyStops(scene.sky), i = st.findIndex((q) => alt >= q[0]);
+  if (i === 0 || Number.isNaN(alt)) return copy(own);
+  if (i < 0) return copy(st[st.length - 1][1]);
+  const [hi, a] = st[i - 1], [lo, b] = st[i], u = (hi - alt) / (hi - lo), k = u * u * (3 - 2 * u);
+  return Object.fromEntries(SKY_PARTS.map((p) => [p, a[p].map((v, j) => v + (b[p][j] - v) * k)]));
+}
 const HM_N = 96, hmCache = new Map();
 // smooth edge mask (1 inside, 0 at the footprint's rim) shared by the generator and the sculpt brush
 function edgeMask(p) { const N = HM_N, u = (p % N) / (N - 1) * 2 - 1, v = Math.floor(p / N) / (N - 1) * 2 - 1, rr = clamp((Math.hypot(u, v) - 0.5) / 0.45, 0, 1); return 1 - rr * rr * (3 - 2 * rr); }
@@ -226,4 +250,4 @@ function fromJSON(text) {
   return withDefaults(s);
 }
 
-module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };
+module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, skyAt, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };
