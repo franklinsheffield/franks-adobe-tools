@@ -53,5 +53,44 @@ test("button rows use the equal-width row style", () => {
   assert(/\.side \{[^}]*overflow-y: scroll/.test(css), "side panel must scroll vertically");
 });
 
+// ---------- 2.1: project files and My looks ----------
+const Project = require("../src/project.js");
+const layers = () => {
+  const pic = new Float32Array(6).map((_, i) => i / 5), ids = Object.keys(M.EFFECTS);
+  return [
+    { fx: ids[0], in: 10, out: 40, params: { ...M.EFFECTS[ids[0]].defaults }, seed: 3, keys: [[10, 0], [20, 1], [40, 0.25]] },
+    { fx: ids[1], in: 50, out: 100, params: { ...M.EFFECTS[ids[1]].defaults }, seed: 4, mask: { kind: Object.keys(M.MASKS).find((k) => k !== "none"), invert: true, soft: 0.5, picture: { w: 3, h: 2, data: pic }, pictureName: "map.png" } }
+  ];
+};
+const saved = (o) => Project.saveProject({ file: "/clips/a.mp4", swapFile: null, look: M.LOOKS[0].id, len: 100, seed: 7, layers: layers(), exports: { fps: 24 }, ...o }, "/work/p.moshlab");
+test("project: layers, keys, masks, map picture and settings survive save and open", () => {
+  const p = Project.loadProject(saved()), back = Project.readLayers(p.layers, 100, (v) => v), want = layers();
+  assert.deepStrictEqual([p.look, p.len, p.seed, p.exports, p.second], [M.LOOKS[0].id, 100, 7, { fps: 24 }, null]);
+  back.forEach((l, i) => { for (const k of ["fx", "in", "out", "params", "seed", "keys"]) assert.deepStrictEqual(l[k], want[i][k], k); });
+  const m = back[1].mask; assert.strictEqual(m.invert, true); assert.strictEqual(m.pictureName, "map.png");
+  m.picture.data.forEach((v, i) => assert(Math.abs(v - i / 5) < 0.003));
+});
+test("project: damaged, foreign and newer files are refused with a clear message", () => {
+  assert.throws(() => Project.loadProject("{half"), /damaged/); assert.throws(() => Project.loadProject("[]"), /not a Mosh Lab project/);
+  assert.throws(() => Project.loadProject(JSON.stringify({ ...JSON.parse(saved()), version: 99 })), /newer/);
+});
+test("project: unusable layers are dropped and times stay inside the clip", () => {
+  const bad = [null, 4, { fx: "nope", in: 0, out: 9 }, { fx: "constructor", in: 0, out: 9 }, { fx: layers()[0].fx, in: "1", out: 9 }];
+  assert.deepStrictEqual(Project.readLayers(bad, 100, (v) => v), []);
+  for (const l of Project.readLayers(layers(), 30, (v) => v)) { assert(l.in >= 0 && l.in < l.out && l.out <= 30, l.in + "-" + l.out); for (const [f] of l.keys || []) assert(f <= 30); }
+});
+test("project: the clip is found after moving the folder, and reported when it is gone", () => {
+  const c = JSON.parse(saved({ file: "/work/clips/a.mp4" })).clip, at = (...f) => (x) => f.includes(x);
+  assert.strictEqual(Project.findClip(c, "/new/p.moshlab", at("/new/clips/a.mp4", "/work/clips/a.mp4")), path.resolve("/new/clips/a.mp4"));
+  assert.strictEqual(Project.findClip(c, "/new/p.moshlab", at("/work/clips/a.mp4")), "/work/clips/a.mp4");
+  assert.strictEqual(Project.findClip(c, "/new/p.moshlab", at(path.join("/new", "a.mp4"))), path.join("/new", "a.mp4"));
+  assert.strictEqual(Project.findClip(c, "/new/p.moshlab", () => false), null);
+});
+test("looks: a saved look stretches to a clip of another length", () => {
+  const e = JSON.parse(JSON.stringify(Project.saveLook("mine", { seed: 7, layers: layers() }, 100))); assert(Project.isLook(e));
+  const l = Project.loadLook(e, 200); assert.strictEqual(l.seed, 7);
+  assert.deepStrictEqual(l.layers.map((x) => [x.in, x.out]), [[20, 80], [100, 200]]); assert.deepStrictEqual(l.layers[0].keys, [[20, 0], [40, 1], [80, 0.25]]);
+});
+
 console.log("\n" + pass + " passed, " + fails.length + " failed");
 if (fails.length) process.exit(1);

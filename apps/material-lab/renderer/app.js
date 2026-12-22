@@ -9,10 +9,13 @@ const Targets = require(path.join(SRC, "targets.js"));
 const PNG = require(path.join(SRC, "png.js"));
 const Sphere = require(path.join(SRC, "sphere.js"));
 
+const StateUI = require(path.join(SRC, "state", "state-ui.js"));
+
 const $ = (id) => document.getElementById(id);
 const PREVIEW = 512, FULL_MAX = 8192, OUT_DIR = "Material Lab";
 const VIEWS = [["maps", "Maps"], ["albedo", "Albedo"], ["normal", "Normal"], ["height", "Height"], ["rough", "Rough"], ["metal", "Metal"], ["ao", "AO"], ["curv", "Curve"], ["tile", "Tile 3x3"], ["sphere", "Sphere"], ["flat", "Lit tile"]];
 const st = { img: null, look: 0, P: M.lookSettings(0), view: "maps", maps: null, light: { x: -0.5, y: -0.6 }, target: "blender", size: 1024, holding: false };
+let hist = null;   // undo history, made at the end of this file
 
 function status(msg, kind) { $("status").textContent = msg; $("led").className = "led" + (kind ? " " + kind : ""); }
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -34,7 +37,7 @@ function setImage(full, name, file) { st.img = { full, name, file }; $("drop").c
 
 // ---------- render loop (never overlaps; re-runs once if something changed mid-render) ----------
 let running = false, dirty = false, idle = [];
-function schedule() { dirty = true; if (!running) loop(); }
+function schedule() { if (hist) hist.touch(); dirty = true; if (!running) loop(); }
 async function loop() {
   running = true;
   while (dirty) {
@@ -92,10 +95,12 @@ function buildLooks() {
   sel.onchange = () => selectLook(+sel.value);
 }
 function selectLook(i) { st.look = i; st.P = M.lookSettings(i); $("look").value = i; buildCards(); schedule(); }
+const shut = new Set();
 function buildCards() {
   const box = $("cards"); box.innerHTML = "";
   for (const card of CARDS) {
-    const el = document.createElement("details"); el.className = "card"; el.open = true;
+    const el = document.createElement("details"); el.className = "card"; el.open = !shut.has(card.id);   // cards stay as you left them, also after an undo
+    el.ontoggle = () => { shut[el.open ? "delete" : "add"](card.id); };
     const sum = document.createElement("summary"); sum.textContent = card.title; el.appendChild(sum);
     if (card.note) { const p = document.createElement("div"); p.className = "note"; p.textContent = card.note; el.appendChild(p); }
     for (const it of card.items) {
@@ -147,7 +152,7 @@ async function writeSet(full, name, target, dir) {
     const file = path.join(dir, Targets.fileName(target, name, suffix));
     await ipcRenderer.invoke("fs:write", file, PNG.encode(fn(m, n), m.w, m.h, ch, bits)); files.push(file); await tick();
   }
-  const info = { app: "Material Lab 2.0", source: path.basename(st.img ? st.img.file || "" : ""), target: T.name, size: [m.w, m.h], normal: target === "unreal" ? "DirectX" : "OpenGL", settings: P };
+  const info = { app: "Material Lab 2.1", source: path.basename(st.img ? st.img.file || "" : ""), target: T.name, size: [m.w, m.h], normal: target === "unreal" ? "DirectX" : "OpenGL", settings: P };
   await ipcRenderer.invoke("fs:write", path.join(dir, Targets.TARGETS[target].plain ? "material.json" : Targets.slug(name) + "_material.json"), JSON.stringify(info, null, 2));
   return files;
 }
@@ -213,6 +218,43 @@ function markAlbedo(m) {
   for (let i = 0; i < n; i++) { m.albedo[i * 3] = px[i * 4] / 255; m.albedo[i * 3 + 1] = px[i * 4 + 1] / 255; m.albedo[i * 3 + 2] = px[i * 4 + 2] / 255; }
 }
 
+// ---------- undo / redo + My looks (2.1) ----------
+hist = StateUI.mountHistory({
+  parent: $("shared"), status: (m) => status(m, "ok"),
+  get: () => ({ look: st.look, P: st.P }),
+  set(s) { st.look = s.look; st.P = s.P; $("look").value = s.look; buildCards(); schedule(); }
+});
+// a saved or imported look -> settings: anything missing or out of range falls back to the default
+function readLook(p) {
+  const P = M.defaults();
+  for (const c of CARDS) for (const it of c.items) {
+    const v = p && p[c.id] && p[c.id][it.k];
+    if (it.kind === "num" ? typeof v === "number" && v >= it.min && v <= it.max : it.kind === "bool" ? typeof v === "boolean" : it.options.includes(v)) P[c.id][it.k] = v;
+  }
+  return P;
+}
+const LOOK_FILE = [{ name: "Looks", extensions: ["json"] }];
+const ready = ipcRenderer.invoke("app:userData").then((dir) => StateUI.mountLooks({
+  parent: $("shared"), file: path.join(dir, "my-looks.json"), status,
+  current: (name) => ({ name, tool: "material", p: JSON.parse(JSON.stringify(st.P)) }),
+  apply(e) { st.P = Object.assign(readLook(e.p), { look: e.name }); st.look = Math.max(0, M.LOOKS.findIndex(([n]) => n === e.p.look)); $("look").value = st.look; buildCards(); schedule(); },
+  async doExport(list) { const f = await ipcRenderer.invoke("dlg:save", { title: "Export looks", name: "material-lab-looks.json", filters: LOOK_FILE }); if (!f) return ""; await ipcRenderer.invoke("fs:write", f, JSON.stringify(list, null, 1)); return "Saved " + list.length + " look(s) to " + path.basename(f); },
+  async doImport() { const f = await ipcRenderer.invoke("dlg:open", { title: "Import looks", filters: LOOK_FILE }); return f ? { looks: StateUI.Looks.parse(new TextDecoder().decode(await ipcRenderer.invoke("fs:read", f[0]))).filter((e) => e.p && (!e.tool || e.tool === "material") && CARDS.some((c) => e.p[c.id])) } : null; }
+}));
+// 2.1 check in the real app (ML_STATE=1): undo / redo and My looks
+async function stateSelftest() {
+  const ok = (c, m) => { if (!c) throw new Error("state check: " + m); }, sig = () => JSON.stringify(st.P);
+  const key = (k, shift) => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: k, ctrlKey: true, shiftKey: !!shift, cancelable: true }));
+  hist.reset(); const a = sig(), r = $("cards").querySelector("input[type=range]");
+  for (const v of [10, 30, 77]) { r.value = v; r.dispatchEvent(new Event("input")); } hist.commit(); const b = sig(); ok(a !== b && hist.steps === 2, "a drag is one step");
+  $("look").value = 1; $("look").onchange(); hist.commit(); ok(sig() !== b, "look changed");
+  key("z"); ok(sig() === b && $("cards").querySelector("input[type=range]").value === "77", "undo look"); key("z"); ok(sig() === a, "undo dial"); key("y"); ok(sig() === b, "redo");
+  await ready; $("myName").value = "Check look"; $("mySave").click(); $("look").value = 2; $("look").onchange();
+  $("myLook").value = [...$("myLook").options].find((x) => x.textContent === "Check look").value; await $("myLook").onchange();
+  ok(JSON.stringify({ ...st.P, look: "" }) === JSON.stringify({ ...JSON.parse(b), look: "" }), "saved look comes back"); await whenIdle(); $("myLooks").open = true;
+  return "undo and looks ok ";
+}
+
 // headless self-test (see main.js)
 window.__ml = {
   async selftest(o) {
@@ -220,11 +262,12 @@ window.__ml = {
     if (o.look) { const i = M.LOOKS.findIndex(([n]) => n.toLowerCase() === o.look.toLowerCase()); if (i >= 0) selectLook(i); }
     if (o.set) { for (const k of Object.keys(o.set)) Object.assign(st.P[k], o.set[k]); buildCards(); schedule(); }
     await whenIdle();
+    const checked = o.state ? await stateSelftest() : "";
     if (o.target) { st.target = o.target; $("target").value = o.target; }
     if (o.exportDir) await exportTo(o.exportDir);
     if (o.docs) await sendPixelScape(o.docs);
     if (o.batchDir) await batch(o.batchDir);
     setView(o.view || "maps"); await tick();
-    return (LIC.state().status + " ") + (st.img ? "ok " + st.maps.w + "x" + st.maps.h + " " + st.P.look : "ok (no image)");
+    return checked + (LIC.state().status + " ") + (st.img ? "ok " + st.maps.w + "x" + st.maps.h + " " + st.P.look : "ok (no image)");
   }
 };

@@ -16,6 +16,9 @@
 export const MAX_SEATS = 8;
 const SNAP_MAX = 120 * 1024, MSG_MAX = 64 * 1024, API = "https://discord.com/api/v10";
 import { hasReferee, startGame, playMove, viewFor, seatError } from "./referee.mjs";
+import { syncOpen } from "../src/live/tables.js";
+import { postAlarm, postTable } from "../src/live/bypost.js";
+import { discord } from "../src/live/core.js";
 
 /** Who is this? A Discord sign-in token -> { id, name }. Local dev (DEV_ROOMS=1): { dev: true, name }. */
 export async function identify(env, hello, f = fetch) {
@@ -131,22 +134,31 @@ export class Table {
 
 /** The Durable Object (WebSocket Hibernation API: it sleeps between messages, the sockets stay open). */
 export class Tables {
-  constructor(ctx, env) { this.ctx = ctx; this.table = new Table(ctx, env); }
-  async fetch() {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; this.table = new Table(ctx, env); }
+  dm() { const api = discord(this.env); return (id, body) => api.dm(id, body); }
+  /** "Rummy needs one more" (src/live/tables.js). Never breaks the table itself. */
+  async open(due = false) { try { await syncOpen({ storage: this.ctx.storage, env: this.env, members: this.table.members(), due }); } catch (e) { console.error("open table", String(e)); } }
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === "/bypost") { // play by post (src/live/bypost.js): only this Worker can reach this path
+      const r = await postTable(this.ctx.storage, await req.json(), { dm: this.dm() }); return new Response(JSON.stringify(r.body), { status: r.status, headers: { "content-type": "application/json" } });
+    }
+    if (!(await this.ctx.storage.get("where"))) await this.ctx.storage.put("where", { game: url.searchParams.get("game"), inst: url.searchParams.get("instance") });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server); this.table.setMeta(server, { ok: false });
     return new Response(null, { status: 101, webSocket: client });
   }
-  async webSocketMessage(ws, data) { try { await this.table.message(ws, data); } catch (e) { console.error("table message", (e && e.stack) || e); } }
-  async webSocketClose(ws, code) { await this.table.close(ws); try { ws.close(code === 1005 ? 1000 : code, "bye"); } catch (e) { /* closed */ } }
-  async webSocketError(ws) { await this.table.close(ws); }
+  async alarm() { if (!(await postAlarm(this.ctx.storage, { dm: this.dm() }))) await this.open(true); }
+  async webSocketMessage(ws, data) { const had = this.table.meta(ws).ok; try { await this.table.message(ws, data); if (!had && this.table.meta(ws).ok) await this.open(); } catch (e) { console.error("table message", (e && e.stack) || e); } }
+  async webSocketClose(ws, code) { await this.table.close(ws); await this.open(); try { ws.close(code === 1005 ? 1000 : code, "bye"); } catch (e) { /* closed */ } }
+  async webSocketError(ws) { await this.table.close(ws); await this.open(); }
 }
 
 /** The Worker's route: GET /api/tables?game=<id>&instance=<Activity instance id> (WebSocket upgrade). */
 export function tableRoute(req, env, url) {
   if ((req.headers.get("upgrade") || "").toLowerCase() !== "websocket") return new Response(JSON.stringify({ error: "WebSocket only" }), { status: 426 });
   const game = url.searchParams.get("game") || "", inst = url.searchParams.get("instance") || "";
-  if (!/^[a-z][a-z0-9-]{1,23}$/.test(game) || !/^[\w:.-]{1,100}$/.test(inst)) return new Response(JSON.stringify({ error: "missing game or call" }), { status: 400 });
+  if (!/^[a-z][a-z0-9-]{1,23}$/.test(game) || !/^[\w:.-]{1,100}$/.test(inst) || game === "bypost") return new Response(JSON.stringify({ error: "missing game or call" }), { status: 400 });
   if (!env.TABLES) return new Response(JSON.stringify({ error: "multiplayer is not set up" }), { status: 503 });
   return env.TABLES.get(env.TABLES.idFromName(game + ":" + inst)).fetch(req);
 }

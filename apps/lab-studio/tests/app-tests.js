@@ -216,6 +216,56 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     assert.ok(/type="SpriteFrames"/.test(tres) && (tres.match(/AtlasTexture/g) || []).length === 3 && /&"walk"/.test(tres) && /speed": 8.0/.test(tres));
   });
 
+  // ---------- 2.1: effect stack and My looks ----------
+  const Stack = require("../src/stack.js"), full = { w: 144, h: 96 };
+  const bytes = (r) => Buffer.from(r.rgb), differ = (a, b) => Buffer.compare(bytes(a), bytes(b)) !== 0;
+  await t("stack: one step gives exactly the picture the tool gives on its own", async () => {
+    for (const tool of T.TOOLS) {
+      const s = Stack.step(tool.id, 1), P = T.settingsFor(tool.id, 1); P.scale = 0.5; P.fullW = full.w; P.fullH = full.h; if (tool.id === "dithers-brew") P.ppi = P.ppi || 300;
+      assert.ok(!differ(await Stack.render([s], src, full), await T.render(tool.id, src, P)), tool.name);
+    }
+  });
+  await t("stack: order matters, switched-off steps are skipped, an empty stack is the picture", async () => {
+    const [x, y] = [Stack.step(T.TOOLS[0].id, 0), Stack.step(T.TOOLS[1].id, 0)];
+    const xy = await Stack.render([x, y], src, full), yx = await Stack.render([y, x], src, full), only = await Stack.render([x], src, full);
+    assert.ok(differ(xy, yx)); assert.ok(differ(xy, only));
+    y.on = false; assert.ok(!differ(await Stack.render([x, y], src, full), only));
+    x.on = false; const none = await Stack.render([x, y], src, full);
+    assert.strictEqual(none.rgb[0], src.data[0]); assert.strictEqual(none.rgb.length, src.w * src.h * 3);
+  });
+  await t("stack: strength 0 leaves the picture alone and Multiply only darkens", async () => {
+    const s = Stack.step("dithers-brew", 0); s.blend.opacity = 0;
+    const plain = await Stack.render([], src, full); assert.ok(!differ(await Stack.render([s], src, full), plain));
+    s.blend = { mode: "MULTIPLY", opacity: 100 }; const m = await Stack.render([s], src, full); assert.ok(differ(m, plain));
+    for (let i = 0; i < m.rgb.length; i++) assert.ok(m.rgb[i] <= plain.rgb[i] + 1, "brighter at " + i);
+  });
+  await t("stack: the cache gives the same picture and renders only what changed", async () => {
+    const steps = [0, 1, 2].map((i) => Stack.step(T.TOOLS[i].id, 2)), cache = []; let ran = [];
+    const go = () => { ran = []; return Stack.render(steps, src, full, { cache, onStep: (i) => ran.push(i) }); };
+    await go(); assert.deepStrictEqual(ran, [0, 1, 2]); await go(); assert.deepStrictEqual(ran, []);
+    steps[2].blend.opacity = 40; await go(); assert.deepStrictEqual(ran, [], "blending the last step needs no effect render");
+    steps[1].blend.opacity = 40; const r = await go(); assert.deepStrictEqual(ran, [2]);
+    assert.ok(!differ(r, await Stack.render(steps, src, full)), "cached and fresh pictures match");
+  });
+  await t("looks: every built-in look survives save, file and load, and renders the same", async () => {
+    for (const tool of T.TOOLS) for (const l of T.looks(tool.id)) {
+      const s = Stack.step(tool.id, l.i), e = JSON.parse(JSON.stringify(Stack.saveStep("mine", s))), back = Stack.loadStep(e);
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(Stack.saveStep("mine", back))), e, tool.name + " / " + l.name);
+    }
+    const s = Stack.step(T.TOOLS[3].id, 4); s.blend = { mode: "SCREEN", opacity: 60 };
+    assert.ok(!differ(await Stack.render([Stack.loadStep(JSON.parse(JSON.stringify(Stack.saveStep("n", s))))], src, full), await Stack.render([s], src, full)));
+  });
+  await t("looks: Photoshop panel looks have no tool name; the settings say which tool they are for", () => {
+    for (const tool of T.TOOLS) for (const l of T.looks(tool.id)) assert.strictEqual(Stack.toolOf({ name: l.name, p: T.settingsFor(tool.id, l.i) }), tool.id, tool.name + " / " + l.name);
+    assert.strictEqual(Stack.toolOf({ name: "x", p: { nothing: 1 } }), null);
+  });
+  await t("looks: a stack keeps order, off steps and blending; unknown tools and extra steps are left out", () => {
+    const steps = [Stack.step(T.TOOLS[0].id, 1), Stack.step(T.TOOLS[2].id, 3)]; steps[1].on = false; steps[1].blend.mode = "SCREEN";
+    const e = JSON.parse(JSON.stringify(Stack.saveStack("s", steps))); e.steps.push({ tool: "nope", p: {} }, null);
+    const back = Stack.loadStack(e); assert.deepStrictEqual(back.map((s) => [s.tool, s.on, s.blend.mode]), steps.map((s) => [s.tool, s.on, s.blend.mode]));
+    e.steps = Array(20).fill(e.steps[0]); assert.strictEqual(Stack.loadStack(e).length, Stack.MAX);
+  });
+
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");
   process.exit(failed ? 1 : 0);
 })();
