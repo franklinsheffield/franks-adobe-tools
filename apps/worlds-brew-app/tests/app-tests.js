@@ -874,6 +874,17 @@ async function uiTests() {
     });
     assert.deepStrictEqual(r, [[218, true], null, [218, true]]);
   });
+  await t("app: deep clouds change the picture, drift with the film, and stay off in scenes saved before them", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, u = () => w.vp.world.skyMat.uniforms, was = Object.assign({}, w.st.out), out = {}, cam = { yaw: 200, pitch: -14, dist: 10, fov: 65, tx: 0, ty: 3, tz: 0 };
+      const load = (e) => w.loadScene(S.withDefaults(Object.assign({ sky: "Noon", ground: true, clouds: 50, sunAz: 200, sunAlt: 40, objs: [], cam }, e)));
+      Object.assign(w.st.out, { engine: "gpu", quality: "draft", w: 160, h: 90 });
+      load({}); w.vp.draw(); out.old = u().steps.value; await w.renderNow(); const flat = Array.from(w.refs.lastPng).join();
+      load({ cloud3d: 1, cloudGo: 50, wind: 0 }); w.vp.draw(); out.on = [u().steps.value]; for (let i = 0; i < 100 && u().steps.value === 8; i++) await new Promise((q) => setTimeout(q, 100)); out.on.push(u().steps.value); await w.renderNow(); out.differs = Array.from(w.refs.lastPng).join() !== flat;
+      const wd = w.vp.world; wd.waveT = 2; wd.syncEnv(w.st.scene, null); const a = u().drift.value.x; wd.waveT = 4; wd.syncEnv(w.st.scene, null); out.speed = !!document.querySelector('#insp [data-help="scene.cloudGo"]'); out.drift = [a !== 0, Math.abs(u().drift.value.x - a * 2) < 1e-9]; Object.assign(w.st.out, was); return out;
+    });
+    assert.deepStrictEqual(r, { old: 0, on: [8, 24], differs: true, speed: true, drift: [true, true] });
+  });
   await t("app 0.18: an object set to Breaks falls when it is off the ground and stays fixed when it stands on it", async () => {
     const r = await W(async () => {
       const w = window.__wb, S = w.S;

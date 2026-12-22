@@ -41,7 +41,7 @@ const GB = req("../geo/build.js"), GB2 = req("../geo/buildings.js");
 
 const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photoshop bridge there
 const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.18.0";
-const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, water: false, ground: true, waterLvl: 0,
+const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, cloud3d: 1, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
 // ---- state
@@ -910,6 +910,7 @@ function buildInspector(ui) {
   const skyCard = card("Sky", [
     row("", segGroup("scene.sky", Object.keys(S.SKIES).map((k) => ({ v: k, l: k })))),
     el("div", { class: "row wrap" }, [sliderRow("Haze", "scene.haze", 0, 100, 1, "%"), sliderRow("Clouds", "scene.clouds", 0, 100, 1, "%")]),
+    ...(WEB ? [] : [checkRow("Deep clouds", "scene.cloud3d"), only(sliderRow("Cloud speed", "scene.cloudGo", 0, 100, 1, "%"), () => !!st.scene.cloud3d)]),
     el("div", { class: "row wrap" }, [sliderRow("Fog", "scene.fog", 0, 100, 1, "%"), sliderRow("Fog height", "scene.fogH", 0.2, 6, 0.1, "")]),
     checkRow("Ground plane", "scene.ground")
   ]);
