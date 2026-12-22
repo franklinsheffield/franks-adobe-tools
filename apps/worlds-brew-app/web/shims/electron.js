@@ -40,19 +40,9 @@ function ask(o) {
 }
 // ---- Terrain Lab (main.js geo:* handlers, same steps)
 let GEO = null, geoJob = 0;
-const geo = () => GEO || (GEO = { P: require("../../geo/proj.js"), NET: require("../../geo/net.js"), DEM: require("../../geo/dem.js"), S2: require("../../geo/sentinel.js"), BL: require("../../geo/buildings.js") });
-async function geoFetch(o) {
-  const G = geo(), job = ++geoJob, send = (f, msg) => { if (job === geoJob) emit("geo:progress", { f, msg }); };
-  const box = o.box, dem = await G.DEM.heights(box, o.grid || 256, { progress: (f, m) => send(f * 0.3, m) });
-  let photo = null, picks = [];
-  if (o.photoPx) {
-    picks = await G.S2.findScenes(box, { months: o.months || 12, season: o.season || "Any", date: o.date || null, progress: (f, m) => send(0.3 + f * 0.4, m) });
-    if (picks.length) photo = await G.S2.photo(box, picks.slice(0, 3), o.photoPx, { progress: (f, m) => send(0.3 + f * 0.65, m) });
-  }
-  let buildings = null, bErr = null;
-  if (o.buildings) { try { buildings = await G.BL.fetch(box, { progress: (f, m) => send(0.95 + f * 0.05, m) }); } catch (err) { bErr = String(err.message || err); } }
-  send(1, "Done");
-  return { dem, photo, buildings, buildingsError: bErr, picks: picks.map((p) => ({ date: p.scene.date, name: p.scene.name, tile: p.tile.id, cloud: p.cloud, gap: p.gap, sun: p.sun })) };
+const geo = () => GEO || (GEO = { NET: require("../../geo/net.js"), DEM: require("../../geo/dem.js"), F: require("../../geo/fetch.js") });
+async function geoFetch(o) {   // Discord only lets through the hosts it knows, so the browser version keeps to the standard sources
+  const job = ++geoJob; return geo().F.fetchAll(Object.assign({}, o, { sharpHeights: false, aerial: false }), (f, msg) => { if (job === geoJob) emit("geo:progress", { f, msg }); });
 }
 async function geoSearch(q) {
   const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&q=" + encodeURIComponent(q), { headers: { "Accept-Language": "en" }, signal: AbortSignal.timeout(15000) });

@@ -1,7 +1,7 @@
 "use strict";
 // Pixel Scape (PX-10) desktop app: Electron main process.
 // One window; file dialogs and file reads / writes for the renderer go over IPC.
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, nativeImage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -71,24 +71,18 @@ ipcMain.on("app:close-ok", () => { if (win) { win.__closeOk = true; win.close();
 ipcMain.on("app:title", (e, t) => { if (win) win.setTitle(t); });
 
 // ---- Terrain Lab (0.11): real elevation + Sentinel-2 photos, downloaded here (no browser security limits, one cache)
-const GEO = { P: require("./geo/proj.js"), NET: require("./geo/net.js"), DEM: require("./geo/dem.js"), S2: require("./geo/sentinel.js"), BL: require("./geo/buildings.js") };
+const GEO = { NET: require("./geo/net.js"), DEM: require("./geo/dem.js"), F: require("./geo/fetch.js"), AIR: require("./geo/aerial.js") };
+GEO.AIR.setDecoder((buf) => {   // JPEG -> RGBA with Electron's own reader (it answers in blue, green, red order)
+  const im = nativeImage.createFromBuffer(buf), z = im.getSize(1); if (im.isEmpty()) throw new Error("the photo could not be read");
+  const d = im.toBitmap({ scaleFactor: 1 }); for (let i = 0; i < d.length; i += 4) { const b = d[i]; d[i] = d[i + 2]; d[i + 2] = b; d[i + 3] = 255; } return { w: z.width, h: z.height, d };
+});
 const geoCache = () => GEO.NET.setCache(process.env.PX_GEO_CACHE || path.join(app.getPath("userData"), "terrain-cache"));
 if (process.env.PX_GEO_OFFLINE) GEO.NET.setOffline(true);
 let geoJob = 0;
-// { box, grid, photoPx, season, months, scene? } -> { dem, photo, picks }; progress goes to "geo:progress"
-ipcMain.handle("geo:fetch", async (e, o) => {
-  geoCache(); const job = ++geoJob, send = (f, msg) => { if (job === geoJob && win) win.webContents.send("geo:progress", { f, msg }); };
-  const box = o.box, dem = await GEO.DEM.heights(box, o.grid || 256, { progress: (f, m) => send(f * 0.3, m) });
-  let photo = null, picks = [];
-  if (o.photoPx) {
-    picks = await GEO.S2.findScenes(box, { months: o.months || 12, season: o.season || "Any", date: o.date || null, progress: (f, m) => send(0.3 + f * 0.4, m) });
-    if (picks.length) photo = await GEO.S2.photo(box, picks.slice(0, 3), o.photoPx, { progress: (f, m) => send(0.3 + f * 0.65, m) });
-  }
-  // buildings (Overture Maps): a failure here never stops the terrain
-  let buildings = null, bErr = null;
-  if (o.buildings) { try { buildings = await GEO.BL.fetch(box, { progress: (f, m) => send(0.95 + f * 0.05, m) }); } catch (err) { bErr = String(err.message || err); } }
-  send(1, "Done");
-  return { dem, photo, buildings, buildingsError: bErr, picks: picks.map((p) => ({ date: p.scene.date, name: p.scene.name, tile: p.tile.id, cloud: p.cloud, gap: p.gap, sun: p.sun })) };
+// { box, grid, photoPx, season, ... } -> { dem, photo, buildings, picks } (geo/fetch.js); progress goes to "geo:progress"
+ipcMain.handle("geo:fetch", (e, o) => {
+  geoCache(); const job = ++geoJob;
+  return GEO.F.fetchAll(o, (f, msg) => { if (job === geoJob && win) win.webContents.send("geo:progress", { f, msg }); });
 });
 ipcMain.handle("geo:tile", async (e, z, x, y) => { geoCache(); return GEO.NET.get(GEO.DEM.TERRARIUM(z, x, y)); });
 // place names: OpenStreetMap Nominatim (free, light use: one search per press, with the app named)

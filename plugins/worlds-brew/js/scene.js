@@ -2,7 +2,10 @@
 // Frank's Worlds Brew: scene model. A scene is plain data (objects, sky, fog, camera) so it can be
 // saved to the Library, shared as .json and stored with the rendered layer group for re-editing.
 const { clamp, fbm } = require("./noise.js");
+const QOI = require("./qoi.js");
 const MOD = require("./models.js");
+const MO = require("./motion.js");
+const OE = require("./objedit.js");
 
 const MATS = {
   Chrome: { col: [0.78, 0.8, 0.84], refl: 0.75, spec: 1.0 },
@@ -197,24 +200,30 @@ function loadPreset(name) { const f = PRESETS[name]; if (!f) throw new Error("No
 function toJSON(scene) {
   return JSON.stringify(Object.assign({}, scene, { objs: scene.objs.map((o) => { const c = Object.assign({}, o); delete c._mk; delete c._mv; delete c._hm; delete c._hmKey; delete c._undo;
     if (o.sculpt) c.sculpt = b64u8(new Uint8Array(o.sculpt.buffer, o.sculpt.byteOffset, o.sculpt.byteLength));
-    if (o.mesh) c.mesh = MOD.meshToJSON(o.mesh);
+    if (o.mesh) c.mesh = MOD.meshToJSON(o.mesh); if (o.rig) c.rig = { glb: MOD.b64(o.rig.glb) }; if (o.edit) c.edit = OE.save(o);
     if (o.hmap) { const hm = o.hmap; c.hmap = { id: hm.id, name: hm.name, d: b64u8(new Uint8Array(hm.d.buffer, hm.d.byteOffset, hm.d.byteLength)) }; if (hm.hi) c.hmap.hi = { n: hm.hi.n, d: b64u8(new Uint8Array(hm.hi.d.buffer, hm.hi.d.byteOffset, hm.hi.d.byteLength)) }; }
     if (o.img) c.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: b64u8(o.img.d) };
-    if (o.layers) c.layers = o.layers.map((L) => Object.assign({}, L, { img: pic(L.img), mimg: pic(L.mimg) }));
+    if (o.layers) c.layers = o.layers.map(packLayer);
     return c; }) }));
 }
 const pic = (p) => (p ? { w: p.w, h: p.h, name: p.name, d: b64u8(p.d) } : null);
-const unpic = (p) => { if (!p) return null; const raw = typeof atob === "function" ? atob(p.d) : Buffer.from(p.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); return { w: p.w, h: p.h, name: p.name, d: u }; };
+// a surface layer in a file. Painted pictures are big and mostly empty, so they travel packed (qoi.js)
+const packed = (p) => (p ? { q: b64u8(QOI.encode(p.d, p.w, p.h)), name: p.name } : null);
+function packLayer(L) { const P = L.paint ? packed : pic, c = Object.assign({}, L, { img: P(L.img), mimg: pic(L.mimg) }); if (L.pbr) c.pbr = packed(L.pbr); if (L.paint) c.rev = 0; return c; }
+function unpackLayer(L) { const c = Object.assign({}, L, { img: unpic(L.img), mimg: unpic(L.mimg) }); if (L.pbr) c.pbr = unpic(L.pbr); return c; }
+const unpic = (p) => { if (!p) return null; if (p.q) { const b = typeof atob === "function" ? atob(p.q) : Buffer.from(p.q, "base64").toString("binary"), z = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) z[i] = b.charCodeAt(i); return Object.assign(QOI.decode(z), { name: p.name }); } const raw = typeof atob === "function" ? atob(p.d) : Buffer.from(p.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); return { w: p.w, h: p.h, name: p.name, d: u }; };
 function b64u8(d) { let s = ""; for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000)); return typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64"); }
 function fromJSON(text) {
-  const s = JSON.parse(text);
-  s.objs = s.objs.map((o) => { o.id = UID++; if (o.mesh) o.mesh = MOD.meshFromJSON(o.mesh);
+  const s = JSON.parse(text), ids = new Map();
+  s.objs = s.objs.map((o) => { const was = o.id; o.id = UID++; if (was != null) ids.set(was, o.id); if (o.mesh) o.mesh = MOD.meshFromJSON(o.mesh); if (o.rig) o.rig = typeof o.rig.glb === "string" ? { glb: new Uint8Array(MOD.unb64(o.rig.glb)) } : undefined; if (o.edit) o.edit = OE.load(o, o.edit);
     if (o.img) { const raw = typeof atob === "function" ? atob(o.img.d) : Buffer.from(o.img.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: u }; }
-    if (o.layers) o.layers = o.layers.map((L) => Object.assign({}, L, { img: unpic(L.img), mimg: unpic(L.mimg) }));
+    if (o.layers) o.layers = o.layers.map(unpackLayer);
     if (o.hmap && typeof o.hmap.d === "string") { const raw = typeof atob === "function" ? atob(o.hmap.d) : Buffer.from(o.hmap.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); const hi = o.hmap.hi; o.hmap = { id: o.hmap.id, name: o.hmap.name, d: new Float32Array(u.buffer) }; if (hi) { const r2 = typeof atob === "function" ? atob(hi.d) : Buffer.from(hi.d, "base64").toString("binary"), u2 = new Uint8Array(r2.length); for (let i = 0; i < r2.length; i++) u2[i] = r2.charCodeAt(i); o.hmap.hi = { n: hi.n, d: new Uint16Array(u2.buffer) }; } }
     if (typeof o.sculpt === "string") { const raw = typeof atob === "function" ? atob(o.sculpt) : Buffer.from(o.sculpt, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.sculpt = new Float32Array(u.buffer); }
     return o; });
+  OE.remap(s.objs, ids);
+  if (s.motion) s.motion = MO.remap(MO.clean(s.motion), ids);   // keyframes follow their objects to the new ids
   return withDefaults(s);
 }
 
-module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic };
+module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };

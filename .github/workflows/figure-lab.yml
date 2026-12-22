@@ -4,10 +4,10 @@ name: Figure Lab
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["apps/figure-lab/**", ".github/workflows/figure-lab.yml"]
+    paths: ["apps/figure-lab/**", "plugins/worlds-brew/js/charmotion.js", "tools/sync-motion.mjs", ".github/workflows/figure-lab.yml"]
   push:
     branches: [main]
-    paths: ["apps/figure-lab/**", ".github/workflows/figure-lab.yml"]
+    paths: ["apps/figure-lab/**", "plugins/worlds-brew/js/charmotion.js", "tools/sync-motion.mjs", ".github/workflows/figure-lab.yml"]
 jobs:
   test:
     runs-on: ubuntu-latest
