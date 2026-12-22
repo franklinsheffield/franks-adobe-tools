@@ -85,17 +85,6 @@ first use from huggingface.co/StemSplitio/htdemucs-onnx).
   Export and import looks as a JSON file.
 - Dropping a video on the window works again (Electron 32 removed `File.path`).
 
-## New in 2.1
-
-- **Projects**: Save project (Cmd/Ctrl+S, Shift for Save as) writes a `.moshlab` file with the layers, keyframes, masks and
-  export settings. The video is not copied: the project looks for it at its place relative to the project, at its old
-  place, then beside the project file. Open or drop a `.moshlab` file to carry on.
-- **Undo / Redo**: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y), or the two buttons at the top. One drag is one step, 200 steps.
-  Opening another clip starts a new history.
-- **My looks**: save the layers under a name. Times are kept as shares of the clip, so a look fits a clip of any length.
-  Export and import looks as a JSON file.
-- Dropping a video on the window works again (Electron 32 removed `File.path`).
-
 ## New in 2.0
 
 Each layer card has two new parts:

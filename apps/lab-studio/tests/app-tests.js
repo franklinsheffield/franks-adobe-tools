@@ -36,6 +36,23 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     }
   });
 
+  await t("watch folder: a save the system never reports is still found, once; old files are left alone", async () => {
+    const fs = require("fs"), path = require("path"), { watchFolder } = require("../src/folder-watch.js"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "ls-watch-")), f = (n) => path.join(dir, n), got = []; let event;
+    fs.writeFileSync(f("old.kra"), "before");
+    const w = watchFolder(dir, { settle: 60, every: 40, accept: (n) => n.endsWith(".kra"), onFile: (p) => got.push(path.basename(p)), watch: (d, cb) => { event = cb; return { close() {} }; } });
+    try {
+      event("change", "old.kra");                                   // late news of a save made before the start
+      fs.writeFileSync(f("new.kra"), "1"); fs.writeFileSync(f("notes.txt"), "x"); await wait(400);
+      assert.deepStrictEqual(got, ["new.kra"]);
+      fs.writeFileSync(f("new.kra"), "22"); event("change", "new.kra"); event("change", "new.kra"); await wait(400);
+      assert.deepStrictEqual(got, ["new.kra", "new.kra"]);
+      for (let i = 0; i < 6; i++) { fs.appendFileSync(f("old.kra"), "part"); await wait(25); } await wait(400);
+      assert.deepStrictEqual(got, ["new.kra", "new.kra", "old.kra"], "a file written in parts is one save");
+    } finally { w.close(); }
+    fs.writeFileSync(f("new.kra"), "after close"); await wait(200); assert.strictEqual(got.length, 3);
+    fs.rmSync(dir, { recursive: true });
+  });
   await t("Proof mode: synced Proof Lab engine records, signs and verifies; Verify page is bundled", () => {
     const path = require("path"), fs = require("fs"), E = path.join(__dirname, "..", "engines", "proof-lab");
     const R = require(path.join(E, "record.js")), key = R.newKey(new Uint8Array(32).fill(4));
