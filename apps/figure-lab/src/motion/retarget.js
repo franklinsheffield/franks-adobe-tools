@@ -1,6 +1,7 @@
 // Puts a canonical pose (canon.js) onto a character: any skeleton with humanoid roles, any proportions, any rest pose.
 //  - directions, not raw angles: an arm drawn raised still hangs when the move says "hang"
 //  - feet: the hips are placed so the lowest foot is exactly as high as the move says
+//  - lying and rolling: a body thicker than the reference is lifted until it rests on the floor
 //  - thick bodies and big heads: hands and elbows are pushed out of the body and head instead of sinking in
 import { v3, quat, mat4 } from "../geom.js";
 import { BONES, LEG, LEG_LENGTH, HIP_Y } from "./canon.js";
@@ -72,20 +73,31 @@ export function retarget(T, pose, { x = 0, z = 0 } = {}) {
     const low = Math.min(...T.legs.map((sd) => P[T.at[sd + "Foot"]][1] - T.joints[T.at[sd + "Foot"]].pos[1]));
     const dy = pose.low * s - low; hips = [hips[0], hips[1] + dy, hips[2]]; P = P.map((p, i) => (i === T.root || T.joints[i].parent >= 0 ? [p[0], p[1] + dy, p[2]] : p));
   }
-  if (T.body) keepArmsOut(T, W, P);
+  if (T.body) {
+    const up = T.body.floor - lowestBody(T, W, P); if (up > 0) { hips = [hips[0], hips[1] + up, hips[2]]; P = P.map((p, i) => (i === T.root || T.joints[i].parent >= 0 ? [p[0], p[1] + up, p[2]] : p)); }
+    keepArmsOut(T, W, P);
+  }
   return { W, P, hips };
+}
+
+// height of the lowest point of the body and head
+function lowestBody(T, W, P) {
+  let low = Infinity;
+  for (const { i, pts } of T.body.skin) { const back = quat.rotate(quat.mul(T.rest[i], quat.conj(W[i])), [0, 1, 0]); for (const p of pts) low = Math.min(low, P[i][1] + v3.dot(back, p)); }
+  return low;
 }
 
 function keepArmsOut(T, W, P) {
   for (const sd of ["left", "right"]) {
     const a = T.at[sd + "UpperArm"], b = T.at[sd + "LowerArm"], h = T.at[sd + "Hand"]; if (a === undefined || b === undefined || h === undefined) continue;
     const pad = T.body.arm[sd] || 0;
-    const clear = (p) => { // out of the chest, then out of the head
+    const clear = (p) => { // out of the chest, then out of the head, then up from the floor
       for (const part of ["chest", "head"]) {
         const shape = T.body[part], i = T.at[part]; if (!shape || i === undefined) continue;
         const turn = quat.mul(W[i], quat.conj(T.rest[i])), l = quat.rotate(quat.conj(turn), v3.sub(p, P[i])), o = pushOut(shape, l, pad);
         if (o !== l) p = v3.add(P[i], quat.rotate(turn, o));
       }
+      if (p[1] < T.body.floor + pad) p = [p[0], T.body.floor + pad, p[2]];
       return p;
     };
     const swingTo = (i, from, to) => { // turn bone i and everything below it so `from` points at `to`
@@ -123,5 +135,11 @@ export function measureBody(joints, pos, skinJoints, skinWeights) {
     for (let v = 0; v < n; v++) if (own[v] === a) { const p = v3.sub([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], A), t = Math.max(0, Math.min(1, v3.dot(p, d) / L2)); sum += v3.len(v3.sub(p, v3.scale(d, t))); c++; }
     arm[sd] = c ? (sum / c) * 0.8 : 0;
   }
-  return { chest: shapeOf(["hips", "spine", "chest", "upperChest"], "chest"), head: shapeOf(["head"], "head"), arm };
+  let floor = Infinity; for (let v = 0; v < n; v++) floor = Math.min(floor, pos[v * 3 + 1]);
+  // a spread of skin points on the bones a lying character rests on, measured from their joint
+  const skin = ["hips", "spine", "midChest", "chest", "head"].filter((r) => at[r] !== undefined).map((r) => {
+    const i = at[r], mine = []; for (let v = 0; v < n; v++) if (own[v] === i) mine.push(v);
+    const step = Math.max(1, Math.floor(mine.length / 150)); return { i, pts: mine.filter((_, k) => k % step === 0).map((v) => v3.sub([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], joints[i].pos)) };
+  });
+  return { floor, skin, chest: shapeOf(["hips", "spine", "chest", "upperChest"], "chest"), head: shapeOf(["head"], "head"), arm };
 }

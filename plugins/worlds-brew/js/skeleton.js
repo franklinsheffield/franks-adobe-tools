@@ -117,13 +117,13 @@ function sweep(shape, levels) {
   const loopsNow = () => { const seen = new Set(), out = []; for (const e0 of E) { if (seen.has(e0)) continue; const L = []; let e = e0; do { if (seen.has(e) || L.length > E.size) throw new Error("open loop"); seen.add(e); if (L[L.length - 1] !== e.a.node) L.push(e.a.node); e = e.b.eout; } while (e !== e0); while (L.length > 1 && L[0] === L[L.length - 1]) L.pop(); if (L.length > 2) out.push(L); } return out; };
   const close = () => { for (const p of pieces) if (p.segs.length) faces.push(p); pieces = []; };
 
-  let guard = 8 * V.size + 200;
+  let guard = 3 * V.size + 200, stuck = 0;
   for (const level of levels) {
     while (E.size) {
       let t = Infinity; for (const e of E) if (e.dieT < t) t = e.dieT; for (const v of V) if (v.hitT < t) t = v.hitT;
       if (t > level + TE) break;
       if (t === Infinity) throw new Error("the outline never closes");
-      if (!guard--) throw new Error("too many steps");
+      if (!guard-- || (stuck = t > now + TE ? 0 : stuck + 1) > 60) throw new Error("too many steps");   // or going round in circles on the spot
       now = Math.abs(t - level) <= TE ? level : Math.max(now, t); const spots = [];
       for (const e of E) if (e.dieT <= now + TE) { const p = at(e.a, now), q = at(e.b, now); spots.push([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]); }
       for (const v of V) if (v.hitT <= now + TE) spots.push(at(v, now));
@@ -279,7 +279,7 @@ function sound(s, shape) {
 // and try again; as a last resort make the bevel smaller, or leave it out.
 function solid(shape, o) {
   const none = !o.bevel || !(o.bevel.profile === "Chisel" || (o.bevel.size > 0 && PROFILES[o.bevel.profile]));
-  if (!none) for (const [n, k] of [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [0, 0.5], [1, 0.5], [0, 0.2], [1, 0.2]]) {
+  if (!none) for (const [n, k] of shape.reduce((q, L) => q + L.length, 0) > 900 ? [[0, 1], [1, 1], [2, 1], [0, 0.5], [0, 0.2]] : [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [0, 0.5], [1, 0.5], [0, 0.2], [1, 0.2]]) {   // big outlines are slow, so fewer tries
     if (k < 1 && o.bevel.profile === "Chisel") break;
     try { const s = assemble(shape, o, { n, k }); if (sound(s, shape)) { s.limited = k < 1; return s; } } catch (e) { /* next try */ }
   }

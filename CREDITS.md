@@ -168,9 +168,11 @@ Public domain; credit is not required, but we give it.
 - Pixel Scape Fantasy kit: Kenney (kenney.nl) Starter Kits, CC0.
 - Pixel Scape satellite photos: contains modified Copernicus Sentinel-2 data, processed by ESA.
 - Pixel Scape library: third-party CC0 / CC BY models are credited per model in the in-app library and are never sold.
+- Figure Lab and Pixel Scape character moves: our own, plus recorded clips from Universal Animation Library 1 and 2 by Quaternius (quaternius.com), CC0.
 
 ## Software libraries
 
-- three.js (MIT) with fflate (MIT) in its file readers, earcut (ISC), opentype.js (MIT), Clipper by Angus Johnson, JavaScript version by Timo (Boost Software License 1.0), Manifold (Apache 2.0), Rapier (Apache 2.0), Electron and Chromium (MIT / BSD and others, see the app's LICENSES.chromium.html).
+- three.js (MIT) with fflate (MIT) in its file readers, earcut (ISC), opentype.js (MIT), Clipper by Angus Johnson, JavaScript version by Timo (Boost Software License 1.0), Manifold (Apache 2.0), Rapier (Apache 2.0), ONNX Runtime Web (MIT), Electron and Chromium (MIT / BSD and others, see the app's LICENSES.chromium.html).
+- Pixel Scape's AI depth for pictures: Depth Anything V2 Small (Lihe Yang and others), code and weights Apache 2.0, ONNX version by onnx-community. Not bundled: the app downloads it when AI depth is first used. The Base, Large and Giant sizes have a non-commercial licence and are not used.
 - Pixel Scape's FBX writer is our own; its fixed file id and footer bytes are the ones Assimp's exporter uses (BSD-3-Clause). Autodesk's FBX SDK is not used.
 - astronomy-engine (MIT) in the Oracle Chamber.

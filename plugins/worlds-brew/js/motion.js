@@ -3,10 +3,12 @@
 // so they save, undo and travel with it. No Three.js and no window here: the app, the video export and the tests share it.
 //
 // THE FORMAT (version 1)
-//   scene.motion = { v: 1, fps: 30, dur: 5, loop: true, tracks: [...], look: 0, shake: 0 }
+//   scene.motion = { v: 1, fps: 30, dur: 5, loop: true, tracks: [...], look: 0, shake: 0, moods, music }
 //     fps, dur   frames per second and length in seconds
 //     look       id of the object the camera keeps aiming at (0 = none)
 //     shake      hand-held camera, 0..100
+//     moods      optional: moods along the film, [{ t, fade, name, set }] (mood.js, cuesAt). A setting with its own track goes by its track
+//     music      optional: what the music does (music.js)
 //   track = { on, p, k: [key, ...] }              keyframes, in time order
 //         | { on, p, bake: { t0, fps, v: [] } }   one value per step from t0 (physics); held before and after
 //         | { on, p: "strips", strips: [{ clip, start, length, from, speed, blend }] }   a rigged character's moves, laid end to end or
@@ -22,6 +24,8 @@
 //
 // Angles are degrees and may run past 360, so two full turns is 0 -> 720. Rotation is applied as Y, then X, then Z.
 // pose(scene, t) writes the values at time t into the live scene: what you see is always the real data.
+const { anyMoving } = require("./surfacemotion.js");
+const MOOD = require("./mood.js"), MUSIC = require("./music.js"), skies = () => require("./scene.js").SKIES;   // asked for late: scene.js needs this file first
 const D2R = Math.PI / 180;
 const num = (name, min, max) => ({ name, min, max });
 const col = (name) => ({ name, col: true });
@@ -30,10 +34,13 @@ const PROPS = {
   cam: { yaw: num("Orbit", -BIG, BIG), pitch: num("Height angle", -89, 89), dist: num("Distance", 0.05, 2000), fov: num("Lens", 2, 120), tx: num("Aim X", -BIG, BIG), ty: num("Aim Y", -BIG, BIG), tz: num("Aim Z", -BIG, BIG) },
   scene: { sunAz: num("Sun direction", -BIG, BIG), sunAlt: num("Sun height", -90, 90), sunPow: num("Sun power", 0, 1000), sunCol: col("Sun colour"), ambPow: num("Sky light", 0, 1000), haze: num("Haze", 0, 100), fog: num("Fog", 0, 100), fogH: num("Fog height", 0, 1000),
     clouds: num("Clouds", 0, 100), waterLvl: num("Water level", -BIG, BIG), waveH: num("Wave height", 0, 100), waveSize: num("Wave size", 0.05, 100), wind: num("Wind", -BIG, BIG), waterCol: col("Water colour"), clarity: num("Water clarity", 0, 100),
-    camF: num("Aperture", 0.5, 64), camMini: num("Miniature", 0.1, 1000), camFocus: num("Focus distance", 0, 2000), camEV: num("Exposure", -10, 10), camBloom: num("Bloom", 0, 100) },
+    camF: num("Aperture", 0.5, 64), camMini: num("Miniature", 0.1, 1000), camFocus: num("Focus distance", 0, 2000), camEV: num("Exposure", -10, 10), camBloom: num("Bloom", 0, 100),
+    skyZen: col("Sky top colour"), skyHor: col("Horizon colour"), fxWarm: num("Warmth", -100, 100), fxTint: num("Tint", -100, 100), fxContrast: num("Contrast", -100, 100), fxSat: num("Colour strength", -100, 100), fxFade: num("Faded blacks", 0, 100), fxSplit: num("Toning", 0, 100),
+    fxRays: num("Sun rays", 0, 100), fxGlow: num("Soft glow", 0, 100), fxHalo: num("Red halo", 0, 100), fxLeak: num("Light leak", 0, 100), fxVig: num("Dark edges", 0, 100), fxGrain: num("Film grain", 0, 100), fxFringe: num("Colour fringe", 0, 100),
+    fxFlare: num("Lens flare", 0, 100), fxStar: num("Star bursts", 0, 100), fxWide: num("Wide-screen streaks", 0, 100), fxBokeh: num("Background blur", 0, 100), fxBeams: num("Lamp beams", 0, 100), fxShafts: num("Sun shafts", 0, 100), musGlow: num("Glow to the music", 0, 100), musLight: num("Light to the music", 0, 100), musCol: num("Colour to the music", 0, 100) },
   obj: { x: num("Left / right", -BIG, BIG), y: num("Up / down", -BIG, BIG), z: num("Near / far", -BIG, BIG), rx: num("Tip", -BIG, BIG), ry: num("Spin", -BIG, BIG), rz: num("Roll", -BIG, BIG), quat: { name: "Tumble", quat: true }, strips: { name: "Moves", strips: true },
     s: num("Size", 0.001, 1000), sx: num("Width", 0.001, 1000), sy: num("Height", 0.001, 1000), sz: num("Depth", 0.001, 1000), h: num("Peak height", 0, 1000), snow: num("Snow line", 0, 100),
-    hue: num("Hue", 0, 360), refl: num("Shine", 0, 1), pcol: col("Colour"), pmet: num("Metal", 0, 1), prough: num("Roughness", 0, 1), pglass: num("Glass", 0, 1), pcoat: num("Lacquer", 0, 1), pglow: num("Glow", 0, 100),
+    hue: num("Hue", 0, 360), refl: num("Shine", 0, 1), pcol: col("Colour"), pmet: num("Metal", 0, 1), prough: num("Roughness", 0, 1), pglass: num("Glass", 0, 1), pcoat: num("Lacquer", 0, 1), pglow: num("Glow", 0, 100), ptrans: num("Light in", 0, 1), furLen: num("Fur length", 0, 200), furCurl: num("Fur curl", 0, 100), furLie: num("Fur lie", 0, 100), furSway: num("Fur sway", 0, 100),
     pow: num("Light power", 0, 10000), range: num("Light reach", 0.1, 1000), col: col("Light colour"), tilt: num("Point down", -90, 90), cone: num("Cone", 1, 170), edge: num("Soft edge", 0, 100), lw: num("Softbox width", 0.01, 1000), lh: num("Softbox height", 0.01, 1000) }
 };
 const EASES = [["auto", "Smooth"], ["linear", "Even"], ["in", "Speed up"], ["out", "Slow down"], ["inout", "Ease both"], ["hold", "Hold"], ["back", "Overshoot"], ["bounce", "Bounce"], ["elastic", "Spring"]];
@@ -49,6 +56,7 @@ const good = (pi, v) => (pi.col ? typeof v === "string" && HEX.test(v) : typeof 
 function clean(m) {
   const out = blank(); if (!m || typeof m !== "object") return out;
   out.fps = clamp(Math.round(fin(m.fps, 30)), 1, 120); out.dur = clamp(fin(m.dur, 5), 0.1, MAX_DUR); out.loop = m.loop !== false; out.shake = clamp(fin(m.shake, 0), 0, 100); out.look = fin(m.look, 0);
+  const cues = MOOD.cleanCues(m.moods), music = MUSIC.clean(m.music); if (cues.length) out.moods = cues; if (music) out.music = music;
   const seen = new Set();
   for (const tr of Array.isArray(m.tracks) ? m.tracks : []) {
     if (!tr || typeof tr !== "object") continue; const pi = info(tr.on, tr.p), id = tr.on + "|" + tr.p;
@@ -65,10 +73,11 @@ function clean(m) {
   }
   return out;
 }
-const clone = (m) => (m ? Object.assign({}, m, { tracks: m.tracks.map((tr) => Object.assign({}, tr, tr.k ? { k: tr.k.map((k) => Object.assign({}, k)) } : null, tr.strips ? { strips: tr.strips.map((q) => Object.assign({}, q)) } : null)) }) : m);   // baked values are shared: they are replaced, never edited
+const clone = (m) => (m ? Object.assign({}, m, m.moods ? { moods: m.moods.slice() } : null, { tracks: m.tracks.map((tr) => Object.assign({}, tr, tr.k ? { k: tr.k.map((k) => Object.assign({}, k)) } : null, tr.strips ? { strips: tr.strips.map((q) => Object.assign({}, q)) } : null)) }) : m);   // baked values are shared: they are replaced, never edited
 const ensure = (scene) => scene.motion || (scene.motion = blank());
 const simulated = (scene) => (scene.objs || []).some((o) => o.sim && o.sim.on !== false) || !!(scene.water && scene.sea && scene.sea.on !== false);   // physics moves things without keyframes
-const moves = (scene) => !!scene.motion && (simulated(scene) || scene.motion.tracks.some((tr) => !tr.off) || scene.motion.shake > 0 || scene.motion.look > 0);
+const alive = (scene) => (scene.objs || []).some((o) => !o.hide && (anyMoving(o) || (o.fur && o.furSway > 0)));   // moving surfaces and swaying fur
+const moves = (scene) => !!scene.motion && (simulated(scene) || alive(scene) || scene.motion.tracks.some((tr) => !tr.off) || scene.motion.shake > 0 || scene.motion.look > 0 || (scene.motion.moods || []).length > 1 || !!scene.motion.music);
 // new ids for objects (loading a file, adding a scene): map = old id -> new id. Tracks of objects that are not in it go away
 function remap(m, map) { m.tracks = m.tracks.filter((tr) => tr.on === "cam" || tr.on === "scene" || map.has(tr.on)); m.tracks.forEach((tr) => { if (map.has(tr.on)) tr.on = map.get(tr.on); }); m.look = map.get(m.look) || 0; return m; }
 
@@ -158,11 +167,32 @@ function degQuat(o) {
   return [d * b * c + a * e * f, a * e * c - d * b * f, a * b * f - d * e * c, a * b * c + d * e * f];
 }
 
+// ---- moods along the film. A cue is replaced, never edited in place, as undo keeps the list
+const hasMoods = (m) => !!(m && m.moods && m.moods.length);
+function poseMood(scene, t) {
+  const m = scene.motion, c = m.moods[MOOD.cueOf(m.moods, t)]; Object.assign(scene, MOOD.cuesAt(m.moods, t, skies()), { moodName: c.name, moodAmt: 100 }); delete scene.moodBase; delete scene.moodSet; delete scene.moodWas;   // the strength dial works on a still scene only
+}
+// puts a mood at t (null = the look the scene has now). The first one also gives the start of the film the look it had, so there is something to fade from
+function setMood(scene, t, mood, fade) {
+  const m = ensure(scene), list = (m.moods || []).slice(), cue = (at, q, name) => ({ t: at, fade: fade == null ? 2 : fade, name, set: MOOD.cueSet(scene, q, skies()) }); t = Math.max(0, Math.min(m.dur, t));
+  if (!list.length && t > 0.05) list.push(cue(0, null, scene.moodName || "Start")); const i = list.findIndex((c) => Math.abs(c.t - t) < 0.05), c = cue(i < 0 ? t : list[i].t, mood, mood ? mood.name : scene.moodName || "Look"); if (i < 0) list.push(c); else { c.fade = list[i].fade; list[i] = c; }
+  m.moods = list.sort((a, b) => a.t - b.t); return c;
+}
+// changes a cue: { t }, { fade }, { name, set }, or null to take it away
+function editMood(m, cue, to) { const i = m.moods.indexOf(cue); if (i < 0) return null; const c = to ? Object.assign({}, cue, to) : null, list = m.moods.slice(); if (c) list[i] = c; else list.splice(i, 1); m.moods = list.sort((a, b) => a.t - b.t); if (!list.length) delete m.moods; return c; }
+// dials moved by hand while moods run along the film belong to the mood at the playhead
+function recordMood(scene, t) {
+  const m = scene.motion; if (!hasMoods(m)) return 0; const now = MOOD.cuesAt(m.moods, t, skies()), c = m.moods[MOOD.cueOf(m.moods, t)], set = {}; for (const k of MOOD.KEYS) if (scene[k] !== undefined && scene[k] !== now[k] && !track(m, "scene", k)) set[k] = scene[k];
+  const named = scene.moodName && scene.moodName !== c.name; if (!Object.keys(set).length && !named) return 0;
+  if (set.camLook || set.sky) { const first = m.moods[0]; if (first !== c) editMood(m, first, { set: Object.assign({}, first.set, set.camLook ? { camLook: set.camLook } : null, set.sky ? { sky: set.sky } : null) }); }
+  editMood(m, c, { name: scene.moodName || c.name, set: Object.assign({}, c.set, set) }); return 1;
+}
+
 // ---- the scene at a time
 const finder = (scene) => { const by = new Map(scene.objs.map((o) => [o.id, o])); return (on) => (on === "cam" ? scene.cam : on === "scene" ? scene : by.get(on)); };
 // write every animated value at time t into the scene. skipCam leaves the camera where the user has put it
 function pose(scene, t, skipCam) {
-  const m = scene.motion; if (!m) return scene; const at = finder(scene);
+  const m = scene.motion; if (!m) return scene; const at = finder(scene); if (hasMoods(m)) poseMood(scene, t);
   for (const tr of m.tracks) {
     if (tr.off || tr.strips || (skipCam && tr.on === "cam")) continue; const o = at(tr.on); if (!o) continue;
     const v = valueAt(tr, t); if (tr.p === "quat") Object.assign(o, quatDeg(v)); else o[tr.p] = v;
@@ -183,7 +213,7 @@ function cameraAt(scene, t, still) {
 // after an edit at time t: every value that already has keys and was changed by hand gets a key there. Returns how many.
 // Not the camera (looking around must not change the film) unless withCam is true
 function record(scene, t, withCam) {
-  const m = scene.motion; let n = 0; if (!m) return 0; const at = finder(scene);
+  const m = scene.motion; if (!m) return 0; let n = recordMood(scene, t); const at = finder(scene);
   for (const tr of m.tracks) {
     if (tr.off || !tr.k || (tr.on === "cam" && !withCam)) continue; const o = at(tr.on), pi = info(tr.on, tr.p); if (!o || !good(pi, o[tr.p])) continue;
     const v = valueAt(tr, t), w = o[tr.p]; if (same(pi, w, v)) continue;
@@ -195,8 +225,8 @@ function record(scene, t, withCam) {
 // also gets a key at the start of the film holding what it was, so it travels from there
 const same = (pi, a, b) => (pi.col ? String(a).toUpperCase() === String(b).toUpperCase() : Math.abs(a - b) < TOL * Math.max(1, Math.abs(b)));
 function recordAll(before, scene, t) {
-  const m = ensure(scene), old = finder(before); let n = 0;
-  const go = (on, a, b, set) => { for (const p in set) { const pi = set[p]; if (pi.quat || pi.strips || !good(pi, a[p]) || !good(pi, b[p]) || same(pi, a[p], b[p])) continue; const tr = track(m, on, p); if (tr && tr.bake) continue; if (!tr && t > EPS) setKey(m, on, p, 0, a[p]); setKey(m, on, p, t, b[p]); n++; } };
+  const m = ensure(scene), old = finder(before); let n = recordMood(scene, t); const mood = hasMoods(m) ? MOOD.KEYS : [];
+  const go = (on, a, b, set) => { for (const p in set) { if (on === "scene" && mood.includes(p) && !track(m, on, p)) continue; const pi = set[p]; if (pi.quat || pi.strips || !good(pi, a[p]) || !good(pi, b[p]) || same(pi, a[p], b[p])) continue; const tr = track(m, on, p); if (tr && tr.bake) continue; if (!tr && t > EPS) setKey(m, on, p, 0, a[p]); setKey(m, on, p, t, b[p]); n++; } };
   go("scene", before, scene, PROPS.scene); for (const o of scene.objs) { const a = old(o.id); if (a) go(o.id, a, o, PROPS.obj); } return n;
 }
 // tracks of objects that are gone
@@ -261,4 +291,4 @@ function cameraMove(scene, name, o) {
   return m;
 }
 
-module.exports = { PROPS, EASES, FPS, MAX_DUR, info, blank, clean, clone, ensure, moves, remap, track, snapT, setKey, delKey, drop, moveKeys, bake, setStrips, strips, dropObject, copyTracks, keyTimes, ease, valueAt, rotMat, matDeg, quatDeg, degQuat, pose, sceneAt, cameraAt, record, recordAll, prune, near, keyCamera, frames, applyClip, CLIPS, SUN_MOVES, sunMove, CAM_MOVES, cameraMove };
+module.exports = { setMood, editMood, hasMoods, PROPS, EASES, FPS, MAX_DUR, info, blank, clean, clone, ensure, alive, moves, remap, track, snapT, setKey, delKey, drop, moveKeys, bake, setStrips, strips, dropObject, copyTracks, keyTimes, ease, valueAt, rotMat, matDeg, quatDeg, degQuat, pose, sceneAt, cameraAt, record, recordAll, prune, near, keyCamera, frames, applyClip, CLIPS, SUN_MOVES, sunMove, CAM_MOVES, cameraMove };

@@ -13,11 +13,31 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.19.0 (2026-12-22): sky, light, fur and a six-step window**
+
+- **Six steps:** Scene, Build, Surface, Light, Animate, Render. Each step shows only its own cards.
+- **Sky:** sunset colours that follow the sun, deep clouds, and a ground with relief up close.
+- **Light:** moods, mood from a photo, moods along a film, beams and shafts, lens kit, light that follows music.
+- **Also new:** fur, moving surfaces, light through solids, any picture as a 3D object, 44 recorded character moves (100 in all), and steadier aerial photos in Terrain Lab.
+- **Also joined:** liquid and fire light, a camera path you can drag in the view, cleaner picture tracing, more light effects.
+- **After the Mac test:** fur and coloured models show in Cinema, deep clouds are warm at a low sun, Lean and Roll start at 0, and a graphics card that gives up between renders is replaced.
+- **Free 3D library:** its preview pictures now load from `web-pipeline-assets` (the kit site needs a sign-in). Earlier versions show empty tiles.
+- **Hidden check:** `WB_SELFTEST_DIR=<folder>` starts the app without a window, renders in every engine, saves films and pictures of each step into that folder, then quits (`renderer/selftest.js`).
+
+**Fur, moving surfaces and light through things (2026-12-22)**
+- **Fur tab:** real strands on any shape or model. Eight looks (Short coat, Soft fur, Teddy, Shaggy, Wool, Velour, Grass, Quills), then Length, Density, Thickness, Curl, Clumping and Lie flat. **Brush the fur** combs, lengthens, shortens and shaves in the view. Sway moves it like a light wind. The strands take the colour of the surface under them, paint included.
+- **Surfaces tab, Moving:** any layer can Flow, Churn, Ripple or Pulse. A looping film ends exactly where it starts. Ready-made: Lava, Rippling water, Silk, Energy, Data stream, Neon pulse. Paint layers can only pulse.
+- **Material tab, Light through it:** Light in, Depth and Inside colour, with the finishes Wax, Skin, Jade, Leaf, Milk and Gummy.
+- **Limits:** the Ray traced engine draws moving surfaces, but no fur and no light through solids. Fur is hidden while physics moves the object as cloth or pieces. An animated character with fur grows it again on every frame, which is slow. In Cinema the glow is worked out once per frame from the lamps and the sun, not from bounced light.
+- **Code:** `fur.js`, `surfacemotion.js` in `plugins/worlds-brew/js`; `renderer/furview.js`, `furpanel.js`, `translucent.js`. `translucent(mat, look)` works on any MeshPhysicalMaterial.
+- **Tests:** `TEST_ONLY="Fur:"`, `"Moving"` or `"Translucent" node tests/run.js`; `ONLY="app: fur" node tests/app-tests.js` in the app folder.
+
 **0.18.0 (2026-12-22): modelling, painting, sculpting, 3D text, characters, physics, studio files**
 
 - **Model tab** (key M): edit any shape or import by its points, edges and faces (extrude, inset, bevel, loop cut, split, crease), and stack live modifiers (mirror, array, smooth, round edges, cut / join). The second shape of a cut can be hidden in renders.
 - **Sculpt tab** (key B): brushes that push, smooth, pinch and flatten a model. **Paint tab** (key P): colour, metal, relief and logos straight on a model.
 - **Text tab:** solid words in any font and logos from SVG files, with eight edge styles. They stay editable.
+- **Picture to 3D card** (Build step): any picture as a 3D object, with hard lines (crisp bevelled shapes) or shaded depth (a sculpted surface).
 - **Moves tab:** characters with bones play 56 ready-made moves on the timeline. Pip, a sample character, comes with the app; `.vrm` files open too.
 - **Physics tab:** objects fall, break, hang as cloth, smoke, burn or flow, and the sea gets real waves. Play and Render video work it out first.
 - **Export scene** writes USD and FBX, **Save EXR** writes linear light, depth and masks, and FBX / USD files can be imported.
@@ -26,6 +46,8 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Code for the window:** `renderer/meshedit.js`, `sculptlive.js`, `texpaint.js`, `text-app.js`, `char-app.js`, `physics-app.js`, `studio-app.js`. Each joins one engine module to `app.js`.
 
 - **After the Mac test:** the ground picture repeats without a seam, scroll bars are dark, new objects land clear of the ones already there, and an object set to Breaks falls if it is off the ground.
+- **Sky, clouds and ground (next version):** the sky turns gold, red and dark as the sun sets, clouds take that light in the live view and the GPU engine, and the ground has grit and relief up close.
+- **Deep clouds (Sky card, desktop only):** clouds with thickness that the sun lights and shades, with a speed for films. New scenes start with them; saved scenes keep flat clouds until the switch is on. Ray traced renders still draw them flat. Metal and glass in the live view and GPU films reflect the clouds as they were when the sky last changed.
 ### Modelling
 
 - **Editable mesh** (`plugins/worlds-brew/js/polymesh.js`): points, edges and many-sided faces, with extrude, inset, bevel (flat or round), loop cut, subdivide (split or Catmull-Clark, with creases), box / plane / cylinder / sphere to start from, and edge-loop and sharp-edge picking. `fromModel` / `toModel` convert to and from the `models.js` format with colours and texture coordinates; `place` keeps an edited object where it was in the scene.
@@ -50,6 +72,15 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Code:** `plugins/worlds-brew/js/text3d.js`, `outline.js`, `skeleton.js`. Uses opentype.js (MIT) and Clipper (Boost licence).
 - **Tests:** `TEST_ONLY="3D text" node tests/run.js`.
 
+### Pictures to 3D
+
+- **Build > Pictures to 3D > Hard lines...** or **Shaded depth...**, or drop a PNG, JPG or WebP on empty ground with nothing selected. The picture is kept with the object, so every setting can be changed later, and the two looks can be switched.
+- **Hard lines** (`trace.js`): colour areas, ink lines or a cut-out become smooth outlines with sharp corners, then a solid with the Text tab's edge styles. Neighbouring areas share one border, so there are no gaps.
+- **Shaded depth** (`relief.js`): *Shape* puffs up the outline and the areas between drawn lines, finds the drawn light and lets the shading correct the slopes. *Light* makes bright parts high. *AI photo* uses Depth Anything V2 Small on this computer (`depth/`, 50 MB, downloaded on first use only).
+- **Hard cases:** film grain is taken out before tracing (`degrain`), a background that glows or darkens is followed inwards from the edge (`backdrop`), loose dots such as stars go with it, and strings and feelers too thin for the grid are kept one point wide. To clear background seen *through* the subject, such as between two legs, set Background to Everywhere.
+- **Limits:** one picture has no back, so it is flat or mirrored. Very detailed photos in hard lines are simplified and can take several seconds. Desktop app only.
+- **Tests:** `TEST_ONLY="Picture 3D" node tests/run.js`, and `ONLY="pictures to 3D" node tests/app-tests.js` in the app folder.
+
 ### Character moves
 
 - **Format:** the character's file is kept in the object (`o.rig.glb`) and its moves are the "strips" track of `motion.js`. `plugins/worlds-brew/js/charmotion.js` is made from Figure Lab's library by `tools/sync-motion.mjs`; don't edit it by hand.
@@ -57,11 +88,11 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ### Physics
 
-- **What it does:** solid objects fall, bounce, float and knock into each other; objects break in five patterns; cloth hangs, drapes and flaps; smoke and fire rise; water springs, bursts and rains onto terrain; the water plane becomes a rolling sea with foam, and things that fall in make rings.
+- **What it does:** solid objects fall, bounce, float and knock into each other; objects break in five patterns, with uneven breaks, chips and dust; cloth hangs, drapes and flaps; smoke and fire rise, fire lights what is near it and smoke casts a shadow; liquid pours, splashes and fills (water, milk, honey, paint); water springs, bursts and rains onto terrain; the water plane becomes a rolling sea with foam, and things that fall in make rings.
 - **How it plays:** a simulation is worked out once for the length and frame rate of the Motion timeline, then shows any moment in any order. Only the settings are saved with a scene (`o.sim`, `scene.sea`, `scene.physics`), never the result.
-- **Code:** `plugins/worlds-brew/js/physics.js` is the front door (settings, looks, `bake`, `objectAt`, `snapshot`, `toTracks`); the parts are `simshape.js`, `simbreak.js`, `simcloth.js`, `simsmoke.js`, `simsea.js`. `renderer/simview.js` draws results in the live view, GPU and Cinema renders.
+- **Code:** `plugins/worlds-brew/js/physics.js` is the front door (settings, looks, `bake`, `objectAt`, `snapshot`, `toTracks`); the parts are `simshape.js`, `simbreak.js`, `simcloth.js`, `simsmoke.js`, `simliquid.js`, `simsea.js`. `renderer/simview.js` draws results in the live view, GPU and Cinema renders.
 - **Licences:** collisions use Rapier (`@dimforge/rapier3d-compat` 0.21.0, Apache 2.0); `npm run sync` copies it and its licence. Everything else is our own code. No Blender code.
-- **Known limits:** water is a height surface, so it can't splash or pour through the air. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it over the finished picture, so it casts no shadow and does not show in reflections. Make permanent leaves out the sea and smoke.
+- **Known limits:** the Water kind is a height surface made for terrain; use Liquid for anything that splashes or pours. Liquid does not push objects. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it and its shadow over the finished picture, so it does not show in reflections or bend through water. Each fire adds up to two lamps. Make permanent leaves out the sea, smoke and dust.
 - **Tests:** `TEST_ONLY=Physics node tests/run.js`, and in the app `npm run test:physics`.
 
 ### Studio file formats (USD, FBX, EXR)
@@ -72,12 +103,30 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Known limits:** a rigged character with a changing shape is saved in its rest pose. Checked in Blender 5.3 only. Its FBX reader shows objects at scale 0.01 (the size is right), dims lamps and turns softboxes into bulbs, so USD is the better choice for Blender.
 - **Code:** `plugins/worlds-brew/js/exchange.js` (the shared scene description), `usd.js`, `fbx.js`, `exr.js`; `renderer/studio-app.js` (what the window calls), `studioscene.js`, `compositing.js`. The writers are our own; Autodesk's FBX SDK is not used. Files are read with the USD and FBX loaders from three.js r188 (MIT), which `npm run sync` bundles. Tests: `TEST_ONLY="Studio formats" node tests/run.js` and `ONLY="studio formats" npm test`.
 
+### Moods and light effects
+
+- **Mood tab:** 18 ready-made moods set the sky, sun, colours and effects together. Objects, lamps and the camera are left alone. **Strength** runs from the scene as it was (0) to the full mood (100), and dials moved by hand stay put. **No mood** brings the old light back.
+- **Own moods:** Save mood keeps the scene's light and look in `Documents/Pixel Scape/Library/Moods`. Share mood writes a small `.pxmood` file for someone else. The sun is stored as seen from the camera, so backlight stays backlight in another scene.
+- **Effects:** sun rays, soft glow, red halo, light leak, dark edges, film grain, colour fringe, warmth, tint, contrast, colour, faded blacks, two-colour toning, and own colours for the sky, horizon and shade.
+- **Light shapers:** window, blinds, leaves, bars or slit: a cut-out model between the sun and the view centre. **Lamps over time:** candle, fire, pulse, neon buzz, TV, strobe, lightning, party.
+- **Over time:** the dials are ordinary scene settings, so they take motion keys. With REC on, picking another mood later on the timeline fades from one to the other.
+- **Mood from a photo:** drop a photo or film still on the Mood card. It reads sky, sun side, light, contrast and colour, then compares small test renders with the photo and corrects itself. The photo stays on this computer. It becomes one of your own moods.
+- **Moods along the film:** drop a mood on the timeline, or Add at playhead. Each block has its own fade; drag to move, Delete removes. The kind of sky and the film look stay those of the first mood, because they can't be faded.
+- **Lens kit:** flare, star bursts, wide-screen streaks and bokeh (round, hexagon, oval, star, heart) for bright points out of focus.
+- **Light in the air:** beams from up to 8 lamps and shafts from the sun, with slowly drifting haze in them. Shafts and the first four lamps are broken by whatever casts a shadow. Pair shafts with a window or blinds shaper.
+- **Light that follows music:** the Music tab reads a track on this computer (beat, bass, middle, treble). Glow, brightness, colour and lamps set to "Music" follow it, and the track goes into the finished film (AAC, or Opus where AAC is missing; a WAV beside PNG frames). Fast flashing can trigger seizures: the tab says so.
+- **Code:** `plugins/worlds-brew/js/mood.js` (settings, moods, lamps, shapers), `renderer/moodfx.js` (one pass over the finished picture in the live view, GPU, Cinema, ray traced and film renders), `renderer/mood-app.js` (the tab). Sky colours are read through `skyOf(scene)` in `scene.js`. All our own code.
+- **Known limits:** sun rays need the sun in or near the picture. Cinema shows the effects when the render finishes, not while it builds up. Save EXR leaves the effects out, so they can be graded later. A light shaper stays where it is when the sun moves: pick it again.
+- **More code:** `js/moodpic.js` (reading a photo), `js/music.js` (reading a track), `js/motion.js` (moods along the film), `renderer/lightair.js` (lens and beams), `renderer/music-app.js` (Music tab).
+- **More limits:** a photo match copies light and colour, not places or objects, and very mixed skies such as a blue top over an orange horizon come out softer than the photo. Not tested on a Mac or a real graphics card yet.
+- **Tests:** `TEST_ONLY=Moods node tests/run.js`, and `ONLY=moods npm test` in the app.
+
 ### Sharper real places in Terrain Lab
 
 - **Heights:** the desktop app now reads Mapterhorn, which joins 134 open national surveys. Ground spacing is about 0.5 to 2 m where a laser survey exists (US, Switzerland, New Zealand, UK, France, Germany, the Nordics and more) and 30 m elsewhere. If it can't be reached, the older 10 to 30 m source is used and the readout says so.
-- **Aerial photos:** free photos for the US (USGS / USDA NAIP), Switzerland (swisstopo) and France (IGN). Everywhere else, and when a service doesn't answer, the 10 m Sentinel-2 satellite photo is used with a note.
+- **Aerial photos:** free photos for the US (USGS / USDA NAIP), Switzerland (swisstopo) and France (IGN). The US has two: the USGS photo map (about 2 m, fast) and, for closer boxes, the sharper NAIP service (down to 0.3 m), which is slow and often overloaded. When it fails, the photo map is used and the readout says so. Everywhere else, and when a service doesn't answer, the 10 m Sentinel-2 satellite photo is used with a note.
 - **Close-up detail** (Off / Natural / Strong): adds bumps and grain finer than the survey and photo, matched to how rough the real ground is nearby. **This detail is invented, not measured.** The panel, the layer name and `terrain.json` (`invented`) say so, with the sizes below which it applies. Off adds nothing.
-- **In a scene:** up to 512 x 512 mesh and a 4,096 px photo. Fine measured relief and close-up detail arrive as surface layers. The scene side of this (`t.layers` in `addTerrain`) came with 0.17.
+- **In a scene:** up to 512 x 512 mesh and a 4,096 px photo. Fine measured relief and close-up detail arrive as surface layers.
 - **Credits and licences:** the terms of the sources allow paid use, and most ask for credit, which the panel and `terrain.json` carry. swisstopo needs "(c) swisstopo" and may limit heavy use. Japan stays on the older heights because its data came to Mapterhorn under its own approval.
 - **Browser / Discord version:** unchanged sources and smaller sizes.
 - **Code:** `geo/mapterhorn.js`, `geo/webp.js` (lossless WebP reader), `geo/aerial.js`, `geo/detail.js`, `geo/fetch.js`.

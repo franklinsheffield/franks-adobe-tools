@@ -6,12 +6,13 @@
 // in the same form as the ray tracer, so engine.layers() turns either result into the same pictures.
 import * as THREE from "three";
 import { World, placeCamera, applyLook } from "./view3d.js";
+import { Finisher, active } from "./moodfx.js";
 
 const E = window.require("../engine/engine.js");
 const STUDIO = "./compositing.js";   // EXR extras, loaded only when asked for (opt.linear)
 let R = null, canvas = null;
 function renderer() {
-  if (R) return R;
+  if (R && !R.getContext().isContextLost()) return R;   // a card that gave up between two renders: start afresh
   canvas = document.createElement("canvas");
   R = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -26,7 +27,7 @@ const wait = () => new Promise((r) => setTimeout(r, 0));
 // distance + object id per pixel. f = the raw picture (bottom row first): r = distance, g = id + 10 (0 = sky)
 export function passBuffers(r, world, data, camera, W, H) {
   const objs = data.objs.filter((o) => o.type !== "light"), swaps = [];
-  for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side); swaps.push([n, n.material]); n.material = m; }
+  for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side); swaps.push([n, n.material]); n.material = m; const f = n.userData.fur; if (f) { swaps.push([f, f.material]); f.material = idMat(objs.indexOf(o), THREE.DoubleSide); } }
   const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false;
   const fog = world.scene.fog; world.scene.fog = null;
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: true });
@@ -49,7 +50,7 @@ export function openGPU(W, H, opt) {
   const world = new World(final ? 1024 : 512), camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000), out = document.createElement("canvas"); out.width = W; out.height = H;
   const g = out.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
   if (final) world.sun.shadow.mapSize.set(4096, 4096);
-  let env = null, crt = null, cc = null, pm = null, mix = null;
+  let env = null, crt = null, cc = null, pm = null, mix = null, fx = null;
   // Final: metals and glossy surfaces reflect the scene itself (a cube map taken at the camera's aim point)
   const reflect = (data, cam) => {
     const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) { metals.push(m); hide.push(rec.node); } }
@@ -67,18 +68,19 @@ export function openGPU(W, H, opt) {
   // a graphics card that gives up draws plain white from then on: stop with a message, and start afresh next time
   const alive = () => { if (!gl.isContextLost()) return; if (R === r) { R = null; canvas = null; } throw new Error("The graphics card stopped during this render. Try again with a smaller size or the Draft quality."); };
   const paper = canvas, draw = () => { r.setSize(W * ss, H * ss, false); r.setRenderTarget(null); r.render(world.scene, camera); };
+  const mood = (data, t) => { if (!active(data)) return; if (!fx) fx = new Finisher(r); fx.draw(world, data, camera, t); };   // moods and effects, over the finished picture
   return {
     ss, world, camera, canvas: out,
-    frame(data, cam, t) { set(data, cam, t); draw(); alive(); g.drawImage(paper, 0, 0, W, H); return out; },   // down to the output size (2x2 box average when supersampled)
+    frame(data, cam, t) { set(data, cam, t); draw(); mood(data, t); alive(); g.drawImage(paper, 0, 0, W, H); return out; },   // down to the output size (2x2 box average when supersampled)
     // motion blur: n moments while the shutter is open, averaged as light. moment(i) -> { data, cam, t }
     blurred(n, moment) {
-      if (!mix) mix = shutter(W * ss, H * ss); mix.start(r);
-      for (let i = 0; i < n; i++) { const q = moment(i); set(q.data, q.cam, q.t); draw(); mix.add(r, n); }
-      mix.show(r); alive(); g.drawImage(paper, 0, 0, W, H); return out;
+      if (!mix) mix = shutter(W * ss, H * ss); mix.start(r); let q = null;
+      for (let i = 0; i < n; i++) { q = moment(i); set(q.data, q.cam, q.t); draw(); mix.add(r, n); }
+      mix.show(r); mood(q.data, q.t); alive(); g.drawImage(paper, 0, 0, W, H); return out;
     },
     pixels: () => new Uint8Array(g.getImageData(0, 0, W, H).data.buffer),
     passes: (data) => passBuffers(r, world, data, camera, W, H),
-    close() { world.dispose(); [env, crt, pm, mix].forEach((e) => e && e.dispose()); r.setSize(1, 1, false); }
+    close() { world.dispose(); [env, crt, pm, mix, fx].forEach((e) => e && e.dispose()); r.setSize(1, 1, false); }
   };
 }
 // adds finished pictures together in linear light (a bright spot then leaves a bright streak, as on film)

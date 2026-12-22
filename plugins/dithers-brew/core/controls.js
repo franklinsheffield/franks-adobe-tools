@@ -109,7 +109,7 @@ function createControls(env, selection) {
     const { path, min, max, step } = o;
     const u = String(o.unit || "").trim();
     const fmt = fmtFor(step), snap = snapFor(min, max, step);
-    const get = () => { const v = env.getPath(S(), path); return typeof v === "number" && isFinite(v) ? v : min; };   // missing array slot reads as min
+    const get = () => { const v = env.getPath(S(), path); return typeof v === "number" && isFinite(v) ? v : Math.max(min, Math.min(max, 0)); };   // a setting that is not there yet reads as 0, or the nearest number the dial can show
     const startV = get();
     const baseline = () => { let v; try { v = env.getDefault ? env.getDefault(path) : undefined; } catch (e) { v = undefined; } return typeof v === "number" && isFinite(v) ? v : startV; };
     const box = valueBox({ cls: o.boxCls });

@@ -1,5 +1,5 @@
 // A rigged character in a .glb, posed by the motion library. No three.js and no window: it returns plain vertex arrays,
-// so any renderer can show it. Reads Figure Lab, VRM, Mixamo and Unreal-style bone names.
+// so any renderer can show it. Reads Figure Lab, VRM, Mixamo, Unreal and Blender Rigify bone names.
 import { v3, quat, mat4 } from "../geom.js";
 import { makeTarget, retarget, measureBody, isHumanoid } from "./retarget.js";
 import { poseStrips, getMove, framesMove } from "./library.js";
@@ -11,6 +11,8 @@ const MIXAMO_ROLE = { hips: "hips", spine: "spine", spine1: "chest", spine2: "up
   leftupleg: "leftUpperLeg", leftleg: "leftLowerLeg", leftfoot: "leftFoot", lefttoebase: "leftToes", rightupleg: "rightUpperLeg", rightleg: "rightLowerLeg", rightfoot: "rightFoot", righttoebase: "rightToes" };
 const UNREAL_ROLE = { pelvis: "hips", spine_01: "spine", spine_02: "chest", spine_03: "upperChest", neck_01: "neck", head: "head" };
 const UNREAL_LIMB = { clavicle: "Shoulder", upperarm: "UpperArm", lowerarm: "LowerArm", hand: "Hand", thigh: "UpperLeg", calf: "LowerLeg", foot: "Foot", ball: "Toes" };
+const RIGIFY_ROLE = { "def-hips": "hips", "def-spine.001": "spine", "def-spine.002": "chest", "def-spine.003": "upperChest", "def-neck": "neck", "def-head": "head" };
+const RIGIFY_LIMB = { shoulder: "Shoulder", upper_arm: "UpperArm", forearm: "LowerArm", hand: "Hand", thigh: "UpperLeg", shin: "LowerLeg", foot: "Foot", toe: "Toes" };
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 export function roleOfBone(name) {
@@ -23,12 +25,17 @@ export function roleOfBone(name) {
   m = /^(clavicle|upperarm|lowerarm|hand|thigh|calf|foot|ball)_([lr])$/.exec(n); if (m) return (m[2] === "l" ? "left" : "right") + UNREAL_LIMB[m[1]];
   m = /^(thumb|index|middle|ring|pinky)_0([123])_([lr])$/.exec(n);
   if (m) return (m[3] === "l" ? "left" : "right") + (m[1] === "pinky" ? "Little" : cap(m[1])) + (m[1] === "thumb" ? ["Metacarpal", "Proximal", "Distal"] : ["Proximal", "Intermediate", "Distal"])[m[2] - 1];
+  // Blender's Rigify names: DEF-upper_arm.L, DEF-f_index.01.R
+  m = /^(?:def-)?(shoulder|upper_arm|forearm|hand|thigh|shin|foot|toe)\.([lr])$/.exec(n); if (m) return (m[2] === "l" ? "left" : "right") + RIGIFY_LIMB[m[1]];
+  m = /^(?:def-)?(?:f_)?(thumb|index|middle|ring|pinky)\.0([123])\.([lr])$/.exec(n);
+  if (m) return (m[3] === "l" ? "left" : "right") + (m[1] === "pinky" ? "Little" : cap(m[1])) + (m[1] === "thumb" ? ["Metacarpal", "Proximal", "Distal"] : ["Proximal", "Intermediate", "Distal"])[m[2] - 1];
+  if (RIGIFY_ROLE[n]) return RIGIFY_ROLE[n];
   return null;
 }
 
 const COMPS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, TYPES = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5122: Int16Array, 5121: Uint8Array, 5120: Int8Array };
-export function openGLB(bytes) {
-  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+export function openGLB(bytes) { // re-wrapped as a plain Uint8Array: a Node Buffer's slice() shares memory instead of copying
+  const u = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes), dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   if (u.length < 20 || dv.getUint32(0, true) !== 0x46546c67) throw new Error("not a binary glTF (.glb) file");
   let off = 12, json = null, bin = null;
   while (off + 8 <= u.length) { const n = dv.getUint32(off, true), type = dv.getUint32(off + 4, true), part = u.subarray(off + 8, off + 8 + n); if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(part)); else if (type === 0x004e4942) bin = part; off += 8 + n; }

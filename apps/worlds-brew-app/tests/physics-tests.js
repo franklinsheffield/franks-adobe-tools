@@ -44,6 +44,15 @@ let failed = 0; const t = async (name, fn) => { try { await fn(); console.log("o
     });
     assert.ok(r.sea > 300 && r.moves > 300, JSON.stringify(r)); assert.ok(r.freed); assert.strictEqual(r.back, 0);
   });
+  await t("physics app: a fire is a lamp for everything near it while it burns, and dust and liquid are drawn", async () => {
+    const r = await W(async () => {
+      const { V, X, S, scene, shot, differ, look } = window.P, sc = scene([S.obj("sphere", 0, 0.3, 0, 0.3, "Stone", { sim: look("smoke", "Campfire", { detail: 32, tall: 2.5, wide: 2 }) }), S.obj("cube", 1.6, 0.6, 0, 0.6, "Matte")], 1, { sky: "Night" }), res = await X.bakeScene(sc, null, {});
+      const w = new V.World("quick"), lamps = () => [...w.nodes.keys()].filter((o) => o.type === "light").length; X.setTime(res, 0.9); w.sync(sc, null); w.sync(sc, null); const burning = lamps(); X.setTime(null); w.sync(sc, null); const out = lamps(); w.dispose();
+      const s2 = scene([S.obj("cube", -1.4, 0.6, 0, 0.5, "Matte", { sim: look("break", "Explode", { pieces: 8, time: 0.2, chips: 30, blast: 2 }) }), S.obj("sphere", 1.4, 1.6, 0, 0.15, "Matte", { sim: look("liquid", "Milk", { detail: 24, area: 1.6, tall: 2 }) })], 0.7), r2 = await X.bakeScene(s2, null, {}); X.setTime(null); const a = await shot(s2); X.setTime(r2, 0.6); const w2 = new V.World("quick"); w2.sync(s2, null); const clouds = w2.simSmoke.size, wet = [...w2.nodes.values()].some((n) => n.node.material.userData.simLiquid); w2.dispose(); const b = await shot(s2); X.setTime(null); const c = await shot(s2);
+      return { burning, out, objs: sc.objs.length, clouds, wet, drawn: differ(a.rgba, b.rgba), back: differ(a.rgba, c.rgba) };
+    });
+    assert.ok(r.burning >= 1 && r.burning <= 2, "lamps: " + r.burning); assert.strictEqual(r.out, 0); assert.strictEqual(r.objs, 2); assert.strictEqual(r.clouds, 1); assert.ok(r.wet); assert.ok(r.drawn > 100, "pixels: " + r.drawn); assert.strictEqual(r.back, 0);
+  });
   await t("physics app: no script errors", () => assert.deepStrictEqual(errors, []));
   await app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}); if (failed) console.log("\n" + failed + " failed"); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

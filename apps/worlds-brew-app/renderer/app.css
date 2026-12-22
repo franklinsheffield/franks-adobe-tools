@@ -223,11 +223,18 @@ input.num.wide { width: 70px; }
 .wbkit { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .wbkit .wbtile { cursor: pointer; min-width: 0; }
 .wbkit .wbtile img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; }
+.wbkit .wbtile.nopic { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; }
+.wbkit .wbtile.nopic img { display: none; }
+.wbkit .wbtile.nopic div { white-space: normal; font-size: 10px; overflow-wrap: anywhere; }
 /* Paint card (texpaint.js): every button in a group the same size */
 #app #insp .tpgrid, #app #insp .seg.tptools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 #app #insp .tpgrid.one { grid-template-columns: 1fr; }
 #app #insp .tpgrid .btn, #app #insp .tptools .segbtn { width: auto; min-width: 0; margin: 0; justify-content: center; }
 
+/* mood buttons: each carries a small picture of its own sky */
+.moodchip { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; min-width: 0; }
+.moodchip .moodsky { display: block; height: 26px; border-radius: 3px; }
+.moodchip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 /* ---- the six-step workspace (workspace.js, desktop) */
 #app.ws { grid-template-columns: 244px minmax(400px, 1fr) 330px; }
 #app.ws #top { align-items: center; flex-wrap: wrap; }
