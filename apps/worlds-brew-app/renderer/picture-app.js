@@ -75,7 +75,7 @@ export function pictureCard(ui, k) {
   const only = (n, fn) => { showIf(n, fn); return n; }, head = (text) => el("div", { class: "lbl3", text }), wrap = (...n) => el("div", { class: "row wrap" }, n), columns = (n) => ({ display: "grid", gridTemplateColumns: "repeat(" + n + ", 1fr)", gap: "4px", width: "100%" });
   const even = (n, list) => el("div", {}, [el("div", { style: columns(n) }, list)]), wide = (n, key, list, names = {}) => { const seg = segGroup(key, list.map((v) => ({ v, l: names[v] || v }))); Object.assign(seg.style, columns(n)); return el("div", {}, [seg]); };
   const hint = (text, fn) => only(el("div", { class: "hint", text }), fn), quality = { Draft: "Rough" };
-  return card("Picture", [
+  return card("Picture to 3D", [
     hint("Turns any picture into a solid 3D object: a drawing, a logo, a sticker or a photo.", () => !on()),
     even(2, [btn("Hard lines...", () => live.pick(MODES[0])), btn("Shaded depth...", () => live.pick(MODES[1]))]),
     only(head("THIS PICTURE AS"), on), only(wide(2, "pic.mode", MODES), on), only(checkRow("Picture colours", "pic.paint"), on),
@@ -95,7 +95,7 @@ export function pictureCard(ui, k) {
 
 // hover help for the card, in help-app.js's format
 export const PICTURE_HELP = {
-  "tab:Picture": "Any 2D picture as a 3D object.", "card:Picture": "Any 2D picture as a 3D object.", "btn:Hard lines...": "Opens a picture and traces it into crisp solid shapes with bevelled edges. Best for logos, icons, stickers and line drawings.", "btn:Shaded depth...": "Opens a picture and sculpts a rounded surface from it. Best for cartoons, paintings and photos.",
+  "tab:Picture": "Any 2D picture as a 3D object.", "card:Picture to 3D": "Any 2D picture as a 3D object.", "btn:Hard lines...": "Opens a picture and traces it into crisp solid shapes with bevelled edges. Best for logos, icons, stickers and line drawings.", "btn:Shaded depth...": "Opens a picture and sculpts a rounded surface from it. Best for cartoons, paintings and photos.",
   "btn:Picture, lines...": "Turns a picture into crisp solid shapes with bevelled edges.", "btn:Picture, depth...": "Turns a picture into a sculpted, rounded surface.",
   "pic.mode": "Hard lines gives flat, crisp shapes with bevelled edges. Shaded depth gives a sculpted, rounded surface. You can switch at any time.", "pic.paint": "Shows the picture's own colours. Off gives the whole object its material, such as gold or stone.",
   "pic.lines.style": "Colours makes one solid shape for each area. Ink lines keeps only the dark lines. Cut-out makes one shape from the outline. Auto picks one of them.", "pic.lines.detail": "How closely the picture is followed. High keeps small things and takes longer.", "pic.lines.colours": "How many different colours to keep.", "pic.lines.ink": "Makes traced lines fatter, or thinner below zero.",

@@ -9,3 +9,4 @@
 /* Plugin neon (rose): title text and every glow use this colour. */
 :root { --glow: #ff7eb6; --glowbg: #2e0a1e; }
 .pl-key { width: 100%; box-sizing: border-box; background: #050505; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; padding: 4px 6px; font-family: monospace; font-size: 11px; margin: 6px 0; }
+.pl-ai { white-space: pre-line; }
