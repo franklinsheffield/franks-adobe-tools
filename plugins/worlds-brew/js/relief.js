@@ -10,11 +10,11 @@
 //   AI    - a depth picture made by the app's depth model ({ w, h, data }, near = high) as the third argument. For photos
 // The front is cut along the picture's own outline, to a fraction of a pixel, and closed with walls and a back.
 const earcut = require("earcut");
-const { finishMesh } = require("./models.js"), { resize, labs, background, boxBlur, inkMask } = require("./trace.js"), { fill } = require("./skeleton.js");
+const { finishMesh } = require("./models.js"), { resize, labs, background, boxBlur, inkMask, picture, dots, bytes } = require("./trace.js"), { fill } = require("./skeleton.js");
 const FROM = ["Auto", "Shape", "Light", "AI"], BACK = ["Flat", "Both sides"], CUT = ["Auto", "Everywhere", "Keep"], PART = { face: 0, side: 2, back: 3 };
 const DEFAULTS = { from: "Auto", height: 0.3, base: 0.06, round: 1, parts: 0.35, shading: 0.5, fine: 0.25, smooth: 0.2, invert: false, back: "Flat", cut: "Auto", drop: 0, quality: "Normal" };
 const SIDE = { Draft: 110, Normal: 230, High: 330 };   // points along the longer side: about 25, 110 and 220 thousand triangles
-const PICTURE = 1024;
+const PICTURE = 1024, WALL = 0.007;   // WALL: see the walls' colours in mesh()
 const num = (v, d, lo, hi) => { v = typeof v === "number" && isFinite(v) ? v : d; return Math.max(lo, Math.min(hi, v)); }, one = (v, list, d) => (list.includes(v) ? v : d);
 function settings(s) {   // fills gaps and keeps every value in range
   const D = DEFAULTS, o = Object.assign({}, D, s);
@@ -78,6 +78,17 @@ function crumbs(F, w, h) {
   const least = size.reduce((a, b) => Math.max(a, b), 0) / 50; for (let i = 0; i < F.length; i++) if (id[i] && size[id[i]] < least) F[i] = -0.5;
 }
 
+// how much of each grid point the subject covers, from the background found at full size. Lines too thin for the grid are kept, one point wide
+function cover(F, mask, lab, W, H, w, h) {
+  const f = new Float32Array(W * H); rim(f, mask, lab, W, H);   // soft edges count by how much subject they hold
+  const c = new Float32Array(w * h), k = new Float32Array(w * h); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = Math.min(h - 1, Math.floor((y + 0.5) * h / H)) * w + Math.min(w - 1, Math.floor((x + 0.5) * w / W)); k[i]++; c[i] += f[y * W + x] + 0.5; }
+  for (let i = 0; i < c.length; i++) { c[i] /= k[i] || 1; F[i] = c[i] - 0.5; } return c;
+}
+function thin(F, c, w, h) {
+  const T = new Float32Array(F.length); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (c[i] < 0.15 || F[i] > 0) continue; let by = false; for (let v = -w; v <= w && !by; v += w) for (let u = -1; u < 2; u++) if (F[i + v + u] > 0.1) { by = true; break; } if (!by) T[i] = 1; }
+  soften(T, w, h, 1); for (let i = 0; i < F.length; i++) F[i] = Math.max(F[i], T[i] - 0.22);
+}
+
 /* ---------- the three ways to depth: height 0..1 per grid point ---------- */
 function fromShape(im, lab, on, o, F) {
   const { w, h } = im, n = w * h, L = new Float32Array(n); for (let i = 0; i < n; i++) L[i] = lab[i * 3];
@@ -129,38 +140,50 @@ function mesh(F, Z, w, h, o, name) {
   const nf = I.length, seen = new Set(), N = P.length / 3; for (let i = 0; i < nf; i += 3) for (let j = 0; j < 3; j++) seen.add(I[i + j] * N + I[i + (j + 1) % 3]);
   const next = new Map(); for (const e of seen) { const a = Math.floor(e / N), b = e % N; if (!seen.has(b * N + a)) next.set(a, b); }
   const loops = [], left = new Set(next.keys()); for (const s of next.keys()) { if (!left.has(s)) continue; const L = []; let v = s; while (left.has(v)) { left.delete(v); L.push(v); v = next.get(v); } if (L.length > 2) loops.push(L); }
+  const out = new Map(); for (const L of loops) L.forEach((a, i) => { const c = L[(i + 2) % L.length], b = L[(i + L.length - 2) % L.length], x = P[c * 3] - P[b * 3], y = P[c * 3 + 1] - P[b * 3 + 1], l = Math.hypot(x, y) || 1; out.set(a, [y / l, -x / l]); });   // which way is outwards
   if (both) {   // the same again, facing backwards
-    const m = P.length / 3; for (let i = 0; i < m; i++) P.push(P[i * 3], P[i * 3 + 1], -P[i * 3 + 2]); for (let i = 0; i < nf; i += 3) { I.push(I[i] + m, I[i + 2] + m, I[i + 1] + m); part.push(PART.back); }
+    const m = P.length / 3; for (const [a, q] of [...out]) out.set(a + m, q); for (let i = 0; i < m; i++) P.push(P[i * 3], P[i * 3 + 1], -P[i * 3 + 2]); for (let i = 0; i < nf; i += 3) { I.push(I[i] + m, I[i + 2] + m, I[i + 1] + m); part.push(PART.back); }
     for (const L of loops) L.forEach((a, i) => { const b = L[(i + 1) % L.length]; tri(b, a, a + m, PART.side); tri(b, a + m, b + m, PART.side); });
   } else {
-    const low = loops.map((L) => L.map((a) => { P.push(P[a * 3], P[a * 3 + 1], floor); return P.length / 3 - 1; }));
+    const low = loops.map((L) => L.map((a) => { P.push(P[a * 3], P[a * 3 + 1], floor); out.set(P.length / 3 - 1, out.get(a)); return P.length / 3 - 1; }));
     loops.forEach((L, j) => L.forEach((a, i) => { const q = (i + 1) % L.length, b = L[q], c = low[j][i], d = low[j][q]; tri(b, a, c, PART.side); tri(b, c, d, PART.side); }));
     const Q = []; for (const L of low) for (const v of L) Q[v] = [P[v * 3], P[v * 3 + 1]]; const T = fill(low, Q); for (let i = 0; i < T.length; i += 3) tri(T[i], T[i + 2], T[i + 1], PART.back);
   }
   // hard edges between front, wall and back: each keeps its own copy of the points. A swollen shape rolls into its wall (soft)
   const own = new Map(), V = [], J = I.map((v, i) => { const q0 = part[(i / 3) | 0], g = o.soft && q0 === PART.side ? PART.face : q0, id = v * 4 + g; let q = own.get(id); if (q == null) { q = V.length / 3; V.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); own.set(id, q); } return q; });
-  const UV = []; for (const v of I) UV.push((P[v * 3] / k + cx + 0.5) / w, 1 - (cy - P[v * 3 + 1] / k + 0.5) / h);
+  // the walls take their colour from a little outside the outline, where skin() has evened it out; on the outline itself every pen line would run down the wall as a stripe
+  const UV = [], reach = Math.max(w, h) * WALL, clamp = (v) => Math.max(0, Math.min(1, v)); I.forEach((v, i) => { const q = part[(i / 3) | 0] === PART.side ? out.get(v) : null; UV.push(clamp((P[v * 3] / k + cx + 0.5 + (q ? q[0] * reach : 0)) / w), clamp(1 - (cy - P[v * 3 + 1] / k + 0.5 + (q ? -q[1] * reach : 0)) / h)); });
   const model = finishMesh(name, V, J, null, UV); model.part = Uint8Array.from(part); const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], P[i]); hi[i % 3] = Math.max(hi[i % 3], P[i]); }
   return { model, raw: { P, I }, half: Math.max(...hi.map((v, i) => v - lo[i])) / 2 };
 }
 // the picture for the front: the colours at the outline are carried a little way out, so no background shows on the walls
-function skin(img, cutOut) {
+function skin(img, cut) {   // cut: 1 where the background is, at the same size
   const im = resize(img, Math.min(PICTURE, Math.max(img.w, img.h))), { w, h, p } = im, n = w * h, d = new Uint8Array(n * 4), done = new Uint8Array(n); let edge = [];
-  const mask = cutOut ? background(im, labs(im), cutOut).mask : new Uint8Array(n), far = mask.slice();
-  if (cutOut) for (let k = 0; k < 2; k++) { const q = far.slice(); for (let i = 0; i < n; i++) if (!q[i]) { const x = i % w; if ((x && q[i - 1]) || (x < w - 1 && q[i + 1]) || (i >= w && q[i - w]) || (i < n - w && q[i + w])) far[i] = 1; } }   // soft edge pixels hold some background too
+  const mask = cut || new Uint8Array(n), far = mask.slice();
+  if (cut) for (let k = 0; k < 2; k++) { const q = far.slice(); for (let i = 0; i < n; i++) if (!q[i]) { const x = i % w; if ((x && q[i - 1]) || (x < w - 1 && q[i + 1]) || (i >= w && q[i - w]) || (i < n - w && q[i + w])) far[i] = 1; } }   // soft edge pixels hold some background too
+  if (cut) { const near = boxBlur(Float32Array.from(far, (v) => 1 - v), w, h, 3); for (let i = 0; i < n; i++) if (!mask[i] && near[i] < 1e-4) far[i] = 0; }   // but a thin line is all edge: it keeps its own colour
   for (let i = 0; i < n; i++) { const a = Math.max(1e-3, p[i * 4 + 3]); d[i * 4 + 3] = 255; if (!far[i]) { done[i] = 1; for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.max(0, Math.min(255, Math.round(p[i * 4 + c] / a * 255))); } }
   if (!done.includes(1)) return { w, h, d };
   for (let i = 0; i < n; i++) if (done[i]) edge.push(i); const reach = Math.ceil(Math.max(w, h) / 40);
   for (let k = 0; k < reach && edge.length; k++) { const more = new Map(); for (const i of edge) { const x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && !done[j]) { let s = more.get(j); if (!s) more.set(j, (s = [0, 0, 0, 0])); s[0] += d[i * 4]; s[1] += d[i * 4 + 1]; s[2] += d[i * 4 + 2]; s[3]++; } } edge = []; for (const [j, s] of more) { for (let c = 0; c < 3; c++) d[j * 4 + c] = Math.round(s[c] / s[3]); done[j] = 1; edge.push(j); } }
+  if (cut) {   // outside the outline: the average colour of the subject close by
+    const own = Float32Array.from(far, (v) => 1 - v), R = Math.max(2, Math.round(Math.max(w, h) / 70)), wide = (a) => boxBlur(boxBlur(a, w, h, R), w, h, R), K = wide(Float32Array.from(own)), C = [0, 1, 2].map((c) => wide(Float32Array.from(own, (v, i) => v * d[i * 4 + c]))), gap = boxBlur(Float32Array.from(mask, (v) => 1 - v), w, h, 2);
+    for (let i = 0; i < n; i++) if (mask[i] && K[i] > 1e-3) { const t = Math.min(1, (1 - gap[i]) * 1.4); for (let c = 0; c < 3; c++) d[i * 4 + c] += (C[c][i] / K[i] - d[i * 4 + c]) * t; }
+  }
   return { w, h, d };
 }
 // -> { model, half: scale the object by this x half the picture's longer side, img: the picture for a UV layer, settings, from, notes }   depth: only for "AI"
 function relief(img, s, depth, name) {
-  const o = settings(s), notes = [], im = resize(img, SIDE[o.quality]), { w, h, p } = im, n = w * h, lab = labs(im), big = o.cut === "Keep" ? null : background(im, lab, o.cut), cutOut = big && big.kind;
+  const o = settings(s), notes = [], full = picture(img, Math.min(PICTURE, Math.max(img.w, img.h))), W = full.im.w, H = full.im.h;
+  // the background is looked for at full size, where thin lines still show; loose dots such as stars go with it
+  const big = o.cut === "Keep" ? null : background(full.im, full.lab, o.cut), cutOut = big && big.kind; if (cutOut === "plain") dots(big.mask, W, H, W * H * 0.0003);
+  // a subject that fills little of the picture gets a finer grid, for about the same number of triangles
+  let share = 1; if (cutOut) { share = 0; for (const v of big.mask) if (!v) share++; share /= W * H; }
+  const im = resize(full.grain ? bytes(full.im) : img, Math.round(SIDE[o.quality] * Math.max(1, Math.min(1.8, Math.sqrt(0.45 / (share || 1)))))), { w, h, p } = im, n = w * h, lab = labs(im), fine = W >= w * 1.5;
   const from = o.from === "Auto" ? (depth ? "AI" : cutOut ? "Shape" : "Light") : o.from; if (from === "AI" && !depth) throw new Error("The depth model hasn't looked at this picture yet.");
   // how far inside the outline: soft edge pixels give the exact place
-  const F = new Float32Array(n).fill(1); if (cutOut === "clear") for (let i = 0; i < n; i++) F[i] = p[i * 4 + 3] - 0.5; else if (cutOut) rim(F, big.mask, lab, w, h);
-  if (cutOut) soften(F, w, h, 2);
+  let c = null; const F = new Float32Array(n).fill(1); if (cutOut === "clear") for (let i = 0; i < n; i++) F[i] = p[i * 4 + 3] - 0.5; else if (cutOut && !fine) rim(F, dots(background(im, lab, o.cut).mask, w, h, n * 0.0003), lab, w, h); else if (cutOut) c = cover(F, big.mask, full.lab, W, H, w, h);
+  if (cutOut) soften(F, w, h, 2); if (c) thin(F, c, w, h);
   const on = Uint8Array.from(F, (v) => (v > 0 ? 1 : 0)); if (!on.includes(1)) throw new Error("This picture is empty.");
   if (from === "Shape" && !cutOut) { notes.push("This picture has no plain or see-through background, so the whole picture swells as one."); }
   const r = from === "Shape" ? fromShape(im, lab, on, o, F) : from === "AI" ? fromDepth(depth, lab, on, w, h) : fromLight(lab, on, w, h), { L } = r; let Z = r.Z;
@@ -170,6 +193,6 @@ function relief(img, s, depth, name) {
   if (o.fine > 0 && from !== "Light") { const B = boxBlur(boxBlur(Float32Array.from(L), w, h, 2), w, h, 2); for (let i = 0; i < n; i++) if (on[i]) Z[i] += Math.max(-0.2, Math.min(0.2, L[i] - B[i])) * o.fine * 0.12 * (o.invert ? -1 : 1); }
   for (let i = 0; i < n; i++) Z[i] = Math.max(0, Math.min(1.1, Z[i]));
   const inside = Uint8Array.from(F, (v) => (v > 0 ? 1 : 0)), edge = over(Z, inside, w, h, 2); for (let i = 0; i < n; i++) if (!inside[i]) Z[i] = edge[i];   // the walls end at the height of the surface next to them
-  const m = mesh(F, Z, w, h, Object.assign({ soft: from === "Shape" }, o), name || "Picture"); return { model: m.model, raw: m.raw, half: m.half, img: skin(img, cutOut ? o.cut : null), settings: o, from, notes, w, h };
+  const m = mesh(F, Z, w, h, Object.assign({ soft: from === "Shape" }, o), name || "Picture"); return { model: m.model, raw: m.raw, half: m.half, img: skin(img, cutOut ? big.mask : null), settings: o, from, notes, w, h };
 }
 module.exports = { DEFAULTS, FROM, BACK, CUT, PART, settings, relief, swell, poisson, guided };
