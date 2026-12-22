@@ -5,7 +5,8 @@ const assert = require("assert");
 const T = require("../src/tools.js"), Schema = require("../src/schema.js"), Raster = require("../src/raster.js");
 const Pixel = require("../src/pixel.js"), Print = require("../src/print.js"), Riso = require("../src/riso.js"), { art } = require("./art.js");
 let failed = 0;
-async function t(name, fn) { try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.stack || e).split("\n").slice(0, 4).join("\n     ")); } }
+const only = process.env.TEST_ONLY && new RegExp(process.env.TEST_ONLY);
+async function t(name, fn) { if (only && !only.test(name)) return; try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.stack || e).split("\n").slice(0, 4).join("\n     ")); } }
 
 (async () => {
   await t("engines/ matches the plugin engines (npm run sync)", () => assert.deepStrictEqual(require("../tools/sync-engines.js").sync(true), []));
@@ -281,6 +282,69 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     const e = JSON.parse(JSON.stringify(Stack.saveStack("s", steps))); e.steps.push({ tool: "nope", p: {} }, null);
     const back = Stack.loadStack(e); assert.deepStrictEqual(back.map((s) => [s.tool, s.on, s.blend.mode]), steps.map((s) => [s.tool, s.on, s.blend.mode]));
     e.steps = Array(20).fill(e.steps[0]); assert.strictEqual(Stack.loadStack(e).length, Stack.MAX);
+  });
+
+  // ---------- 2.2: tone, masks, motion, variations, formats ----------
+  const Tone = require("../src/tone.js"), Mask = require("../src/mask.js"), Motion = require("../src/motion.js"), Vary = require("../src/vary.js"), Formats = require("../src/formats.js");
+  const avg = (d, n, c) => { let s = 0; for (let i = 0; i < n; i++) s += d[i * 4 + c]; return s / n; };
+  await t("tone: all dials at 0 leave the picture untouched; every dial changes it and stays in range", () => {
+    const a = art(80, 60), n = 80 * 60; assert.strictEqual(Tone.apply(a, Tone.defaults(), a), a);
+    for (const d of Tone.DIALS) for (const v of [Tone.range(d).min, Tone.range(d).max]) { if (!v) continue; const r = Tone.apply(a, Object.assign(Tone.defaults(), { [d.k]: v }), a); assert.ok(r.data.some((x, i) => x !== a.data[i]), d.label + " " + v); assert.ok(r.data.every((x, i) => i % 4 !== 3 || x === a.data[i]), d.label + " keeps alpha"); }
+    const up = Tone.apply(a, Object.assign(Tone.defaults(), { exposure: 40 }), a), warm = Tone.apply(a, Object.assign(Tone.defaults(), { warmth: 60 }), a), bw = Tone.apply(a, Object.assign(Tone.defaults(), { saturation: -100 }), a);
+    assert.ok(avg(up.data, n, 1) > avg(a.data, n, 1) + 5); assert.ok(avg(warm.data, n, 0) - avg(warm.data, n, 2) > avg(a.data, n, 0) - avg(a.data, n, 2) + 5);
+    for (let i = 0; i < n; i++) assert.ok(Math.abs(bw.data[i * 4] - bw.data[i * 4 + 2]) <= 1);
+    const twice = Tone.apply(Tone.apply(a, Object.assign(Tone.defaults(), { invert: true }), a), Object.assign(Tone.defaults(), { invert: true }), a); assert.ok(twice.data.every((x, i) => Math.abs(x - a.data[i]) <= 1));
+    assert.deepStrictEqual(Tone.clean({ exposure: 999, contrast: "x", blur: -5, invert: 1, nope: 3 }), Object.assign(Tone.defaults(), { exposure: 100, invert: true }));
+  });
+  await t("tone: a preview looks like the full-size picture", () => {
+    const a = art(600, 400), T1 = Object.assign(Tone.defaults(), { clarity: 60, vignette: -80, blur: 40, contrast: 30 }), big = Raster.fit(Tone.apply(a, T1, a), 200), small = Tone.apply(Raster.fit(a, 200), T1, a); let e = 0;
+    for (let i = 0; i < big.data.length; i++) e += Math.abs(big.data[i] - small.data[i]); assert.ok(e / big.data.length < 6, "mean difference " + e / big.data.length);
+  });
+  await t("masks: every kind gives 0..1, shapes sit where they should, Swap sides is the opposite", () => {
+    const a = art(120, 80);
+    for (const [k] of Mask.KINDS) {
+      const pic = { w: 2, h: 1, b64: Buffer.from([0, 255]).toString("base64") }, M = Mask.make(a, { kind: k, picture: pic }); if (k === "none") { assert.strictEqual(M, null); continue; }
+      const N = Mask.make(a, { kind: k, picture: pic, invert: true }); let lo = 1, hi = 0; M.forEach((v, i) => { lo = Math.min(lo, v); hi = Math.max(hi, v); assert.ok(Math.abs(v + N[i] - 1) < 1e-5); });
+      assert.ok(lo >= 0 && hi <= 1 && hi - lo > 0.5, k + " " + lo + ".." + hi);
+    }
+    const at = (M, x, y) => M[y * 120 + x], oval = Mask.make(a, { kind: "oval", x: 25, y: 50, w: 30, h: 50, soft: 5 }), g = Mask.make(a, { kind: "linear", soft: 50 });
+    assert.ok(at(oval, 30, 40) > 0.99 && at(oval, 100, 40) < 0.01); assert.ok(at(g, 60, 2) > 0.95 && at(g, 60, 77) < 0.05, "gradient covers the top");
+    assert.strictEqual(Mask.clean({ kind: "picture", picture: { w: 9, h: 9, b64: "AA==" } }), null); assert.strictEqual(Mask.clean({ kind: "nope" }), null);
+  });
+  await t("stack: a mask keeps the effect inside it, on and off the first row", async () => {
+    const a = T.demoImage(80, 60), s = Stack.step("dithers-brew", 0), free = await Stack.render([s], a, a, {}); s.mask = { kind: "box", x: 25, y: 50, w: 50, h: 200, soft: 0 };
+    const r = await Stack.render([s], a, a, {}), px = (d, c, x, y) => [0, 1, 2].map((k) => d[(y * 80 + x) * c + k]);
+    for (let y = 0; y < 60; y += 7) { assert.deepStrictEqual(px(r.rgb, 3, 70, y), px(a.data, 4, 70, y)); assert.deepStrictEqual(px(r.rgb, 3, 8, y), px(free.rgb, 3, 8, y)); }
+  });
+  await t("stack: tone before and after, with a cache, gives the same picture as without one", async () => {
+    const a = T.demoImage(80, 60), steps = [Stack.step("crt-phaser", 0), Stack.step("mobglow", 0)], cache = [], tone = { pre: Tone.defaults(), post: Tone.defaults() }, seen = [];
+    for (const [slot, k, v] of [["pre", "exposure", 0], ["pre", "exposure", 40], ["post", "invert", true], ["pre", "exposure", 0]]) { tone[slot][k] = v; const x = await Stack.render(steps, a, a, { cache, tone }), y = await Stack.render(steps, a, a, { tone }); assert.deepStrictEqual(Buffer.from(x.rgb), Buffer.from(y.rgb)); seen.push(Buffer.from(x.rgb).toString("base64")); }
+    assert.strictEqual(new Set(seen).size, 4);
+  });
+  await t("motion: every movement loops, starts at the set value and stays between the two", () => {
+    for (const [w] of Motion.WAVES) for (let i = 0; i <= 200; i++) { const v = Motion.wave(w, i / 200, 3, 0); assert.ok(v >= 0 && v <= 1, w + " " + v); }
+    for (const w of ["sine", "triangle", "wander"]) assert.ok(Math.abs(Motion.wave(w, 0, 2, 30) - Motion.wave(w, 1, 2, 30)) < 1e-6, w);
+    const s = Stack.step("mobglow", 0), num = Schema.build("mobglow", s.P).flatMap((g) => g.items).find((i) => i.kind === "number" && Number.isInteger(Schema.get(s.P, i.path))), key = num.path.join("."), from = Schema.get(s.P, num.path);
+    s.mask = Mask.clean({ kind: "oval" }); s.anim = { [key]: { to: from + 10, wave: "sine", cycles: 1, phase: 0 }, "@mix": { to: 0, wave: "ramp", cycles: 1, phase: 0 }, "@mask.x": { to: 90, wave: "sine", cycles: 1, phase: 0 } };
+    const half = Motion.at([s], 0.5)[0]; assert.strictEqual(Schema.get(Motion.at([s], 0)[0].P, num.path), from); assert.strictEqual(Schema.get(half.P, num.path), from + 10); assert.strictEqual(half.blend.opacity, 50); assert.strictEqual(half.mask.x, 90);
+    assert.strictEqual(Schema.get(s.P, num.path), from); assert.strictEqual(s.blend.opacity, 100); assert.strictEqual(s.mask.x, 50);
+    assert.strictEqual(Motion.between("#000000", "#ffffff", 0.5), "#808080");
+  });
+  await t("looks: masks, moving dials, tone and loop length are saved; damaged ones are left out", () => {
+    const s = Stack.step("mobglow", 0); s.mask = Mask.clean({ kind: "bright", level: 70 }); s.anim = { "@mix": { to: 20, wave: "pulse", cycles: 2, phase: 10 } };
+    const tone = { pre: Tone.clean({ blur: 10 }), post: Tone.defaults() }, e = JSON.parse(JSON.stringify(Stack.saveStack("x", [s], { tone, motion: { secs: 2, fps: 12 } }))), back = Stack.loadStack(e)[0];
+    assert.deepStrictEqual([back.mask, back.anim, Stack.loadTone(e), e.motion], [s.mask, s.anim, tone, { secs: 2, fps: 12 }]);
+    e.steps[0].anim = { "nope.x": { to: 1 }, "@mix": { to: "a" }, "__proto__.x": { to: 1 } }; e.steps[0].mask = { kind: "??" }; const bad = Stack.loadStack(e)[0]; assert.ok(!bad.mask && !bad.anim);
+  });
+  await t("variations: the same seed repeats, different seeds differ, every result renders", async () => {
+    const a = T.demoImage(48, 32);
+    for (const what of ["dials", "looks", "stack"]) { const seen = new Set(); for (let n = 1; n <= 6; n++) { const o = { what, amount: 80, max: Stack.MAX }, base = [Stack.step(T.TOOLS[n].id, 1)], v = Vary.vary(base, Stack.step, n, o); assert.deepStrictEqual(v, Vary.vary(base, Stack.step, n, o)); seen.add(JSON.stringify(v)); await Stack.render(v, a, a, {}); } assert.strictEqual(seen.size, 6, what); }
+    const s = Stack.step("mobglow", 2), cols = (P) => JSON.stringify(P).match(/#[0-9a-f]{6}/gi); assert.deepStrictEqual(cols(Vary.vary([s], Stack.step, 5, { what: "dials", amount: 100, colours: false })[0].P), cols(s.P));
+  });
+  await t("formats: TIFF and JPEG carry the print size", () => {
+    const b = Formats.tiff(new Uint8Array(5 * 3 * 3).fill(7), 5, 3, 300), tag = (id) => { for (let i = 0; i < b.readUInt16LE(8); i++) { const o = 10 + i * 12; if (b.readUInt16LE(o) === id) return b.readUInt16LE(o + 2) === 3 ? b.readUInt16LE(o + 8) : b.readUInt32LE(o + 8); } };
+    assert.deepStrictEqual([tag(256), tag(257), b.readUInt32LE(tag(282)), b.length - tag(273)], [5, 3, 300, 45]);
+    const j = Formats.jpegDpi(Uint8Array.from([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1]), 600); assert.deepStrictEqual([j[13], j[14] * 256 + j[15]], [1, 600]);
   });
 
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");

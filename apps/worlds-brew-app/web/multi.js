@@ -11,7 +11,7 @@ import { mark } from "./marks.js";
 import { weekTheme, themeCaption } from "./theme.js";
 import { openPlace } from "./make.js";
 
-const HEAVY = ["mesh", "img", "hmap", "sculpt"], LHEAVY = ["img", "mimg"], LIVE = ["x", "y", "z", "ry", "s", "sx", "sy", "sz", "h"];
+const HEAVY = ["mesh", "img", "hmap", "sculpt"], LHEAVY = ["img", "mimg", "pbr"], LIVE = ["x", "y", "z", "ry", "s", "sx", "sy", "sz", "h"];
 const NOT_ENV = new Set(["objs", "cam", "name"]);
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -178,7 +178,7 @@ export class Net {
     return o;
   }
   async sig(o) { return JSON.stringify(await this.wire(o)); }
-  heavyKey(x) { const k = (p) => (p ? this.refHash.get(p) || "?" : 0); return JSON.stringify([HEAVY.map((f) => k(x[f])), (x.layers || []).map((L) => [k(L.img), k(L.mimg)])]); }
+  heavyKey(x) { const k = (p) => (p ? this.refHash.get(p) || "?" : 0); return JSON.stringify([HEAVY.map((f) => k(x[f])), (x.layers || []).map((L) => LHEAVY.map((f) => k(L[f])))]); }
 
   // fold a remote change into every undo snapshot, so Undo never reverts someone else's work
   rebase(fn) { for (const sn of this.W.hist.list) fn(sn.scene); }

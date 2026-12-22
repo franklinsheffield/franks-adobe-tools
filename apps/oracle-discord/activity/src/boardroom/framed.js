@@ -11,6 +11,7 @@
 // Rewards: ✦ only, never 💎 (Board Room games pay no Essence). Every finished game is reported (window.onGameEnd
 // contract) and recorded in Your Grimoire (rivals.js).
 import { joinTable } from "../net.js";
+import { joinPost } from "../live/post-table.js";
 import { host } from "../hosts/index.js";
 import { playCue } from "../chamber-sfx.js";
 import { reportResult } from "../rivals.js";
@@ -104,7 +105,8 @@ ${FOLD_CSS}
       let table = null, net = null, myHouse = houses()[0], mode = "mystical", opts = cleanOpts(cfg.options, {});
       const paid = new Set(), joined = new Set();
       // Ranked: launched in #⚔️-battle-grounds (Kael). The table carries the stake; the Worker keeps the House points (wagers.js).
-      const ranked = isRanked(); let wv = null;
+      const post = cfg.referee && ctx.arg && ctx.arg.post && ctx.livePost ? ctx.arg.post : null; // play by post (src/live/bypost.js)
+      const ranked = !post && isRanked(); let wv = null;
       const music = (m) => dispatchEvent(new CustomEvent("chamber:music", { detail: { mode: m } })); // Battle Grounds vs Board Room music
 
       // ---- frame -> room ----
@@ -128,6 +130,7 @@ ${FOLD_CSS}
         { const fold = document.querySelector("#ui .fr-fold"); if (fold) fold.open = true; } // the game is over: show the table's buttons again
         dispatchEvent(new CustomEvent("chamber:gameover", { detail: { game: cfg.game } }));
         if (!p.matchId || paid.has(p.matchId)) return; paid.add(p.matchId);
+        if (String(p.matchId).startsWith("post-")) { const had = (state.prog.postPaid ||= []); if (had.includes(p.matchId)) return; state.prog.postPaid = [...had, p.matchId].slice(-40); } // a finished post game can be opened again: it pays once
         if (p.online && p.side && net && net.setup && net.setup.ranked && joined.has(net.setup.matchId)) wagerResult(state, { matchId: net.setup.matchId, result: p.draw ? "draw" : p.winner === p.side ? "win" : "loss" })
           .then((r) => { const l = settledLine(r); if (l && alive()) setTimeout(() => say(l), 2500); if (r && !r.error) wv = r; });
         const rv = record(p);
@@ -171,12 +174,13 @@ ${FOLD_CSS}
       async function callLobby() {
         if (!table) {
           say("Setting out the board…"); ui(`<div class="note">Joining the call's table…</div>`);
-          try { table = await joinTable(cfg.game, state); net = { seats: { w: null, b: null }, houses: { w: null, b: null }, mode, opts, stake: 0, deal: freshDeal(), setup: null, acts: [], known: new Set(), turn: "w", over: false }; wire(); }
+          try { table = post ? await joinPost(post, ctx.livePost) : await joinTable(cfg.game, state); net = { seats: { w: null, b: null }, houses: { w: null, b: null }, mode, opts, stake: 0, deal: freshDeal(), setup: null, acts: [], known: new Set(), turn: "w", over: false }; wire(); }
           catch (e) { table = null; return practice(e.message || "Head-to-head games need a Discord voice call."); }
           if (ranked) wagerView(state).then((v) => { wv = v; if (alive() && net && !net.setup) seatScreen(); });
           net.known = new Set(table.members.map((m) => m.id));
         }
         if (!alive()) return leave();
+        if (table.post) return void table.ref({ sync: true });
         net.setup && !net.over ? playing() : seatScreen();
       }
       const optLine = () => (cfg.options || []).map((o) => `${o.label}: ${(o.choices.find(([v]) => v === net.opts[o.key]) || [, ""])[1]}`).join(" · ");
@@ -314,7 +318,9 @@ ${FOLD_CSS}
       }
 
       practice(ctx.arg && ctx.arg.mode === "call" ? null : undefined);
-      if (ctx.arg && ctx.arg.mode === "call") callLobby();
+      if (post) { // the first message carries the whole game, so the page must be there to hear it
+        say("Setting out the board…"); frame.addEventListener("load", () => { if (alive()) callLobby(); }, { once: true });
+      } else if (ctx.arg && ctx.arg.mode === "call") callLobby();
     },
   };
 }

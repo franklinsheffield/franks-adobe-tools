@@ -22,7 +22,7 @@ const live = (o) => (o.layers || []).filter((L) => L.on && L.img);
 // what needs a rebuild (anything else is a uniform)
 export function layersKey(o) {
   const id = (p) => (p ? p.__k || (p.__k = Math.random().toString(36).slice(2)) : "-");
-  return live(o).map((L) => id(L.img) + ":" + (L.mask === "Bitmap" && L.mimg ? id(L.mimg) : "-")).join(",");
+  return live(o).map((L) => id(L.img) + ":" + (L.mask === "Bitmap" && L.mimg ? id(L.mimg) : "-") + (L.pbr ? ":" + id(L.pbr) : "")).join(",");
 }
 
 const COMMON = `
@@ -55,7 +55,22 @@ vec3 wbRelief(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir) {   // b
   return normalize(abs(det) * surf_norm - g);
 }
 `;
-function layerGLSL(i, hasMask) {
+// painted pictures were changed in place (paint.js): send them to the graphics card again
+export function touchLayer(L) { for (const p of [L.img, L.pbr]) { const per = p && cache.get(p); if (per) for (const k in per) per[k].needsUpdate = true; } }
+// the same during a stroke: only the changed square { x, y, w, h }, straight into the renderer's textures. False = use touchLayer.
+// Call touchLayer when the stroke ends, so other renderers (stills, thumbnails) get it as well.
+export function patchLayer(L, renderer, r) {
+  const gl = renderer.getContext(), todo = [];
+  for (const p of [L.img, L.pbr]) { const per = p && cache.get(p); if (!per) return false; for (const k in per) { const g = renderer.properties.get(per[k]), id = g.__webglTexture; if (!id || g.__version !== per[k].version) return false; todo.push([p, id]); } }
+  for (const [p, id] of todo) {
+    renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, id);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    const d = new Uint8Array(r.w * r.h * 4); for (let y = 0; y < r.h; y++) { const o = ((r.y + r.h - 1 - y) * p.w + r.x) * 4; d.set(p.d.subarray(o, o + r.w * 4), y * r.w * 4); }   // the texture is stored bottom row first
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, p.h - r.y - r.h, r.w, r.h, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  return true;
+}
+function layerGLSL(i, hasMask, hasPbr) {
   return `
   { vec4 c = wbSample(wbT${i}, wbP${i}, wbQ${i}.z, q, ln);
     float k0 = wbQ${i}.x * c.a, k = k0, mt = wbK${i}.x;
@@ -63,24 +78,26 @@ function layerGLSL(i, hasMask) {
     else if (mt > 1.5 && mt < 2.5) k *= wbBand(wbK${i}, clamp(wn.y, 0.0, 1.0));
     ${hasMask ? `else if (mt > 2.5) k *= wbLum(wbSample(wbM${i}, wbP${i}, wbQ${i}.z, q, ln).rgb);` : ""}
     if (wbS${i}.w > 0.5 && mt > 0.5) k = k0 - k;
+    ${hasPbr ? `vec4 pm = wbSample(wbR${i}, wbP${i}, wbQ${i}.z, q, ln); H += ((pm.r * 65280.0 + pm.a * 255.0) / 32768.0 - 1.0) * wbB${i} * wbQ${i}.x;` : ""}
     if (k > 0.001) {
       col = mix(col, wbBlend(wbQ${i}.y, col, c.rgb), k);
-      if (wbS${i}.x > 0.5) { rough = mix(rough, wbS${i}.y, k); metal = mix(metal, wbS${i}.z, k); }
+      ${hasPbr ? "rough = mix(rough, pm.g, k); metal = mix(metal, pm.b, k);" : `if (wbS${i}.x > 0.5) { rough = mix(rough, wbS${i}.y, k); metal = mix(metal, wbS${i}.z, k); }`}
       glow += c.rgb * wbQ${i}.w * k;
-      H += wbLum(c.rgb) * wbB${i} * k;
+      ${hasPbr ? "" : `H += wbLum(c.rgb) * wbB${i} * k;`}
     } }`;
 }
 
 /* Put the layer stack on a material. F = SF.frame(o). The material keeps an update(o, node) to refresh uniforms. */
 export function attachLayers(mat, o) {
   const Ls = live(o), n = Ls.length, U = { wbC: { value: new THREE.Vector3() }, wbE: { value: new THREE.Vector3(1, 1, 1) }, wbA: { value: 0 }, wbHasUV: { value: 0 }, wbScale: { value: new THREE.Vector3(1, 1, 1) } };
-  const masks = Ls.map((L) => L.mask === "Bitmap" && !!L.mimg);
+  const masks = Ls.map((L) => L.mask === "Bitmap" && !!L.mimg), pbrs = Ls.map((L) => !!L.pbr);
   Ls.forEach((L, i) => {
     U["wbT" + i] = { value: picTexture(L.img, false) };
     if (masks[i]) U["wbM" + i] = { value: picTexture(L.mimg, true) };
+    if (pbrs[i]) U["wbR" + i] = { value: picTexture(L.pbr, true) };
     U["wbP" + i] = { value: new THREE.Vector4() }; U["wbQ" + i] = { value: new THREE.Vector4() }; U["wbK" + i] = { value: new THREE.Vector4() }; U["wbS" + i] = { value: new THREE.Vector4() }; U["wbB" + i] = { value: 0 };
   });
-  const decl = Ls.map((_, i) => `uniform sampler2D wbT${i}; ${masks[i] ? `uniform sampler2D wbM${i};` : ""} uniform vec4 wbP${i}; uniform vec4 wbQ${i}; uniform vec4 wbK${i}; uniform vec4 wbS${i}; uniform float wbB${i};`).join("\n");
+  const decl = Ls.map((_, i) => `uniform sampler2D wbT${i}; ${masks[i] ? `uniform sampler2D wbM${i};` : ""} ${pbrs[i] ? `uniform sampler2D wbR${i};` : ""} uniform vec4 wbP${i}; uniform vec4 wbQ${i}; uniform vec4 wbK${i}; uniform vec4 wbS${i}; uniform float wbB${i};`).join("\n");
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
@@ -91,12 +108,12 @@ export function attachLayers(mat, o) {
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
   { vec3 q = (wbLP - wbC) / wbE, ln = normalize(wbLN), wn = normalize(wbWN);
     vec3 col = diffuseColor.rgb, glow = vec3(0.0); float rough = roughnessFactor, metal = metalnessFactor, H = 0.0;
-    ${Ls.map((L, i) => layerGLSL(i, masks[i])).join("")}
+    ${Ls.map((L, i) => layerGLSL(i, masks[i], pbrs[i])).join("")}
     diffuseColor.rgb = col; roughnessFactor = rough; metalnessFactor = metal; totalEmissiveRadiance += glow * 1.4;
     if (wbA > 0.0) normal = wbRelief(-vViewPosition, normal, vec2(dFdx(H), dFdy(H)) * wbA, faceDirection);
   }`);
   };
-  mat.customProgramCacheKey = () => "wbL" + n + ":" + masks.map((m) => (m ? 1 : 0)).join("");
+  mat.customProgramCacheKey = () => "wbL" + n + ":" + masks.map((m, i) => (m ? 1 : 0) + (pbrs[i] ? 2 : 0)).join("");
   mat.userData.wbUpdate = (obj, node) => {
     const F = SF.frame(obj), live2 = live(obj);
     U.wbC.value.set(F.c[0], F.c[1], F.c[2]); U.wbE.value.set(F.e[0], F.e[1], F.e[2]);
