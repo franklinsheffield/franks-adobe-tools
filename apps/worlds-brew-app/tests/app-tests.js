@@ -136,18 +136,21 @@ const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny Geo
   });
   await t("sharper real places: aerial photos land in the right place, blank and missing parts stay empty, only the free countries are asked", async () => {
     const AIR = require("../geo/aerial.js"), NET = require("../geo/net.js"), PNGX = require("../geo/png.js"), P = require("../geo/proj.js"), F = require("../geo/fetch.js"), W2 = 2 * Math.PI * 6378137;
-    const ids = (lat, lon) => AIR.sourcesFor({ lat, lon, w: 3000, d: 3000, turn: 0 }).map((s) => s.id); assert.deepStrictEqual([ids(36, -112), ids(45.976, 7.658), ids(43.6, 1.44), ids(27.98, 86.92)], [["us"], ["ch", "fr"], ["fr"], []]);
-    const get0 = NET.get, asked = []; const box = { lat: 36.075, lon: -112.13, w: 4000, d: 3000, turn: 20 };
+    const ids = (lat, lon) => AIR.sourcesFor({ lat, lon, w: 3000, d: 3000, turn: 0 }).map((s) => s.id); assert.deepStrictEqual([ids(36, -112), ids(45.976, 7.658), ids(43.6, 1.44), ids(27.98, 86.92)], [["us", "usmap"], ["ch", "fr"], ["fr"], []]);
+    let busy = false; const get0 = NET.get, asked = []; const box = { lat: 36.075, lon: -112.13, w: 4000, d: 3000, turn: 20 };
     // a fake service: red = longitude, green = latitude (0..255 across 0.1 degrees), and nothing west of the box's middle
-    NET.get = async (url) => { asked.push(url); const b = /bbox=([^&]*)/.exec(url)[1].split(",").map(Number), n = 64, d = new Uint8Array(n * n * 4);
+    const boxOf = (url) => { const m = /tile\/(\d+)\/(\d+)\/(\d+)/.exec(url); if (!m) return /bbox=([^&]*)/.exec(url)[1].split(",").map(Number); const k = W2 / 2 ** m[1], x = m[3] * k - W2 / 2, y = W2 / 2 - m[2] * k; return [x, y - k, x + k, y]; };
+    NET.get = async (url) => { asked.push(url); if (busy && url.includes("imagery.")) throw new Error("download failed (504)"); const b = boxOf(url), n = 64, d = new Uint8Array(n * n * 4);
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = b[0] + (x + 0.5) / n * (b[2] - b[0]), Y = b[3] - (y + 0.5) / n * (b[3] - b[1]), g = P.tileLonLat(X / W2 + 0.5, 0.5 - Y / W2, 0), q = (y * n + x) * 4; d[q] = Math.round((g.lon + 112.18) * 2550); d[q + 1] = Math.round((g.lat - 36.025) * 2550); d[q + 3] = g.lon < -112.13 ? 0 : 255; } return PNGX.encodeRGBA(n, n, d); };
     try {
-      const p = await AIR.photo(box, 400), fr = P.boxFrame(box); assert.deepStrictEqual([p.w, p.h, p.used], [400, 300, ["USGS / USDA aerial photo"]]); assert.ok(asked.length > 0 && asked.length < 20 && asked.every((u) => u.startsWith("https://imagery.nationalmap.gov/")));
+      const p = await AIR.photo(box, 400), fr = P.boxFrame(box); assert.deepStrictEqual([p.w, p.h, p.used], [400, 300, ["USGS photo map"]], "the fast map when it is sharp enough"); assert.ok(asked.length > 0 && asked.length < 60 && asked.every((u) => u.startsWith("https://basemap.nationalmap.gov/")));
       assert.ok(p.missing > 0.4 && p.missing < 0.6, "half the box has no picture: " + p.missing.toFixed(2));
       let seen = 0; for (let y = 5; y < 300; y += 29) for (let x = 5; x < 400; x += 31) {
         const g = fr.at((x + 0.5) / 400, (y + 0.5) / 300), q = (y * 400 + x) * 4; if (Math.abs(g.lon + 112.13) < 0.005) continue; assert.strictEqual(p.d[q + 3], g.lon > -112.13 ? 255 : 0, "empty exactly where there is no picture"); if (!p.d[q + 3]) continue; seen++;
         assert.ok(Math.abs(p.d[q] - (g.lon + 112.18) * 2550) < 3 && Math.abs(p.d[q + 1] - (g.lat - 36.025) * 2550) < 3, "pixel " + x + "," + y + " shows its own spot on the map"); }
       assert.ok(seen > 40);
+      const near = { lat: 36.075, lon: -112.1, w: 1000, d: 1000, turn: 0 }; asked.length = 0; const s1 = await AIR.photo(near, 1200); assert.deepStrictEqual([s1.used, s1.missing], [["USGS / USDA aerial photo"], 0], "the sharp photo close up");
+      busy = true; asked.length = 0; const s2 = await AIR.photo(near, 1200); assert.deepStrictEqual([s2.used, s2.missing], [["USGS photo map"], 0], "the map when the sharp service is overloaded"); assert.ok(s2.measuredM > 1.5 && asked.filter((u) => u.includes("imagery.")).length <= 3, "and it stops asking"); assert.ok(/2 m photo map/.test(s2.errors[0]), "and says so");
       const sat = { w: 400, h: 300, d: new Uint8Array(480000).fill(77), dates: ["2026-08-19"], credit: "S2" }; p.source = "Air"; F.under(p, sat); assert.strictEqual(p.missing, 0); assert.strictEqual(p.d[0], 77, "the satellite photo fills the gap"); assert.ok(/Sentinel-2/.test(p.source) && /S2/.test(p.credit), "both are credited");
     } finally { NET.get = get0; }
   });
@@ -342,7 +345,7 @@ async function uiTests() {
     assert.ok(r.orbit, "dragging beside the model orbits"); assert.deepStrictEqual([r.kept, r.histDuring], [1, 0]); assert.deepStrictEqual(r.after, [false, true, 1, 1, "move"]); assert.deepStrictEqual(r.back, [true, 1.4]);
   });
   await t("app: Scale card (x2, real height, Person, lock) and the R handles", async () => {
-    await win.locator(".tabbtn", { hasText: "Scale" }).click();
+    await W(() => window.__wb.refs.tabs.__tabs.choose("Scale"));
     const s0 = await W(() => window.__wb.st.sel.s);
     await win.locator("#insp [role=button]", { hasText: "x2" }).click();
     assert.strictEqual(await W(() => window.__wb.st.sel.s), +(s0 * 2).toFixed(3));
@@ -355,16 +358,40 @@ async function uiTests() {
   });
   await t("app: camera pad and view buttons move the camera; Lock camera stops them", async () => {
     const y0 = await W(() => window.__wb.st.scene.cam.yaw);
-    await win.locator(".wbpad", { hasText: "CAMERA" }).locator("[role=button]", { hasText: ">" }).first().click();
+    assert.ok(!(await win.locator("#pad").isVisible()), "the pads wait until asked for");
+    await W(() => [...document.querySelectorAll("#toolbar [role=button]")].find((n) => n.textContent === "Nudge pads").click());
+    const covered = await W(() => [...document.querySelectorAll("#pad [role=button]")].filter((n) => { const r = n.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e || !n.contains(e); }).map((n) => n.textContent));
+    assert.deepStrictEqual(covered, [], "every pad button is in reach without scrolling"); const press = (l, box) => W(([l, box]) => [...document.querySelectorAll(box + " [role=button]")].filter((n) => n.textContent.includes(l)).slice(0, 1).forEach((n) => { for (const k of ["pointerdown", "pointerup"]) n.dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, pointerId: 1 })); n.click(); }), [l, box || "#pad"]);
+    await press(">", ".wbpad:nth-of-type(2)");
     assert.notStrictEqual(await W(() => window.__wb.st.scene.cam.yaw), y0);
-    await win.locator("#pad [role=button]", { hasText: "Top" }).click(); assert.strictEqual(await W(() => window.__wb.st.scene.cam.pitch), 89);
-    await win.locator("#pad [role=button]", { hasText: "Frame all" }).click();
+    await press("Top"); assert.strictEqual(await W(() => window.__wb.st.scene.cam.pitch), 89);
+    await press("Frame all");
     const c = await centre(); const d0 = await W(() => window.__wb.st.scene.cam.dist); await win.mouse.move(c.x, c.y); await win.mouse.wheel(0, -400); await win.waitForTimeout(100);
     assert.ok(await W(() => window.__wb.st.scene.cam.dist) < d0, "wheel zooms in");
     await W(() => { window.__wb.st.view.camLock = true; }); const y1 = await W(() => window.__wb.st.scene.cam.yaw);
-    await win.locator(".wbpad", { hasText: "CAMERA" }).locator("[role=button]", { hasText: ">" }).first().click();
+    await press(">", ".wbpad:nth-of-type(2)");
     assert.strictEqual(await W(() => window.__wb.st.scene.cam.yaw), y1); await W(() => { window.__wb.st.view.camLock = false; });
-    await W(() => window.__wb.CT.camView(window.__wb.st.scene.cam, "three")); await W(() => window.__wb.changed("view"));
+    await W(() => window.__wb.CT.camView(window.__wb.st.scene.cam, "three")); await W(() => window.__wb.changed("view")); await W(() => window.__wb.space.showPads(false));
+  });
+  await t("app: six steps: every card has one, the step stays when the selection changes, tools switch it, Find reaches every control", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, sp = w.space, out = {}, wait = (ms) => new Promise((q) => setTimeout(q, ms)), seen = (n) => !!n.offsetParent;
+      w.loadScene(w.S.loadPreset("Chrome Garden")); const o = w.st.scene.objs.find((q) => q.type === "sphere"); w.select(o);
+      out.lost = sp.lost; out.steps = [...document.querySelectorAll(".wsstep")].map((b) => b.textContent);
+      out.bare = out.steps.filter((s) => { sp.go(s); return !sp.items.some((it) => it.step === s && seen(it.card) && it.card.__card.isOpen()); });
+      sp.go("Light"); w.select(null); w.select(o); w.select(w.st.scene.objs.find((q) => q !== o)); out.stays = sp.step; w.select(o);
+      const key = (k, x) => document.body.dispatchEvent(new KeyboardEvent("keydown", Object.assign({ key: k, bubbles: true, cancelable: true }, x)));
+      key("2", { ctrlKey: true }); out.keys = sp.step; key("p"); await wait(50); out.paint = [w.st.view.gizmo, sp.step]; sp.go("Scene"); out.left = w.st.view.gizmo;
+      sp.go("Animate"); out.line = [w.mot.open]; sp.go("Scene"); out.line.push(w.mot.open);
+      const all = new Set(w.commands().map((c) => c.label)); out.unfound = [];
+      sp.items.forEach((it) => it.card.querySelectorAll("[data-help]").forEach((n) => { const h = n.__help; if (h && h.name && h.name.length > 1 && !/^card:|^help\./.test(h.key) && !n.closest(".wsdup") && !all.has(h.name + "  (" + it.title + ")")) out.unfound.push(h.key); }));
+      w.commands().find((c) => /^Bloom/.test(c.label)).run(); out.find = [sp.step, !!document.querySelector(".wsfound")];
+      sp.go("Surface"); [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Copper").click(); out.finish = o.mat; w.select(null);
+      [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Steel").click(); out.none = document.querySelector("#bar .status").textContent; sp.go("Scene"); return out;
+    });
+    assert.deepStrictEqual(r.lost, [], "a card has no step: add it to STEPS in workspace.js"); assert.deepStrictEqual(r.steps, ["Scene", "Build", "Surface", "Light", "Animate", "Render"]); assert.deepStrictEqual(r.bare, [], "steps with nothing open");
+    assert.strictEqual(r.stays, "Light"); assert.strictEqual(r.keys, "Build"); assert.deepStrictEqual(r.paint, ["paint", "Surface"]); assert.strictEqual(r.left, "move"); assert.deepStrictEqual(r.line, [true, false]);
+    assert.deepStrictEqual(r.unfound, []); assert.deepStrictEqual(r.find, ["Render", true]); assert.ok(r.finish, "a finish"); assert.match(r.none, /Select an object/);
   });
   await t("app: undo / redo", async () => {
     const n = await W(() => window.__wb.st.scene.objs.length);
@@ -452,11 +479,11 @@ async function uiTests() {
     await W(() => { const w = window.__wb; w.st.view.gizmo = "move"; w.select(w.st.scene.objs.find((o) => o.type === "cube")); w.changed("view"); });
     await win.screenshot({ path: path.join(OUT, "app-view-ball.png") });
   });
-  await t("app: Surfaces tab: presets add layers, the live GPU view shows them, undo takes them off", async () => {
-    const px = () => W(() => { const w = window.__wb, c = document.getElementById("vp"); w.vp.draw(); const g = c.getContext("webgl2", { preserveDrawingBuffer: true }), p = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return Array.from(p); });
+  await t("app: Surfaces card: presets add layers, the live GPU view shows them, undo takes them off", async () => {
+    const px = () => W(() => { const w = window.__wb, c = document.getElementById("vp"); w.vp.draw(); const g = c.getContext("webgl2", { preserveDrawingBuffer: true }), p = new Uint8Array(4); g.readPixels((c.width >> 1) + 16, (c.height >> 1) + 16 /* beside the move handle, not on it */, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return Array.from(p); });
     await W(() => { const w = window.__wb, S = w.S; w.loadScene(S.loadPreset("Chrome Garden")); const sc = w.st.scene; sc.objs = []; const cube = S.obj("cube", 0, 1, 0, 1.2, "Matte"); sc.objs.push(cube); w.select(cube); sc.cam = { yaw: 0, pitch: 8, dist: 5, fov: 45, tx: 0, ty: 1.2, tz: 0 }; w.changed("view"); w.commit(); });
     const before = await px();
-    await W(() => { window.__wb.commands().find((c) => c.label === "Surfaces tab").run(); window.__wb.commands().find((c) => c.label === "Add preset: Neon grid").run(); });
+    await W(() => { window.__wb.commands().find((c) => c.label === "Surfaces card").run(); window.__wb.commands().find((c) => c.label === "Add preset: Neon grid").run(); });
     assert.strictEqual(await W(() => window.__wb.st.sel.layers.length), 1);
     assert.ok(await W(() => document.querySelectorAll(".wblayers .wbobj").length === 1), "the layer is listed");
     await W(() => { window.__wb.st.sel.layers[0].opacity = 100; window.__wb.st.sel.layers[0].blend = "Normal"; window.__wb.st.sel.layers[0].tile = 0.13; window.__wb.changed("val"); });   // big grid: the centre is a dark cell
@@ -937,6 +964,20 @@ async function uiTests() {
     assert.deepStrictEqual(r.added, ["mesh", "PIXEL", 25, "Text", true]); assert.deepStrictEqual(r.typed, ["LAB\nPX", "LAB", 1, true]); assert.deepStrictEqual(r.font, ["ArchivoBlack.woff", true]); assert.ok(r.rough, "rough while dragging"); assert.deepStrictEqual(r.fine, [true, 0.5, "Normal"]);
     assert.deepStrictEqual(r.colour, [true, true, null]); assert.deepStrictEqual(r.undone, [false, "Rim", null]); assert.deepStrictEqual(r.saved, ["LAB\nPX", true, "ArchivoBlack.woff"]); assert.deepStrictEqual(r.empty, [true, "LAB\nPX"]);
     assert.deepStrictEqual(r.apart, [5, 5, true, true]); assert.deepStrictEqual(r.joined, [1, "LAB\nPX"]); assert.deepStrictEqual(r.logo, ["logo", true, ["#103050", "#5effc8"]]); assert.ok(r.less); assert.ok(r.plain); assert.deepStrictEqual(r.miss, []);
+  });
+  await t("app 0.18: pictures to 3D: hard lines and shaded depth, switching, sizes, edges in the Text tab, colours off, undo, saving, a dropped picture", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, X = w.pics, out = {}, was = w.vp.paused, o = () => w.st.sel, foot = (q) => { let y = 1e9; const v = q.mesh.v; for (let i = 1; i < v.length; i += 3) y = Math.min(y, v[i]); return Math.abs(q.y + y * q.s) < 0.02; }, wide = (q) => { let a = 0; const v = q.mesh.v; for (let i = 0; i < v.length; i += 3) a = Math.max(a, v[i]); return a * q.s; }, set = (path, v) => { const k = path.split("."), last = k.pop(); k.reduce((q, n) => q[n], w.st)[last] = v; X.tune(); w.commit(); w.changed("val"); }; w.vp.paused = true;
+      const c = document.createElement("canvas"); c.width = c.height = 240; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 240, 240); g.fillStyle = "#c02840"; g.beginPath(); g.arc(120, 120, 100, 0, 7); g.fill(); g.fillStyle = "#1c3c90"; g.fillRect(90, 90, 60, 60); const png = await (await new Promise((ok) => c.toBlob(ok))).arrayBuffer();
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, cam: { yaw: 25, pitch: 12, dist: 9, fov: 40, tx: 0, ty: 1, tz: 0 }, objs: [] })); await X.add("Badge.png", png, null, { x: 2, z: 1 });
+      out.added = [o().pic.mode, o().text.kind, o().mesh.name, o().x, o().z, foot(o()), w.txt.colours().length]; const size = wide(o()), h0 = w.hist.i, lines = o().mesh;
+      w.txt.useLook("Framed"); const framed = o().text.bevel; set("pic.lines.smooth", 0.8); out.edges = [framed, o().text.bevel, o().pic.lines.smooth, Math.abs(wide(o()) - size) < 0.02]; set("pic.lines.style", "Cut-out"); out.cut = w.txt.colours().length;
+      set("pic.mode", "Shaded depth"); out.deep = [o().pic.used, !!o().text, o().layers.length, o().layers[0].wrap, Math.abs(wide(o()) - size) < 0.03, foot(o()), w.hist.i - h0]; const flat = o().mesh; set("pic.depth.height", 0.6); out.high = [o().mesh !== flat, o().pic.depth.height]; set("pic.paint", false); out.bare = !o().layers;
+      w.undo(); w.undo(); out.undone = [o().pic.depth.height, w.st.pic.depth.height, o().layers.length, o().mesh === flat]; const j = S.fromJSON(JSON.parse(JSON.stringify(S.toJSON(w.st.scene)))); w.loadScene(j); w.select(j.objs[0]); set("pic.depth.back", "Both sides"); await new Promise((ok) => { const n = Date.now(), look = () => (o().pic.depth.back === "Both sides" || Date.now() - n > 8000 ? ok() : setTimeout(look, 50)); look(); }); out.saved = [o().pic.depth.back, o().pic.mode, foot(o())];
+      set("pic.mode", "Hard lines"); out.back = [o().text.kind, !o().layers, o().mesh.tris > 100]; X.fixed(); out.plain = [!!o().pic, !!o().text]; out.miss = w.uis.flatMap((u) => u.help.missing().map((m) => m.key)); w.vp.paused = was; w.loadScene(S.loadPreset("Chrome Garden")); return out;
+    });
+    assert.deepStrictEqual(r.added, ["Hard lines", "logo", "Badge", 2, 1, true, 2]); assert.deepStrictEqual(r.edges, ["Rim", "Rim", 0.8, true]); assert.strictEqual(r.cut, 1); assert.deepStrictEqual(r.deep, ["Shape", false, 1, "UV", true, true, 4]); assert.deepStrictEqual(r.high, [true, 0.6]); assert.ok(r.bare);
+    assert.deepStrictEqual(r.undone, [0.3, 0.3, 1, true]); assert.deepStrictEqual(r.saved, ["Both sides", "Shaded depth", true]); assert.deepStrictEqual(r.back, ["logo", true, true]); assert.deepStrictEqual(r.plain, [false, false]); assert.deepStrictEqual(r.miss, []);
   });
   await t("app 0.18: character moves: the sample character, moves at the playhead, walking forward or on the spot, dials, mirror, the timeline bar, undo, saving, stills and the ray tracer", async () => {
     const r = await W(async () => {

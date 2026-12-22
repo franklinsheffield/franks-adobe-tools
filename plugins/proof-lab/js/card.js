@@ -4,6 +4,7 @@
 (function (root) {
   const req = typeof require === "function" && typeof module !== "undefined";
   const R = req ? require("./record.js") : root.ProofRecord;
+  const AI = req ? require("./aiuse.js") : root.ProofAI;
   const CORAL = "#ff7eb6";
 
   // pick n evenly spaced items, always keeping the first and last
@@ -47,6 +48,7 @@
       ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.font = "16px Helvetica, Arial, sans-serif"; ctx.fillText(k.toUpperCase(), x, y);
       ctx.fillStyle = i === 7 ? CORAL : "#fff"; ctx.font = "600 26px Menlo, monospace"; ctx.fillText(v, x, y + 30);
     });
+    if (manifest.aiUse) { ctx.fillStyle = "#fff"; ctx.font = "20px Helvetica, Arial, sans-serif"; ctx.fillText(clip(ctx, "Artist's statement: " + AI.wording(manifest.aiUse), W - 120), 60, H - 92); }
     ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.font = "18px Helvetica, Arial, sans-serif";
     ctx.fillText("Signed process record made with Proof Lab: evidence of the steps, not a certificate. Check the .proof file on the Verify page.", 60, H - 60);
     return canvas;

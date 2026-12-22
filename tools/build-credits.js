@@ -58,6 +58,7 @@ p();
 p("- Pixel Scape Fantasy kit: Kenney (kenney.nl) Starter Kits, CC0.");
 p("- Pixel Scape satellite photos: contains modified Copernicus Sentinel-2 data, processed by ESA.");
 p("- Pixel Scape library: third-party CC0 / CC BY models are credited per model in the in-app library and are never sold.");
+p("- Figure Lab and Pixel Scape character moves: our own, plus recorded clips from Universal Animation Library 1 and 2 by Quaternius (quaternius.com), CC0.");
 p();
 p("## Software libraries");
 p();

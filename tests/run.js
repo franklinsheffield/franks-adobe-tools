@@ -336,6 +336,7 @@ async function t(name, fn) {
   await require("./physics.js")(t);
   await require("./text3d.js")(t);
   await require("./fur.js")(t);
+  await require("./picture3d.js")(t);
   await require("./quick-wins.js")(t);
   await require("./brew3.js")(t);
   await require("./colour3.js")(t);

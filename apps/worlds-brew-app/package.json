@@ -1,7 +1,7 @@
 {
   "name": "franks-worlds-brew",
   "productName": "Pixel Scape",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Pixel Scape (PX-10): standalone 3D scene builder",
   "main": "main.js",
   "private": true,
@@ -23,6 +23,7 @@
   "dependencies": {
     "clipper-lib": "6.4.2",
     "earcut": "2.2.4",
+    "onnxruntime-web": "1.31.1",
     "opentype.js": "2.0.2",
     "three": "0.180.0"
   },
@@ -50,6 +51,7 @@
       "renderer/**",
       "engine/**",
       "fonts/**",
+      "depth/**",
       "characters/**",
       "node_modules/three/build/**",
       "node_modules/three/package.json",
@@ -61,7 +63,11 @@
       "node_modules/opentype.js/dist/opentype.js",
       "node_modules/opentype.js/LICENSE",
       "node_modules/clipper-lib/package.json",
-      "node_modules/clipper-lib/clipper.js"
+      "node_modules/clipper-lib/clipper.js",
+      "!node_modules/onnxruntime-web/{lib,docs}/**",
+      "!node_modules/onnxruntime-web/dist/**",
+      "node_modules/onnxruntime-web/dist/ort.node.min.js",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}"
     ],
     "mac": {
       "category": "public.app-category.graphics-design",
@@ -83,6 +89,9 @@
     "directories": {
       "output": "dist"
     },
-    "publish": []
+    "publish": [],
+    "asarUnpack": [
+      "node_modules/onnxruntime-web/**"
+    ]
   }
 }

@@ -50,10 +50,10 @@ export const poseGap = (a, b) => Math.max(...ROLES.map((r) => { const d = a.q[r]
 function finishClip(c, feet) {
   const F = c.frames, n = F.length, dt = c.length / (n - 1), moved = F[n - 1].hips[2] - F[0].hips[2];
   c.loop = poseGap(F[0], F[n - 1]) < 12;
-  if (c.loop && Math.abs(moved) > 0.3) { c.speed = moved / c.length; F.forEach((f, i) => { f.hips = [f.hips[0], f.hips[1], f.hips[2] - (moved * i) / (n - 1)]; }); } // walks forward: keep it in place, remember the speed
-  else { // played in place: the planted foot slides back at walking speed
-    const v = []; for (let i = 1; i < n; i++) { const k = feet[i][0] && (feet[i].length < 2 || feet[i][0][1] <= feet[i][1][1]) ? 0 : 1; if (feet[i][k]) v.push(-(feet[i][k][2] - feet[i - 1][k][2]) / dt); }
-    v.sort((a, b) => a - b); const mid = v.length ? v[v.length >> 1] : 0; c.speed = c.loop && Math.abs(mid) > 0.25 ? mid : 0;
+  if (Math.abs(moved) > (c.loop ? 0.3 : 0.6)) { c.speed = moved / c.length; F.forEach((f, i) => { f.hips = [f.hips[0], f.hips[1], f.hips[2] - (moved * i) / (n - 1)]; }); } // moves forward: keep it in place, remember the speed
+  else { // played in place: a foot that is on the floor slides back at the speed the character would walk
+    const v = [], floor = Math.min(...feet.flat().map((p) => p[1])); if (c.loop) for (let i = 1; i < n; i++) feet[i].forEach((p, k) => { const o = feet[i - 1][k]; if (Math.max(p[1], o[1]) < floor + 0.08) v.push((o[2] - p[2]) / dt); });
+    v.sort((x, y) => x - y); const mid = v.length ? v[Math.floor(v.length * (v[v.length >> 1] < 0 ? 0.25 : 0.75))] : 0; c.speed = Math.abs(mid) > 0.25 ? mid : 0; // landing and lifting off are slower
   }
   if (c.loop) { const gap = quatGap(F[0], F[n - 1]), slip = v3.sub(F[0].hips, F[n - 1].hips); F.forEach((f, i) => { const k = i / (n - 1); f.hips = v3.add(f.hips, v3.scale(slip, k)); for (const r of ROLES) f.q[r] = quat.mul(quat.slerp(quat.id(), gap[r], k), f.q[r]); }); } // close the small step where it repeats
   return c;

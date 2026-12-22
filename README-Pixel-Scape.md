@@ -13,6 +13,13 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.19.0 (2026-12-22): sky, light, fur and a six-step window**
+
+- **Six steps:** Scene, Build, Surface, Light, Animate, Render. Each step shows only its own cards.
+- **Sky:** sunset colours that follow the sun, deep clouds, and a ground with relief up close.
+- **Light:** moods, mood from a photo, moods along a film, beams and shafts, lens kit, light that follows music.
+- **Also new:** fur, moving surfaces, light through solids, any picture as a 3D object, 44 recorded character moves (100 in all), and steadier aerial photos in Terrain Lab.
+
 **Fur, moving surfaces and light through things (2026-12-22)**
 - **Fur tab:** real strands on any shape or model. Eight looks (Short coat, Soft fur, Teddy, Shaggy, Wool, Velour, Grass, Quills), then Length, Density, Thickness, Curl, Clumping and Lie flat. **Brush the fur** combs, lengthens, shortens and shaves in the view. Sway moves it like a light wind. The strands take the colour of the surface under them, paint included.
 - **Surfaces tab, Moving:** any layer can Flow, Churn, Ripple or Pulse. A looping film ends exactly where it starts. Ready-made: Lava, Rippling water, Silk, Energy, Data stream, Neon pulse. Paint layers can only pulse.
@@ -26,7 +33,8 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Model tab** (key M): edit any shape or import by its points, edges and faces (extrude, inset, bevel, loop cut, split, crease), and stack live modifiers (mirror, array, smooth, round edges, cut / join). The second shape of a cut can be hidden in renders.
 - **Sculpt tab** (key B): brushes that push, smooth, pinch and flatten a model. **Paint tab** (key P): colour, metal, relief and logos straight on a model.
 - **Text tab:** solid words in any font and logos from SVG files, with eight edge styles. They stay editable.
-- **Moves tab:** characters with bones play 56 ready-made moves on the timeline. Pip, a sample character, comes with the app; `.vrm` files open too.
+- **Picture to 3D card (Build step):** any picture as a 3D object, with hard lines (crisp bevelled shapes) or shaded depth (a sculpted surface).
+- **Moves tab:** characters with bones play ready-made moves on the timeline. Pip, a sample character, comes with the app; `.vrm` files open too.
 - **Physics tab:** objects fall, break, hang as cloth, smoke, burn or flow, and the sea gets real waves. Play and Render video work it out first.
 - **Export scene** writes USD and FBX, **Save EXR** writes linear light, depth and masks, and FBX / USD files can be imported.
 - **Terrain Lab** reads sharper survey heights and free aerial photos.
@@ -59,6 +67,14 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Fonts:** eight free ones come with the app (`apps/worlds-brew-app/fonts`, SIL Open Font License), fonts on the computer are listed, and `.ttf .otf .ttc .woff` files can be opened. **Logos:** vector shapes only; live text and pictures in an SVG are skipped with a note.
 - **Code:** `plugins/worlds-brew/js/text3d.js`, `outline.js`, `skeleton.js`. Uses opentype.js (MIT) and Clipper (Boost licence).
 - **Tests:** `TEST_ONLY="3D text" node tests/run.js`.
+
+### Pictures to 3D
+
+- **Library > Add > Picture, lines...** or **Picture, depth...**, or drop a PNG, JPG or WebP on empty ground with nothing selected. The picture is kept with the object, so every setting can be changed later, and the two looks can be switched.
+- **Hard lines** (`trace.js`): colour areas, ink lines or a cut-out become smooth outlines with sharp corners, then a solid with the Text tab's edge styles. Neighbouring areas share one border, so there are no gaps.
+- **Shaded depth** (`relief.js`): *Shape* puffs up the outline and the areas between drawn lines, finds the drawn light and lets the shading correct the slopes. *Light* makes bright parts high. *AI photo* uses Depth Anything V2 Small on this computer (`depth/`, 50 MB, downloaded on first use only).
+- **Limits:** one picture has no back, so it is flat or mirrored. Very detailed photos in hard lines are simplified and can take several seconds. Desktop app only.
+- **Tests:** `TEST_ONLY="Picture 3D" node tests/run.js`, and `ONLY="pictures to 3D" node tests/app-tests.js` in the app folder.
 
 ### Character moves
 
@@ -103,9 +119,9 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 ### Sharper real places in Terrain Lab
 
 - **Heights:** the desktop app now reads Mapterhorn, which joins 134 open national surveys. Ground spacing is about 0.5 to 2 m where a laser survey exists (US, Switzerland, New Zealand, UK, France, Germany, the Nordics and more) and 30 m elsewhere. If it can't be reached, the older 10 to 30 m source is used and the readout says so.
-- **Aerial photos:** free photos for the US (USGS / USDA NAIP), Switzerland (swisstopo) and France (IGN). Everywhere else, and when a service doesn't answer, the 10 m Sentinel-2 satellite photo is used with a note.
+- **Aerial photos:** free photos for the US (USGS / USDA NAIP), Switzerland (swisstopo) and France (IGN). The US has two: the USGS photo map (about 2 m, fast) and, for closer boxes, the sharper NAIP service (down to 0.3 m), which is slow and often overloaded. When it fails, the photo map is used and the readout says so. Everywhere else, and when a service doesn't answer, the 10 m Sentinel-2 satellite photo is used with a note.
 - **Close-up detail** (Off / Natural / Strong): adds bumps and grain finer than the survey and photo, matched to how rough the real ground is nearby. **This detail is invented, not measured.** The panel, the layer name and `terrain.json` (`invented`) say so, with the sizes below which it applies. Off adds nothing.
-- **In a scene:** up to 512 x 512 mesh and a 4,096 px photo. Fine measured relief and close-up detail arrive as surface layers. The scene side of this (`t.layers` in `addTerrain`) came with 0.17.
+- **In a scene:** up to 512 x 512 mesh and a 4,096 px photo. Fine measured relief and close-up detail arrive as surface layers.
 - **Credits and licences:** the terms of the sources allow paid use, and most ask for credit, which the panel and `terrain.json` carry. swisstopo needs "(c) swisstopo" and may limit heavy use. Japan stays on the older heights because its data came to Mapterhorn under its own approval.
 - **Browser / Discord version:** unchanged sources and smaller sizes.
 - **Code:** `geo/mapterhorn.js`, `geo/webp.js` (lossless WebP reader), `geo/aerial.js`, `geo/detail.js`, `geo/fetch.js`.

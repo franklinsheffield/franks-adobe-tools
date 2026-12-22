@@ -120,7 +120,7 @@ export function sculptCard(ui, k) {
     head = (text) => el("div", { class: "lbl3", text });
   const only = (n, fn) => { showIf(n, fn); return n; }, info = el("div", { class: "lbl3" }); bind(() => { info.textContent = on() ? live.tris.toLocaleString("en-US") + " TRIANGLES" : ""; });
   const c = card("Sculpt", [
-    only(el("div", { class: "hint", text: "Shapes and models can be sculpted by hand. Terrains have their own brush in the Shape tab." }), () => !on()),
+    only(el("div", { class: "hint", text: "Shapes and models can be sculpted by hand. Terrains have their own brush in the Shape card." }), () => !on()),
     only(wrap(btn("Start sculpting", k.enter)), () => !on()),
     only(info, on),
     only(even(4, segGroup("sculpt.brush", SCULPT.BRUSHES.map(([v, l, t]) => ({ v, l, t })))), on),

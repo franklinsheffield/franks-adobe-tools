@@ -24,8 +24,8 @@
 //
 // Angles are degrees and may run past 360, so two full turns is 0 -> 720. Rotation is applied as Y, then X, then Z.
 // pose(scene, t) writes the values at time t into the live scene: what you see is always the real data.
-const MOOD = require("./mood.js"), MUSIC = require("./music.js"), skies = () => require("./scene.js").SKIES;   // asked for late: scene.js needs this file first
 const { anyMoving } = require("./surfacemotion.js");
+const MOOD = require("./mood.js"), MUSIC = require("./music.js"), skies = () => require("./scene.js").SKIES;   // asked for late: scene.js needs this file first
 const D2R = Math.PI / 180;
 const num = (name, min, max) => ({ name, min, max });
 const col = (name) => ({ name, col: true });
