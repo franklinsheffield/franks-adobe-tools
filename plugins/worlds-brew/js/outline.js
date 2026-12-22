@@ -222,12 +222,14 @@ function readSVG(text, o) {
   const b = box(items), k = K / Math.max(1, Math.min(b[2] - b[0], b[3] - b[1])), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
   if (Math.max(b[2] - b[0], b[3] - b[1]) * k > 200 * K) throw new Error("This logo is only a thin line, too narrow to build.");
   for (const it of items) { it.paths = it.paths.map((p) => p.map((q) => ({ X: Math.round((q.X - cx) * k), Y: Math.round((q.Y - cy) * k) }))); delete it.rect; }
-  return { items, notes: [...notes] };
+  return { items, notes: [...notes], apart: svg.at["data-traced"] === "1" };   // apart: a traced picture (trace.js), whose areas never overlap
 }
 // What you see from the front: upper shapes cut their outline out of the ones below, so nothing overlaps.
+// apart: they don't overlap already, so there is nothing to cut
 // merge: join visible parts that share a colour; skip: colours to leave out (their area stays open)
-function flattenItems(items, merge, skip) {
+function flattenItems(items, merge, skip, apart) {
   const drop = new Set((skip || []).map((c) => colour(c))), out = []; let above = [];
+  if (apart) return items.filter((it) => !drop.has(it.colour)).map((it, i) => ({ colour: it.colour, layer: merge ? 0 : i, paths: it.paths }));
   for (let i = items.length - 1; i >= 0; i--) { const it = items[i], seen = minus(it.paths, above); if (seen.length && !drop.has(it.colour)) out.unshift({ colour: it.colour, layer: i, paths: seen }); if (i) above = union(above.concat(it.paths)); }
   if (merge) { const by = new Map(); for (const it of out) { const g = by.get(it.colour); if (g) g.paths = g.paths.concat(it.paths); else by.set(it.colour, it); } return [...by.values()].map((g) => Object.assign(g, { layer: 0, paths: union(g.paths) })); }
   out.forEach((it, i) => { it.layer = i; }); return out;

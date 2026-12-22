@@ -9,7 +9,7 @@ const { el } = window.require("../engine/kit/ui.js");
 // a new Inspector card belongs in one of these lists (a test fails when a card has no step)
 export const STEPS = [
   { id: "Scene", tip: "Fill the scene and put things in place", cards: ["Object", "Scale", "Mesh"], say: "Scene: add things from the left, then place and size them on the right." },
-  { id: "Build", tip: "Change the form of things: edit, sculpt, 3D text, mountains", cards: ["Model", "Sculpt", "Shape", "Text"], say: "Build: change the form of the selected object." },
+  { id: "Build", tip: "Change the form of things: edit, sculpt, 3D text, mountains", cards: ["Model", "Sculpt", "Shape", "Text", "Picture to 3D"], say: "Build: change the form of the selected object." },
   { id: "Surface", tip: "Finish, picture layers and paint", cards: ["Material", "Surfaces", "Fur", "Paint"], say: "Surface: pick a finish, add layers, paint on top." },
   { id: "Light", tip: "Sky, sun, lamps and water", cards: ["Mood", "Light", "Sky", "Water"], say: "Light: pick a mood or a sky, then the sun, lamps and water." },
   { id: "Animate", tip: "Camera moves, object moves, characters, physics and the timeline", cards: ["Motion", "Moves", "Physics", "Music"], say: "Animate: pick a ready-made move, or set keys on the timeline." },

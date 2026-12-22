@@ -18,6 +18,7 @@ import { createText, textCard, TEXT_HELP } from "./text-app.js";
 import { createFur, furCard, furBrush, FUR_HELP } from "./furpanel.js";
 import { createMood, moodCard, MOOD_HELP } from "./mood-app.js";
 import { createMusic, musicCard, isMusic, MUSIC_HELP } from "./music-app.js";
+import { createPicture, pictureCard, PICTURE_HELP } from "./picture-app.js";
 import { createSculptLive, sculptCard, sculptDefaults, SCULPT_HELP } from "./sculptlive.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
 
@@ -31,7 +32,7 @@ const CT = req("../engine/controls.js");
 const PNG = req("../engine/kit/png.js");
 const { createUI, el, clear } = req("../engine/kit/ui.js");
 const { pressGlow } = req("../engine/kit/layout.js");
-const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, MOVES_HELP, MOOD_HELP, FUR_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
+const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, PICTURE_HELP, MOVES_HELP, MOOD_HELP, FUR_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js"), MOOD_LIST = req("../engine/mood.js").MOODS;
@@ -57,7 +58,7 @@ const st = {
   medit: editDefaults(),   // model editing (meshedit.js)
   film: { format: "mp4", blur: true }
 };
-let txt = null;   // 3D text and logos (text-app.js); null in the web build
+let txt = null, pics = null;   // 3D text and logos (text-app.js), pictures to 3D (picture-app.js); null in the web build
 let chars = null;   // characters and their moves (char-app.js); null in the web build
 let phys = null;  // physics on the timeline (physics-app.js); null in the web build
 let music = null;   // the film's track (music-app.js); null in the web build
@@ -119,7 +120,7 @@ function changed(kind) {
 function select(o) { if (o && o !== NONE && net.canSelect && !net.canSelect(o)) return;
   st.sel = o || NONE; lastStretch = hasSel() ? { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 } : null; changed("sel"); netCall("sel"); }
 function edited() { // a committed Inspector edit
-  mood.tune(); medit.tune(); if (txt) txt.tune(true); if (chars) chars.tune(); if (phys) phys.tune();
+  mood.tune(); medit.tune(); if (pics) pics.tune(); if (txt) txt.tune(true); if (chars) chars.tune(); if (phys) phys.tune();
   if (hasSel() && st.view.lockScale && lastStretch && SC.applyLock(st.sel, lastStretch)) { /* spread W / H / D */ }
   if (hasSel()) lastStretch = { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 };
   if (hasLay() && st.lay.shader && (st.lay.shader.bt !== st.lay.shader.t || st.lay.shader.bs !== st.lay.shader.size)) { try { LIB.rebake(st.lay); } catch (err) { setStatus(String(err.message || err), true); } }   // shader Time / Detail changed: bake again
@@ -300,9 +301,10 @@ const medit = createMeshEdit(vp, { state: st.medit, scene: () => st.scene, selec
   replaceStep: () => { if (hist.i >= 0) hist.list[hist.i] = snap(); }, onLeave: (quiet) => { st.view.gizmo = "move"; if (quiet) setTimeout(() => changed("val"), 0); else { changed("val"); setStatus("Editing finished. The model stays editable."); } } });
 Object.defineProperty(st, "mod", { get: () => medit.dials() });
 if (!WEB) {
-  txt = createText({ scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), select: (o) => select(o), commit: () => commit(), changed: (k) => changed(k), say: setStatus, follow: medit.follow, ipc: ipcRenderer,
-    add: (model, half, mat) => { leaveSculpt(); const o = ED.addMesh(st.scene, model, mat), c = st.scene.cam; o.s = half; o.smooth = true; o.ry = Math.round(c.yaw || 0); ED.dropToGround(st.scene, o); return o; } });
-  Object.defineProperty(st, "txt", { get: () => txt.dials() });
+  const host = { scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), select: (o) => select(o), commit: () => commit(), changed: (k) => changed(k), say: setStatus, follow: medit.follow, ipc: ipcRenderer, decode: (name, buf, max) => decodeImage(name, buf, max), place: (o, at) => CT.placeAt(st.scene, o, at.x, at.z, true),
+    add: (model, half, mat) => { leaveSculpt(); const o = ED.addMesh(st.scene, model, mat), c = st.scene.cam; o.s = half; o.smooth = true; o.ry = Math.round(c.yaw || 0); ED.dropToGround(st.scene, o); return o; } };
+  txt = createText(host); pics = createPicture(host);
+  Object.defineProperty(st, "txt", { get: () => txt.dials() }); Object.defineProperty(st, "pic", { get: () => pics.dials() });
 }
 const showTab = (title) => { if (refs.tabs && refs.tabs.__tabs) refs.tabs.__tabs.choose(title); };
 function leaveSculpt() { if (sculpt.active || medit.active) { st.view.gizmo = "move"; changed("val"); } }
@@ -350,7 +352,7 @@ vpwrap.addEventListener("drop", async (e) => {
     if (ext === "svg" && txt) { txt.addLogo(f.name, new TextDecoder().decode(buf)); showTab("Text"); } else
     if (["obj", "stl", "glb", "gltf"].concat(chars ? "vrm" : []).includes(ext)) importModelData(f.name, buf, at);
     else if (isStudio(f.name)) await importStudioFile(f.name, buf, f.path ? req("path").dirname(f.path) : null, at);
-    else if (["png", "jpg", "jpeg", "webp"].includes(ext)) { const h = vp.pick(e.clientX, e.clientY), o = h ? h.obj : hasSel() ? st.sel : null; if (o && o.type !== "light") { o.img = await decodeImage(f.name, buf); select(o); commit(); setStatus("Surface image on " + ED.label(o).toLowerCase()); } else setStatus("Drop the image onto an object to wrap it.", true); }
+    else if (["png", "jpg", "jpeg", "webp"].includes(ext)) { const h = vp.pick(e.clientX, e.clientY), o = h ? h.obj : hasSel() ? st.sel : null; if (o && o.type !== "light") { o.img = await decodeImage(f.name, buf); select(o); commit(); setStatus("Surface image on " + ED.label(o).toLowerCase()); } else if (pics) { if (await pics.add(f.name, buf, null, at)) showTab("Picture to 3D"); } else setStatus("Drop the image onto an object to wrap it.", true); }
   }
 });
 
@@ -679,7 +681,7 @@ function buildLibrary(ui) {
   PK.PACKS.forEach((pk) => PK.assets(pk).forEach((a) => grid.appendChild(tile("asset:" + a.id, a.name, pk))));
   refs.tiles = tiles;
   const count = el("div", { class: "hint" }); bind(() => { count.textContent = tiles.filter((t) => t.__pack === st.view.addPack).length + " items. Drag one into the view, or click it."; });
-  lib.appendChild(card("Add", [row("", segGroup("view.addPack", [{ v: "Shapes", l: "Shapes" }].concat(PK.PACKS.map((p) => ({ v: p, l: p }))))), count, grid].concat(txt ? [el("div", {}, [el("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px", marginTop: "6px" } }, [btn("Add 3D text", () => { txt.addText(); showTab("Text"); }), btn("Add a logo...", async () => { if (await txt.openLogo()) showTab("Text"); })])])] : [])));
+  lib.appendChild(card("Add", [row("", segGroup("view.addPack", [{ v: "Shapes", l: "Shapes" }].concat(PK.PACKS.map((p) => ({ v: p, l: p }))))), count, grid].concat(txt ? [el("div", {}, [el("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px", marginTop: "6px" } }, [btn("Add 3D text", () => { txt.addText(); showTab("Text"); }), btn("Add a logo...", async () => { if (await txt.openLogo()) showTab("Text"); }), btn("Picture, lines...", async () => { if (await pics.pick("Hard lines")) showTab("Picture to 3D"); }), btn("Picture, depth...", async () => { if (await pics.pick("Shaded depth")) showTab("Picture to 3D"); })])])] : [])));
   // Frank's 3D library: ~6,800 free models from the web-pipeline-kit site (kitlib-app.js)
   const kitGrid = el("div", { class: "wbtiles wbkit" }), kitCount = el("div", { class: "hint", text: "Search ~6,800 free models (CC0 / CC BY)." });
   const kitQ = el("input", { type: "search", class: "num wide", placeholder: "Search: tree, ship, chair...", title: "Words to look for in the model names, tags and vibes", "data-key": "view.kitQ" });
@@ -861,7 +863,7 @@ function buildInspector(ui) {
     el("div", { class: "row wrap" }, [btn("Stand upright", () => { const M = req("../engine/models.js"); st.sel.mesh = M.upright(st.sel.mesh); st.sel._mk = null; ED.dropToGround(st.scene, st.sel); edited(); }, "For Z-up files (3D-print exports)"), btn("Import model...", () => importModel())])
   ]);
   showIf(meshCard, is("mesh"));
-  const textC = txt ? textCard(ui, { el, btn, live: txt, selected: () => (hasSel() ? st.sel : null) }) : null;
+  const textC = txt ? textCard(ui, { el, btn, live: txt, selected: () => (hasSel() ? st.sel : null) }) : null, picC = pics ? pictureCard(ui, { el, btn, live: pics, selected: () => (hasSel() ? st.sel : null) }) : null;
   const shapeCard = card("Shape", [
     el("div", { class: "lbl3", text: "SURFACE" }),
     el("div", { class: "row wrap" }, [sliderRow("Peak", "sel.h", 0.5, 30, 0.1, ""), sliderRow("Roughness", "sel.rough", 0.3, 0.75, 0.01, ""), sliderRow("Smoothing", "sel.erosion", 0, 8, 1, "")]),
@@ -1004,7 +1006,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  const all = [objCard, scaleCard, matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, moodCard(ui, { el, btn, live: mood, scene: () => st.scene, mot }), ...(music ? [musicCard(ui, { el, btn, live: music, lamp: mood.lamp })] : []), waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
+  const all = [objCard, scaleCard, matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC, picC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, moodCard(ui, { el, btn, live: mood, scene: () => st.scene, mot }), ...(music ? [musicCard(ui, { el, btn, live: music, lamp: mood.lamp })] : []), waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
   if (!WEB) { refs.cards = all; return; }   // arranged by workspace.js
   refs.tabs = ui.tabs(all, { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
@@ -1047,7 +1049,7 @@ function commands() {
   const M = MOD, sc = () => st.scene, view = (fn) => () => { fn(); changed("view"); };
   add("File", "New scene", () => newScene(), M + "N", true); add("File", "Open scene...", () => openScene(), M + "O", true);
   add("File", "Save", () => save(false), M + "S", true); add("File", "Save as...", () => save(true), M + "Shift+S");
-  add("File", "Import model...", () => importModel(), M + "I", true); if (txt) { add("Add", "3D text", () => { txt.addText(); showTab("Text"); }); add("Add", "Logo from an SVG file...", async () => { if (await txt.openLogo()) showTab("Text"); }); }
+  add("File", "Import model...", () => importModel(), M + "I", true); if (txt) { add("Add", "3D text", () => { txt.addText(); showTab("Text"); }); add("Add", "Logo from an SVG file...", async () => { if (await txt.openLogo()) showTab("Text"); }); add("Add", "Picture to 3D, hard lines...", async () => { if (await pics.pick("Hard lines")) showTab("Picture to 3D"); }); add("Add", "Picture to 3D, shaded depth...", async () => { if (await pics.pick("Shaded depth")) showTab("Picture to 3D"); }); }
   if (!WEB) { add("File", "Export scene (USD, FBX)...", () => exportScene()); add("Render", "Save EXR...", () => saveEXR()); } add("Render", "Render PNG", () => renderNow(), M + "R", true);
   if (!WEB) add("Photoshop", "Send to Photoshop", () => sendToPhotoshop(), "", true); if (!WEB) add("Photoshop", (st.out.autoSend ? "Turn off" : "Turn on") + " Auto-send", () => { st.out.autoSend = !st.out.autoSend; changed("val"); });
   add("Render", "Draft quality", () => { st.out.quality = "draft"; changed("val"); }); add("Render", "Render on the GPU", () => { st.out.engine = "gpu"; changed("val"); }); add("Render", "Render with the ray tracer", () => { st.out.engine = "ray"; changed("val"); }); add("Render", "Final quality", () => { st.out.quality = "final"; changed("val"); });
@@ -1249,4 +1251,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { get space() { return space; }, get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get chars() { return chars; }, get phys() { return phys; }, get music() { return music; }, mood, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { get space() { return space; }, get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get pics() { return pics; }, get chars() { return chars; }, get phys() { return phys; }, get music() { return music; }, mood, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
