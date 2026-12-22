@@ -8,6 +8,7 @@ import { attachLayers, layersKey, setClock } from "./surfaces.js";
 import { translucent } from "./translucent.js";
 import { syncFur, dropFur, hideOnSim, swaying } from "./furview.js";
 import { terrainMesh, terrainMaterial, raycastTerrain } from "./terrainlook.js";
+import { Finisher, active, flicker } from "./moodfx.js";
 
 const req = window.require;
 const S = req("../engine/scene.js");
@@ -18,7 +19,7 @@ const HD = req("../engine/terrainhd.js");
 const LIVE = window.__psWeb ? 256 : HD.LIVE;   // phones in the Discord build get a lighter live mountain
 // objects rest on, and the brush touches, the mountain that is on screen
 const shown = new WeakMap(); S.setFine((o, u, v) => { const r = shown.get(o); return r && r.base === S.heightmap(o) ? HD.at(r.hd, u, v) : null; });
-const { vnoise, fbm } = req("../engine/noise.js");
+const { hash2, vnoise, fbm, tileFbm } = req("../engine/noise.js");
 
 const SRGB = THREE.SRGBColorSpace, D2R = Math.PI / 180;
 const col3 = (a) => new THREE.Color().setRGB(a[0], a[1], a[2], SRGB);
@@ -36,6 +37,7 @@ function canvasTex(key, size, paint, srgb) {
   texCache.set(key, t); return t;
 }
 const grey = (k) => { const v = Math.max(0, Math.min(255, Math.round(k * 255))); return [v, v, v]; };
+const GROUND = window.__psWeb ? 1024 : 2048;   // pixels of the ground picture
 const PATTERNS = {
   stone: () => canvasTex("stone", 256, (u, v) => grey(0.7 + fbm(u * 8, v * 8, 4, 0.55) * 0.6 - 0.3)),
   checker: () => canvasTex("checker", 64, (u, v) => grey(((Math.floor(u * 2) + Math.floor(v * 2)) & 1) ? 1 : 0.15)),
@@ -43,7 +45,16 @@ const PATTERNS = {
   Wood: () => canvasTex("Wood", 256, (u, v) => { const x = u * 2 - 1, y = v * 2 - 1, r = Math.hypot(x, y * 0.2) * 5 + fbm(x * 0.7, y * 0.25, 3, 0.5) * 2.5, g = r - Math.floor(r), m = 0.55 + 0.45 * (1 - g * g * g); return [Math.round(m * 242), Math.round(m * 158), Math.round(m * 92)]; }),
   Grid: () => canvasTex("Grid", 128, (u, v) => { const f = (q) => { const z = q * 2 - Math.floor(q * 2); return z < 0.07 || z > 0.93; }; return grey(f(u) || f(v) ? 0.15 : 1); }),
   Noise: () => canvasTex("Noise", 256, (u, v) => grey(0.45 + 1.1 * (fbm(u * 6 + 1, v * 6, 5, 0.55) - 0.5) + 0.25)),
-  ground: () => canvasTex("ground", 512, (u, v) => { const n = fbm(u * 24, v * 24, 4, 0.5); return [Math.round((0.62 + n * 0.25) * 255), Math.round((0.52 + n * 0.2) * 255), Math.round((0.4 + n * 0.12) * 255)]; }),
+  ground: () => canvasTex("ground", GROUND, (u, v) => { const n = tileFbm(u * 24, v * 24, 24, 5, 0.5), g = hash2(Math.floor(u * GROUND), Math.floor(v * GROUND)) * 0.09 - 0.045, k = n * 1.1 - 0.05 + g; return [Math.round((0.62 + k * 0.25) * 255), Math.round((0.52 + k * 0.2) * 255), Math.round((0.4 + k * 0.12) * 255)]; }),
+  // the relief of the ground up close: grit and shallow hollows, as a repeating normal map
+  grit: () => {
+    if (texCache.has("grit")) return texCache.get("grit");
+    const N = GROUND / 2, H = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) H[y * N + x] = tileFbm(x / N * 6, y / N * 6, 6, 7, 0.62) * 0.75;
+    const at = (x, y) => H[((y + N) % N) * N + (x + N) % N], k = N / 60;
+    const t = canvasTex("grit", N, (u, v) => { const x = Math.round(u * N), y = Math.round(v * N), dx = (at(x - 1, y) - at(x + 1, y)) * k, dy = (at(x, y + 1) - at(x, y - 1)) * k, l = Math.hypot(dx, dy, 1); return [(dx / l * 0.5 + 0.5) * 255, (dy / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255]; }, false);
+    t.anisotropy = 8; return t;
+  },
   night: () => canvasTex("night", 64, (u, v) => grey(((Math.floor(u * 2) + Math.floor(v * 2)) & 1) ? 0.08 : 0.16))
 };
 // an object's own image texture (o.img = { w, h, d: RGBA }), cached per image
@@ -147,14 +158,14 @@ function geoKey(o, scene) {
 
 // ---- sky dome: the ray tracer's sky gradient, sun glow and clouds
 const SKY_VERT = `varying vec3 vDir; void main(){ vDir = normalize((modelMatrix * vec4(position, 0.0)).xyz); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
-const SKY_FRAG = `uniform vec3 zen; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 glowC; uniform float gk; uniform float clouds; varying vec3 vDir;
+const SKY_FRAG = `uniform vec3 zen; uniform vec3 hor; uniform vec3 sunDir; uniform vec3 glowC; uniform float gk; uniform float clouds; uniform vec3 cloudC; varying vec3 vDir;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
 float fb(vec2 p){ float a = 1.0, s = 0.0, n = 0.0; for (int o = 0; o < 5; o++) { s += a * vn(p); n += a; a *= 0.5; p *= 2.03; } return s / n; }
 void main(){ vec3 d = normalize(vDir); float y = max(d.y, 0.0), k = pow(y, 0.45); vec3 c = mix(hor, zen, k);
   if (d.y < 0.0) c *= 1.0 - min(-d.y * 4.0, 1.0) * 0.35;
   float sd = max(dot(d, sunDir), 0.0); c += glowC * (pow(sd, 12.0) * 0.35 + pow(sd, 900.0) * 2.5) * gk;
-  if (clouds > 0.0 && d.y > 0.02) { float t = 40.0 / d.y; vec2 q = d.xz * t * 0.025; float cl = clamp((fb(q + vec2(3.1, 7.7)) - (0.72 - clouds * 0.42)) * 3.2, 0.0, 1.0) * min(d.y * 6.0, 1.0); c = mix(c, vec3(1.0, 0.98, 0.95) * (0.55 + 0.45 * y) + glowC * 0.08, cl * 0.85); }
+  if (clouds > 0.0 && d.y > 0.02) { float t = 40.0 / d.y; vec2 q = d.xz * t * 0.025; float cl = clamp((fb(q + vec2(3.1, 7.7)) - (0.72 - clouds * 0.42)) * 3.2, 0.0, 1.0) * min(d.y * 6.0, 1.0); c = mix(c, cloudC * (0.55 + 0.45 * y) + glowC * 0.08, cl * 0.85); }
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -172,7 +183,7 @@ export class World {
     this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1); this.scene.add(this.hemi);
     this.skyMat = new THREE.ShaderMaterial({ vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { zen: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glowC: { value: new THREE.Vector3(1, 1, 1) }, gk: { value: 1 }, clouds: { value: 0 } } });
+      uniforms: { zen: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glowC: { value: new THREE.Vector3(1, 1, 1) }, gk: { value: 1 }, clouds: { value: 0 }, cloudC: { value: new THREE.Vector3() } } });
     this.skyMat.toneMapped = true;
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), this.skyMat); this.sky.frustumCulled = false; this.sky.renderOrder = -1; this.scene.add(this.sky);
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }));
@@ -184,10 +195,14 @@ export class World {
   }
   // sky, sun, ambient, fog, ground and water from the scene settings
   syncEnv(sc, renderer) {
-    const sk = S.SKIES[sc.sky] || S.SKIES.Noon, sunK = (sc.sunPow == null ? 100 : sc.sunPow) / 100, ambK = (sc.ambPow == null ? 100 : sc.ambPow) / 100;
+    const sk = S.skyOf(sc), sunK = (sc.sunPow == null ? 100 : sc.sunPow) / 100, ambK = (sc.ambPow == null ? 100 : sc.ambPow) / 100;
     let sunC = sk.sun; if (sc.sunCol) { const c = hexCol(sc.sunCol, null); if (c) { const lv = Math.max(...sk.sun), m = Math.max(c.r, c.g, c.b) || 1; sunC = [c.r / m * lv, c.g / m * lv, c.b / m * lv]; } }
     const az = sc.sunAz * Math.PI / 180, al = sc.sunAlt * Math.PI / 180, L = new THREE.Vector3(Math.cos(al) * Math.sin(az), Math.sin(al), Math.cos(al) * Math.cos(az));
     const u = this.skyMat.uniforms; u.zen.value.copy(toLin(sk.zen)); u.hor.value.copy(toLin(sk.hor)); u.sunDir.value.copy(L); u.glowC.value.copy(toLin(sunC)); u.gk.value = Math.min(1.6, 0.25 + sunK * 0.75); u.clouds.value = (sc.clouds || 0) / 100;
+    if (sk.own) { u.cloudC.value.copy(u.hor.value).multiplyScalar(1.35).addScalar(0.02); u.cloudC.value.clampScalar(0, 1); } else {   // white by day; a low sun colours them, and after dark only the moon or the last glow lights them
+      const lit = u.zen.value.clone().lerp(u.hor.value, 0.5).multiplyScalar(0.8).add(toLin(sunC).multiplyScalar(0.6)), k = sc.sky === "Night" ? 1 : THREE.MathUtils.smoothstep(20 - (sc.sunAlt == null ? 90 : sc.sunAlt), 0, 18);
+      u.cloudC.value.set(1, 0.98, 0.95).lerp(lit, k).clampScalar(0, 1);
+    }
     const lv = Math.max(...sunC) || 1; this.sun.color.copy(col3([sunC[0] / lv, sunC[1] / lv, sunC[2] / lv])); this.sun.intensity = Math.PI * lv * sunK * (sc.sunAlt < 0 ? 0 : 1) * 0.95;
     const cx = sc.cam ? sc.cam.tx : 0, cz = sc.cam ? sc.cam.tz : 0;
     this.sun.target.position.set(cx, 0, cz); this.sun.position.set(cx + L.x * 90, Math.max(2, L.y * 90), cz + L.z * 90);
@@ -198,7 +213,9 @@ export class World {
     // ground plane
     this.ground.visible = !!sc.ground;
     const gm = this.ground.material, gmap = sc.sky === "Night" ? PATTERNS.night() : PATTERNS.ground();
-    if (gm.map !== gmap) { gm.map = gmap.clone(); gm.map.needsUpdate = true; gm.map.repeat.set(800, 800); if (sc.sky !== "Night") gm.map.repeat.set(40, 40); gm.roughness = sc.sky === "Night" ? 0.5 : 0.95; gm.needsUpdate = true; }
+    if (gm.map !== gmap) { gm.map = gmap.clone(); gm.map.needsUpdate = true; gm.map.repeat.set(800, 800); if (sc.sky !== "Night") gm.map.repeat.set(40, 40); gm.roughness = sc.sky === "Night" ? 0.5 : 0.95;
+      if (sc.sky === "Night") gm.normalMap = null; else { gm.normalMap = PATTERNS.grit(); gm.normalMap.repeat.set(218, 218); gm.normalScale.setScalar(0.55); }   // about 7 units a tile, so it never lines up with the picture
+      gm.needsUpdate = true; }
     // water
     this.water.visible = !!sc.water; this.water.position.y = sc.waterLvl || 0;
     this.waterMat.color.copy(hexCol(sc.waterCol || "#05171F")); this.waterMat.opacity = 1 - (sc.clarity || 0) / 100 * 0.65;
@@ -206,7 +223,7 @@ export class World {
     this.waterMat.roughness = 0.03 + Math.min(0.2, (sc.ripple || 0) * 0.04);
     this.waveScene = sc; this.updateWaves(0);
     // sky reflections for metals and water
-    const key = [sc.sky, sc.sunAz, sc.sunAlt, sc.sunCol, sc.sunPow, sc.clouds].join("|");
+    const key = [sc.sky, sc.sunAz, sc.sunAlt, sc.sunCol, sc.sunPow, sc.clouds, sc.skyZen, sc.skyHor].join("|");
     if (renderer && key !== this.skyKey) {
       this.skyKey = key;
       if (!this.pm) { this.pm = new THREE.PMREMGenerator(renderer); this.es = new THREE.Scene(); this.dome = new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), this.skyMat); this.es.add(this.dome); }   // kept: a moving sun redraws this every frame
@@ -302,7 +319,7 @@ export class World {
 
 // add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), picture(result, data, camera) on a
 // finished picture from a renderer that can't draw everything itself (smoke in Cinema)
-export const worldHooks = { sync: [], picture: [] };
+export const worldHooks = { sync: [(w, sc) => flicker(w, sc, w.waveT)], picture: [] };   // lamps that flicker come first
 
 // put a Three camera where the Pixel Scape camera is
 export function placeCamera(camera, c, aspect) {
@@ -371,7 +388,12 @@ export class Viewport {
     const w = this.canvas.width, h = this.canvas.height; placeCamera(this.camera, (this.hooks.camera && this.hooks.camera()) || this.data.cam, w / h);   // playback can aim or shake the camera without changing the scene's own
     if (this.selBox.visible && this.sel) { const rec = this.world.nodes.get(this.sel); if (rec) this.selBox.setFromObject(rec.node); }
     if (this.peers) this.drawPeers();
-    applyLook(this.renderer, this.data); this.renderer.render(this.world.scene, this.camera); this.dirty = false;
+    const r = this.renderer, fx = active(this.data), tools = fx ? [this.selBox, this.ring, this.tcHelper].concat((this.peers || []).map((p) => p.box)).filter((n) => n.visible) : [];
+    tools.forEach((n) => { n.visible = false; }); applyLook(r, this.data); r.render(this.world.scene, this.camera); this.dirty = false;
+    if (fx) {   // the mood goes over the scene, then the handles and outlines over the mood
+      if (!this.fx) { this.fx = new Finisher(r); this.over = new THREE.Scene(); } this.fx.draw(this.world, this.data, this.camera, this.world.waveT); tools.forEach((n) => { n.visible = true; });
+      if (tools.length) { const auto = r.autoClear; this.over.children = tools; r.autoClear = false; r.render(this.over, this.camera); r.autoClear = auto; this.over.children = []; }
+    }
     if (this.hooks.onDraw) this.hooks.onDraw();
   }
   ndc(cx, cy) { const r = this.canvas.getBoundingClientRect(); return new THREE.Vector2((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); }

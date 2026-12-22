@@ -11,6 +11,7 @@
   --glowbg: oklch(0.27 0.05 var(--mint-h));
   --ax-x: oklch(0.72 0.17 25); --ax-y: oklch(0.72 0.17 145); --ax-z: oklch(0.72 0.17 255);   /* axis colours, equal brightness */
 }
+* { scrollbar-width: thin; scrollbar-color: var(--soft) transparent; }   /* dark, also where the system always shows scroll bars */
 html, body { height: 100%; overflow: hidden; user-select: none; }
 #app { height: 100vh; padding: 0; overflow: hidden; display: grid; grid-template-columns: 290px minmax(400px, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "top top top" "lib centre insp" "bar bar bar"; }
 #top { grid-area: top; display: flex; align-items: stretch; border-bottom: 1px solid var(--soft); }
@@ -226,3 +227,8 @@ input.num.wide { width: 70px; }
 #app #insp .tpgrid, #app #insp .seg.tptools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 #app #insp .tpgrid.one { grid-template-columns: 1fr; }
 #app #insp .tpgrid .btn, #app #insp .tptools .segbtn { width: auto; min-width: 0; margin: 0; justify-content: center; }
+
+/* mood buttons: each carries a small picture of its own sky */
+.moodchip { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; min-width: 0; }
+.moodchip .moodsky { display: block; height: 26px; border-radius: 3px; }
+.moodchip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }

@@ -67,4 +67,16 @@ module.exports = async function (t) {
     const pawn = (e) => S.obj("mesh", 0, 0, 0, 1.6, "Matte", Object.assign({ mesh: M.SAMPLES.pawn }, e)), p = box(await mask(pawn({}))), q = box(await mask(pawn({ rz: 90 }))); assert.ok(p[1] > p[0] && q[0] > q[1], p + " / " + q);
     const sc = scene(), o = sc.objs[0]; o.rz = 45; ED.dropToGround(sc, o); close(o.y, Math.SQRT2, 1e-3); o.rz = 0; ED.dropToGround(sc, o); close(o.y, 1, 1e-3);
   });
+  await t("Motion: the sky follows the sun: high sun keeps every sky as it was, sunset reddens, night falls smoothly", () => {
+    const at = (sky, sunAlt) => S.skyAt({ sky, sunAlt }), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    for (const n in S.SKIES) for (const a of [20, 35, 90]) assert.deepStrictEqual(at(n, a), S.SKIES[n], n);
+    for (const n of ["Dawn", "Dusk", "Alien"]) assert.deepStrictEqual(at(n, 5), S.SKIES[n], n + " keeps its own low sun");
+    assert.deepStrictEqual(at("Night", -30), S.SKIES.Night, "the moon stays");
+    assert.ok(at("Noon", 2).hor[0] / at("Noon", 2).hor[2] > 3 && at("Noon", 30).hor[0] < at("Noon", 30).hor[2], "blue by day, red at sunset");
+    for (const n of ["Noon", "Dawn", "Dusk", "Alien"]) {
+      assert.deepStrictEqual(at(n, -20).sun, [0, 0, 0]); assert.ok(lum(at(n, -20).zen) < 0.03, n + " is dark at night");
+      for (let a = 25; a > -16; a -= 0.25) { const p = at(n, a), q = at(n, a - 0.25); for (const k in p) p[k].forEach((v, i) => assert.ok(Math.abs(v - q[k][i]) < 0.06, `${n} ${k} jumps at ${a}`)); assert.ok(lum(q.sun) <= lum(p.sun) + 1e-9, n + " sun only dims"); }
+    }
+    const own = JSON.stringify(S.SKIES); at("Noon", 40).zen[0] = 9; assert.strictEqual(JSON.stringify(S.SKIES), own, "gives copies");
+  });
 };

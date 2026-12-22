@@ -10,6 +10,7 @@ import { glowPicture } from "./translucent.js";
 import { cinemaFur } from "./furview.js";
 import { GLSL as TERRAIN, uniforms as terrainUniforms } from "./terrainlook.js";
 import { passBuffers } from "./gpurender.js";
+import { finishPicture } from "./moodfx.js";
 import { WebGLPathTracer, PhysicalCamera, PhysicalSpotLight, ShapedAreaLight } from "./vendor/pathtracer.js";
 
 const LENS = window.require("../engine/lens.js"), SF = window.require("../engine/surface.js");
@@ -207,7 +208,7 @@ export function prepareScene(r, data, world, final, camera) {
   if (world.sun.intensity > 0) { const l = new THREE.DirectionalLight(world.sun.color, world.sun.intensity); l.target.position.copy(world.sun.target.position); const home = world.sun.position.clone().sub(world.sun.target.position).normalize().multiplyScalar(100); l.userData = { home: home.add(l.target.position), rad: 100 * Math.tan(0.265 * Math.PI / 180) * Math.max(0, data.sunSoft == null ? 1 : data.sunSoft) }; l.position.copy(l.userData.home); scene.add(l, l.target); lamps.push(l); }
   if (world.ground.visible) { const m = world.ground.material.clone(); mats.push(m); place(new THREE.Mesh(world.ground.geometry, m), world.ground); }
   if (world.water.visible) {
-    const clear = (data.clarity || 0) / 100, wm = world.waterMat, m = new THREE.MeshPhysicalMaterial({ color: wm.color.clone().lerp(new THREE.Color(1, 1, 1), clear), roughness: 0.02, metalness: 0, ior: 1.33, transmission: clear, thickness: 1, attenuationDistance: 1 + clear * 8, attenuationColor: wm.color.clone().lerp(new THREE.Color(1, 1, 1), 0.3), specularIntensity: Math.min(1, (data.waterRefl == null ? 100 : data.waterRefl) / 100), side: THREE.DoubleSide });
+    const clear = (data.clarity || 0) / 100, wm = world.waterMat, m = new THREE.MeshPhysicalMaterial({ color: wm.color.clone().lerp(new THREE.Color(1, 1, 1), clear), roughness: final ? 0.03 : 0.1, metalness: 0, ior: 1.33, transmission: clear, thickness: 1, attenuationDistance: 1 + clear * 8, attenuationColor: wm.color.clone().lerp(new THREE.Color(1, 1, 1), 0.3), specularIntensity: Math.min(1, (data.waterRefl == null ? 100 : data.waterRefl) / 100), side: THREE.DoubleSide });
     if (data.ripple > 0) { m.normalMap = rippleMap().clone(); m.normalMap.repeat.set(48, 48); m.normalMap.needsUpdate = true; m.normalScale.setScalar(Math.min(1.2, data.ripple * 0.16)); }
     if (!clear) { m.thickness = 0; m.attenuationDistance = Infinity; }
     if (world.simSea) { m.vertexColors = true; m.needsUpdate = true; }   // foam travels in the sheet's own colours
@@ -318,7 +319,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0);
     let extra = null; if (opt.linear) { say("Linear light and masks..."); await breathe(); const C = await import("./compositing.js"), lit = RT(W, H); draw(r, qF, lit); extra = Object.assign({ linear: C.readLinear(r, lit, W, H) }, C.studioPasses(r, world, data, flat, W, H, final ? 16 : 8)); }
     const pic = Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
-    worldHooks.picture.forEach((f) => f(pic, data, cam)); return pic;
+    worldHooks.picture.forEach((f) => f(pic, data, cam)); return finishPicture(pic, data, flat, opt.t);
   } finally {
     if (pt) pt.dispose(); if (prep) prep.dispose(); if (guide) guide.dispose(); rts.forEach((t) => t.dispose()); quads.forEach((q) => q.material.dispose()); world.dispose(); r.setSize(1, 1, false);
   }

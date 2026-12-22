@@ -411,6 +411,7 @@ async function uiTests() {
     await win.keyboard.press("Control+k"); await win.keyboard.press("Escape"); assert.ok(!(await W(() => window.__wb.pal.isOpen)), "Esc closes");
   });
   await t("app: view ball: smooth axis snaps, same axis again = opposite, drag orbits, ZOOM / PAN / FRAME / HOME, camera lock; key hints", async () => {
+    await W(() => { const w = window.__wb; w.loadScene(w.S.loadPreset("Chrome Garden")); });   // its own scene, whichever tests ran before
     await W(() => { const w = window.__wb; w.st.scene.cam.yaw = 30; w.st.scene.cam.pitch = 20; w.changed("view"); });
     assert.strictEqual(await win.locator(".axisgizmo .agaxis").count(), 6);
     const cam = () => W(() => { const c = window.__wb.st.scene.cam; return [c.yaw, c.pitch, c.dist, c.tx, c.ty, c.tz]; });
@@ -662,8 +663,34 @@ async function uiTests() {
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "wbpbr-")), PNGE = require("../engine/kit/png.js");
     for (const s of ["Rock A", "Rock B", "Moss"]) { fs.mkdirSync(path.join(parent, "sets", s), { recursive: true }); const px = new Uint8Array(4 * 4 * 4).fill(120);
       fs.writeFileSync(path.join(parent, "sets", s, s.replace(" ", "_") + "_basecolor.png"), Buffer.from(PNGE.encodePNG(px, 4, 4, 4))); fs.writeFileSync(path.join(parent, "sets", s, s.replace(" ", "_") + "_height.png"), Buffer.from(PNGE.encodePNG(px, 4, 4, 4))); }
+    await W((d) => window.__wb.LIB.setRoot(d), fs.mkdtempSync(path.join(os.tmpdir(), "wblib-")));   // its own library, also when the tests run in parts
     const imp = await W((p) => window.__wb.importPathsToLibrary("Shaders", [p]), path.join(parent, "sets"));
     assert.deepStrictEqual(imp.added.slice().sort(), ["Moss", "Rock A", "Rock B"]); assert.deepStrictEqual(imp.skipped, []);
+  });
+  await t("app: moods and light effects: one click, strength, undo, own moods, shapers, flickering lamps, the same in every renderer", async () => {
+    const r = await win.evaluate(async () => {
+      const w = window.__wb, S = w.S, M = window.require("../engine/mood.js"), fs = window.require("fs"), P = window.require("path"), out = {}, was = w.vp.paused, chip = (n) => [...document.querySelectorAll(".moodchip")].find((b) => b.__mood === n); w.vp.paused = true;
+      const make = () => S.withDefaults({ sky: "Noon", sunAz: 300, sunAlt: 32, haze: 8, clouds: 20, fog: 0, fogH: 1, ground: true, water: false, waterLvl: 0, cam: { yaw: 40, pitch: 8, dist: 9, fov: 45, tx: 0, ty: 1, tz: 0 }, name: "Moods", objs: [S.obj("cube", 0, 1, 0, 1, "Matte"), S.light(0, 2, 3, "#FF9040", 200, 5)] });
+      w.loadScene(make()); w.refs.tabs.__tabs.choose("Mood"); const sc = () => w.st.scene, h0 = w.hist.i;
+      chip("Noir").click(); out.noir = [sc().moodName, sc().fxSat, sc().sunAz, w.hist.i - h0, chip("Noir").classList.contains("on")];
+      sc().moodAmt = 50; w.changed("drag"); w.commit(); out.half = [sc().fxSat, sc().moodName]; w.undo(); out.back = [sc().fxSat, sc().moodAmt]; w.undo(); out.off = [sc().fxSat, sc().moodName, sc().sunAz]; w.redo(); w.mood.none(); out.none = [sc().fxSat, sc().sunPow, sc().sunAz, "moodBase" in sc()];
+      out.miss = w.uis.flatMap((u) => u.help.missing().map((m) => m.key));
+      // own moods: saved in the library, usable in another scene, shared as a file
+      chip("Old film").click(); sc().fxGrain = 7; const lib = fs.mkdtempSync(P.join(window.require("os").tmpdir(), "px-moods-")), root = w.LIB.root(); w.LIB.setRoot(lib); w.mood.scan(); const m = await w.mood.save("Attic / film"); out.saved = [m.name, w.mood.mine.length, sc().moodName];
+      const file = P.join(lib, "shared.pxmood"); await w.mood.share(file); w.loadScene(make()); const m2 = await w.mood.open(file); out.shared = [m2.name, sc().fxGrain, sc().fxLeak, w.mood.mine.length]; fs.writeFileSync(file, "{}"); out.bad = await w.mood.open(file); await w.mood.drop(); out.dropped = w.mood.mine.length; w.LIB.setRoot(P.dirname(P.dirname(root))); w.mood.scan();
+      // light shapers: one at a time
+      w.loadScene(make()); w.mood.shape("Blinds"); w.mood.shape("Window"); out.shaper = sc().objs.filter((o) => o.shaper).map((o) => o.shaper); w.mood.clearShape(); out.shapers = sc().objs.length;
+      // the same black-and-white picture from every renderer, and a lamp that flickers the same way each time
+      const G = await import("./gpurender.js"), C = await import("./cinema.js"), E = window.require("../engine/engine.js"), W = 96, H = 54, grey = (p) => { let d = 0; for (let i = 0; i < p.length; i += 4) d = Math.max(d, Math.abs(p[i] - p[i + 1]), Math.abs(p[i] - p[i + 2])); return d; }, mean = (p) => { let s = 0; for (let i = 0; i < p.length; i += 4) s += p[i + 1]; return s / p.length * 4; };
+      const n = make(); M.apply(n, M.MOODS.find((q) => q.name === "Noir"), 100, S.SKIES); const g = await G.renderGPU(n, n.cam, W, H, { quality: "draft" }), c = await C.renderCinema(n, n.cam, W, H, { samples: 2 }), y = w.mood.over(await E.render(n, n.cam, W, H, { aa: 1, passes: true, slice: 400 }, {}), n, n.cam, 0); out.grey = [g, c, y].map((q) => grey(q.rgba)); out.light = [g, c, y].map((q) => Math.round(mean(q.rgba)));
+      const f = make(); f.sunPow = 0; f.ambPow = 5; f.objs[1].fl = "Strobe"; const gp = G.openGPU(W, H, { quality: "draft" }), at = (t) => { gp.frame(f, f.cam, t); return mean(gp.pixels()); }; out.lamp = [at(0.05), at(0.3), at(0.55)]; f.fxWarm = 60; f.fxRays = 50; gp.blurred(3, (i) => ({ data: f, cam: f.cam, t: 0.05 + i * 0.01 })); out.blur = mean(gp.pixels()); gp.close();
+      const ray = w.mood.lampsAt(f, 0.3).objs[1].pow; out.ray = [ray, f.objs[1].pow];
+      w.vp.paused = was; w.loadScene(S.loadPreset("Chrome Garden")); return out;
+    });
+    assert.deepStrictEqual(r.noir, ["Noir", -100, 115, 1, true]); assert.deepStrictEqual(r.half, [-50, "Noir"]); assert.deepStrictEqual(r.back, [-100, 100]); assert.deepStrictEqual(r.off, [0, "", 300]); assert.deepStrictEqual(r.none, [0, 100, 300, false]); assert.deepStrictEqual(r.miss, []);
+    assert.deepStrictEqual(r.saved, ["Attic film", 1, "Attic film"]); assert.deepStrictEqual(r.shared, ["Attic film 2", 7, 75, 2]); assert.strictEqual(r.bad, null); assert.strictEqual(r.dropped, 1); assert.deepStrictEqual(r.shaper, ["Window"]); assert.strictEqual(r.shapers, 2);
+    r.grey.forEach((d, i) => assert.ok(d <= 3, ["GPU", "Cinema", "Ray"][i] + " is black and white: " + d)); r.light.forEach((v) => assert.ok(v > 4 && v < 200, "brightness " + r.light));
+    assert.ok(r.lamp[0] > r.lamp[1] + 10, "the strobe is off: " + r.lamp); assert.ok(Math.abs(r.lamp[0] - r.lamp[2]) < 0.5, "and on again: " + r.lamp); assert.ok(r.blur > 1); assert.deepStrictEqual(r.ray, [0, 200]);
   });
   await t("app: 3.0 interface like the plugins: Night Arcade style, pixel type, LCD boxes, one HELP switch, help text on every control", async () => {
     const r = await W(async () => {
@@ -814,6 +841,21 @@ async function uiTests() {
     });
     assert.ok(r.active, "the cage opened"); assert.deepStrictEqual(r.pick, [true, "faces", 1, true]); assert.deepStrictEqual(r.tall, [2.4, 1]); assert.strictEqual(r.dial, 3); assert.deepStrictEqual(r.back, ["cube", 2]); assert.deepStrictEqual(r.left, [false, "move"]);
     assert.deepStrictEqual(r.cut, [0, true, true, true]); assert.ok(r.follows && r.alive, "the cut follows its second shape, also after opening the file"); assert.deepStrictEqual(r.opened, [true, true, true]); assert.deepStrictEqual(r.applied, [0, true]); assert.ok(r.wide > 7, "four copies: " + r.wide); assert.ok(r.keys, "keyframes move with the model's centre"); assert.ok(r.live, "the second shape shows as wires");
+  });
+  await t("app: the ground has relief by day, and none on the night grid", async () => {
+    const r = await W(() => {
+      const w = window.__wb, S = w.S, g = w.vp.world.ground.material, see = (sky) => { w.loadScene(S.withDefaults({ sky, ground: true, objs: [], cam: { yaw: 10, pitch: 18, dist: 14, fov: 45, tx: 0, ty: 1, tz: 0 } })); w.vp.draw(); return g.normalMap ? [g.normalMap.repeat.x, g.normalMap.image.width === g.map.image.width / 2] : null; };
+      return [see("Noon"), see("Night"), see("Noon")];
+    });
+    assert.deepStrictEqual(r, [[218, true], null, [218, true]]);
+  });
+  await t("app 0.18: an object set to Breaks falls when it is off the ground and stays fixed when it stands on it", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, cam: { yaw: 20, pitch: 12, dist: 10, fov: 40, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("cube", -2, 4, 0, 0.7, "Stone"), S.obj("cube", 2, 0.7, 0, 0.7, "Stone")] }));
+      return w.st.scene.objs.slice().map((o) => { w.select(o); w.st.sim.kind = "break"; w.commit(); w.changed("val"); return w.st.scene.objs.find((q) => q.id === o.id).sim.anchor; });
+    });
+    assert.deepStrictEqual(r, [false, true]);
   });
   await t("app 0.18: physics: a look on an object, worked out before playing, shown at any moment, edits show the scene again, Make permanent and undo, sea and settings save", async () => {
     const r = await W(async () => {

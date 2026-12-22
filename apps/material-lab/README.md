@@ -1,4 +1,4 @@
-# Material Lab 2.0 (ML-14)
+# Material Lab 2.1 (ML-14)
 
 One photo of a surface in, a full tileable PBR material out: albedo, normal, height, roughness, metallic and ambient
 occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approved 2026-12-16): https://claude.ai/artifact/JMWQATZrELa8B5ivC97VEb
@@ -23,6 +23,11 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 | Godot 4 | albedo, normal, orm, height, curvature | OpenGL |
 
 **Batch folder** makes a material for every photo in a folder with the current settings, into `<folder>/Material Lab/`.
+
+## New in 2.1
+
+- **Undo / Redo**: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y), or the two buttons at the top. One drag is one step, 200 steps.
+- **My looks**: save the settings of every card under a name, and export or import them as a JSON file.
 
 ## New in 2.0
 
@@ -59,6 +64,9 @@ npm test        # 12 tests: looks, height, normals (GL / DX), tiling, de-lightin
 
 Headless check: `ML_SELFTEST=out.png ML_IMAGE=photo.png [ML_LOOK=Brick] [ML_VIEW=maps|sphere|flat|tile|albedo|normal|height|rough|metal|ao]
 [ML_EXPORT=dir ML_TARGET=unreal] [ML_DOCS=dir] [ML_BATCH=dir] xvfb-run -a npx electron . --no-sandbox` saves a screenshot and quits.
+
+`ML_STATE=1` also checks undo and My looks; set `ML_USERDATA=dir` with it so your own saved looks are not touched.
+Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/sync-lab-state.js` (repo root).
 
 ## Build
 

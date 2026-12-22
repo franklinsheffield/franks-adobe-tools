@@ -331,6 +331,7 @@ async function t(name, fn) {
   await require("./sculpting.js")(t);
   await require("./texture-painting.js")(t);
   await require("./studio-formats.js")(t);
+  await require("./moods.js")(t);
   await require("./modelling.js")(t);
   await require("./physics.js")(t);
   await require("./text3d.js")(t);
@@ -346,8 +347,17 @@ async function t(name, fn) {
   await require("./premiere-console.js")(t);
   await require("./ae-uxp-console.js")(t);
   await require("./obs.js")(t);
+  await t("Pixel Scape: tiled noise meets at its edges, and new objects land clear of the others", async () => {
+    const N = require("../plugins/worlds-brew/js/noise.js"), ED = require("../plugins/worlds-brew/js/editor.js"), S = require("../plugins/worlds-brew/js/scene.js");
+    for (let i = 0; i < 40; i++) { const q = i * 0.61; assert.ok(Math.abs(N.tileFbm(0, q, 24, 5, 0.5) - N.tileFbm(24, q, 24, 5, 0.5)) < 1e-9); assert.ok(Math.abs(N.tileFbm(q, 0, 24, 5, 0.5) - N.tileFbm(q, 24, 24, 5, 0.5)) < 1e-9); }
+    const sc = S.withDefaults({ objs: [], cam: { yaw: 20, pitch: 12, dist: 10, fov: 40, tx: 0, ty: 1, tz: 0 } });
+    for (let i = 0; i < 3; i++) sc.objs.push(S.obj("cube", Math.cos((3 + i) * 2.399963) * (1.2 + (3 + i) * 0.35), 1, Math.sin((3 + i) * 2.399963) * (1.2 + (3 + i) * 0.35), 1, "Stone"));
+    const old = sc.objs.slice(), o = ED.addObject(sc, "cube");
+    old.forEach((q) => assert.ok(Math.hypot(q.x - o.x, q.z - o.z) > 1.7, "clear of the others"));
+  });
   await require("./proof-lab.js")(t);
   await require("./lab-licence.js")(t);
+  await require("./lab-state.js")(t);
   await require("./products.js")(t);
 
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");
