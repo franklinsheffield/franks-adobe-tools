@@ -106,4 +106,22 @@ function cloth(o, s, solids, env) {
   }
   return { n, tri: F, uv: Float32Array.from(uv), muv: Float32Array.from(muv), col: col ? Uint8Array.from(col) : null, closed, pins: pins.length, len, step, frame: () => Float32Array.from(X) };
 }
-module.exports = { cloth, sheet, PINS };
+/* finer triangles for showing: the well-known Loop scheme rounds off the simulation's own triangles, up to twice.
+   Gives { tri, uv, muv, col, spread(X) -> positions }: spread() turns simulated points into the finer ones */
+function finer(c, most) {
+  let { tri, uv, muv, col, n } = c; const levels = [];
+  while (levels.length < 2 && tri.length / 3 * 4 <= (most || 130000)) {
+    const m = tri.length, E = new Map(), ea = [], eb = [], ec = [], ed = [], side = new Uint32Array(m), key = (a, b) => (a < b ? a * n + b : b * n + a);
+    for (let t = 0; t < m; t += 3) for (let k = 0; k < 3; k++) { const a = tri[t + k], b = tri[t + (k + 1) % 3], o = tri[t + (k + 2) % 3], q = key(a, b); let e = E.get(q); if (e === undefined) { E.set(q, e = ea.length); ea.push(a); eb.push(b); ec.push(o); ed.push(-1); } else ed[e] = o; side[t + k] = e; }
+    const near = Array.from({ length: n }, () => []), rim = Array.from({ length: n }, () => []), faces = new Uint8Array(n), ne = ea.length; for (let i = 0; i < m; i++) if (faces[tri[i]] < 9) faces[tri[i]]++; for (let e = 0; e < ne; e++) { near[ea[e]].push(eb[e]); near[eb[e]].push(ea[e]); if (ed[e] < 0) { rim[ea[e]].push(eb[e]); rim[eb[e]].push(ea[e]); } }
+    const start = new Uint32Array(n + 1), to = [], own = new Float32Array(n), w = new Float32Array(n); for (let i = 0; i < n; i++) { const r = rim[i], l = r.length ? (r.length === 2 && faces[i] > 2 ? r : []) : near[i], k = l.length; if (!k) { own[i] = 1; } else if (r.length) { own[i] = 0.75; w[i] = 0.125; } else { w[i] = k === 3 ? 3 / 16 : 3 / (8 * k); own[i] = 1 - k * w[i]; } to.push(...l); start[i + 1] = to.length; }   // corners stay where they are
+    levels.push({ n, ne, ea: Uint32Array.from(ea), eb: Uint32Array.from(eb), ec: Uint32Array.from(ec), ed: Int32Array.from(ed), start, to: Uint32Array.from(to), own, w });
+    const T = new Uint32Array(m * 4), pairs = (A) => { if (!A) return null; const B = new Float32Array(A.length * 4); for (let t = 0; t < m; t += 3) for (let d = 0; d < 2; d++) { const [a, b, g] = [0, 1, 2].map((k) => A[(t + k) * 2 + d]), x = (a + b) / 2, y = (b + g) / 2, z = (g + a) / 2; [a, x, z, x, b, y, z, y, g, x, y, z].forEach((v, k) => { B[(t * 4 + k) * 2 + d] = v; }); } return B; };
+    for (let t = 0; t < m; t += 3) { const [a, b, g] = [tri[t], tri[t + 1], tri[t + 2]], [x, y, z] = [n + side[t], n + side[t + 1], n + side[t + 2]]; T.set([a, x, z, x, b, y, z, y, g, x, y, z], t * 4); }
+    uv = pairs(uv); muv = pairs(muv); if (col) { const C = new Uint8Array(col.length * 4); for (let t = 0; t < m / 3; t++) for (let k = 0; k < 4; k++) C.set(col.subarray(t * 3, t * 3 + 3), (t * 4 + k) * 3); col = C; } tri = T; n += ne;
+  }
+  return { tri, uv, muv, col, n, spread(X) { for (const { n, ne, ea, eb, ec, ed, start, to, own, w } of levels) { const Y = new Float32Array((n + ne) * 3);
+    for (let i = 0; i < n; i++) { let x = 0, y = 0, z = 0; for (let k = start[i]; k < start[i + 1]; k++) { const q = to[k] * 3; x += X[q]; y += X[q + 1]; z += X[q + 2]; } const a = own[i], b = w[i]; Y[i * 3] = X[i * 3] * a + x * b; Y[i * 3 + 1] = X[i * 3 + 1] * a + y * b; Y[i * 3 + 2] = X[i * 3 + 2] * a + z * b; }
+    for (let e = 0; e < ne; e++) { const a = ea[e] * 3, b = eb[e] * 3, c = ec[e] * 3, d = ed[e] * 3, o = (n + e) * 3; for (let k = 0; k < 3; k++) Y[o + k] = d < 0 ? (X[a + k] + X[b + k]) / 2 : (X[a + k] + X[b + k]) * 0.375 + (X[c + k] + X[d + k]) * 0.125; } X = Y; } return X; } };
+}
+module.exports = { cloth, sheet, finer, PINS };
