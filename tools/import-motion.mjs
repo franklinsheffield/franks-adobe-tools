@@ -12,17 +12,17 @@ const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../apps/
 
 // clip in the pack: [id, name, group, changes]. Clips repeat when the pack calls them _Loop.
 const PICK = {
-  Walk_Loop: ["rec-walk", "Natural walk", "Walk"], Walk_Formal_Loop: ["rec-walk-formal", "Formal walk", "Walk"], Walk_Carry_Loop: ["rec-carry", "Carry something heavy", "Walk"],
+  Walk_Loop: ["rec-walk", "Natural walk", "Walk"], Walk_Formal_Loop: ["rec-walk-formal", "Formal walk", "Walk"], Walk_Carry_Loop: ["rec-carry", "Carry a load", "Walk"],
   Crouch_Fwd_Loop: ["rec-crouch-walk", "Crouch walk", "Walk"], Zombie_Walk_Fwd_Loop: ["rec-zombie-walk", "Zombie shuffle", "Walk"],
   Jog_Fwd_Loop: ["rec-run", "Natural run", "Run"], Sprint_Loop: ["rec-sprint", "Natural sprint", "Run"],
   Idle_Loop: ["rec-idle", "Natural idle", "Stand"], Idle_FoldArms_Loop: ["rec-fold-arms", "Folded arms", "Stand"], Crouch_Idle_Loop: ["rec-crouch", "Crouching", "Stand"], Idle_Rail_Loop: ["rec-rail", "Lean on a rail", "Stand"],
   Sword_Idle: ["rec-sword-idle", "Sword ready", "Stand", { loop: true }], Zombie_Idle_Loop: ["rec-zombie-idle", "Zombie waiting", "Stand"],
-  Idle_Talking_Loop: ["rec-talk", "Natural talk", "Gesture"], Yes: ["rec-yes", "Natural yes", "Gesture"], Idle_No_Loop: ["rec-no", "Natural no", "Gesture"], Idle_TalkingPhone_Loop: ["rec-phone", "Talk on the phone", "Gesture"], Consume: ["rec-eat", "Eat or drink", "Gesture"],
-  Sitting_Talking_Loop: ["rec-sit-talk", "Talk while seated", "Action"], Driving_Loop: ["rec-drive", "Drive", "Action"], Interact: ["rec-press", "Press a button", "Action"], PickUp_Table: ["rec-take", "Take from a table", "Action"],
-  Chest_Open: ["rec-open", "Open a chest", "Action"], Fixing_Kneeling: ["rec-kneel-fix", "Kneel and repair", "Action"], Farm_PlantSeed: ["rec-plant", "Plant a seed", "Action"], Farm_Watering: ["rec-water", "Water plants", "Action"], TreeChopping_Loop: ["rec-chop", "Chop wood", "Action"],
-  Push_Loop: ["rec-push", "Push something heavy", "Action"], OverhandThrow: ["rec-throw", "Overhand throw", "Action"], Punch_Jab: ["rec-jab", "Jab", "Action"], Punch_Cross: ["rec-cross", "Cross punch", "Action"],
+  Idle_Talking_Loop: ["rec-talk", "Natural talk", "Gesture"], Yes: ["rec-yes", "Natural yes", "Gesture"], Idle_No_Loop: ["rec-no", "Natural no", "Gesture"], Idle_TalkingPhone_Loop: ["rec-phone", "Phone call", "Gesture"], Consume: ["rec-eat", "Eat or drink", "Gesture"],
+  Sitting_Talking_Loop: ["rec-sit-talk", "Seated talk", "Action"], Driving_Loop: ["rec-drive", "Drive", "Action"], Interact: ["rec-press", "Press a button", "Action"], PickUp_Table: ["rec-take", "Take from table", "Action"],
+  Chest_Open: ["rec-open", "Open a chest", "Action"], Fixing_Kneeling: ["rec-kneel-fix", "Kneel and fix", "Action"], Farm_PlantSeed: ["rec-plant", "Plant a seed", "Action"], Farm_Watering: ["rec-water", "Water plants", "Action"], TreeChopping_Loop: ["rec-chop", "Chop wood", "Action"],
+  Push_Loop: ["rec-push", "Heavy push", "Action"], OverhandThrow: ["rec-throw", "Overhand throw", "Action"], Punch_Jab: ["rec-jab", "Jab", "Action"], Punch_Cross: ["rec-cross", "Cross punch", "Action"],
   Sword_Attack: ["rec-sword", "Sword swing", "Action"], Sword_Regular_Combo: ["rec-sword-combo", "Sword combo", "Action"], Sword_Block: ["rec-block", "Block", "Action"], Zombie_Scratch: ["rec-zombie-swipe", "Zombie swipe", "Action"],
-  Hit_Chest: ["rec-hit-chest", "Hit in the chest", "Action"], Hit_Head: ["rec-hit-head", "Hit on the head", "Action"], Hit_Knockback: ["rec-knock-down", "Knocked down", "Action"], Death01: ["rec-collapse", "Collapse", "Action"], LayToIdle: ["rec-get-up", "Get up", "Action"], Roll_RM: ["rec-roll", "Roll", "Action"],
+  Hit_Chest: ["rec-hit-chest", "Chest hit", "Action"], Hit_Head: ["rec-hit-head", "Head hit", "Action"], Hit_Knockback: ["rec-knock-down", "Knocked down", "Action"], Death01: ["rec-collapse", "Collapse", "Action"], LayToIdle: ["rec-get-up", "Get up", "Action"], Roll_RM: ["rec-roll", "Roll", "Action"],
   Swim_Fwd_Loop: ["rec-swim", "Swim", "Action", { speed: 1.2 }], Swim_Idle_Loop: ["rec-tread", "Tread water", "Action", { speed: 0 }],
   Dance_Loop: ["rec-dance", "Club dance", "Dance"],
 };
