@@ -4,6 +4,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const { watchFolder } = require("./src/folder-watch.js");
 
 const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
 const IMG_RE = /\.(png|jpe?g|webp)$/i;
@@ -52,15 +53,10 @@ ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => IMG_RE
 ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
 
 // watch folder: new or changed images (not our own output subfolder) are sent to the renderer, debounced per file
-let watcher = null; const pending = new Map();
+let watcher = null;
 ipcMain.handle("watch:start", (e, dir, skip) => {
   if (watcher) watcher.close();
-  watcher = fs.watch(dir, (ev, name) => {
-    if (!name || !IMG_RE.test(name) || name.startsWith(".") || (skip && name.startsWith(skip))) return;
-    const full = path.join(dir, name);
-    clearTimeout(pending.get(full));
-    pending.set(full, setTimeout(() => { pending.delete(full); if (fs.existsSync(full) && win) win.webContents.send("watch:file", full); }, 700));
-  });
+  watcher = watchFolder(dir, { settle: 700, accept: (n) => IMG_RE.test(n) && !n.startsWith(".") && !(skip && n.startsWith(skip)), onFile: (f) => { if (win) win.webContents.send("watch:file", f); } });
   return true;
 });
 ipcMain.handle("watch:stop", () => { if (watcher) watcher.close(); watcher = null; return true; });
@@ -68,15 +64,10 @@ ipcMain.handle("watch:stop", () => { if (watcher) watcher.close(); watcher = nul
 // Proof mode: its own watcher on the artist's working folder. Every save of an image or a working file
 // (Procreate, Krita, Affinity, Clip Studio, PSD) becomes a step in the process record.
 const WORK_RE = /\.(png|jpe?g|webp|psd|psb|kra|procreate|afphoto|afdesign|clip|tiff?|xcf|ora)$/i;
-let proofWatcher = null; const proofPending = new Map();
+let proofWatcher = null;
 ipcMain.handle("proofwatch:start", (e, dir) => {
   if (proofWatcher) proofWatcher.close();
-  proofWatcher = fs.watch(dir, (ev, name) => {
-    if (!name || !WORK_RE.test(name) || name.startsWith(".") || name.startsWith("Lab Studio")) return;
-    const full = path.join(dir, name);
-    clearTimeout(proofPending.get(full));
-    proofPending.set(full, setTimeout(() => { proofPending.delete(full); if (fs.existsSync(full) && win) win.webContents.send("proofwatch:file", full); }, 900));
-  });
+  proofWatcher = watchFolder(dir, { settle: 900, accept: (n) => WORK_RE.test(n) && !n.startsWith(".") && !n.startsWith("Lab Studio"), onFile: (f) => { if (win) win.webContents.send("proofwatch:file", f); } });
   return true;
 });
 ipcMain.handle("proofwatch:stop", () => { if (proofWatcher) proofWatcher.close(); proofWatcher = null; return true; });
