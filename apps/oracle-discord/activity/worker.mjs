@@ -21,6 +21,8 @@
 //   GET  /api/ring/credits -> { names }  ·  GET /api/ring/whispers -> { line }  (approved names and secrets, for the game)
 //   GET  /api/ring/ledger, POST /api/ring/approve { userId, ok }  x-wallet-key: WALLET_KEY  (staff only: holders, secrets)
 //   GET  /api/gkey, POST /api/gkey/door, POST /api/gkey/speak { word }, POST /api/gkey/lantern  Bearer <access_token>  (the Watcher's Green Key, the ½)
+//   GET  /api/live  Bearer <access_token> -> House Cup, Great Work, study partners, play by post, Exhibition (src/live/api.js)
+//   POST /api/live/post  Bearer <access_token> { op: new|accept|cancel|view|move, id, game, move }  ·  GET /api/live/exhibit -> the picture
 //   GET  /api/tables?game=&instance=  (WebSocket) -> the call's shared table for a game room (tables.mjs, multiplayer)
 import { ARCADE_BOARD_GAMES, plausible, addRun, arcadeView, weekOf, BOARD_TTL } from "./src/arcade/board.js";
 import { PASSES, buyPass, expired, validGrant } from "./src/wallet.js";
@@ -42,6 +44,12 @@ import { gameOfMessage, BOARD_WANT } from "../src/board-forum.js";
 import { join as wagerJoin, report as wagerReport, settle as wagerSettle, view as wagerView, recOf as wagerRec } from "./src/boardroom/wagers.js";
 import { rankOf } from "./src/game.js";
 import { BALANCE_GAMES, BALANCE_TTL, balanceEntry, balancePrefix, summarize } from "./src/boardroom/balance.js";
+import { discord as liveDiscord, dayKey, isOn, loadConfig } from "../src/live/core.js";
+import { tick } from "../src/live/tick.js";
+import { touch } from "../src/live/pulse.js";
+import { onProgress } from "../src/live/moments.js";
+import { exhibitImage, liveView } from "../src/live/api.js";
+import { postRoute } from "../src/live/bypost.js";
 import { freshBoard, xPost, xTake, xCancel, xExpire, xView } from "./src/fate/exchange.js";
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -463,7 +471,7 @@ export async function balanceRoute(req, env, url, me, now = Date.now()) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname.replace(/^\/\.proxy/, "");
     if (path === "/api/token") {
       if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -489,14 +497,28 @@ export default {
       const me = await whoIs(token);
       if (!me || !me.id) return json({ error: "sign in first" }, 401);
       const key = "progress:" + me.id;
-      if (req.method === "GET") return json({ progress: await env.PROFILES.get(key, "json") });
+      const later = (p) => { const q = p.catch((e) => console.error("live progress", String(e))); if (ctx && ctx.waitUntil) ctx.waitUntil(q); }; // src/live: never slows or breaks a save
+      if (req.method === "GET") { later(loadConfig(env.PROFILES).then((c) => (isOn(c, "pulse") ? touch(env.PROFILES, me.id, dayKey(Date.now())) : null))); return json({ progress: await env.PROFILES.get(key, "json") }); }
       if (req.method !== "PUT") return json({ error: "GET or PUT" }, 405);
       const text = await req.text();
       if (text.length > 32000) return json({ error: "too large" }, 413);
       let p; try { p = JSON.parse(text); } catch { return json({ error: "bad json" }, 400); }
       if (!p || typeof p !== "object" || p.v !== 1) return json({ error: "bad progress" }, 400);
       await env.PROFILES.put(key, JSON.stringify(p));
+      later(loadConfig(env.PROFILES).then((cfg) => (isOn(cfg, "moments") ? onProgress({ kv: env.PROFILES, cfg, api: liveDiscord(env), me, p }) : null)));
       return json({ ok: true });
+    }
+    if (path === "/api/live/exhibit") return env.PROFILES ? exhibitImage(env) : json({ error: "storage not set up" }, 503);
+    if (path === "/api/live" || path === "/api/live/post") { // the Living Server page (src/live/api.js)
+      const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+      if (!token || token.length > 200) return json({ error: "sign in first" }, 401);
+      if (!env.PROFILES) return json({ error: "storage not set up" }, 503);
+      const me = await whoIs(token);
+      if (!me || !me.id) return json({ error: "sign in first" }, 401);
+      if (path === "/api/live") return json(await liveView(env, me, dayKey(Date.now())));
+      if (req.method !== "POST") return json({ error: "POST only" }, 405);
+      if (!env.TABLES || !isOn(await loadConfig(env.PROFILES), "bypost")) return json({ error: "play by post isn't open right now" }, 503);
+      const r = await postRoute(env, me, await req.json().catch(() => ({}))); return json(r.body, r.status);
     }
     if (path === "/api/voice") return liveVoice(req, env);
     if (path.startsWith("/api/voice/")) return keptVoice(path, env);
@@ -615,5 +637,6 @@ export default {
   async scheduled(ev, env, ctx) {
     if (env.GATEWAY) ctx.waitUntil(env.GATEWAY.get(env.GATEWAY.idFromName("oracle")).fetch("https://gw/status").catch(() => null));
     if (!ev || !ev.cron || ev.cron === "17 13 * * *") ctx.waitUntil(expirePasses(env).then((o) => console.log("passes", JSON.stringify(o))));
+    if (env.PROFILES && (!ev || !ev.cron || ev.cron === "*/10 * * * *")) ctx.waitUntil(tick(env).then((d) => d.length && console.log("live", d.join(" "))).catch((e) => console.error("live tick", String(e)))); // src/live
   },
 };
