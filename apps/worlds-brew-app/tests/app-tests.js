@@ -342,7 +342,7 @@ async function uiTests() {
     assert.ok(r.orbit, "dragging beside the model orbits"); assert.deepStrictEqual([r.kept, r.histDuring], [1, 0]); assert.deepStrictEqual(r.after, [false, true, 1, 1, "move"]); assert.deepStrictEqual(r.back, [true, 1.4]);
   });
   await t("app: Scale card (x2, real height, Person, lock) and the R handles", async () => {
-    await win.locator(".tabbtn", { hasText: "Scale" }).click();
+    await W(() => window.__wb.refs.tabs.__tabs.choose("Scale"));
     const s0 = await W(() => window.__wb.st.sel.s);
     await win.locator("#insp [role=button]", { hasText: "x2" }).click();
     assert.strictEqual(await W(() => window.__wb.st.sel.s), +(s0 * 2).toFixed(3));
@@ -355,6 +355,7 @@ async function uiTests() {
   });
   await t("app: camera pad and view buttons move the camera; Lock camera stops them", async () => {
     const y0 = await W(() => window.__wb.st.scene.cam.yaw);
+    assert.ok(!(await win.locator("#pad").isVisible()), "the pads wait until asked for"); await win.locator("#toolbar [role=button]", { hasText: "Nudge pads" }).click();
     await win.locator(".wbpad", { hasText: "CAMERA" }).locator("[role=button]", { hasText: ">" }).first().click();
     assert.notStrictEqual(await W(() => window.__wb.st.scene.cam.yaw), y0);
     await win.locator("#pad [role=button]", { hasText: "Top" }).click(); assert.strictEqual(await W(() => window.__wb.st.scene.cam.pitch), 89);
@@ -364,7 +365,27 @@ async function uiTests() {
     await W(() => { window.__wb.st.view.camLock = true; }); const y1 = await W(() => window.__wb.st.scene.cam.yaw);
     await win.locator(".wbpad", { hasText: "CAMERA" }).locator("[role=button]", { hasText: ">" }).first().click();
     assert.strictEqual(await W(() => window.__wb.st.scene.cam.yaw), y1); await W(() => { window.__wb.st.view.camLock = false; });
-    await W(() => window.__wb.CT.camView(window.__wb.st.scene.cam, "three")); await W(() => window.__wb.changed("view"));
+    await W(() => window.__wb.CT.camView(window.__wb.st.scene.cam, "three")); await W(() => window.__wb.changed("view")); await W(() => window.__wb.space.showPads(false));
+  });
+  await t("app: six steps: every card has one, the step stays when the selection changes, tools switch it, Find reaches every control", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, sp = w.space, out = {}, wait = (ms) => new Promise((q) => setTimeout(q, ms)), seen = (n) => !!n.offsetParent;
+      w.loadScene(w.S.loadPreset("Chrome Garden")); const o = w.st.scene.objs.find((q) => q.type === "sphere"); w.select(o);
+      out.lost = sp.lost; out.steps = [...document.querySelectorAll(".wsstep")].map((b) => b.textContent);
+      out.bare = out.steps.filter((s) => { sp.go(s); return !sp.items.some((it) => it.step === s && seen(it.card) && it.card.__card.isOpen()); });
+      sp.go("Light"); w.select(null); w.select(o); w.select(w.st.scene.objs.find((q) => q !== o)); out.stays = sp.step; w.select(o);
+      const key = (k, x) => document.body.dispatchEvent(new KeyboardEvent("keydown", Object.assign({ key: k, bubbles: true, cancelable: true }, x)));
+      key("2", { ctrlKey: true }); out.keys = sp.step; key("p"); await wait(50); out.paint = [w.st.view.gizmo, sp.step]; sp.go("Scene"); out.left = w.st.view.gizmo;
+      sp.go("Animate"); out.line = [w.mot.open]; sp.go("Scene"); out.line.push(w.mot.open);
+      const all = new Set(w.commands().map((c) => c.label)); out.unfound = [];
+      sp.items.forEach((it) => it.card.querySelectorAll("[data-help]").forEach((n) => { const h = n.__help; if (h && h.name && h.name.length > 1 && !/^card:|^help\./.test(h.key) && !n.closest(".wsdup") && !all.has(h.name + "  (" + it.title + ")")) out.unfound.push(h.key); }));
+      w.commands().find((c) => /^Bloom/.test(c.label)).run(); out.find = [sp.step, !!document.querySelector(".wsfound")];
+      sp.go("Surface"); [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Copper").click(); out.finish = o.mat; w.select(null);
+      [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Steel").click(); out.none = document.querySelector("#bar .status").textContent; sp.go("Scene"); return out;
+    });
+    assert.deepStrictEqual(r.lost, [], "a card has no step: add it to STEPS in workspace.js"); assert.deepStrictEqual(r.steps, ["Scene", "Build", "Surface", "Light", "Animate", "Render"]); assert.deepStrictEqual(r.bare, [], "steps with nothing open");
+    assert.strictEqual(r.stays, "Light"); assert.strictEqual(r.keys, "Build"); assert.deepStrictEqual(r.paint, ["paint", "Surface"]); assert.strictEqual(r.left, "move"); assert.deepStrictEqual(r.line, [true, false]);
+    assert.deepStrictEqual(r.unfound, []); assert.deepStrictEqual(r.find, ["Render", true]); assert.ok(r.finish, "a finish"); assert.match(r.none, /Select an object/);
   });
   await t("app: undo / redo", async () => {
     const n = await W(() => window.__wb.st.scene.objs.length);
@@ -451,11 +472,11 @@ async function uiTests() {
     await W(() => { const w = window.__wb; w.st.view.gizmo = "move"; w.select(w.st.scene.objs.find((o) => o.type === "cube")); w.changed("view"); });
     await win.screenshot({ path: path.join(OUT, "app-view-ball.png") });
   });
-  await t("app: Surfaces tab: presets add layers, the live GPU view shows them, undo takes them off", async () => {
+  await t("app: Surfaces card: presets add layers, the live GPU view shows them, undo takes them off", async () => {
     const px = () => W(() => { const w = window.__wb, c = document.getElementById("vp"); w.vp.draw(); const g = c.getContext("webgl2", { preserveDrawingBuffer: true }), p = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return Array.from(p); });
     await W(() => { const w = window.__wb, S = w.S; w.loadScene(S.loadPreset("Chrome Garden")); const sc = w.st.scene; sc.objs = []; const cube = S.obj("cube", 0, 1, 0, 1.2, "Matte"); sc.objs.push(cube); w.select(cube); sc.cam = { yaw: 0, pitch: 8, dist: 5, fov: 45, tx: 0, ty: 1.2, tz: 0 }; w.changed("view"); w.commit(); });
     const before = await px();
-    await W(() => { window.__wb.commands().find((c) => c.label === "Surfaces tab").run(); window.__wb.commands().find((c) => c.label === "Add preset: Neon grid").run(); });
+    await W(() => { window.__wb.commands().find((c) => c.label === "Surfaces card").run(); window.__wb.commands().find((c) => c.label === "Add preset: Neon grid").run(); });
     assert.strictEqual(await W(() => window.__wb.st.sel.layers.length), 1);
     assert.ok(await W(() => document.querySelectorAll(".wblayers .wbobj").length === 1), "the layer is listed");
     await W(() => { window.__wb.st.sel.layers[0].opacity = 100; window.__wb.st.sel.layers[0].blend = "Normal"; window.__wb.st.sel.layers[0].tile = 0.13; window.__wb.changed("val"); });   // big grid: the centre is a dark cell

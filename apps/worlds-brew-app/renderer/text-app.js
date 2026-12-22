@@ -52,7 +52,7 @@ export function createText(h) {
   function change(fn) { const o = h.selected(); if (!is(o)) return; fn(dials()); tune(true); h.commit(); h.changed("val"); }
 
   function add(s) {   // a new object from settings
-    try { const full = T.settings(s), r = build(full), o = h.add(r.model, 2 * r.half, "Gold"); T.attach(o, r); if (s.kind === "logo" && r.model.tc) o.mat = "Glossy"; h.select(o); h.commit(); h.changed("val"); h.say((s.kind === "logo" ? "Logo added." : "Text added. Type your words in the Text tab.") + (r.notes.length ? " " + r.notes.join(" ") : "")); return o; }
+    try { const full = T.settings(s), r = build(full), o = h.add(r.model, 2 * r.half, "Gold"); T.attach(o, r); if (s.kind === "logo" && r.model.tc) o.mat = "Glossy"; h.select(o); h.commit(); h.changed("val"); h.say((s.kind === "logo" ? "Logo added." : "Text added. Type your words in the Text card.") + (r.notes.length ? " " + r.notes.join(" ") : "")); return o; }
     catch (err) { h.say(String(err.message || err), true); return null; }
   }
   const addText = (words) => add({ kind: "text", text: words || "PIXEL", font: own[0] });
