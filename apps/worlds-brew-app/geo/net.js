@@ -11,11 +11,11 @@ function setOffline(v) { OFFLINE = !!v; }   // tests: cache only, never the netw
 const keyOf = (url, range) => crypto.createHash("sha1").update(url + (range ? "#" + range[0] + "-" + range[1] : "")).digest("hex");
 function cachePath(url, range) { const k = keyOf(url, range); return path.join(CACHE, k.slice(0, 2), k); }
 
-async function fetchRetry(url, opt, tries) {
+async function fetchRetry(url, opt, tries, ms) {
   let err = null;
   for (let i = 0; i < (tries || 3); i++) {
     try {
-      const r = await fetch(url, Object.assign({ signal: AbortSignal.timeout(45000) }, opt));
+      const r = await fetch(url, Object.assign({ signal: AbortSignal.timeout(ms || 45000) }, opt));
       if (r.status === 404) { const e = new Error("not found: " + url); e.status = 404; throw e; }
       if (!r.ok && r.status !== 206) throw new Error("download failed (" + r.status + "): " + url);
       return Buffer.from(await r.arrayBuffer());
@@ -23,13 +23,13 @@ async function fetchRetry(url, opt, tries) {
   }
   throw err;
 }
-// bytes of url (or of range [start, end] inclusive); 404 -> null
-async function get(url, range) {
+// bytes of url (or of range [start, end] inclusive); 404 -> null. slow: { tries, ms } for a service that takes long to answer
+async function get(url, range, slow) {
   const p = CACHE ? cachePath(url, range) : null;
   if (p && fs.existsSync(p)) { stats.hits++; const b = fs.readFileSync(p); return b.length === 1 && b[0] === 0 ? null : b; }
   if (OFFLINE) throw new Error("not in the cache (offline): " + url);
   let b = null;
-  try { b = await fetchRetry(url, range ? { headers: { Range: "bytes=" + range[0] + "-" + range[1] } } : {}); }
+  try { b = await fetchRetry(url, range ? { headers: { Range: "bytes=" + range[0] + "-" + range[1] } } : {}, slow && slow.tries, slow && slow.ms); }
   catch (e) { if (e.status !== 404) throw e; }
   stats.downloads++; stats.bytes += b ? b.length : 0;
   if (p) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, b || Buffer.from([0])); }

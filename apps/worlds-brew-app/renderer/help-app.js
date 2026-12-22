@@ -46,7 +46,7 @@ const T = {
   "btn:Overlay": "Shows your photo, lined up by the pins, see-through over the map, so you can check the fit.",
   "btn:Done": "Uses these pins: your photo goes onto the terrain.",
   "btn:Cancel": "Closes without changing where your photo sits (Esc).",
-  "tl.aerial": "Use if free: aerial photos where the country gives them away (USA, Switzerland, France), with pixels of 1 m or less, and the satellite photo everywhere else. Satellite only: always Sentinel-2, with 10 m pixels but newer.",
+  "tl.aerial": "Use if free: aerial photos where the country gives them away (USA, Switzerland, France), with pixels of about 2 m or less, and the satellite photo everywhere else. Satellite only: always Sentinel-2, with 10 m pixels but newer.",
   "tl.close": "Adds small bumps and grain that the survey and photo are too coarse to show, so close cameras don't see a smooth blur. It is invented to match how rough the real ground is nearby. Off keeps only what was measured.",
   "tl.season": "Which time of year to take the satellite photo from. Any picks the clearest picture with the sun high, so shadows don't fight the 3D lighting. Aerial photos have no choice of season.",
   "tl.photoPx": "How many pixels wide the photo is. Aerial photos have pixels of 1 m or less, so 4096 or 7680 shows more. The satellite photo has 10 m pixels.",

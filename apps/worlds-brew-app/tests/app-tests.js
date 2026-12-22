@@ -135,18 +135,21 @@ const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny Geo
   });
   await t("sharper real places: aerial photos land in the right place, blank and missing parts stay empty, only the free countries are asked", async () => {
     const AIR = require("../geo/aerial.js"), NET = require("../geo/net.js"), PNGX = require("../geo/png.js"), P = require("../geo/proj.js"), F = require("../geo/fetch.js"), W2 = 2 * Math.PI * 6378137;
-    const ids = (lat, lon) => AIR.sourcesFor({ lat, lon, w: 3000, d: 3000, turn: 0 }).map((s) => s.id); assert.deepStrictEqual([ids(36, -112), ids(45.976, 7.658), ids(43.6, 1.44), ids(27.98, 86.92)], [["us"], ["ch", "fr"], ["fr"], []]);
-    const get0 = NET.get, asked = []; const box = { lat: 36.075, lon: -112.13, w: 4000, d: 3000, turn: 20 };
+    const ids = (lat, lon) => AIR.sourcesFor({ lat, lon, w: 3000, d: 3000, turn: 0 }).map((s) => s.id); assert.deepStrictEqual([ids(36, -112), ids(45.976, 7.658), ids(43.6, 1.44), ids(27.98, 86.92)], [["us", "usmap"], ["ch", "fr"], ["fr"], []]);
+    let busy = false; const get0 = NET.get, asked = []; const box = { lat: 36.075, lon: -112.13, w: 4000, d: 3000, turn: 20 };
     // a fake service: red = longitude, green = latitude (0..255 across 0.1 degrees), and nothing west of the box's middle
-    NET.get = async (url) => { asked.push(url); const b = /bbox=([^&]*)/.exec(url)[1].split(",").map(Number), n = 64, d = new Uint8Array(n * n * 4);
+    const boxOf = (url) => { const m = /tile\/(\d+)\/(\d+)\/(\d+)/.exec(url); if (!m) return /bbox=([^&]*)/.exec(url)[1].split(",").map(Number); const k = W2 / 2 ** m[1], x = m[3] * k - W2 / 2, y = W2 / 2 - m[2] * k; return [x, y - k, x + k, y]; };
+    NET.get = async (url) => { asked.push(url); if (busy && url.includes("imagery.")) throw new Error("download failed (504)"); const b = boxOf(url), n = 64, d = new Uint8Array(n * n * 4);
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = b[0] + (x + 0.5) / n * (b[2] - b[0]), Y = b[3] - (y + 0.5) / n * (b[3] - b[1]), g = P.tileLonLat(X / W2 + 0.5, 0.5 - Y / W2, 0), q = (y * n + x) * 4; d[q] = Math.round((g.lon + 112.18) * 2550); d[q + 1] = Math.round((g.lat - 36.025) * 2550); d[q + 3] = g.lon < -112.13 ? 0 : 255; } return PNGX.encodeRGBA(n, n, d); };
     try {
-      const p = await AIR.photo(box, 400), fr = P.boxFrame(box); assert.deepStrictEqual([p.w, p.h, p.used], [400, 300, ["USGS / USDA aerial photo"]]); assert.ok(asked.length > 0 && asked.length < 20 && asked.every((u) => u.startsWith("https://imagery.nationalmap.gov/")));
+      const p = await AIR.photo(box, 400), fr = P.boxFrame(box); assert.deepStrictEqual([p.w, p.h, p.used], [400, 300, ["USGS photo map"]], "the fast map when it is sharp enough"); assert.ok(asked.length > 0 && asked.length < 60 && asked.every((u) => u.startsWith("https://basemap.nationalmap.gov/")));
       assert.ok(p.missing > 0.4 && p.missing < 0.6, "half the box has no picture: " + p.missing.toFixed(2));
       let seen = 0; for (let y = 5; y < 300; y += 29) for (let x = 5; x < 400; x += 31) {
         const g = fr.at((x + 0.5) / 400, (y + 0.5) / 300), q = (y * 400 + x) * 4; if (Math.abs(g.lon + 112.13) < 0.005) continue; assert.strictEqual(p.d[q + 3], g.lon > -112.13 ? 255 : 0, "empty exactly where there is no picture"); if (!p.d[q + 3]) continue; seen++;
         assert.ok(Math.abs(p.d[q] - (g.lon + 112.18) * 2550) < 3 && Math.abs(p.d[q + 1] - (g.lat - 36.025) * 2550) < 3, "pixel " + x + "," + y + " shows its own spot on the map"); }
       assert.ok(seen > 40);
+      const near = { lat: 36.075, lon: -112.1, w: 1000, d: 1000, turn: 0 }; asked.length = 0; const s1 = await AIR.photo(near, 1200); assert.deepStrictEqual([s1.used, s1.missing], [["USGS / USDA aerial photo"], 0], "the sharp photo close up");
+      busy = true; asked.length = 0; const s2 = await AIR.photo(near, 1200); assert.deepStrictEqual([s2.used, s2.missing], [["USGS photo map"], 0], "the map when the sharp service is overloaded"); assert.ok(s2.measuredM > 1.5 && asked.filter((u) => u.includes("imagery.")).length <= 3, "and it stops asking"); assert.ok(/2 m photo map/.test(s2.errors[0]), "and says so");
       const sat = { w: 400, h: 300, d: new Uint8Array(480000).fill(77), dates: ["2026-08-19"], credit: "S2" }; p.source = "Air"; F.under(p, sat); assert.strictEqual(p.missing, 0); assert.strictEqual(p.d[0], 77, "the satellite photo fills the gap"); assert.ok(/Sentinel-2/.test(p.source) && /S2/.test(p.credit), "both are credited");
     } finally { NET.get = get0; }
   });
