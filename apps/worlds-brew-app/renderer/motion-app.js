@@ -20,7 +20,7 @@ export function createMotion(h) {
   let later = null; const refreshSoon = () => { if (!later) later = setTimeout(() => { later = null; h.refresh(); }, 120); };
   function seek(v, exact) { h.leave && h.leave(); const M = m() || MO.blank(); t = exact ? Math.max(0, Math.min(M.dur, v)) : MO.snapT(M, v); free = !MO.track(m(), "cam", "yaw"); place(); draw(); refreshSoon(); }
   function play() {
-    if (playing || h.busy()) return; h.leave && h.leave(); if (!m() || !MO.moves(sc())) { h.say("Nothing moves yet. Pick a camera move in the Motion tab, or press REC, move the playhead and move something.", true); return; }
+    if (playing || h.busy()) return; h.leave && h.leave(); if (!m() || !MO.moves(sc())) { h.say("Nothing moves yet. Pick a camera move in the Motion card, or press REC, move the playhead and move something.", true); return; }
     const go = h.ready ? h.ready() : true; if (go !== true) { go.then((ok) => { if (ok) play(); }); return; }   // physics works itself out first
     if (t >= m().dur - 1e-3) t = 0; playing = true; free = !MO.track(m(), "cam", "yaw"); let from = performance.now() - t * 1000; label();
     const step = (now) => {
@@ -73,7 +73,7 @@ export function createMotion(h) {
   // ---- the timeline
   const time = el("span", { class: "mtime" }), playB = h.btn("Play", toggle, "Play or pause (Space)", "btn small mplay"), recB = h.btn("REC", () => { rec = !rec; recB.classList.toggle("rec", rec); h.say(rec ? "REC is on: whatever you change gets a key at the playhead, the camera too" : "REC is off"); }, "Everything you change gets a key"), openB = h.btn("Timeline", () => show(!open), "Show or hide the keys");
   const bar = el("div", { class: "mbar" }, [h.btn("|<", () => { stop(); seek(0); }, "Back to the start"), h.btn("<", () => jump(-1), "The key before"), playB, h.btn(">", () => jump(1), "The next key"), recB, time, h.btn("+ Camera key", () => key("camera"), "Remember this view at the playhead (K with nothing selected)"), openB]);
-  const ruler = el("canvas", { class: "mruler" }), body = el("canvas", { class: "mbody" }), scroll = el("div", { class: "mscroll" }, [body]), empty = el("div", { class: "hint mempty", text: "No keys yet. Pick a camera move in the Motion tab. Or press REC, drag the playhead and move something." });
+  const ruler = el("canvas", { class: "mruler" }), body = el("canvas", { class: "mbody" }), scroll = el("div", { class: "mscroll" }, [body]), empty = el("div", { class: "hint mempty", text: "No keys yet. Pick a camera move in the Motion card. Or press REC, drag the playhead and move something." });
   const panel = el("div", { class: "mpanel" }, [ruler, scroll, empty]); panel.style.display = "none"; h.mount.appendChild(bar); h.mount.appendChild(panel);
   const helpOn = (n, k, name) => h.help(n, { key: k, name, kind: "info" }); helpOn(ruler, "motion.ruler", "Playhead"); helpOn(body, "motion.keys", "Keys"); helpOn(time, "motion.time", "Time");
   function show(v) { open = v; h.mount.parentElement.classList.toggle("timeline", v); panel.style.display = v ? "" : "none"; openB.classList.toggle("on", v); draw(); }
