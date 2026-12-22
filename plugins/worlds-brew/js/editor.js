@@ -11,7 +11,13 @@ const CREATE = [["terrain", "Terrain"], ["sphere", "Sphere"], ["cube", "Cube"], 
 const MAT_FOR = { terrain: "Stone", sphere: "Chrome", cube: "Gold", cylinder: "Glossy", cone: "Matte", torus: "Neon" };
 
 // a small deterministic offset per new object so new objects don't stack exactly
-function spot(scene, k) { const n = scene.objs.length + (k || 0), a = n * 2.399963; return [Math.cos(a) * (1.2 + n * 0.35), Math.sin(a) * (1.2 + n * 0.35)]; }
+// where a new object goes: along a spiral around the camera's target, at the first place clear of the objects there
+function spot(scene, k) {
+  const c = scene.cam, at = (n) => { const a = n * 2.399963, r = 1.2 + n * 0.35; return [Math.cos(a) * r, Math.sin(a) * r]; }, first = scene.objs.length + (k || 0);
+  const free = ([dx, dz]) => !scene.objs.some((o) => o.type !== "terrain" && o.type !== "light" && Math.hypot(o.x - c.tx - dx, o.z - c.tz - dz) < o.s * Math.max(o.sx || 1, o.sz || 1) + 0.9);
+  for (let i = 0; i < 40; i++) { const p = at(first + i); if (free(p)) return p; }
+  return at(first);
+}
 const groundY = (scene) => (scene.water ? scene.waterLvl || 0 : 0);
 
 // how far a tipped or rolled object reaches below its centre
