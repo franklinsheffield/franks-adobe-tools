@@ -328,6 +328,7 @@ async function t(name, fn) {
   await require("./panel-system.js")(t);
   await require("./worlds-brew.js")(t);
   await require("./motion.js")(t);
+  await require("./weather.js")(t);
   await require("./sculpting.js")(t);
   await require("./texture-painting.js")(t);
   await require("./studio-formats.js")(t);
