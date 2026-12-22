@@ -78,10 +78,10 @@ function toModel(name, bits, box) {   // bits: [{ s: solid, colours: [face, beve
 // s: settings; face: from readFont (text only)
 // -> { model, half, size: [w, h, d], settings, letters, notes: [plain-words messages] }   half: scale the object by this x metres per font size
 function build(s, face) {
-  const o = settings(s), notes = []; let groups;
+  const o = settings(s), notes = []; let groups, gap = 0;
   if (o.kind === "logo") {
-    const r = O.readSVG(o.svg, o), keep = o.logoColours !== false; notes.push(...r.notes);
-    const items = O.flattenItems(r.items, !o.raise && !o.letters, o.skip); if (!items.length) throw new Error("Every colour in this logo is switched off.");
+    const r = O.readSVG(o.svg, o), keep = o.logoColours !== false; notes.push(...r.notes); if (r.apart) gap = 4e-4;   // a hair between neighbours: walls never share a place, and corners that only touch come apart
+    const items = O.flattenItems(r.items, !o.raise && !o.letters, o.skip, r.apart); if (!items.length) throw new Error("Every colour in this logo is switched off.");
     groups = items.map((it, i) => ({ ch: "Layer " + (i + 1), line: 0, layer: it.layer, colour: keep ? it.colour : null, paths: it.paths }));
     if (!keep && !o.raise && !o.letters) groups = [{ ch: "Logo", line: 0, layer: 0, colour: null, paths: O.union(groups.flatMap((g) => g.paths)) }];
   } else {
@@ -92,7 +92,7 @@ function build(s, face) {
     groups = o.letters ? r.letters.map((l) => ({ ch: l.ch, line: l.line, layer: 0, colour: null, paths: l.paths })) : [{ ch: o.text, line: 0, layer: 0, colour: null, paths: O.union(r.letters.flatMap((l) => l.paths)) }];
   }
   let lost = false; const box = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const g of groups) { g.shapes = O.shapes(O.grow(g.paths, o.weight)); if (!g.shapes.length) lost = true; for (const sh of g.shapes) for (const p of sh[0]) { box[0] = Math.min(box[0], p[0]); box[1] = Math.min(box[1], p[1]); box[2] = Math.max(box[2], p[0]); box[3] = Math.max(box[3], p[1]); } }
+  for (const g of groups) { g.shapes = O.shapes(O.grow(g.paths, o.weight - gap)); if (!g.shapes.length) lost = true; for (const sh of g.shapes) for (const p of sh[0]) { box[0] = Math.min(box[0], p[0]); box[1] = Math.min(box[1], p[1]); box[2] = Math.max(box[2], p[0]); box[3] = Math.max(box[3], p[1]); } }
   groups = groups.filter((g) => g.shapes.length); if (!groups.length) throw new Error("Nothing is left at this weight. Make it thicker."); if (lost) notes.push("Some thin parts disappeared at this weight.");
   let slope = 0; if (o.bevel === "Chisel") { let deep = 0; for (const g of groups) for (const sh of g.shapes) deep = Math.max(deep, K.deepest(sh)); slope = deep ? Math.min(o.bevelHeight, o.depth * (o.backBevel ? 0.499 : 0.98)) / deep : 0; }
   let short = false; const c = o.colours, any = c.face || c.bevel || c.side || c.back, grey = [200, 200, 200];
@@ -116,6 +116,6 @@ function refit(obj, r) {
   obj.mesh = r.model; obj.s = unit * r.half; obj.y = base + r.low * sy + r.model.hy * obj.s * (obj.sy || 1); return attach(obj, r);
 }
 // the colours of a logo, for the switches that leave some out: [{ colour, area }], largest first
-function logoColours(svg) { const by = new Map(); for (const it of O.flattenItems(O.readSVG(svg, { background: "Keep", quality: "Draft" }).items, true)) { let a = 0; for (const sh of O.shapes(it.paths)) for (const L of sh) a += K.area2(L); by.set(it.colour, a); } return [...by].map(([colour, area]) => ({ colour, area })).sort((p, q) => q.area - p.area); }
+function logoColours(svg) { const by = new Map(), r = O.readSVG(svg, { background: "Keep", quality: "Draft" }); for (const it of O.flattenItems(r.items, true, null, r.apart)) { let a = 0; for (const sh of O.shapes(it.paths)) for (const L of sh) a += K.area2(L); by.set(it.colour, a); } return [...by].map(([colour, area]) => ({ colour, area })).sort((p, q) => q.area - p.area); }
 
 module.exports = { DEFAULTS, BEVELS, PARTS, LOOKS, settings, build, attach, refit, logoColours, readFont: O.readFont, fontCount: O.fontCount };

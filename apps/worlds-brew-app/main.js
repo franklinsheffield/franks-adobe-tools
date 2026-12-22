@@ -1,7 +1,7 @@
 "use strict";
 // Pixel Scape (PX-10) desktop app: Electron main process.
 // One window; file dialogs and file reads / writes for the renderer go over IPC.
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, nativeImage, net, utilityProcess } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -69,6 +69,26 @@ ipcMain.handle("app:info", () => { const docs = app.getPath("documents"); return
 ipcMain.handle("app:reveal", (e, file) => { shell.showItemInFolder(file); return true; });
 ipcMain.on("app:close-ok", () => { if (win) { win.__closeOk = true; win.close(); } if (quitting) app.quit(); });
 ipcMain.on("app:title", (e, t) => { if (win) win.setTitle(t); });
+
+// ---- pictures to 3D: AI depth. The model downloads once into the app's own data folder and runs in a separate process (depth/host.js)
+const Depth = require("./depth/depth.js"), depthDir = () => process.env.PX_MODELS || path.join(app.getPath("userData"), "models");
+let depthChild = null, depthJobs = new Map(), nextDepth = 1, installing = null;
+function depthHost() {
+  if (depthChild) return depthChild;
+  const child = depthChild = utilityProcess.fork(path.join(__dirname, "depth", "host.js"), [], { serviceName: "Pixel Scape AI depth" });
+  child.on("message", ({ id, out, error }) => { const j = depthJobs.get(id); depthJobs.delete(id); if (j) error ? j.reject(new Error(error)) : j.resolve(out); });
+  child.on("exit", () => { depthChild = null; for (const j of depthJobs.values()) j.reject(new Error("AI depth stopped unexpectedly. Try again.")); depthJobs.clear(); });
+  return child;
+}
+ipcMain.handle("depth:has", () => Depth.hasModel(depthDir()));
+ipcMain.handle("depth:run", async (e, img) => {
+  let last = -1; installing = installing || Depth.ensureModel(depthDir(), (p) => { const now = Math.floor(p * 100); if (now !== last && !e.sender.isDestroyed()) { last = now; e.sender.send("depth:progress", p); } }, (url, o) => net.fetch(url, o)).finally(() => { installing = null; });
+  const model = await installing, input = Depth.prepareInput(img);
+  return new Promise((resolve, reject) => {
+    const id = nextDepth++, child = depthHost(), watchdog = setTimeout(() => child.kill(), 180000), done = (fn) => (v) => { clearTimeout(watchdog); fn(v); };   // a stuck model is stopped; the exit handler then reports it
+    depthJobs.set(id, { resolve: done(resolve), reject: done(reject) }); child.postMessage({ id, job: Object.assign({ model }, input) });
+  });
+});
 
 // ---- Terrain Lab (0.11): real elevation + Sentinel-2 photos, downloaded here (no browser security limits, one cache)
 const GEO = { NET: require("./geo/net.js"), DEM: require("./geo/dem.js"), F: require("./geo/fetch.js"), AIR: require("./geo/aerial.js") };
