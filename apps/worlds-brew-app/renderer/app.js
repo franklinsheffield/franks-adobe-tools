@@ -698,6 +698,7 @@ function buildLibrary(ui) {
     const next = kitHits.slice(kitShown, kitShown + 24); kitShown += next.length;
     next.forEach((m) => {
       const img = el("img", { alt: "", loading: "lazy" }), t = el("div", { class: "wbtile wbkititem", draggable: "true", title: m.name + " (" + m.category + ", " + KIT.size(m.bytes) + ", " + m.license + (m.author ? ", " + m.author : "") + "): click to add in front of the camera, or drag into the view" }, [img, el("div", { text: m.name.slice(0, 18) })]);
+      img.addEventListener("error", () => { t.classList.add("nopic"); });   // no preview: the tile shows the name in its place
       img.src = KIT.thumbURL(m);
       t.addEventListener("dragstart", (e) => { dragKit = m; e.dataTransfer.setData("text/wb-kit", m.id); e.dataTransfer.effectAllowed = "copy"; try { e.dataTransfer.setDragImage(img, 28, 28); } catch (err) { /* ok */ } });
       t.addEventListener("click", () => addKitModel(m, null));

@@ -174,9 +174,11 @@ float puff(vec3 p, bool fine){ float h = p.y - 1.0; if (h < 0.0 || h > 1.0) retu
   return clamp((s - (1.0 - e) * 0.62 * (1.0 - s * 0.45)) * 1.7, 0.0, 1.0); }
 vec4 march(vec3 d, float sd){ float t0 = 1.0 / d.y, t1 = min(2.0 / d.y, t0 + 9.0), dt = (t1 - t0) / float(steps), t = t0 + dt * h2(gl_FragCoord.xy), T = 1.0; vec3 L = vec3(sunDir.x, max(sunDir.y, 0.06), sunDir.z), C = vec3(0.0);
   float edge = 0.75 + 1.6 * pow(sd, 10.0); vec3 shade = mix(hor, zen, 0.45) * 0.5 + cloudC * 0.1;
+  float lo = 1.0 - smoothstep(0.1, 0.4, sunDir.y); vec3 warm = glowC / max(max(glowC.r, max(glowC.g, glowC.b)), 0.001);   // low sun: dusky undersides and sun-coloured edges, not grey
+  shade = mix(shade, mix(zen, warm * max(hor.r, max(hor.g, hor.b)), 0.4) * 0.42, lo * 0.85); vec3 lit = mix(cloudC, cloudC * mix(vec3(1.0), warm, 0.75), lo * (0.45 + 0.55 * pow(sd, 3.0)));
   for (int i = 0; i < steps; i++) { vec3 p = d * t; float q = puff(p, true);
     if (q > 0.003) { float a = 0.0; for (int j = 1; j <= (steps > 12 ? 4 : 2); j++) a += puff(p + L * (0.05 * float(j * j)), false) * 0.05 * float(2 * j - 1) * (steps > 12 ? 1.0 : 2.0);
-      float sun = exp(-a * 9.0) * 0.8 + exp(-a * 2.2) * 0.25, w = exp(-q * dt * 11.0); C += T * (1.0 - w) * (cloudC * sun * edge * (0.65 + 0.35 * (1.0 - exp(-q * 9.0))) + shade * (0.55 + 0.6 * (p.y - 1.0))); T *= w; if (T < 0.02) break; }
+      float sun = exp(-a * 9.0) * 0.8 + exp(-a * 2.2) * 0.25, w = exp(-q * dt * 11.0); C += T * (1.0 - w) * (lit * sun * edge * (0.65 + 0.35 * (1.0 - exp(-q * 9.0))) + shade * (0.55 + 0.6 * (p.y - 1.0))); T *= w; if (T < 0.02) break; }
     t += dt; }
   return vec4(C, 1.0 - T); }
 void main(){ vec3 d = normalize(vDir); float y = max(d.y, 0.0), k = pow(y, 0.45); vec3 c = mix(hor, zen, k);

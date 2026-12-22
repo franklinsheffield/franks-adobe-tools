@@ -223,6 +223,9 @@ input.num.wide { width: 70px; }
 .wbkit { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .wbkit .wbtile { cursor: pointer; min-width: 0; }
 .wbkit .wbtile img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; }
+.wbkit .wbtile.nopic { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; }
+.wbkit .wbtile.nopic img { display: none; }
+.wbkit .wbtile.nopic div { white-space: normal; font-size: 10px; overflow-wrap: anywhere; }
 /* Paint card (texpaint.js): every button in a group the same size */
 #app #insp .tpgrid, #app #insp .seg.tptools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 #app #insp .tpgrid.one { grid-template-columns: 1fr; }

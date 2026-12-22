@@ -860,6 +860,20 @@ async function uiTests() {
     });
     assert.ok(/graphics card stopped/.test(r.msg), r.msg); assert.ok(r.varied > 5, "the next render is a picture");
   });
+  await t("app: a graphics card that gives up between two renders is replaced; missing dials read 0; Cinema keeps the colours of fur and coloured models; previews come from the public library", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, G = await import(new URL("./gpurender.js", location.href)), C = await import(new URL("./cinema.js", location.href)), out = {}, was = w.vp.paused; w.vp.paused = true;
+      const sc = S.withDefaults({ sky: "Noon", ground: true, water: false, cam: { yaw: 20, pitch: 6, dist: 5, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("sphere", 0, 1, 0, 1, "Matte")] });
+      await G.renderGPU(sc, sc.cam, 64, 36, { quality: "draft" }); G.loseForTest(); await new Promise((ok) => setTimeout(ok, 50)); out.again = new Set((await G.renderGPU(sc, sc.cam, 64, 36, { quality: "draft" })).rgba).size;
+      w.loadScene(sc); w.select(w.st.scene.objs[0]); out.dial = ["sel.rx", "sel.rz"].map((k) => { const n = w.uis.flatMap((u) => [...document.querySelectorAll("*")].filter((e) => e.__ctl && e.__ctl.path === k))[0]; return [n && n.__dial.value, w.st.sel[k.slice(4)]]; });
+      const M = S.obj("sphere", 0, 1, 0, 1, "Matte"); w.loadScene(S.withDefaults({ ...sc, objs: [M] })); w.select(w.st.scene.objs[0]); w.fur.useLook("Shaggy"); Object.assign(w.st.sel, { furRoot: "#D01010", furTip: "#D01010" }); out.keys = Object.keys(w.st.sel).filter((k) => /^fur/.test(k));
+      const furry = await C.renderCinema(w.st.scene, w.st.scene.cam, 96, 54, { samples: 3 }), bald = JSON.parse(JSON.stringify(S.toJSON(w.st.scene))), b2 = S.fromJSON(bald); b2.objs.forEach((o) => Object.keys(o).forEach((k) => { if (/^fur/.test(k)) delete o[k]; }));
+      const plain = await C.renderCinema(b2, b2.cam, 96, 54, { samples: 3 }); let n = 0; for (let i = 0; i < furry.rgba.length; i += 4) if (Math.abs(furry.rgba[i] - plain.rgba[i]) + Math.abs(furry.rgba[i + 1] - plain.rgba[i + 1]) + Math.abs(furry.rgba[i + 2] - plain.rgba[i + 2]) > 60) n++; out.fur = n / (96 * 54);
+      await w.KIT.load().then(() => { out.thumb = w.KIT.thumbURL({ thumb: "/library/thumbs/models/a.webp" }); }, () => { out.thumb = null; }); w.vp.paused = was; w.loadScene(S.loadPreset("Chrome Garden")); return out;
+    });
+    console.log("   ", JSON.stringify(r)); assert.ok(r.again > 5, "the next render is a picture"); assert.deepStrictEqual(r.dial, [[0, r.dial[0][1]], [0, r.dial[1][1]]]); assert.ok(r.fur > 0.1, "fur covers part of the picture: " + r.fur);
+    if (r.thumb) assert.strictEqual(r.thumb, "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main/library/thumbs/models/a.webp");
+  });
   await t("app: studio formats: a scene saves as .usdz, .usda and .fbx and comes back object by object with colours and pictures; EXR holds linear light, depth and masks", async () => {
     const r = await W(async () => {
       const S = window.__wb.S, SF = window.require("../engine/surface.js"), A = await import("./studio-app.js"), sc = S.loadPreset("Chrome Garden"); sc.name = "Studio"; sc.water = false;

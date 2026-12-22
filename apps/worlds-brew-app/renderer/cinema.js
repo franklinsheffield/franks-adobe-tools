@@ -17,7 +17,7 @@ const LENS = window.require("../engine/lens.js"), SF = window.require("../engine
 export const SAMPLES = { draft: 48, final: 400 };
 let R = null, canvas = null;
 function renderer() {
-  if (R) return R;
+  if (R && !R.getContext().isContextLost()) return R;   // a card that gave up between two renders: start afresh
   canvas = document.createElement("canvas");
   R = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
   R.setPixelRatio(1); R.outputColorSpace = THREE.SRGBColorSpace; R.autoClear = true;

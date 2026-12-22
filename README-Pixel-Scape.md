@@ -19,6 +19,10 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Sky:** sunset colours that follow the sun, deep clouds, and a ground with relief up close.
 - **Light:** moods, mood from a photo, moods along a film, beams and shafts, lens kit, light that follows music.
 - **Also new:** fur, moving surfaces, light through solids, any picture as a 3D object, 44 recorded character moves (100 in all), and steadier aerial photos in Terrain Lab.
+- **Also joined:** liquid and fire light, a camera path you can drag in the view, cleaner picture tracing, more light effects.
+- **After the Mac test:** fur and coloured models show in Cinema, deep clouds are warm at a low sun, Lean and Roll start at 0, and a graphics card that gives up between renders is replaced.
+- **Free 3D library:** its preview pictures now load from `web-pipeline-assets` (the kit site needs a sign-in). Earlier versions show empty tiles.
+- **Hidden check:** `WB_SELFTEST_DIR=<folder>` starts the app without a window, renders in every engine, saves films and pictures of each step into that folder, then quits (`renderer/selftest.js`).
 
 **Fur, moving surfaces and light through things (2026-12-22)**
 - **Fur tab:** real strands on any shape or model. Eight looks (Short coat, Soft fur, Teddy, Shaggy, Wool, Velour, Grass, Quills), then Length, Density, Thickness, Curl, Clumping and Lie flat. **Brush the fur** combs, lengthens, shortens and shaves in the view. Sway moves it like a light wind. The strands take the colour of the surface under them, paint included.

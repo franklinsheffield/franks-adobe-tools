@@ -12,7 +12,7 @@ const E = window.require("../engine/engine.js");
 const STUDIO = "./compositing.js";   // EXR extras, loaded only when asked for (opt.linear)
 let R = null, canvas = null;
 function renderer() {
-  if (R) return R;
+  if (R && !R.getContext().isContextLost()) return R;   // a card that gave up between two renders: start afresh
   canvas = document.createElement("canvas");
   R = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
