@@ -1,7 +1,7 @@
 "use strict";
 // Pixel Scape Terrain Lab: read one tile out of a big PMTiles v3 archive with byte-range requests (plain Node),
 // and decode Mapbox Vector Tiles (protobuf) into polygons with their properties.
-// Used for the Overture Maps buildings archive (one file for the planet, z0..14, gzip, clustered).
+// Used for the Overture Maps buildings archive (one file for the planet, z0..14, gzip, clustered) and the Mapterhorn heights.
 const zlib = require("zlib"), NET = require("./net.js");
 
 // ---- PMTiles v3
@@ -35,7 +35,7 @@ function findEntry(dir, id) {
 // open(url) -> { header, tile(z, x, y) -> Buffer | null }. Directories are kept in memory; tiles go through the disk cache.
 function open(url) {
   let head = null; const dirs = new Map();
-  const range = async (off, len) => { const b = await NET.get(url, [off, off + len - 1]); if (!b) throw new Error("the buildings archive is missing: " + url); return b; };
+  const range = async (off, len) => { const b = await NET.get(url, [off, off + len - 1]); if (!b) { const e = new Error("the map archive is missing: " + url); e.status = 404; throw e; } return b; };
   async function header() {
     if (head) return head;
     const b = await range(0, 16384);

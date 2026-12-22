@@ -30,7 +30,7 @@
     <!-- Effects mode -->
     <section id="effectsPanel">
       <div class="card">
-        <h2>Effect stack</h2>
+        <h2>Effect stack <span id="stackCount"></span></h2>
         <div id="stack"></div>
         <div class="row"><button id="addStep" title="Add another effect that works on this result">Add effect</button><button id="dupStep" title="Copy the selected effect">Duplicate</button></div>
       </div>
@@ -42,10 +42,16 @@
         <h2>Look</h2>
         <select id="look"></select>
         <label class="field"><span>Blend</span><select id="blend" title="How this effect mixes with the picture under it, like a layer's blend mode"></select></label>
-        <label class="field"><span>Mix</span><input type="range" id="mix" min="0" max="100" value="100"><output id="mixOut">100</output></label>
+        <div id="mixRow"></div>
         <div class="row"><button id="resetBtn">Reset look</button><button id="compareBtn" title="Hold to see the original">Hold: original</button></div>
       </div>
+      <div id="varyCard"></div>
       <div id="settings"></div>
+      <div id="maskCard"></div>
+      <div id="tone-pre"></div>
+      <div id="tone-post"></div>
+      <div id="motionCard"></div>
+      <div id="exportCard"></div>
     </section>
 
     <!-- Print mode -->
@@ -153,11 +159,16 @@
     </section>
   </aside>
 
+  <div class="stagebox">
+  <div class="viewbar" id="viewbar"></div>
   <section class="stage" id="stage">
     <canvas id="view"></canvas>
-    <div class="drop" id="drop"><div>Drop an image here<br><span>PNG, JPEG or WebP</span></div></div>
+    <div class="drop" id="drop"><div>Drop an image here<br><span>PNG, JPEG, WebP, GIF or video</span></div></div>
     <div class="plates" id="plates" hidden></div>
+    <div class="plates grid9" id="grid" hidden></div>
   </section>
+  <div class="timebar" id="timebar" hidden><button id="playBtn" title="Plays a small preview of the clip or the moving dials.">Play</button><input type="range" id="pos" min="0" max="0" value="0" title="The moment shown in the picture." aria-label="Position"><output id="posOut">1 / 1</output></div>
+  </div>
 </main>
 
 <footer class="bottom">
