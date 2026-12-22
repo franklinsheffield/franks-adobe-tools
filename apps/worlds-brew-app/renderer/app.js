@@ -11,6 +11,7 @@ import * as TLAB from "./terrainlab.js";
 import { createTexPaint } from "./texpaint.js";
 import * as KIT from "./kitlib-app.js";
 import { createMotion } from "./motion-app.js";
+import { createCamPath, CAMPATH_HELP } from "./campath.js";
 import { createMeshEdit, modelCard, editDefaults, MODEL_HELP } from "./meshedit.js";
 import { createPhysics, physicsCard, PHYSICS_HELP } from "./physics-app.js";
 import { createChars, movesCard, MOVES_HELP } from "./char-app.js";
@@ -56,6 +57,7 @@ const st = {
 let txt = null;   // 3D text and logos (text-app.js); null in the web build
 let chars = null;   // characters and their moves (char-app.js); null in the web build
 let phys = null;  // physics on the timeline (physics-app.js); null in the web build
+let cpath = null;   // the camera path in the view (campath.js, desktop)
 let mot = null;   // the motion timeline (motion-app.js); null in the web build
 const hasSel = () => st.sel !== NONE && st.scene.objs.includes(st.sel);
 // the selected surface layer (a stand-in when there is none, so the Surfaces dials always have something to read)
@@ -109,6 +111,7 @@ function changed(kind) {
   if (kind === "drag") netCall("drag");
 }
 function select(o) { if (o && o !== NONE && net.canSelect && !net.canSelect(o)) return;
+  if (cpath) cpath.clear();
   st.sel = o || NONE; lastStretch = hasSel() ? { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 } : null; changed("sel"); netCall("sel"); }
 function edited() { // a committed Inspector edit
   medit.tune(); if (txt) txt.tune(true); if (chars) chars.tune(); if (phys) phys.tune();
@@ -161,7 +164,7 @@ const vp = new Viewport(canvas, {
     }
     changed("drag");
   },
-  camera: () => (mot ? mot.camera() : null),
+  camera: () => { const c = mot ? mot.camera() : null; if (cpath) cpath.before(c || st.scene.cam); return c; },
   onDraw() { placeFrameGuide(); netCall("draw"); }
 });
 let gz = null, gizmoY = 0;
@@ -987,7 +990,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  const all = [objCard, scaleCard, matCard, surfCard, TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
+  const all = [objCard, scaleCard, matCard, surfCard, TP.card, meshCard, ...(textC ? [textC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), ...(cpath ? [cpath.card(ui, btn)] : []), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
   if (!WEB) { refs.cards = all; return; }   // arranged by workspace.js
   refs.tabs = ui.tabs(all, { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
@@ -1097,6 +1100,7 @@ function onKey(e) {
   const t = e.target && e.target.tagName; if (/INPUT|SELECT|TEXTAREA/.test(t || "")) return;
   if (uis.some((u) => u.brand && u.brand.selectedDial) && /Arrow/.test(e.key)) return;   // a selected knob takes the arrows
   if (e.metaKey || e.ctrlKey) return;   // menu shortcuts
+  if (cpath && !rendering && cpath.onKey(e)) { e.preventDefault(); return; }
   if (mot && !rendering && document.getElementById("shot").hidden && mot.onKey(e)) { e.preventDefault(); return; }
   const key = String(e.key || ""), k = key.toLowerCase(), big = e.shiftKey ? "big" : st.view.step, sc = st.scene;
   const done = () => { e.preventDefault(); commit(); changed("val"); };
@@ -1182,6 +1186,7 @@ uis.push(TP.ui); TP.ui.help.onChange((on) => { if (lui.help.on !== on) lui.help.
 buildTop(lui); buildLibrary(lui); buildToolbar(lui); buildPads(lui);
 if (!WEB) mot = createMotion({ st, vp, mount: document.getElementById("motion"), btn, help: (n, i) => lui.helpAt(n, i), hasSel, select, commit, before: () => (hist.list[hist.i] || {}).scene, say: setStatus, busy: () => rendering, leave: () => leaveSculpt(),
   sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()), ready: () => (phys ? phys.ready() : true) });
+if (mot) { cpath = createCamPath({ st, vp, canvas, mot, shown: () => !space || space.step === "Animate", select, changed, say: setStatus }); Object.assign(HELP, CAMPATH_HELP); }
 if (mot) { phys = createPhysics({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, busy: () => rendering, refresh: () => uis.forEach((u) => u.refreshAll()) }); st.sim = phys.sim;
   chars = createChars({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, select, importFile: (n, b) => importModelData(n, b), openFile: () => importModel() }); Object.assign(HELP, chars.help); Object.defineProperty(st, "strip", { get: () => chars.dials() }); mot.onStrip = chars.pickStrip; }
 buildInspector(ui); buildBar(lui);
@@ -1189,7 +1194,7 @@ if (!WEB) {
   const names = (g, o) => Object.keys(o).map((n) => [n, n + g]);
   refs.cards.forEach((c) => c.querySelectorAll(".mfilm").forEach((n) => n.addEventListener("click", () => renderFilm())));
   space = createWorkspace({ st, ui, lui, refs, btn, cards: refs.cards, commands, find: () => pal.open(), say: setStatus, changed, selected: () => (hasSel() ? ED.label(st.sel) : ""),
-    leaveTool: () => { leaveSculpt(); if (st.view.gizmo !== "move") { st.view.gizmo = "move"; changed("val"); } }, timeline: (on) => mot.show(on), timelineOpen: () => mot.open,
+    leaveTool: () => { leaveSculpt(); if (st.view.gizmo !== "move") { st.view.gizmo = "move"; changed("val"); } }, timeline: (on) => mot.show(on), timelineOpen: () => mot.open, onStep: () => { vp.dirty = true; },
     shelves: [   // ready-made things per step: each button runs the Find command of that group
       { step: "Build", name: "Tools", help: "shelf.tool", group: "Tool", list: [["Edit model", "Edit model"], "Sculpt"] },
       { step: "Build", name: "Text and logos", help: "shelf.text", group: "Add", list: ["3D text", ["Logo (SVG)", "Logo from an SVG file..."]] },
@@ -1228,4 +1233,4 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { get space() { return space; }, sculpt, medit, get txt() { return txt; }, get chars() { return chars; }, get phys() { return phys; }, MO, get mot() { return mot; }, renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { get space() { return space; }, sculpt, medit, get txt() { return txt; }, get chars() { return chars; }, get phys() { return phys; }, MO, get mot() { return mot; }, get cpath() { return cpath; }, CP: req("../engine/campath.js"), renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
