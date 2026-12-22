@@ -9,8 +9,9 @@
 <header class="top">
   <div class="mark"><span class="screw"></span><span class="code">MO-15</span><span class="word">MOSH LAB</span><span class="screw"></span></div>
   <div class="row file-actions">
-    <button id="openBtn" data-help="Open a video or GIF (MP4, MOV, WebM, MKV, GIF). You can also drop a file on the window.">Open</button>
+    <button id="openBtn" data-help="Open a video or GIF (MP4, MOV, WebM, MKV, GIF), or a saved Mosh Lab project. You can also drop a file on the window.">Open</button>
     <button id="swapBtn" data-help="Second clip for Vector swap: its motion drives this clip's pixels.">Second clip</button>
+    <button id="saveBtn" data-help="Save this mosh as a project you can open again (Cmd+S, or Ctrl+S on Windows). The project points to your video, so keep the video where it is or next to the project.">Save project</button>
     <button id="exportBtn" data-help="Export the moshed video at full size with the settings in the Export card.">Export</button>
   </div>
   <div class="rack-right">
@@ -21,6 +22,7 @@
 
 <main class="main">
   <aside class="side" id="side">
+    <div id="shared"></div>
     <div class="card">
       <h2>Look</h2>
       <select id="look" data-help="A look sets up the mosh layers for you. Cut looks melt after every cut in the clip; whole looks run across the clip."></select>

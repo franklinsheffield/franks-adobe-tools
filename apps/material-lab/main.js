@@ -7,6 +7,7 @@ const fs = require("fs");
 const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
 const IMG_RE = /\.(png|jpe?g|webp)$/i;
 let win = null;
+if (process.env.ML_USERDATA) app.setPath("userData", process.env.ML_USERDATA);   // checks keep their saved looks apart
 
 function createWindow() {
   win = new BrowserWindow({
@@ -22,7 +23,7 @@ function createWindow() {
     win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
     let ok = "no";
     try {
-      ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "", set: process.env.ML_SET ? JSON.parse(process.env.ML_SET) : null }) + ")");
+      ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "", state: process.env.ML_STATE || "", max: process.env.ML_MAX || "", set: process.env.ML_SET ? JSON.parse(process.env.ML_SET) : null }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 400));
     const img = await win.webContents.capturePage();
@@ -34,8 +35,12 @@ function createWindow() {
 }
 
 ipcMain.handle("dlg:open", async (e, o) => {
-  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Open photo", properties: ["openFile"], filters: IMAGES });
+  const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Open photo", properties: ["openFile"], filters: (o && o.filters) || IMAGES });
   return r.canceled ? null : r.filePaths;
+});
+ipcMain.handle("dlg:save", async (e, o) => {
+  const r = await dialog.showSaveDialog(win, { title: o.title || "Save", defaultPath: o.name || "", filters: o.filters });
+  return r.canceled ? null : r.filePath;
 });
 ipcMain.handle("dlg:dir", async (e, o) => {
   const r = await dialog.showOpenDialog(win, { title: (o && o.title) || "Choose folder", properties: ["openDirectory", "createDirectory"] });
@@ -44,6 +49,7 @@ ipcMain.handle("dlg:dir", async (e, o) => {
 ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
 ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
 ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => IMG_RE.test(f) && !f.startsWith(".")).sort().map((f) => path.join(dir, f)));
+ipcMain.handle("app:userData", () => app.getPath("userData"));
 ipcMain.handle("app:documents", () => app.getPath("documents"));
 ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
 
