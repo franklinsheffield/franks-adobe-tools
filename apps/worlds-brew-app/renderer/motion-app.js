@@ -45,6 +45,8 @@ export function createMotion(h) {
     if (n) h.say((n === 1 ? "Key" : n + " keys") + " set at " + clock(t) + " s");
   }
   const act = (fn, msg) => { quiet = true; try { fn(); h.commit(); } finally { quiet = false; } if (msg) h.say(msg); place(); draw(); h.refresh(); };
+  // an edit that leaves the view where the user put it (the camera path)
+  function edit(fn, msg) { quiet = true; try { fn(); h.commit(); } finally { quiet = false; } if (msg) h.say(msg); MO.pose(sc(), t, true); draw(); h.sync(); h.refresh(); }
   // the user moved the camera (not the film)
   function viewed() { if (playing) stop(); free = true; if (!rec) return; clearTimeout(viewT); viewT = setTimeout(() => { if (rec) act(() => camKeys(), "Camera key at " + clock(t) + " s"); free = false; }, 250); }
   function camKeys() { const M = MO.ensure(sc()); if (!MO.track(M, "cam", "yaw") && t > 1e-3 && rec) { const was = h.before(); if (was) { const now = Object.assign({}, sc().cam); Object.assign(sc().cam, was.cam); MO.keyCamera(sc(), 0); Object.assign(sc().cam, now); } } MO.keyCamera(sc(), t); free = false; }
@@ -179,7 +181,7 @@ export function createMotion(h) {
     ]);
   }
   st.mot = mot; st.view.moveAmt = 1; head();
-  api = { card, play, stop, toggle, seek, key, camMove, sunMove, clip, follow, record, viewed, camera, onKey, show, draw, hooks, removeKeys, rows, X, T, get, addMood, dropCue, cue,
+  api = { card, edit, play, stop, toggle, seek, key, camMove, sunMove, clip, follow, record, viewed, camera, onKey, show, draw, hooks, removeKeys, rows, X, T, get, addMood, dropCue, cue,
     get time() { return t; }, get playing() { return playing; }, get rec() { return rec; }, set rec(v) { rec = v; recB.classList.toggle("rec", v); }, get picked() { return picked; }, get open() { return open; },
     restored() { MO.pose(sc(), t, true); draw(); }, loaded() { if (playing && api.onStop) api.onStop(); playing = false; label(); picked = []; cueT = null; t = 0; free = !MO.track(m(), "cam", "yaw"); if (m()) MO.pose(sc(), 0); draw(); } };
   return api;

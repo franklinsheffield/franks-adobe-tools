@@ -428,7 +428,7 @@ export class Viewport {
     for (const h of hits) { let n = h.object; while (n && !(n.userData && n.userData.obj)) n = n.parent; if (n) return { obj: n.userData.obj, point: h.point }; }
     return null;
   }
-  overGizmo() { return !!(this.tc.object && this.tc.axis); }
+  overGizmo() { return !!((this.tc.object && this.tc.axis) || (this.tc2 && this.tc2.object && this.tc2.axis)); }   // tc2: the camera path's arrows
   setRing(p, radius) { if (!p) { if (this.ring.visible) { this.ring.visible = false; this.dirty = true; } return; } this.ring.visible = true; this.ring.position.set(p.x, p.y + 0.03, p.z); this.ring.scale.setScalar(radius); this.dirty = true; }
   // screen position (client px) of a world point, for drop previews and tests
   project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.camera), r = this.canvas.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, z: v.z }; }
