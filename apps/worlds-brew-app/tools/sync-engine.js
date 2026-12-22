@@ -24,7 +24,7 @@ function files() {
 const VENDOR = [
   { out: "pathtracer.js", names: ["three-gpu-pathtracer", "three-mesh-bvh"], shares: ["three"], entry: 'export { WebGLPathTracer, PhysicalCamera, PhysicalSpotLight, ShapedAreaLight } from "three-gpu-pathtracer";', external: ["three"],
     alias: { "three/examples/jsm/postprocessing/Pass.js": path.join(APP, "node_modules/three/examples/jsm/postprocessing/Pass.js") } },
-  { out: "mediabunny.js", names: ["mediabunny"], shares: [], entry: 'export { Output, Mp4OutputFormat, StreamTarget, VideoSampleSource, VideoSample, canEncodeVideo } from "mediabunny";', note: "Source code: https://github.com/Vanilagy/mediabunny" }
+  { out: "mediabunny.js", names: ["mediabunny"], shares: [], entry: 'export { Output, Mp4OutputFormat, StreamTarget, VideoSampleSource, VideoSample, canEncodeVideo, AudioBufferSource, canEncodeAudio } from "mediabunny";', note: "Source code: https://github.com/Vanilagy/mediabunny" }
 ];
 function vendor(v, check) {
   const ver = (n) => JSON.parse(fs.readFileSync(path.join(APP, "node_modules", n, "package.json"), "utf8")).version;

@@ -364,7 +364,7 @@ export class Viewport {
     const r = this.renderer, fx = active(this.data), tools = fx ? [this.selBox, this.ring, this.tcHelper].concat((this.peers || []).map((p) => p.box)).filter((n) => n.visible) : [];
     tools.forEach((n) => { n.visible = false; }); applyLook(r, this.data); r.render(this.world.scene, this.camera); this.dirty = false;
     if (fx) {   // the mood goes over the scene, then the handles and outlines over the mood
-      if (!this.fx) { this.fx = new Finisher(r); this.over = new THREE.Scene(); } this.fx.draw(this.world, this.data, this.camera, this.world.waveT); tools.forEach((n) => { n.visible = true; });
+      if (!this.fx) { this.fx = new Finisher(r); this.over = new THREE.Scene(); } this.fx.draw(this.world, this.data, this.camera, this.world.waveT, this.hooks.time && this.hooks.time()); tools.forEach((n) => { n.visible = true; });
       if (tools.length) { const auto = r.autoClear; this.over.children = tools; r.autoClear = false; r.render(this.over, this.camera); r.autoClear = auto; this.over.children = []; }
     }
     if (this.hooks.onDraw) this.hooks.onDraw();
