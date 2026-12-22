@@ -23,7 +23,7 @@ function createWindow() {
     win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
     let ok = "no";
     try {
-      ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "", state: process.env.ML_STATE || "", set: process.env.ML_SET ? JSON.parse(process.env.ML_SET) : null }) + ")");
+      ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "", state: process.env.ML_STATE || "", max: process.env.ML_MAX || "", set: process.env.ML_SET ? JSON.parse(process.env.ML_SET) : null }) + ")");
     } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 400));
     const img = await win.webContents.capturePage();
