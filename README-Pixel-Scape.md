@@ -26,6 +26,7 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Known limits:** all of this is desktop only; the Discord build shows the results but has no controls for them. Changing words after editing the letters by hand takes the hand edits off. Characters bend without physics, export in their rest pose, and stand still once their points are edited in the Model tab.
 - **Code for the window:** `renderer/meshedit.js`, `sculptlive.js`, `texpaint.js`, `text-app.js`, `char-app.js`, `physics-app.js`, `studio-app.js`. Each joins one engine module to `app.js`.
 
+- **After the Mac test:** the ground picture repeats without a seam, scroll bars are dark, new objects land clear of the ones already there, and an object set to Breaks falls if it is off the ground.
 ### Modelling
 
 - **Editable mesh** (`plugins/worlds-brew/js/polymesh.js`): points, edges and many-sided faces, with extrude, inset, bevel (flat or round), loop cut, subdivide (split or Catmull-Clark, with creases), box / plane / cylinder / sphere to start from, and edge-loop and sharp-edge picking. `fromModel` / `toModel` convert to and from the `models.js` format with colours and texture coordinates; `place` keeps an edited object where it was in the scene.
