@@ -39,9 +39,22 @@ renders, optionally exports, saves a screenshot and quits (log in `out.png.txt`)
 - Windows: GitHub Actions workflow "Mosh Lab" uploads `mosh-lab-windows` (zip).
 - Mac: on a Mac, `npm ci && npm run dist:mac` makes arm64 + x64 zips in `dist/` (unsigned: right-click > Open the first time).
 
+Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/sync-lab-state.js` (repo root).
+
 ## Third-party
 
 Mediabunny (MPL-2.0, unmodified, video demux/decode/encode/mux through WebCodecs) and gifenc (MIT).
+
+## New in 2.1
+
+- **Projects**: Save project (Cmd/Ctrl+S, Shift for Save as) writes a `.moshlab` file with the layers, keyframes, masks and
+  export settings. The video is not copied: the project looks for it at its place relative to the project, at its old
+  place, then beside the project file. Open or drop a `.moshlab` file to carry on.
+- **Undo / Redo**: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y), or the two buttons at the top. One drag is one step, 200 steps.
+  Opening another clip starts a new history.
+- **My looks**: save the layers under a name. Times are kept as shares of the clip, so a look fits a clip of any length.
+  Export and import looks as a JSON file.
+- Dropping a video on the window works again (Electron 32 removed `File.path`).
 
 ## New in 2.0
 
@@ -55,6 +68,7 @@ Each layer card has two new parts:
   The mask is taken from the real frame, so a masked area stays clean through the whole mosh.
 
 Vector swap (motion from a second clip) was already in 1.0 (Second clip button, Vector Dream look).
+Headless 2.1 check: add `ML_PROJECT=out.moshlab ML_USERDATA=dir` (undo, looks, project save and open).
 Headless 2.0 check: add `ML_V2=1` to the self-test (fade + centre mask, then follow the beat when the clip has sound).
 
 ## Not in 2.0

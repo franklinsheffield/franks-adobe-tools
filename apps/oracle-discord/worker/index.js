@@ -10,6 +10,7 @@ import { PORTRAIT_PNG_B64 } from "../src/oracle/portrait.js";
 import { PLAY_ID } from "../src/play-posts.js";
 import { gameOfButton, boardDetour, BOARD_WANT } from "../src/board-forum.js";
 import { handleGuide } from "../src/guide/index.js";
+import { liveInteraction } from "../src/live/buttons.js";
 
 const PORTRAIT = Uint8Array.from(atob(PORTRAIT_PNG_B64), (c) => c.charCodeAt(0));
 
@@ -76,6 +77,7 @@ export default {
       const r = await handleGuide(env, it);
       return r ? json(r) : say("That button has faded. Try /guide again.");
     }
+    { const r = await liveInteraction(env, it).catch((e) => { console.error("live button", String(e)); return say("Something slipped. Try that again in a minute."); }); if (r) return r instanceof Response ? r : json(r); } // src/live
     const who = String(user.global_name || user.username || "traveller").slice(0, 40);
     let name, options;
     if (it.type === 3) { // buttons and the Oracle's system menu
