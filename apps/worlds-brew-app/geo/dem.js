@@ -1,8 +1,9 @@
 "use strict";
 // Pixel Scape Terrain Lab: real ground heights for a box (plain Node).
-// Source: AWS Terrain Tiles ("terrarium" PNG tiles, free, no key): USGS 3DEP (~10 m) in the USA, SRTM / GMTED (~30 m)
+// Two sources: "sharp" = Mapterhorn (mapterhorn.js, laser scans down to 1 m; falls back to the other one if it can't be
+// reached), "aws" = AWS Terrain Tiles ("terrarium" PNG tiles, free, no key): USGS 3DEP (~10 m) in the USA, SRTM / GMTED (~30 m)
 // elsewhere, ETOPO1 under the sea. Height in metres = R * 256 + G + B / 256 - 32768.
-const P = require("./proj.js"), NET = require("./net.js"), PNG = require("./png.js");
+const P = require("./proj.js"), MH = require("./mapterhorn.js"), NET = require("./net.js"), PNG = require("./png.js");
 
 const TERRARIUM = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const SOURCES = {
@@ -17,8 +18,28 @@ function zoomFor(box, n, maxZ) {
 }
 
 // -> { n, h (Float32Array n*n, row 0 = the box's north edge, metres), min, max, z, pixelM, credit }
+//      + measuredM: how far apart the real measurements are here (anything finer is only smoothing in between)
 async function heights(box, n, opt) {
   opt = opt || {};
+  let note = null;
+  if (opt.source === "sharp") {
+    if (!MH.allowed(box.lat, box.lon)) note = "The sharper heights can't be used in Japan, so these are the standard ones.";
+    else try { return await sharp(box, n, opt); } catch (e) { note = "The sharper heights could not load (" + String(e.message || e).slice(0, 90) + "), so these are the standard ones."; }
+  }
+  const r = await terrarium(box, n, opt); if (note) r.note = note; return r;
+}
+// repairs + range. The laser scans show real cliffs that jump further than a bad pixel does, so they are never despiked
+function finish(h, n, box, extra, clean) {
+  const tm = Math.max(40, 12 * Math.max(box.w, box.d) / (n - 1)), fixed = fillHoles(h, n, tm) + (clean ? 0 : despike(h, n, tm));
+  let min = Infinity, max = -Infinity; for (let i = 0; i < h.length; i++) { const v = h[i]; if (v < min) min = v; if (v > max) max = v; }
+  return Object.assign({ n, h, min, max, fixed }, extra);
+}
+async function sharp(box, n, opt) {
+  const step = Math.max(box.w, box.d) / (n - 1), G = await MH.open(box, step, opt), F = P.boxFrame(box), h = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const g = F.at(i / (n - 1), j / (n - 1)), v = G.at(g.lon, g.lat); if (v !== v) throw new Error("some elevation tiles are missing"); h[j * n + i] = v; }
+  return finish(h, n, box, { z: G.z, pixelM: G.measuredM, measuredM: G.measuredM, finer: G.finer, tiles: G.tiles, source: "Mapterhorn", credit: MH.CREDIT }, true);
+}
+async function terrarium(box, n, opt) {
   const src = SOURCES.terrarium, z = Math.min(src.maxZ, opt.z || zoomFor(box, n, src.maxZ)), F = P.boxFrame(box);
   const a = P.tileXY(F.west, F.north, z), b = P.tileXY(F.east, F.south, z);
   const x0 = Math.floor(a.x) - 1, x1 = Math.floor(b.x) + 1, y0 = Math.max(0, Math.floor(a.y) - 1), y1 = Math.min(2 ** z - 1, Math.floor(b.y) + 1);
@@ -33,15 +54,16 @@ async function heights(box, n, opt) {
   // height at a global pixel (tile x * 256 + px), clamped to the tiles we have
   const at = (gx, gy) => { gx = Math.max(x0 * 256, Math.min(x1 * 256 + 255, gx)); gy = Math.max(y0 * 256, Math.min(y1 * 256 + 255, gy));
     const t = tiles.get(Math.floor(gx / 256) + ":" + Math.floor(gy / 256)); return t ? t[(gy & 255) * 256 + (gx & 255)] : 0; };
-  const h = new Float32Array(n * n); let min = Infinity, max = -Infinity;
+  const h = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const g = F.at(i / (n - 1), j / (n - 1)), t = P.tileXY(g.lon, g.lat, z), fx = t.x * 256 - 0.5, fy = t.y * 256 - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), ax = fx - ix, ay = fy - iy;
     h[j * n + i] = (at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax) * (1 - ay) + (at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax) * ay;
   }
-  const tm = Math.max(40, 12 * Math.max(box.w, box.d) / (n - 1)), fixed = fillHoles(h, n, tm) + despike(h, n, tm);
-  for (let i = 0; i < h.length; i++) { const v = h[i]; if (v < min) min = v; if (v > max) max = v; }
-  return { n, h, min, max, z, fixed, pixelM: P.tilePixelM(box.lat, z), tiles: list.length, source: src.name, credit: src.credit };
+  const pixelM = P.tilePixelM(box.lat, z);
+  return finish(h, n, box, { z, pixelM, measuredM: Math.max(pixelM, usa(box) ? 10 : 30), tiles: list.length, source: src.name, credit: src.credit });
 }
+// where these tiles hold the 10 m US survey (30 m elsewhere)
+const usa = (b) => (b.lat > 24 && b.lat < 49.4 && b.lon > -125 && b.lon < -66.5) || (b.lat > 18.5 && b.lat < 22.5 && b.lon > -161 && b.lon < -154.5);
 
 // whole patches of a source tile can be garbage too (thousands of metres below everything else in the box, e.g. the
 // East River at zoom 15). Heights below a big empty gap in the box's lowest quarter are no-data, filled from the nearest

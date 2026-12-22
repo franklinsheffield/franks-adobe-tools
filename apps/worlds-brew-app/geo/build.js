@@ -140,8 +140,9 @@ function info(o) {
     pixelScapeTerrain: 1, name: o.name, made: new Date().toISOString(), app: o.app || "",
     centre: { lat: +o.box.lat.toFixed(6), lon: +o.box.lon.toFixed(6) }, sizeM: { w: Math.round(o.box.w), d: Math.round(o.box.d) }, turnDeg: o.box.turn || 0,
     heightM: { min: +o.dem.min.toFixed(1), max: +o.dem.max.toFixed(1) }, heightScale: o.exag || 1,
-    elevation: { source: o.dem.source, zoom: o.dem.z, groundStepM: +o.dem.pixelM.toFixed(1), gridN: o.dem.n },
-    photo: o.photo ? { source: "Sentinel-2 L2A true colour", dates: o.photo.dates, px: [o.photo.w, o.photo.h] } : null,
+    elevation: { source: o.dem.source, zoom: o.dem.z, groundStepM: +o.dem.pixelM.toFixed(1), gridN: o.dem.n, measuredStepM: o.dem.measuredM ? +o.dem.measuredM.toFixed(1) : null },
+    photo: o.photo ? { source: o.photo.source || "Sentinel-2 L2A true colour", dates: o.photo.dates, px: [o.photo.w, o.photo.h], measuredPixelM: o.photo.measuredM ? +o.photo.measuredM.toFixed(2) : 10 } : null,
+    invented: o.invented || null,
     files: o.files || [], credits: [o.dem.credit].concat(o.photo ? [o.photo.credit] : []),
     units: "metres; glTF is Y up, x east, z south, centred on the box"
   };
