@@ -1,5 +1,5 @@
 "use strict";
-const { P, X, fillet, rect, ring, curve, skin, lathe, slab, rbox, cyl, ball, donut, sweep, rod, pad, plate, lift, place } = require("../kit.js");
+const { X, fillet, rect, curve, skin, lathe, slab, rbox, cyl, donut, sweep, rod, pad, plate, place } = require("../kit.js");
 
 module.exports = {
   industry: "medical",

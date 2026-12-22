@@ -6,7 +6,7 @@ const VIEW = { "house-key": { yaw: 8, pitch: 6 }, "loan-clipboard": { yaw: 24, p
 // group pictures: one for each industry in its everyday colours, one for each thin vibe with a prop from several industries
 const G = {
   "mortgage": [["yard-sign", -1.75, -1.1, 3.0, 10], ["house-on-coins", 0.45, -0.3, 1.9, -16], ["house-key", 2.05, 0.5, 1.5, -12], ["loan-clipboard", -0.75, 1.45, 1.8, 20]],
-  "cleaning-restoration": [["mop-bucket", -1.85, -0.9, 3.3, -14], ["wet-floor-sign", 1.35, -1.0, 2.2, -14], ["air-mover", -0.15, 0.55, 1.6, 34], ["spray-bottle", 1.95, 0.8, 1.45, -14]],
+  "cleaning-restoration": [["mop-bucket", -1.85, -0.9, 2.8, -14], ["wet-floor-sign", 1.35, -1.0, 2.2, -14], ["air-mover", -0.15, 0.55, 1.6, 34], ["spray-bottle", 1.95, 0.8, 1.45, -14]],
   "medical": [["exam-table", -1.35, -1.2, 3.0, 40], ["microscope", 1.55, -0.6, 2.2, 36], ["pill-bottle", 0.75, 1.35, 1.0, -8], ["stethoscope", -1.35, 1.5, 1.9, 78]],
   "accounting": [["filing-cabinet", -1.6, -1.2, 2.6, 26], ["receipt-printer", 0.65, -0.6, 2.0, -12], ["ledger-stack", 2.05, 0.55, 1.5, 10], ["desk-calculator", -0.35, 1.45, 1.6, 14]],
   "medspa": [["treatment-bed", -1.25, -1.1, 3.1, 48], ["ring-light-magnifier", 1.75, -1.1, 2.8, -20], ["serum-dropper", 0.95, 1.0, 1.25, -8], ["cream-jar", -0.75, 1.6, 1.25, 8]],

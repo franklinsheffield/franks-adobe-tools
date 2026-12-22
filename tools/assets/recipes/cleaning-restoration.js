@@ -1,5 +1,5 @@
 "use strict";
-const { P, X, fillet, rect, ring, curve, shrink, skin, lathe, slab, rbox, cyl, donut, sweep, rod, plate, lift, place } = require("../kit.js");
+const { X, fillet, rect, ring, curve, skin, lathe, slab, rbox, cyl, donut, sweep, rod, plate, lift, place } = require("../kit.js");
 const lying = (m) => X.transform(m, [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0]);   // turn a front-facing plate to face the side
 
 module.exports = {

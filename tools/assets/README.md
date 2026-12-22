@@ -28,7 +28,7 @@ xvfb-run -a node tools/assets/render.js sheet out/renders only=tooth part=1/3   
 ```
 
 The build stops with a list if a part is not a closed solid or an asset is over 60,000 triangles. `render.js` needs Pixel Scape 0.18 or
-newer with `npm ci && npm run sync` done in the app folder. It uses the app's GPU Final render. On software graphics the Cinema render comes out black.
+newer with `npm ci && npm run sync` done in the app folder. It uses the app's GPU Final render. Software graphics (a cloud container) can lose a picture; it restarts the app and tries again, and names what it could not render. The Cinema render comes out black there.
 
 ## Files
 

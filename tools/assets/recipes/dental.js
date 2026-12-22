@@ -1,5 +1,5 @@
 "use strict";
-const { P, X, fillet, rect, ring, curve, skin, lathe, slab, rbox, cyl, ball, donut, sweep, rod, pad, plate, lift, place } = require("../kit.js");
+const { P, fillet, rect, ring, curve, skin, lathe, slab, rbox, cyl, ball, donut, sweep, rod, pad, plate } = require("../kit.js");
 
 module.exports = {
   industry: "dental",
@@ -32,6 +32,8 @@ module.exports = {
     "toothbrush-cup": { name: "Toothbrush and rinse cup", vibes: ["ethereal", "playful"], tags: ["toothbrush", "brushing", "hygiene", "bathroom", "cup", "toothpaste"],
       build(k) {
         k.add("glass", lathe(fillet([[0, 0], [0.031, 0], [0.037, 0.098], [0.0345, 0.098], [0.0285, 0.008], [0, 0.008]], [0, 0.004, 0.0012, 0.0012, 0.003, 0], { open: true }), 56));
+        // a coloured lip and foot, so the clear cup still reads on a pale background
+        k.add("alt", lathe(fillet([[0.0338, 0.0955], [0.0382, 0.0955], [0.0382, 0.1005], [0.0338, 0.1005]], 0.0016), 56, { loop: true })); k.add("alt", lathe(fillet([[0, 0], [0.0325, 0], [0.0338, 0.0088], [0, 0.0088]], [0, 0.0015, 0.0015, 0]), 56));
         const brush = (g, col) => { g.add(col, sweep(curve([[0, 0, 0], [0, 0.03, 0.0015], [0, 0.075, 0], [0, 0.112, -0.001], [0, 0.128, 0.0006], [0, 0.152, 0.0006]], 8), ring(0.0042, 16, 0.0056), { size: (t) => (t < 0.55 ? 1 : t < 0.8 ? 1 - (t - 0.55) * 1.7 : 0.6), up: [0, 0, 1] })); g.add(col, plate(rect(0.0125, 0.029, 0.006, 6), 0.005, 0.0018), { at: [0, 0.163, 0.0008] }); g.add("body", sweep([[0, 0.022, 0.0045], [0, 0.07, 0.0038]], ring(0.0024, 12), { sides: 12 }));
           for (let r = 0; r < 7; r++) for (let c = 0; c < 3; c++) g.add((r + c) % 3 === 0 ? "alt" : "paper", cyl(0.00155, 0.0105, 0.0004, 9), { at: [(c - 1) * 0.0036, 0.1525 + r * 0.0035, 0.003], turn: [90, 0, 0] }); };
         k.group((g) => brush(g, "accent"), { at: [-0.012, 0.0095, 0.004], turn: [-6, 24, 10] }); k.group((g) => brush(g, "pad"), { at: [0.013, 0.0095, -0.004], turn: [-5, -28, -11] });
