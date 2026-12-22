@@ -6,6 +6,14 @@ const path = require("path");
 const fs = require("fs");
 
 const SCENE_FILTER = [{ name: "Pixel Scape scene", extensions: ["wbscene", "json"] }];
+// Hidden check on a real computer: WB_SELFTEST_DIR=<folder> renders in every engine, times it and pictures the window, then quits (renderer/selftest.js).
+// Nothing shows, the keyboard stays with the person, and settings and documents live in the given folder
+const CHECK = process.env.WB_SELFTEST_DIR ? path.resolve(process.env.WB_SELFTEST_DIR) : "";
+if (CHECK) {
+  for (const n of ["userData", "documents"]) { const d = path.join(CHECK, "app", n); fs.mkdirSync(d, { recursive: true }); app.setPath(n, d); }
+  if (process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
+  ipcMain.handle("selftest:shot", async (e, name) => { fs.writeFileSync(path.join(CHECK, path.basename(name)), (await win.webContents.capturePage()).toPNG()); });
+}
 let win = null;
 let quitting = false;   // Quit (Cmd+Q) was chosen: once the renderer says it may close, the app ends too (macOS would keep it running)
 app.on("before-quit", () => { quitting = true; });
@@ -17,7 +25,13 @@ function createWindow() {
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  win.once("ready-to-show", () => win.show());
+  if (!CHECK) win.once("ready-to-show", () => win.show());
+  if (CHECK) {
+    const log = [], end = (note) => { try { fs.writeFileSync(path.join(CHECK, "log.txt"), note + "\n" + log.join("\n") + "\n"); } catch (err) { console.error(err); } win.__closeOk = true; app.exit(note === "true" ? 0 : 1); };
+    win.webContents.on("console-message", (e) => { if (e.level === "error" || e.level === "warning") log.push(e.level + " " + e.message); });
+    win.webContents.on("render-process-gone", (e, d) => end("the window stopped: " + d.reason)); setTimeout(() => end("stopped after 10 minutes"), 600000);
+    win.webContents.once("did-finish-load", () => setTimeout(() => win.webContents.executeJavaScript("import('./selftest.js').then((m) => m.run(" + JSON.stringify(CHECK) + "))").then((ok) => end(String(ok)), (err) => end("failed: " + err.message)), 4000));
+  }
   // packaged-build check: WB_SELFTEST=<file.png> opens, waits for the UI, saves a screenshot and quits
   const log = []; if (process.env.WB_SELFTEST) win.webContents.on("console-message", (e, level, message, line, src) => log.push(level + " " + (message || (e && e.message)) + " " + (src || "") + ":" + (line || "")));
   if (process.env.WB_SELFTEST) win.webContents.once("did-finish-load", () => setTimeout(async () => {

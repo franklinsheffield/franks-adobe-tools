@@ -172,6 +172,7 @@ function skyEquirect(r, world, w) {
   const d = new Float32Array(w * h * 4); r.readRenderTargetPixels(rt, 0, 0, w, h, d); rt.dispose();
   const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
+const rgba = (c) => { const d = new Float32Array(c.count * 4); for (let i = 0; i < c.count; i++) { d[i * 4] = c.getX(i); d[i * 4 + 1] = c.getY(i); d[i * 4 + 2] = c.getZ(i); d[i * 4 + 3] = 1; } return new THREE.BufferAttribute(d, 4); };
 const glows = (n) => !!(n.material.userData && n.material.userData.trUpdate);
 export function prepareScene(r, data, world, final, camera) {
   const scene = new THREE.Scene(), rts = [], geos = [], mats = [], lamps = [], nodes = [...world.nodes.values()].map((x) => x.node), P3 = (v) => v.clone();
@@ -214,6 +215,9 @@ export function prepareScene(r, data, world, final, camera) {
     if (world.simSea) { m.vertexColors = true; m.needsUpdate = true; }   // foam travels in the sheet's own colours
     mats.push(m); place(new THREE.Mesh(world.waterGeo, m), world.water); if (clear) glass = true;
   }
+  // The path tracer joins every shape into one and drops colours stored as three numbers (they come out black, and see-through things
+  // vanish: that is what happened to fur). Four numbers survive, so such shapes go in as a copy
+  scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); m.geometry.setAttribute("color", rgba(c)); geos.push(m.geometry); } });
   const env = skyEquirect(r, world, glass && final ? 4096 : 2048); scene.environment = env; scene.environmentIntensity = SKY_LIGHT * (data.ambPow == null ? 100 : data.ambPow) / 100; scene.background = glass ? env : null;
   return { scene, lamps, glass, size, dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
 }
