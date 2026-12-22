@@ -73,7 +73,7 @@ export function tPose(mesh, rig, skin) {
     if (!e) return e; const ch = rig.chains[pi]; const last = ch[ch.length - 1];
     return mat4.point(S[last], e);
   });
-  return { mesh: { ...mesh, pos, nrm }, rig: { ...rig, joints: J, endPos } };
+  return { mesh: { ...mesh, pos, nrm }, rig: { ...rig, joints: J, endPos }, turned: world };
 }
 
 // Mixamo bone names (character's own left/right, like VRM), so Mixamo / Unity / Unreal / Blender retargeting
@@ -92,12 +92,22 @@ function mixamoOf(role) {
 }
 export const boneName = (j, names) => { const m = names === "mixamo" && j.role ? mixamoOf(j.role) : null; return m ? "mixamorig:" + m : j.name; };
 
+// a pose made for the drawn rest pose, said again for the T-pose rest (turned = each joint's world turn into the T-pose)
+function poseFromTPose(rig, pose, turned) {
+  const W = [], rot = {};
+  rig.joints.forEach((j, i) => { const l = pose.rot[j.name] || quat.id(); W[i] = j.parent >= 0 ? quat.mul(W[j.parent], l) : l; });
+  const N = W.map((w, i) => quat.mul(w, quat.conj(turned[i])));
+  rig.joints.forEach((j, i) => { rot[j.name] = quat.normalize(j.parent >= 0 ? quat.mul(quat.conj(N[j.parent]), N[i]) : N[i]); });
+  return { rot, root: pose.root };
+}
+
 // opts: { name, texture: Uint8Array PNG, clips: [], vrm: { author } , fps, boneNames: "figure" | "mixamo" }
 export function writeGLB(mesh, rig, skin, opts = {}) {
+  let turned = null;
   if (opts.vrm) {
     const missing = humanoidMissing(rig);
     if (missing.length) throw new Error("VRM needs a humanoid rig. Missing: " + missing.join(", "));
-    ({ mesh, rig } = tPose(mesh, rig, skin));
+    ({ mesh, rig, turned } = tPose(mesh, rig, skin));
   }
   const b = new Bin(), n = mesh.pos.length / 3;
   const ARRAY = 34962, ELEMENT = 34963, FLOAT = 5126, U16 = 5123, U32 = 5125, U8 = 5121;
@@ -142,7 +152,7 @@ export function writeGLB(mesh, rig, skin, opts = {}) {
   const clips = (opts.clips || []).filter((c) => c.keys && c.keys.length);
   if (clips.length) {
     gltf.animations = clips.map((clip) => {
-      const { times, frames } = bake(rig, clip, opts.fps || 30);
+      const { times, frames: drawn } = bake(rig, clip, opts.fps || 30), frames = turned ? drawn.map((f) => poseFromTPose(rig, f, turned)) : drawn;
       const T = b.accessor(new Float32Array(times), "SCALAR", FLOAT, { count: times.length, minmax: [[times[0]], [times[times.length - 1]]] });
       const samplers = [], channels = [];
       const used = new Set(); frames.forEach((f) => Object.keys(f.rot).forEach((k) => used.add(k)));

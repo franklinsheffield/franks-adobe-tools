@@ -2,7 +2,10 @@
 // Frank's Worlds Brew: scene model. A scene is plain data (objects, sky, fog, camera) so it can be
 // saved to the Library, shared as .json and stored with the rendered layer group for re-editing.
 const { clamp, fbm } = require("./noise.js");
+const QOI = require("./qoi.js");
 const MOD = require("./models.js");
+const MO = require("./motion.js");
+const OE = require("./objedit.js");
 
 const MATS = {
   Chrome: { col: [0.78, 0.8, 0.84], refl: 0.75, spec: 1.0 },
@@ -12,7 +15,23 @@ const MATS = {
   Stone: { col: [0.55, 0.52, 0.48], refl: 0.0, spec: 0.1, tex: 1 },
   Neon: { col: [0.37, 1.0, 0.78], refl: 0.0, spec: 0.3, emit: 1 },
   Checker: { col: [0.95, 0.95, 0.95], refl: 0.1, spec: 0.4, tex: 2 },
+  Custom: { col: [0.8, 0.8, 0.8], refl: 0.05, spec: 0.5 },   // 0.16: every property is a dial (see PBR)
 };
+// the Custom material's dials: colour, metal, roughness, glass (see-through), glass bend (IOR), lacquer coat, cloth sheen, glow
+const PBR = { pcol: "#C8C8C8", pmet: 0, prough: 0.5, pglass: 0, pior: 1.5, pcoat: 0, psheen: 0, pglow: 0 };
+const FINISHES = {
+  Porcelain: { pcol: "#F2EFE8", prough: 0.22, pcoat: 0.6 }, Clay: { pcol: "#B8795A", prough: 0.95 }, Rubber: { pcol: "#1B1B1D", prough: 0.75 },
+  "Car paint": { pcol: "#A60F1A", pmet: 0.55, prough: 0.38, pcoat: 1 }, Steel: { pcol: "#C4C7CC", pmet: 1, prough: 0.28 }, Copper: { pcol: "#E08A5B", pmet: 1, prough: 0.2 },
+  Glass: { pcol: "#F4FBFF", prough: 0, pglass: 1, pior: 1.5 }, "Frosted glass": { pcol: "#E6F4FF", prough: 0.35, pglass: 1, pior: 1.45 }, Emerald: { pcol: "#19C37A", prough: 0.02, pglass: 1, pior: 1.58 },
+  Velvet: { pcol: "#5A1230", prough: 0.9, psheen: 1 }, Lamp: { pcol: "#FFD9A0", prough: 0.6, pglow: 6 },
+};
+function finish(o, name) { const f = FINISHES[name]; if (f) Object.assign(o, PBR, f, { mat: "Custom", refl: null, hue: 0 }); return o; }
+// what the ray tracer needs to know about an object's material
+function matOf(o) {
+  const m = MATS[o.mat] || MATS.Matte; if (o.mat !== "Custom") return m;
+  const p = Object.assign({}, PBR, o), h = /^#?([0-9a-f]{6})$/i.exec(p.pcol || ""), n = parseInt(h ? h[1] : "C8C8C8", 16), sm = 1 - p.prough;
+  return { col: [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255], refl: clamp(Math.max(p.pmet * (0.25 + 0.6 * sm), p.pglass * 0.55 * sm, p.pcoat * 0.15, 0.06 * sm), 0, 0.9), spec: clamp(sm + p.pcoat * 0.5, 0, 1), emit: p.pglow > 0.3 ? 1 : 0 };
+}
 const SKIES = {
   Noon: { zen: [0.16, 0.36, 0.78], hor: [0.72, 0.84, 0.96], sun: [1.15, 1.08, 0.95], amb: [0.35, 0.42, 0.55] },
   Dawn: { zen: [0.32, 0.42, 0.74], hor: [1.0, 0.74, 0.66], sun: [1.15, 0.85, 0.7], amb: [0.42, 0.36, 0.45] },
@@ -35,7 +54,17 @@ function heightFromGrey(w, h, get, name) {
     d[j * N + i] = v; if (v < lo) lo = v; if (v > hi) hi = v;
   }
   const span = hi - lo || 1; for (let p = 0; p < N * N; p++) d[p] = (d[p] - lo) / span;   // stretch to the full range; Height sets the real size
-  return { id: "h" + Date.now().toString(36) + (HMID++), name: String(name || "Heightmap"), d };
+  const out = { id: "h" + Date.now().toString(36) + (HMID++), name: String(name || "Heightmap"), d };
+  if (Math.min(w, h) > N * 1.5) out.hi = fineGrey(w, h, get, lo, span);   // the picture's own fine detail, for the detailed mountain (0.16)
+  return out;
+}
+function fineGrey(w, h, get, lo, span) {
+  const n = Math.min(512, Math.max(w, h)), d = new Uint16Array(n * n), kx = (w - 1) / (n - 1), ky = (h - 1) / (n - 1), q = Math.max(1, Math.min(4, Math.round(Math.max(kx, ky))));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0;   // average of the picture's pixels under this cell
+    for (let b = 0; b < q; b++) for (let a = 0; a < q; a++) { const x = clamp((i + (a + 0.5) / q - 0.5) * kx, 0, w - 1), y = clamp((j + (b + 0.5) / q - 0.5) * ky, 0, h - 1), x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1), fx = x - x0, fy = y - y0;
+      s += (get(x0, y0) * (1 - fx) + get(x1, y0) * fx) * (1 - fy) + (get(x0, y1) * (1 - fx) + get(x1, y1) * fx) * fy; }
+    d[j * n + i] = clamp((s / (q * q) - lo) / span, 0, 1) * 65535; }
+  return { n, d };
 }
 // pic: { w, h, rgba } or { w, h, gray16 } (pngdec) or { w, h, d } (app pictures, RGBA bytes)
 function heightFromPic(pic, name) {
@@ -88,6 +117,10 @@ function hmAt(a, u, v) {
   const i = Math.min(Math.floor(u), N - 2), j = Math.min(Math.floor(v), N - 2), fu = u - i, fv = v - j, p = j * N + i;
   return (a[p] * (1 - fu) + a[p + 1] * fu) * (1 - fv) + (a[p + N] * (1 - fu) + a[p + N + 1] * fu) * fv;
 }
+// the height objects rest on and the pointer hits: the detailed mountain when the app has one (terrainhd.js), else the grid
+let fineAt = null;
+function setFine(f) { fineAt = f; }
+function groundAt(o, u, v) { const y = fineAt && fineAt(o, u, v); return y == null ? hmAt(heightmap(o), u, v) : y; }
 function camBasis(c, aspect) {
   const yw = c.yaw * Math.PI / 180, pt = c.pitch * Math.PI / 180;
   const ex = c.tx + Math.sin(yw) * Math.cos(pt) * c.dist, ey = c.ty + Math.sin(pt) * c.dist, ez = c.tz + Math.cos(yw) * Math.cos(pt) * c.dist;
@@ -102,7 +135,9 @@ let UID = 1;
 function obj(type, x, y, z, s, mat, extra) {
   return Object.assign({ id: UID++, type, x, y, z, s, ry: 0, mat, hue: 0, refl: null, h: 3, rough: 0.5, erosion: 1, terrace: 0, seed: 3, plateau: 0, sharp: 1, crater: false, sculpt: null, sculptV: 0,
     col: "#FFE2B0", pow: 100, range: 6, glow: true, shadow: true,
-    mesh: null, smooth: true, sx: 1, sy: 1, sz: 1, disp: 0, pat: "None", ts: 1, bump: 0, img: null }, extra || {});
+    kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2,   // lamps (0.16)
+    detail: 70, weather: 60, tlook: "Alpine", snow: 72,   // mountains (0.16, terrainhd.js)
+    mesh: null, smooth: true, sx: 1, sy: 1, sz: 1, disp: 0, pat: "None", ts: 1, bump: 0, img: null }, PBR, extra || {});
 }
 function meshObj(m, x, z, s, mat, extra) { const o = obj("mesh", x, 0, z, s, mat, Object.assign({ mesh: m }, extra || {})); o.y = m.hy * s; return o; }
 const SAMPLES = MOD.SAMPLES;
@@ -110,8 +145,11 @@ const SAMPLES = MOD.SAMPLES;
 /* 12 built-in scenes (Frank's spec: 12 for the gate-2 contact sheet) */
 const BASE = { sky: "Noon", sunAz: 200, sunAlt: 30, haze: 15, fog: 0, fogH: 1, clouds: 30, water: false, ground: false, waterLvl: 0 };
 // lighting and water settings every scene gets (older saved scenes are filled in by withDefaults)
-const DEFAULTS = { sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0 };
-function withDefaults(s) { Object.keys(DEFAULTS).forEach((k) => { if (s[k] === undefined) s[k] = DEFAULTS[k]; }); return s; }
+const DEFAULTS = { sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
+  camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 };   // 0.16: the lens (lens.js)
+const OBJ_DEFAULTS = Object.assign({ detail: 70, weather: 60, tlook: "Alpine", snow: 72, kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2 }, PBR);
+function withDefaults(s) { Object.keys(DEFAULTS).forEach((k) => { if (s[k] === undefined) s[k] = DEFAULTS[k]; });
+  (s.objs || []).forEach((o) => { for (const k in OBJ_DEFAULTS) if (o[k] === undefined) o[k] = OBJ_DEFAULTS[k]; }); return s; }
 // a point light: an object of type "light" (position x / y / z, colour, brightness %, reach)
 function light(x, y, z, col, pow, range, extra) { return obj("light", x, y, z, 0.25, "Matte", Object.assign({ col: col || "#FFE2B0", pow: pow == null ? 100 : pow, range: range || 6 }, extra || {})); }
 const sc = (o) => Object.assign({}, BASE, o);
@@ -162,24 +200,30 @@ function loadPreset(name) { const f = PRESETS[name]; if (!f) throw new Error("No
 function toJSON(scene) {
   return JSON.stringify(Object.assign({}, scene, { objs: scene.objs.map((o) => { const c = Object.assign({}, o); delete c._mk; delete c._mv; delete c._hm; delete c._hmKey; delete c._undo;
     if (o.sculpt) c.sculpt = b64u8(new Uint8Array(o.sculpt.buffer, o.sculpt.byteOffset, o.sculpt.byteLength));
-    if (o.mesh) c.mesh = MOD.meshToJSON(o.mesh);
-    if (o.hmap) c.hmap = { id: o.hmap.id, name: o.hmap.name, d: b64u8(new Uint8Array(o.hmap.d.buffer, o.hmap.d.byteOffset, o.hmap.d.byteLength)) };
+    if (o.mesh) c.mesh = MOD.meshToJSON(o.mesh); if (o.rig) c.rig = { glb: MOD.b64(o.rig.glb) }; if (o.edit) c.edit = OE.save(o);
+    if (o.hmap) { const hm = o.hmap; c.hmap = { id: hm.id, name: hm.name, d: b64u8(new Uint8Array(hm.d.buffer, hm.d.byteOffset, hm.d.byteLength)) }; if (hm.hi) c.hmap.hi = { n: hm.hi.n, d: b64u8(new Uint8Array(hm.hi.d.buffer, hm.hi.d.byteOffset, hm.hi.d.byteLength)) }; }
     if (o.img) c.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: b64u8(o.img.d) };
-    if (o.layers) c.layers = o.layers.map((L) => Object.assign({}, L, { img: pic(L.img), mimg: pic(L.mimg) }));
+    if (o.layers) c.layers = o.layers.map(packLayer);
     return c; }) }));
 }
 const pic = (p) => (p ? { w: p.w, h: p.h, name: p.name, d: b64u8(p.d) } : null);
-const unpic = (p) => { if (!p) return null; const raw = typeof atob === "function" ? atob(p.d) : Buffer.from(p.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); return { w: p.w, h: p.h, name: p.name, d: u }; };
+// a surface layer in a file. Painted pictures are big and mostly empty, so they travel packed (qoi.js)
+const packed = (p) => (p ? { q: b64u8(QOI.encode(p.d, p.w, p.h)), name: p.name } : null);
+function packLayer(L) { const P = L.paint ? packed : pic, c = Object.assign({}, L, { img: P(L.img), mimg: pic(L.mimg) }); if (L.pbr) c.pbr = packed(L.pbr); if (L.paint) c.rev = 0; return c; }
+function unpackLayer(L) { const c = Object.assign({}, L, { img: unpic(L.img), mimg: unpic(L.mimg) }); if (L.pbr) c.pbr = unpic(L.pbr); return c; }
+const unpic = (p) => { if (!p) return null; if (p.q) { const b = typeof atob === "function" ? atob(p.q) : Buffer.from(p.q, "base64").toString("binary"), z = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) z[i] = b.charCodeAt(i); return Object.assign(QOI.decode(z), { name: p.name }); } const raw = typeof atob === "function" ? atob(p.d) : Buffer.from(p.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); return { w: p.w, h: p.h, name: p.name, d: u }; };
 function b64u8(d) { let s = ""; for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000)); return typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64"); }
 function fromJSON(text) {
-  const s = JSON.parse(text);
-  s.objs = s.objs.map((o) => { o.id = UID++; if (o.mesh) o.mesh = MOD.meshFromJSON(o.mesh);
+  const s = JSON.parse(text), ids = new Map();
+  s.objs = s.objs.map((o) => { const was = o.id; o.id = UID++; if (was != null) ids.set(was, o.id); if (o.mesh) o.mesh = MOD.meshFromJSON(o.mesh); if (o.rig) o.rig = typeof o.rig.glb === "string" ? { glb: new Uint8Array(MOD.unb64(o.rig.glb)) } : undefined; if (o.edit) o.edit = OE.load(o, o.edit);
     if (o.img) { const raw = typeof atob === "function" ? atob(o.img.d) : Buffer.from(o.img.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: u }; }
-    if (o.layers) o.layers = o.layers.map((L) => Object.assign({}, L, { img: unpic(L.img), mimg: unpic(L.mimg) }));
-    if (o.hmap && typeof o.hmap.d === "string") { const raw = typeof atob === "function" ? atob(o.hmap.d) : Buffer.from(o.hmap.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.hmap = { id: o.hmap.id, name: o.hmap.name, d: new Float32Array(u.buffer) }; }
+    if (o.layers) o.layers = o.layers.map(unpackLayer);
+    if (o.hmap && typeof o.hmap.d === "string") { const raw = typeof atob === "function" ? atob(o.hmap.d) : Buffer.from(o.hmap.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); const hi = o.hmap.hi; o.hmap = { id: o.hmap.id, name: o.hmap.name, d: new Float32Array(u.buffer) }; if (hi) { const r2 = typeof atob === "function" ? atob(hi.d) : Buffer.from(hi.d, "base64").toString("binary"), u2 = new Uint8Array(r2.length); for (let i = 0; i < r2.length; i++) u2[i] = r2.charCodeAt(i); o.hmap.hi = { n: hi.n, d: new Uint16Array(u2.buffer) }; } }
     if (typeof o.sculpt === "string") { const raw = typeof atob === "function" ? atob(o.sculpt) : Buffer.from(o.sculpt, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.sculpt = new Float32Array(u.buffer); }
     return o; });
+  OE.remap(s.objs, ids);
+  if (s.motion) s.motion = MO.remap(MO.clean(s.motion), ids);   // keyframes follow their objects to the new ids
   return withDefaults(s);
 }
 
-module.exports = { MATS, SKIES, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic };
+module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };

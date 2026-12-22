@@ -5,6 +5,9 @@ const path = require("path");
 const SRC = path.join(__dirname, "..", "src");
 const Mosh = require(path.join(SRC, "mosh.js"));
 const Video = require(path.join(SRC, "video.js"));
+const Project = require(path.join(SRC, "project.js"));
+const StateUI = require(path.join(SRC, "state", "state-ui.js"));
+const fs = require("fs");
 
 const $ = (id) => document.getElementById(id);
 const PROXY_MAX = 480, PROXY_CAP = 1800;
@@ -12,9 +15,11 @@ const FX_COLOURS = { melt: "#ff2a55", bloom: "#ff9f1c", drift: "#8fd8ff", swap: 
 
 const st = {
   file: null, name: "", bytes: null, info: null, proxy: null, analysed: null, cuts: [],
-  swap: null, swapName: "", look: "classic-melt", len: 100, seed: 1, layers: [], sel: -1,
+  swap: null, swapName: "", swapFile: null, projectFile: null, look: "classic-melt", len: 100, seed: 1, layers: [], sel: -1,
   out: [], gen: 0, frame: 0, playing: false, original: false
 };
+
+let hist = null, looks = null;   // undo history and My looks, made at the end of this file
 
 // ---------- status + LED ----------
 function status(msg, kind) {
@@ -50,7 +55,9 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 })();
 
 // ---------- opening ----------
-async function openFile(file) {
+const openAny = (file) => (/\.moshlab$/i.test(file) ? openProject(file) : openFile(file));
+// `project`: a loaded project whose layers go on the clip instead of the current look. Returns true when the clip opened.
+async function openFile(file, project) {
   st.levels = null;
   stop();
   status("Opening " + path.basename(file) + "...", "busy");
@@ -66,11 +73,43 @@ async function openFile(file) {
     });
     st.analysed = st.proxy.frames.map(Mosh.analyse);
     st.cuts = Mosh.findCuts(st.analysed);
-    st.frame = 0;
-    applyLook();
+    st.frame = 0; st.projectFile = null;
+    if (project) {
+      st.look = project.look; st.len = project.len; st.seed = project.seed; st.layers = Project.readLayers(project.layers, frames(), (v) => v); st.sel = st.layers.length ? 0 : -1;
+      syncPanel(); rerender();
+    } else applyLook();
+    if (hist) hist.reset();   // layers belong to one clip, so undo starts fresh
     status(path.basename(file) + ": " + info.w + " x " + info.h + ", " + info.fps + " fps, " + info.frames + " frames, " +
       st.cuts.length + " cut(s) found" + (info.frames > PROXY_CAP ? " (preview shows the first " + PROXY_CAP + " frames)" : "") +
       " in " + Math.round(performance.now() - t0) + " ms", "ok");
+    return true;
+  } catch (e) { console.error(e); status("Could not open " + path.basename(file) + ": " + e.message, "err"); return false; }
+}
+// ---------- projects ----------
+async function saveProject(as) {
+  if (!st.proxy) return status("Open a video first.", "err");
+  const file = (!as && st.projectFile) || await ipcRenderer.invoke("dlg:save", { title: "Save project", name: st.name + ".moshlab", filters: [{ name: "Mosh Lab project", extensions: ["moshlab"] }] });
+  if (file) await writeProject(file);
+}
+async function writeProject(file) {
+  try {
+    const exports = { format: $("format").value, size: $("size").value, gifFps: +$("gifFps").value, audio: $("audio").checked };
+    await ipcRenderer.invoke("fs:write", file, Project.saveProject({ file: st.file, swapFile: st.swapFile, look: st.look, len: st.len, seed: st.seed, layers: st.layers, exports }, file));
+    st.projectFile = file; status("Saved project " + path.basename(file), "ok");
+  } catch (e) { status("Could not save the project: " + e.message, "err"); }
+}
+async function openProject(file) {
+  try {
+    const p = Project.loadProject(new TextDecoder().decode(await ipcRenderer.invoke("fs:read", file)));
+    const find = async (c, what) => Project.findClip(c, file, fs.existsSync) || (status(what + " has moved: " + path.basename(c.path) + ". Show me where it is.", "err"), ipcRenderer.invoke("dlg:open", { title: "Find " + path.basename(c.path) }));
+    const clip = await find(p.clip, "The video"); if (!clip) return status("Project not opened: its video was not found.", "err");
+    st.swap = st.swapBytes = st.swapFile = null; st.swapName = "";
+    if (!(await openFile(clip, p))) return;
+    if (p.second) { const s2 = await find(p.second, "The second clip"); if (s2) await openSwap(s2); }
+    const x = p.exports; for (const id of ["format", "size"]) if ([...$(id).options].some((o) => o.value === String(x[id]))) $(id).value = x[id];
+    if (x.gifFps) { $("gifFps").value = x.gifFps; $("gifFpsOut").textContent = $("gifFps").value; } if (typeof x.audio === "boolean") $("audio").checked = x.audio;
+    st.projectFile = file; if (hist) hist.reset();
+    status("Opened project " + path.basename(file) + ": " + st.layers.length + " layer(s)" + (p.second && !st.swap ? ", second clip missing" : ""), p.second && !st.swap ? "err" : "ok");
   } catch (e) { console.error(e); status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
 }
 async function openSwap(file) {
@@ -79,7 +118,7 @@ async function openSwap(file) {
   try {
     st.swap = await Video.swapSource(new Uint8Array(await ipcRenderer.invoke("fs:read", file)), st.proxy.frames.length);
     st.swapBytes = new Uint8Array(await ipcRenderer.invoke("fs:read", file));
-    st.swapName = path.basename(file);
+    st.swapName = path.basename(file); st.swapFile = file;
     if (!st.layers.some((l) => l.fx === "swap")) { st.look = "swap-dream"; $("look").value = st.look; applyLook(); } else rerender();
     status("Vector swap: motion from " + st.swapName, "ok");
   } catch (e) { console.error(e); status("Could not read " + path.basename(file) + ": " + e.message, "err"); }
@@ -89,7 +128,8 @@ async function openSwap(file) {
 function frames() { return st.proxy ? st.proxy.frames.length : 0; }
 function applyLook() {
   const look = Mosh.LOOKS.find((l) => l.id === st.look);
-  st.layers = look ? Mosh.lookLayers(look, frames(), st.cuts, { length: st.len / 100 }) : [];
+  if (!look) return;   // a saved look has its own layers; Mosh length only shapes the built-in ones
+  st.layers = Mosh.lookLayers(look, frames(), st.cuts, { length: st.len / 100 });
   st.sel = st.layers.length ? 0 : -1;
   buildLayers(); rerender();
 }
@@ -223,7 +263,7 @@ function markSel() { [...$("layers").children].forEach((c, k) => c.classList.tog
 const clampInt = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v || 0)));
 
 // ---------- preview render (whole clip, in order, in the background; restarts when anything changes) ----------
-function rerender() { st.gen++; st.out = []; drawTimeline(); renderLoop(st.gen); }
+function rerender() { if (hist) hist.touch(); st.gen++; st.out = []; drawTimeline(); renderLoop(st.gen); }
 async function renderLoop(gen) {
   if (!st.proxy) return;
   const fr = st.proxy.frames, first = st.layers.length ? Math.min(...st.layers.map((l) => l.in)) : fr.length;
@@ -348,6 +388,7 @@ const orig = (on) => { st.original = on; $("origBtn").classList.toggle("on", on)
 $("origBtn").addEventListener("mousedown", () => orig(true));
 addEventListener("mouseup", () => { if (st.original) orig(false); });
 addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); return void saveProject(e.shiftKey); }
   if (e.target.matches("input, select")) return;
   if (e.code === "Space") { e.preventDefault(); st.playing ? stop() : play(); }
   else if (e.code === "ArrowLeft") seek(st.frame - 1);
@@ -370,7 +411,8 @@ $("addLayerBtn").onclick = () => {
   st.sel = st.layers.length - 1; buildLayers(); rerender();
 };
 $("gifFps").oninput = () => { $("gifFpsOut").textContent = $("gifFps").value; };
-$("openBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", {}); if (f) openFile(f); };
+$("openBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Open video or project", filters: [{ name: "Video, GIF or Mosh Lab project", extensions: ["mp4", "mov", "m4v", "webm", "mkv", "gif", "moshlab"] }] }); if (f) openAny(f); };
+$("saveBtn").onclick = () => saveProject(false);
 $("swapBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", { title: "Second clip (motion source)" }); if (f) openSwap(f); };
 $("exportBtn").onclick = async () => {
   if (!st.bytes) return status("Open a video first.", "err");
@@ -416,12 +458,56 @@ addEventListener("dragover", (e) => { e.preventDefault(); document.body.classLis
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
 addEventListener("drop", (e) => {
   e.preventDefault(); document.body.classList.remove("dragging");
-  const f = e.dataTransfer.files[0]; if (f && f.path) openFile(f.path);
+  const f = e.dataTransfer.files[0]; if (f) openAny(require("electron").webUtils.getPathForFile(f));   // File.path is gone since Electron 32
 });
 
 // ---------- Lab licence (2.0): Licence button + trial banner; past the trial, exports carry a small mark ----------
 const LIC = require(path.join(SRC, "licence", "licence-ui.js")).mount({ app: "mosh", parent: document.querySelector(".file-actions"), accent: "#ff2a55" });
 const markFn = () => (LIC.marking() ? (px, w, h) => LIC.markRGBA(px, w, h) : null);
+
+// ---------- undo / redo + My looks (2.1) ----------
+function syncPanel() {
+  if (!st.look && !$("look").querySelector("option[value='']")) $("look").add(new Option("Saved look", ""), 0);
+  $("look").value = st.look; $("len").value = st.len; $("lenOut").textContent = st.len + "%"; $("seed").value = st.seed; buildLayers();
+}
+hist = StateUI.mountHistory({
+  parent: $("shared"), ignore: ["sel"], status: (m) => status(m, "ok"),
+  get: () => ({ look: st.look, len: st.len, seed: st.seed, sel: st.sel, layers: st.layers }),
+  set(s) { Object.assign(st, s); st.sel = Math.min(st.sel, st.layers.length - 1); syncPanel(); rerender(); }
+});
+const LOOK_FILE = [{ name: "Looks", extensions: ["json"] }];
+const ready = ipcRenderer.invoke("app:userData").then((dir) => {
+  looks = StateUI.mountLooks({
+    parent: $("shared"), file: path.join(dir, "my-looks.json"), status,
+    current(name) { if (!st.proxy) throw new Error("open a video first"); return Project.saveLook(name, st, frames()); },
+    apply(e) {
+      if (!st.proxy) return status("Open a video first, then pick the look.", "err");
+      const L = Project.loadLook(e, frames()); Object.assign(st, { look: "", seed: L.seed, layers: L.layers, sel: L.layers.length ? 0 : -1 }); syncPanel(); rerender();
+    },
+    async doExport(list) { const f = await ipcRenderer.invoke("dlg:save", { title: "Export looks", name: "mosh-lab-looks.json", filters: LOOK_FILE }); if (!f) return ""; await ipcRenderer.invoke("fs:write", f, JSON.stringify(list, null, 1)); return "Saved " + list.length + " look(s) to " + path.basename(f); },
+    async doImport() { const f = await ipcRenderer.invoke("dlg:open", { title: "Import looks", filters: LOOK_FILE }); return f ? { looks: StateUI.Looks.parse(new TextDecoder().decode(await ipcRenderer.invoke("fs:read", f))).filter(Project.isLook) } : null; }
+  });
+});
+// 2.1 check in the real app (ML_PROJECT=file): undo / redo, My looks, project save and reopen
+async function stateSelftest(file, wait) {
+  const ok = (c, m) => { if (!c) throw new Error("state check: " + m); }, sig = () => JSON.stringify([st.look, st.seed, st.len, st.layers]);
+  const key = (k, shift) => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: k, ctrlKey: true, shiftKey: !!shift, cancelable: true }));
+  hist.commit(); const a = sig();
+  $("addLayerBtn").click(); hist.commit(); const b = sig(); ok(a !== b, "layer added");
+  const r = $("layers").querySelector("input[type=range]"); r.value = 0.4; r.dispatchEvent(new Event("change")); hist.commit(); const c = sig(); ok(c !== b, "dial moved");
+  key("z"); ok(sig() === b, "undo dial"); key("z"); ok(sig() === a, "undo layer"); key("z", true); key("y"); ok(sig() === c, "redo");
+  st.layers[0].mask = { kind: "map", picture: { w: 2, h: 1, data: Float32Array.from([0, 1]) }, pictureName: "m" }; buildLayers(); rerender(); hist.commit(); const d = sig();
+  $("myName").value = "Check look"; $("mySave").click(); const n = looks.store.list.length; ok(n >= 1, "look saved");
+  $("look").value = "crunch"; $("look").onchange(); hist.commit();
+  $("myLook").value = [...$("myLook").options].find((x) => x.textContent === "Check look").value; await $("myLook").onchange(); hist.commit();
+  ok(JSON.stringify(st.layers) === JSON.stringify(JSON.parse(d)[3]), "saved look gives the same layers");
+  const want = JSON.stringify(st.layers); await wait(); const pic = () => $("view").toDataURL(); seek(st.layers[0].in + 5); const p0 = pic();
+  $("seed").value = 77; $("seed").onchange(); await writeProject(file); await wait(); seek(st.layers[0].in + 5); const p1 = pic();
+  $("look").value = "clean"; $("look").onchange(); await openAny(file); await wait(); seek(st.layers[0].in + 5);
+  ok(JSON.stringify(st.layers) === want && st.seed === 77 && pic() === p1, "project reopens to the same picture"); ok(p0.length > 100, "picture drawn");
+  $("myLooks").open = true;
+  return "undo, looks and project ok";
+}
 
 // ---------- self-test hook (ML_SELFTEST, see main.js) ----------
 window.__ml = {
@@ -429,7 +515,8 @@ window.__ml = {
   async selftest(o) {
     const res0 = {};
     const wait = async () => { while (st.out.length < frames() || st.out.some((x) => !x)) await new Promise((r) => setTimeout(r, 50)); };
-    if (o.video) await openFile(o.video);
+    await ready;
+    if (o.video) await openAny(o.video);
     if (o.swap) await openSwap(o.swap);
     if (o.look) { st.look = o.look; $("look").value = o.look; applyLook(); }
     if (o.v2 && st.layers[0]) {   // 2.0 check: fade in on the first layer, centre mask, then follow the beat when there is sound
@@ -441,6 +528,7 @@ window.__ml = {
     }
     await wait();
     const res = { ...res0, licence: LIC.state().status, marking: LIC.marking(), frames: frames(), cuts: st.cuts, layers: st.layers.length, info: st.info, keys: st.layers[0] && st.layers[0].keys ? st.layers[0].keys.length : 0, mask: st.layers[0] && st.layers[0].mask ? st.layers[0].mask.kind : "none" };
+    if (o.project) res.state = await stateSelftest(o.project, wait);
     if (o.exportTo) { const r = await doExport(o.exportTo, o.format || "mp4"); res.export = r; }
     seek(o.frame >= 0 ? o.frame : (st.layers[0] ? Math.min(frames() - 1, st.layers[0].in + 12) : 0));
     drawTimeline();

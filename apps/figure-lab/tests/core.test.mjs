@@ -7,7 +7,8 @@ import { fillPolygon, smoothClosed, distanceField, dilate, partsFromDrawing, toR
 import { inflatePart, frameFor } from "../src/inflate.js";
 import { carve, assignParts } from "../src/carve.js";
 import { buildRig, humanoidMissing, guessKinds, skinWeights } from "../src/rig.js";
-import { evaluate, setKey, reduceKeys, emptyPose, libraryClip, LIBRARY, canUse, jointPositions, ik2 } from "../src/anim.js";
+import { evaluate, setKey, reduceKeys, emptyPose, libraryClip, LIBRARY, jointPositions, ik2 } from "../src/anim.js";
+import { figureTarget, moveClip } from "../src/motion/figure.js";
 import { writeGLB, readGLBJson, tPose } from "../src/glb.js";
 import { quat, v3 } from "../src/geom.js";
 import { PROVIDERS, explain } from "../src/ai.js";
@@ -97,19 +98,18 @@ test("motion: keys interpolate, loop, reduce; IK reaches the target", () => {
   assert.ok(reach > 0 && P2[hand] && l1 > 0 && j);
 });
 
-test("motion library: every clip builds on Pip; wiggle works on any rig", () => {
-  for (const n of LIBRARY) { assert.ok(canUse(P.rig, n), n); const c = libraryClip(P.rig, n); assert.ok(c.keys.length >= 6 && c.length > 0); }
+test("wiggle works on any rig", () => {
   const blob = { joints: [{ name: "a", parent: -1, pos: [0, 0.5, 0], part: 0 }, { name: "b", parent: 0, pos: [0, 1, 0], part: 0 }], chains: [[0, 1]], endPos: [[0, 1.4, 0]] };
-  assert.ok(!canUse(blob, "walk")); assert.ok(canUse(blob, "wiggle"));
+  for (const rig of [P.rig, blob]) for (const n of LIBRARY) { const c = libraryClip(rig, n); assert.ok(c.keys.length >= 6 && c.length > 0); }
 });
 
 test("GLB and VRM export pass the Khronos glTF validator", async () => {
-  const clips = LIBRARY.map((n) => libraryClip(P.rig, n));
+  const T = figureTarget(P.rig, P.mesh, P.skin), clips = [libraryClip(P.rig, "wiggle"), ...["walk", "run", "jump", "bow", "wave:mirrored"].map((id) => moveClip(T, id))];
   const glb = writeGLB(P.mesh, P.rig, P.skin, { name: "Pip", texture: P.texture, clips });
   const r = await validator.validateBytes(glb);
   assert.equal(r.issues.numErrors, 0, JSON.stringify(r.issues.messages.slice(0, 3)));
   assert.equal(r.issues.numWarnings, 0, JSON.stringify(r.issues.messages.slice(0, 3)));
-  const j = readGLBJson(glb); assert.equal(j.animations.length, LIBRARY.length); assert.equal(j.skins[0].joints.length, P.rig.joints.length);
+  const j = readGLBJson(glb); assert.equal(j.animations.length, clips.length); assert.equal(j.skins[0].joints.length, P.rig.joints.length);
   const vrm = writeGLB(P.mesh, P.rig, P.skin, { name: "Pip", texture: P.texture, clips, vrm: { author: "Test" } });
   const rv = await validator.validateBytes(vrm);
   assert.equal(rv.issues.numErrors, 0);
