@@ -25,7 +25,7 @@ const live = (o) => (o.layers || []).filter((L) => L.on && L.img);
 // what needs a rebuild (anything else is a uniform)
 export function layersKey(o) {
   const id = (p) => (p ? p.__k || (p.__k = Math.random().toString(36).slice(2)) : "-");
-  return live(o).map((L) => id(L.img) + ":" + (L.mask === "Bitmap" && L.mimg ? id(L.mimg) : "-") + (L.pbr ? ":" + id(L.pbr) : "")).join(",");
+  return live(o).map((L) => id(L.img) + ":" + (L.mask === "Bitmap" && L.mimg ? id(L.mimg) : "-") + (L.pbr ? (L.nrm ? ":n" : ":") + id(L.pbr) : "")).join(",");
 }
 
 const COMMON = `
@@ -68,6 +68,11 @@ vec3 wbRelief(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir) {   // b
   float det = dot(sx, R1) * faceDir; vec3 g = sign(det) * (dHdxy.x * R1 + dHdxy.y * R2);
   return normalize(abs(det) * surf_norm - g);
 }
+vec3 wbLean(vec3 surf_pos, vec3 N, vec2 uv, vec2 t, float faceDir) {   // a model's own relief: t = its lean along the texture. The texture's directions on the surface come from how position and uv change per dot
+  vec3 q0 = dFdx(surf_pos), q1 = dFdy(surf_pos), a = cross(q1, N), b = cross(N, q0); vec2 s0 = dFdx(uv), s1 = dFdy(uv);
+  vec3 T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float m = max(dot(T, T), dot(B, B)); if (m <= 0.0) return N;
+  return normalize((T * t.x + B * t.y) * (inversesqrt(m) * sign(dot(q0, a)) * faceDir) + N * sqrt(max(0.04, 1.0 - dot(t, t))));
+}
 `;
 // painted pictures were changed in place (paint.js): send them to the graphics card again
 export function touchLayer(L) { for (const p of [L.img, L.pbr]) { const per = p && cache.get(p); if (per) for (const k in per) per[k].needsUpdate = true; } }
@@ -84,7 +89,7 @@ export function patchLayer(L, renderer, r) {
   }
   return true;
 }
-function layerGLSL(i, hasMask, hasPbr) {
+function layerGLSL(i, hasMask, hasPbr, lean) {
   return `
   { wbMv = wbV${i}; vec4 c = wbRead(wbT${i}, wbP${i}, wbQ${i}.z, q, ln);
     float k0 = wbQ${i}.x * c.a, k = k0, mt = wbK${i}.x;
@@ -92,7 +97,7 @@ function layerGLSL(i, hasMask, hasPbr) {
     else if (mt > 1.5 && mt < 2.5) k *= wbBand(wbK${i}, clamp(wn.y, 0.0, 1.0));
     ${hasMask ? `else if (mt > 2.5) { wbMv = vec4(0.0); k *= wbLum(wbSample(wbM${i}, wbP${i}, wbQ${i}.z, q, ln).rgb); wbMv = wbV${i}; }` : ""}
     if (wbS${i}.w > 0.5 && mt > 0.5) k = k0 - k;
-    ${hasPbr ? `vec4 pm = wbRead(wbR${i}, wbP${i}, wbQ${i}.z, q, ln); H += ((pm.r * 65280.0 + pm.a * 255.0) / 32768.0 - 1.0) * wbB${i} * wbQ${i}.x;` : ""}
+    ${hasPbr ? `vec4 pm = wbRead(wbR${i}, wbP${i}, wbQ${i}.z, q, ln); ${lean ? `if (wbQ${i}.z > 3.5 && wbHasUV > 0.5) normal = wbLean(-vViewPosition, normal, wbPlace(wbP${i}, wbUV), (vec2(pm.r, pm.a) * 255.0 - 128.0) / 127.0 * wbB${i} * wbQ${i}.x, faceDirection);` : `H += ((pm.r * 65280.0 + pm.a * 255.0) / 32768.0 - 1.0) * wbB${i} * wbQ${i}.x;`}` : ""}
     if (k > 0.001) {
       col = mix(col, wbBlend(wbQ${i}.y, col, c.rgb), k);
       ${hasPbr ? "rough = mix(rough, pm.g, k); metal = mix(metal, pm.b, k);" : `if (wbS${i}.x > 0.5) { rough = mix(rough, wbS${i}.y, k); metal = mix(metal, wbS${i}.z, k); }`}
@@ -104,7 +109,7 @@ function layerGLSL(i, hasMask, hasPbr) {
 /* Put the layer stack on a material. F = SF.frame(o). The material keeps an update(o, node) to refresh uniforms. */
 export function attachLayers(mat, o) {
   const Ls = live(o), n = Ls.length, U = { wbC: { value: new THREE.Vector3() }, wbE: { value: new THREE.Vector3(1, 1, 1) }, wbA: { value: 0 }, wbHasUV: { value: 0 }, wbScale: { value: new THREE.Vector3(1, 1, 1) } };
-  const masks = Ls.map((L) => L.mask === "Bitmap" && !!L.mimg), pbrs = Ls.map((L) => !!L.pbr);
+  const masks = Ls.map((L) => L.mask === "Bitmap" && !!L.mimg), pbrs = Ls.map((L) => !!L.pbr), leans = Ls.map((L) => !!L.pbr && !!L.nrm);
   Ls.forEach((L, i) => {
     U["wbT" + i] = { value: picTexture(L.img, false) };
     if (masks[i]) U["wbM" + i] = { value: picTexture(L.mimg, true) };
@@ -122,18 +127,18 @@ export function attachLayers(mat, o) {
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
   { vec3 q = (wbLP - wbC) / wbE, ln = normalize(wbLN), wn = normalize(wbWN);
     vec3 col = diffuseColor.rgb, glow = vec3(0.0); float rough = roughnessFactor, metal = metalnessFactor, H = 0.0;
-    ${Ls.map((L, i) => layerGLSL(i, masks[i], pbrs[i])).join("")}
+    ${Ls.map((L, i) => layerGLSL(i, masks[i], pbrs[i], leans[i])).join("")}
     diffuseColor.rgb = col; roughnessFactor = rough; metalnessFactor = metal; totalEmissiveRadiance += glow * 1.4;
     if (wbA > 0.0) normal = wbRelief(-vViewPosition, normal, vec2(dFdx(H), dFdy(H)) * wbA, faceDirection);
   }`);
   };
-  mat.customProgramCacheKey = () => "wbL" + n + ":" + masks.map((m, i) => (m ? 1 : 0) + (pbrs[i] ? 2 : 0)).join("");
+  mat.customProgramCacheKey = () => "wbL" + n + ":" + masks.map((m, i) => (m ? 1 : 0) + (pbrs[i] ? 2 : 0) + (leans[i] ? 4 : 0)).join("");
   mat.userData.wbUpdate = (obj, node) => {
     const F = SF.frame(obj), live2 = live(obj);
     U.wbC.value.set(F.c[0], F.c[1], F.c[2]); U.wbE.value.set(F.e[0], F.e[1], F.e[2]);
     if (node) U.wbScale.value.copy(node.scale);
     U.wbHasUV.value = obj.type === "mesh" && obj.mesh && obj.mesh.uv ? 1 : 0;
-    const E = Math.max(...F.e); U.wbA.value = live2.some((L) => L.bump) ? 0.015 * E : 0;
+    const E = Math.max(...F.e); U.wbA.value = live2.some((L) => L.bump && !L.nrm) ? 0.015 * E : 0;
     live2.forEach((L, i) => { if (!U["wbP" + i]) return; const M = SF.motion.at(L, clock.t, clock.dur); U["wbV" + i].value.set(M.kind, M.kind === 1 ? M.ox : M.ph, M.kind === 1 ? M.oy : M.amt, M.size);
       U["wbP" + i].value.set(L.tile || 1, L.ox || 0, L.oy || 0, (L.rot || 0) * Math.PI / 180);
       U["wbQ" + i].value.set((L.opacity == null ? 100 : L.opacity) / 100 * M.gain, BLEND_I[L.blend] || 0, WRAP_I[L.wrap] || 0, L.glow || 0);

@@ -28,7 +28,11 @@ export function createLabLink(h) {
       const by = { x: (v) => r4(v + d.x), y: (v) => r4(v + d.y), z: (v) => r4(v + d.z), s: (v) => r4(v * grow) };
       for (const p of Object.keys(by)) { o[p] = by[p](o[p]); for (const t of tracks) if (t.p === p) { if (t.k) t.k.forEach((q) => { q.v = by[p](q.v); }); if (t.bake) t.bake = Object.assign({}, t.bake, { v: Array.from(t.bake.v, by[p]) }); } }
     }
-    const old = texture(o), pic = texture(n); if (old && pic) old.img = pic.img; else if (pic && !(o.layers || []).length) o.layers = n.layers;
+    const old = texture(o), pic = texture(n); const glow = (q) => (q.layers || []).find((L) => L.name === "Model glow");
+    if (old && pic) {   // the new surface in the old layer: its dials stay. Relief and glow come and go with the model
+      old.img = pic.img; const had = !!old.nrm; for (const k of ["pbr", "nrm"]) if (pic[k]) old[k] = pic[k]; else delete old[k]; if (had !== !!pic.nrm) old.bump = pic.bump;
+      const a = glow(o), b = glow(n); if (a && b) a.img = b.img; else if (b) o.layers.splice(o.layers.indexOf(old) + 1, 0, b); else if (a) o.layers.splice(o.layers.indexOf(a), 1);
+    } else if (pic && !(o.layers || []).length) o.layers = n.layers;
     if (n.rig) o.rig = n.rig; else delete o.rig;
     const moves = tracks.find((t) => t.p === "strips"); let lost = 0;
     if (moves) { const keep = moves.strips.filter((q) => !q.clip.startsWith("file:") || size.clips.includes(q.clip.slice(5).replace(/:mirrored$/, ""))); lost = moves.strips.length - keep.length; if (lost) MO.setStrips(sc.motion, o.id, keep); }

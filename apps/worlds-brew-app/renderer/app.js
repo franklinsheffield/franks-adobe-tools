@@ -421,16 +421,18 @@ async function importModelData(name, buf, at, part) {   // .vrm is a .glb with a
   try {
     await MeshoptDecoder.ready;   // the 3D library's files are meshopt-compressed (gltf-transform)
     // JPEG / WebP textures inside .glb / .gltf: decode them here (the model reader only reads PNG by itself)
-    const decoded = {};
-    for (const im of MODELS.gltfImages(name, buf)) if (im.mime !== "image/png") {
-      try { const p = await decodeImage("tex", im.bytes.buffer.slice(im.bytes.byteOffset, im.bytes.byteOffset + im.bytes.byteLength), 2048); decoded[im.index] = { w: p.w, h: p.h, rgba: p.d }; } catch (e) { /* unreadable: material colour */ }
+    const decoded = {}, pics = MODELS.gltfImages(name, buf), big = WEB ? 2048 : 4096, each = pics.length > 5 ? 2048 : big;
+    for (const im of pics) if (im.mime !== "image/png") {
+      try { const p = await decodeImage("tex", im.bytes.buffer.slice(im.bytes.byteOffset, im.bytes.byteOffset + im.bytes.byteLength), each); decoded[im.index] = { w: p.w, h: p.h, rgba: p.d }; } catch (e) { /* unreadable: material colour */ }
     }
-    const m = ED.parseModel(name, buf, { decoded, meshopt: MeshoptDecoder }), o = ED.addMesh(st.scene, m, "Matte");
+    const m = ED.parseModel(name, buf, { decoded, meshopt: MeshoptDecoder, skin: big }), o = ED.addMesh(st.scene, m, "Matte");
     // one colour texture: also show it at full detail as a UV surface layer (the per-triangle colours stay underneath)
     if (m.texture) { o.layers = [SF.layer({ name: "Model texture", img: { w: m.texture.w, h: m.texture.h, d: m.texture.d, name }, wrap: "UV" })]; delete m.texture; }
+    // relief, roughness, metal, glow and more than one picture: one sheet for all of it (engine/modelskin.js)
+    const sk = m.skin; if (sk) { delete m.skin; o.layers = [SF.layer({ name: "Model texture", img: Object.assign(sk.img, { name }), pbr: Object.assign(sk.pbr, { name: name + " surface" }), nrm: true, bump: 1, wrap: "UV" })]; if (sk.glow) o.layers.push(SF.layer({ name: "Model glow", img: Object.assign(sk.glow, { name: name + " glow" }), wrap: "UV", blend: "Relief", glow: +sk.glowK.toFixed(2) })); }
     const alive = !!chars && /\.glb$/i.test(name) && chars.adopt(o, buf);
     if (part) return o;
-    if (at) CT.placeAt(st.scene, o, at.x, at.z, true); select(o); commit(); changed("val"); setStatus("Imported " + name + " (" + m.tris.toLocaleString() + " triangles)" + (alive ? ". It has bones: pick moves in the Moves tab." : "")); if (alive) showTab("Moves");
+    if (at) CT.placeAt(st.scene, o, at.x, at.z, true); select(o); commit(); changed("val"); setStatus("Imported " + name + " (" + m.tris.toLocaleString() + " triangles" + (sk ? ", " + (sk.materials > 1 ? sk.materials + " materials, " : "") + "surface " + sk.size : "") + ")" + (alive ? ". It has bones: pick moves in the Moves tab." : "")); if (alive) showTab("Moves");
     return o;
   }
   catch (err) { if (part) throw err; setStatus(String(err.message || err), true); return null; }

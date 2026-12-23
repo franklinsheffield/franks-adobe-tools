@@ -77,6 +77,7 @@ function gltfToMesh(json, bufs, name, opt) {
   opt = opt || {};
   const P = [], I = [], TC = [], UVC = [];
   let coloured = false, hasUV = true;
+  const SK = opt.skin ? require("./modelskin.js") : null, parts = [], mats = new Map(), tex = (info) => { const q = info && info.index != null ? image(info.index) : null; return q ? { img: q, info, sampler: (json.samplers || [])[json.textures[info.index].sampler] } : null; };   // opt.skin = the largest picture: read the whole surface (modelskin.js)
   const imgCache = {}, texUse = new Set();
   const image = (ti) => { // texture index -> decoded RGBA, or null
     const tx0 = (json.textures || [])[ti]; if (!tx0) return null;
@@ -118,6 +119,7 @@ function gltfToMesh(json, bufs, name, opt) {
       const tf = uvT(pbr.baseColorTexture), tf0 = tf && !pbr.baseColorTexture.texCoord ? tf : null;
       let uv0 = pr.attributes.TEXCOORD_0 != null ? acc(pr.attributes.TEXCOORD_0) : null; if (uv0 && tf0) uv0 = tf0(uv0);
       if (!uv0) hasUV = false; else for (const k of ind) UVC.push(uv0[k * 2], 1 - uv0[k * 2 + 1]);   // glTF v runs downwards
+      if (SK) { const mi = pr.material == null ? null : pr.material; if (!mats.has(mi)) mats.set(mi, SK.read(mat || { pbrMetallicRoughness: { metallicFactor: 0 } }, tex)); const u = pr.attributes["TEXCOORD_" + mats.get(mi).set]; parts.push({ mat: mi, uv: u != null ? acc(u) : null, ind: ind.length % 3 ? ind.slice(0, ind.length - ind.length % 3) : ind, vc: pr.attributes.COLOR_0 != null }); }
       // colour per triangle: material colour x texture at the triangle's centre x vertex colours
       const fac = pbr.baseColorFactor || [1, 1, 1, 1], ti = pbr.baseColorTexture ? pbr.baseColorTexture.index : null, img = ti != null ? image(ti) : null;
       texUse.add(img && !pbr.baseColorTexture.texCoord ? img : null);
@@ -138,6 +140,7 @@ function gltfToMesh(json, bufs, name, opt) {
   (sc ? sc.nodes : (json.nodes || []).map((_, i) => i)).forEach((ni) => visit(ni, ID));
   if (!I.length) throw new Error("no triangle meshes found");
   const m = finishMesh(name, P, I, coloured ? TC : null, hasUV ? UVC : null);
+  const skin = SK && I.length % 3 === 0 ? SK.build(parts, mats, opt.skin) : null; if (skin && skin.uv.length === m.f.length * 2) { m.uv = skin.uv; delete skin.uv; m.skin = skin; return m; }
   // one colour texture over the whole model (and UVs): hand it back so the app can show it at full detail
   if (hasUV && texUse.size === 1) { const t = [...texUse][0]; if (t) m.texture = { w: t.w, h: t.h, d: t.rgba || t.d }; }
   return m;
