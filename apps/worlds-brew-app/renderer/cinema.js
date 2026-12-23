@@ -174,6 +174,8 @@ function skyEquirect(r, world, w) {
 }
 const rgba = (c) => { const d = new Float32Array(c.count * 4); for (let i = 0; i < c.count; i++) { d[i * 4] = c.getX(i); d[i * 4 + 1] = c.getY(i); d[i * 4 + 2] = c.getZ(i); d[i * 4 + 3] = 1; } return new THREE.BufferAttribute(d, 4); };
 const glows = (n) => !!(n.material.userData && n.material.userData.trUpdate);
+// leaves let light through (leafy in view3d.js does that for the graphics card); the path tracer has no thin leaves, so theirs are lighter instead. Not the bark
+const shine = (col, uv) => { for (let i = 0; i < col.count; i++) if (uv.getX(i) < 0.45) { const c = [col.getX(i), col.getY(i), col.getZ(i)], k = Math.min(1.7, 0.9 / Math.max(...c, 0.01)); if (k > 1) col.setXYZ(i, c[0] * k, c[1] * k, c[2] * k); } };
 export function prepareScene(r, data, world, final, camera) {
   const scene = new THREE.Scene(), rts = [], geos = [], mats = [], lamps = [], nodes = [...world.nodes.values()].map((x) => x.node), P3 = (v) => v.clone();
   world.scene.updateMatrixWorld(true);
@@ -217,7 +219,7 @@ export function prepareScene(r, data, world, final, camera) {
   }
   // The path tracer joins every shape into one and drops colours stored as three numbers (they come out black, and see-through things
   // vanish: that is what happened to fur). Four numbers survive, so such shapes go in as a copy
-  scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); m.geometry.setAttribute("color", rgba(c)); geos.push(m.geometry); } });
+  scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); const q = rgba(c); if (m.material.alphaTest > 0) shine(q, m.geometry.getAttribute("uv")); m.geometry.setAttribute("color", q); geos.push(m.geometry); } });
   const env = skyEquirect(r, world, glass && final ? 4096 : 2048); scene.environment = env; scene.environmentIntensity = SKY_LIGHT * (data.ambPow == null ? 100 : data.ambPow) / 100; scene.background = glass ? env : null;
   return { scene, lamps, glass, size, dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
 }
@@ -244,8 +246,6 @@ void main() { vec4 g = texture2D(guide, vUv), m = texture2D(msk, vUv); float e =
   vec3 c = full(vUv); if (clean < 0.5) { gl_FragColor = vec4(c, 1.0); return; }
   float top = 0.0, second = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec3 q = full(vUv + vec2(x, y) * px); float l = max(q.r, max(q.g, q.b)); if (l > top) { second = top; top = l; } else second = max(second, l); }
   float me = max(c.r, max(c.g, c.b)); if (me > second * 1.25 + 0.02) c *= (second * 1.25 + 0.02) / me;   // a lone bright dot is a stray sample, not a detail
-  if (m.r * m.g > 0.5) { vec3 lo = vec3(1e3), lo2 = vec3(1e3); float a = 1e4, b = 1e4; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec3 q = full(vUv + vec2(x, y) * px); float l = max(q.r, max(q.g, q.b)); if (l < a) { b = a; lo2 = lo; a = l; lo = q; } else if (l < b) { b = l; lo2 = q; } }
-    if (max(c.r, max(c.g, c.b)) < b * 0.7) c = lo2; }   // and a lone dark dot on an outline
   gl_FragColor = vec4(c / k, e); }`;
 const DENOISE = `varying vec2 vUv; uniform sampler2D src; uniform sampler2D guide; uniform sampler2D nrm; uniform sampler2D msk; uniform vec2 px; uniform float stepW; uniform float sig;
 float L(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
