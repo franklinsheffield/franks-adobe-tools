@@ -2,6 +2,7 @@
 // Lab Link: items, revisions and inbox notes that pass between the Lab apps (shared/lab-link).
 const assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (ok, ms = 5000) => { for (const t = Date.now(); !ok() && Date.now() - t < ms;) await wait(5); };
 
 module.exports = async function (t) {
   const L = require("../shared/lab-link/lab-link.js"), docs = () => fs.mkdtempSync(path.join(os.tmpdir(), "lab-link-"));
@@ -42,9 +43,9 @@ module.exports = async function (t) {
     L.notify(d, "pixel-scape", a);
     const r = L.receive({ docs: d, app: "pixel-scape", every: 10, busy: () => busy, fail: (m) => fails.push(m), take: async (c) => {
       n++; if (how === "fail") throw new Error("no"); if (how === "resend") { how = "ok"; L.notify(d, "pixel-scape", L.publish(item(d, { id: c.id }))); } return how === "later" ? "later" : true; } });
-    await wait(60); assert.strictEqual(n, 0); busy = false; await wait(60); assert.strictEqual(n, 1, "asked once"); assert.strictEqual(L.notes(d, "pixel-scape").length, 1);
-    how = "fail"; L.notify(d, "pixel-scape", L.publish(item(d, { id: a.id }))); await wait(60); assert.strictEqual(n, 2); assert.deepStrictEqual(fails, ["no"]);
-    how = "resend"; L.notify(d, "pixel-scape", L.publish(item(d, { id: a.id }))); await wait(80); r.stop(); assert.strictEqual(n, 4); assert.strictEqual(L.notes(d, "pixel-scape").length, 0);
+    await wait(60); assert.strictEqual(n, 0); busy = false; await until(() => n > 0); await wait(60); assert.strictEqual(n, 1, "asked once"); assert.strictEqual(L.notes(d, "pixel-scape").length, 1);
+    how = "fail"; L.notify(d, "pixel-scape", L.publish(item(d, { id: a.id }))); await until(() => fails.length); assert.strictEqual(n, 2); assert.deepStrictEqual(fails, ["no"]);
+    how = "resend"; L.notify(d, "pixel-scape", L.publish(item(d, { id: a.id }))); await until(() => n > 3 && !L.notes(d, "pixel-scape").length); await wait(60); r.stop(); assert.strictEqual(n, 4); assert.strictEqual(L.notes(d, "pixel-scape").length, 0);
   });
   await t("Lab Link: a note can't lead outside the Lab folder, and tests never open an app", async () => {
     const d = docs(), dir = path.join(d, "Lab", "Inbox", "mosh-lab"); fs.mkdirSync(dir, { recursive: true });
