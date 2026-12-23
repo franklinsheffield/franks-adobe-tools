@@ -7,7 +7,7 @@
 const fs = require("fs"), path = require("path");
 const APP = path.resolve(__dirname, ".."), REPO = path.resolve(APP, "../.."), OUT = path.join(APP, "engine");
 // the suite UI kit goes in engine/kit/ (its controls.js is not the engine's camera controls.js)
-const KIT = ["ui.js", "console.js", "png.js", "layout.js", "panel.css", "controls.js", "help.js", "help-text.js", "pixfont.js"];
+const KIT = ["ui.js", "console.js", "png.js", "layout.js", "panel.css", "controls.js", "help.js", "help-text.js", "pixfont.js", "glass.js", "glass-apps.js", "glass-assets.js"];
 const SRC = [[path.join(REPO, "plugins/worlds-brew/js"), null, OUT], [path.join(REPO, "shared"), KIT, path.join(OUT, "kit")]];
 function files() {
   const list = [[path.join(APP, "node_modules/three/examples/jsm/controls/TransformControls.js"), path.join(APP, "renderer/vendor/TransformControls.js")],   // packaged apps leave out node_modules/*/examples

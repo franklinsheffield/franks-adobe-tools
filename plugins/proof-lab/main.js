@@ -46,7 +46,7 @@ function licState() {
 const recorder = createRecorder({ readState: PP.readState, snapshot: () => PP.snapshot(state.maxPx), minGapS: state.gapS });
 
 const ui = createUI({ getState: () => state, onChange: () => { recorder.setGap(state.gapS); PS.saveData("settings.json", state).catch(() => {}); refresh(); },
-  brand: "console", glow: GLOW, storeKey: BRAND.LEGACY, helpText: HELP });
+  brand: "console", arcade: true, glass: "PF-13", glow: GLOW, storeKey: BRAND.LEGACY, helpText: HELP });
 const { el, card, selectRow, checkRow, textRow } = ui;
 
 function setStatus(msg, isErr) {
@@ -181,8 +181,8 @@ async function discardJournal() { await PP.journalClear(); journal = null; setSt
 function build(root) {
   ui.clear(root);
   const lay = splitLayout(root, el);
-  root.classList.add("brand-console");
-  refs.led = ui.brand.header({ title: TITLE, code: CODE });
+  root.classList.add("brand-console", "arcade", "glass");
+  refs.led = ui.brand.header({ title: TITLE, code: CODE }); refs.led.node.classList.add("slim");
   lay.pinned.appendChild(refs.led.node);
   refs.big = el("div", { class: "pl-big", text: "Not recording" });
   refs.doc = el("div", { class: "info" });

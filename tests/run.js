@@ -341,6 +341,8 @@ async function t(name, fn) {
   await require("./picture3d.js")(t);
   await require("./quick-wins.js")(t);
   await require("./brew3.js")(t);
+  await require("./glass.js")(t);
+  await require("./core-skin.js")(t);
   await require("./colour3.js")(t);
   await require("./modal-guard.js")(t);
   await require("./brand.js")(t);

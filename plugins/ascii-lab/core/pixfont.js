@@ -179,8 +179,11 @@ function lcdMask(str, unlit) {
 
 const cache = new Map();
 // opts: { font, color, scale (font px -> CSS px), glow (0 none, 1 = 2-step neon glow), unlit (lcd) }
+let SKIN = null;   // a glass panel (shared/glass.js) draws smooth lettering instead of pixels
+function setSkin(glass) { SKIN = glass || null; }
 function text(str, opts) {
   opts = opts || {};
+  if (SKIN) return SKIN.text(String(str), opts);
   const font = opts.font || "label", scale = Math.max(1, Math.round(opts.scale || 1)), color = opts.color || "#ffffff";
   const glowOn = !!opts.glow, unlit = opts.unlit !== false;
   const key = [font, scale, color, glowOn ? 1 : 0, unlit ? 1 : 0, str].join("|");
@@ -225,6 +228,8 @@ function text(str, opts) {
 // Put sprite text into a DOM element: an <img> for the eye plus the same text in a hidden
 // span, so textContent, tests and screen readers still read the words.
 function paint(e, str, opts) {
+  // a picture can't wrap: on a glass panel a long label stays ordinary text
+  if (SKIN && String(str).length > 30 && !e.__pxImg) { e.textContent = String(str); e.__pxStr = String(str); return e; }
   const t = text(str, opts);
   let img = e.__pxImg, txt = e.__pxTxt;
   if (!img) {
@@ -243,4 +248,4 @@ function paint(e, str, opts) {
   return e;
 }
 
-module.exports = { text, paint, glyph, maskFor, lcdMask, FONTS, SRC };
+module.exports = { setSkin, text, paint, glyph, maskFor, lcdMask, FONTS, SRC };
