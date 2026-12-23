@@ -1,11 +1,19 @@
 "use strict";
 // Pixel Scape (PX-10) desktop app: Electron main process.
 // One window; file dialogs and file reads / writes for the renderer go over IPC.
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, nativeImage, net, utilityProcess } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
 const SCENE_FILTER = [{ name: "Pixel Scape scene", extensions: ["wbscene", "json"] }];
+// Hidden check on a real computer: WB_SELFTEST_DIR=<folder> renders in every engine, times it and pictures the window, then quits (renderer/selftest.js).
+// Nothing shows, the keyboard stays with the person, and settings and documents live in the given folder
+const CHECK = process.env.WB_SELFTEST_DIR ? path.resolve(process.env.WB_SELFTEST_DIR) : "";
+if (CHECK) {
+  for (const n of ["userData", "documents"]) { const d = path.join(CHECK, "app", n); fs.mkdirSync(d, { recursive: true }); app.setPath(n, d); }
+  if (process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
+  ipcMain.handle("selftest:shot", async (e, name) => { fs.writeFileSync(path.join(CHECK, path.basename(name)), (await win.webContents.capturePage()).toPNG()); });
+}
 let win = null;
 let quitting = false;   // Quit (Cmd+Q) was chosen: once the renderer says it may close, the app ends too (macOS would keep it running)
 app.on("before-quit", () => { quitting = true; });
@@ -17,7 +25,13 @@ function createWindow() {
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  win.once("ready-to-show", () => win.show());
+  if (!CHECK) win.once("ready-to-show", () => win.show());
+  if (CHECK) {
+    const log = [], end = (note) => { try { fs.writeFileSync(path.join(CHECK, "log.txt"), note + "\n" + log.join("\n") + "\n"); } catch (err) { console.error(err); } win.__closeOk = true; app.exit(note === "true" ? 0 : 1); };
+    win.webContents.on("console-message", (e) => { if (e.level === "error" || e.level === "warning") log.push(e.level + " " + e.message); });
+    win.webContents.on("render-process-gone", (e, d) => end("the window stopped: " + d.reason)); setTimeout(() => end("stopped after 10 minutes"), 600000);
+    win.webContents.once("did-finish-load", () => setTimeout(() => win.webContents.executeJavaScript("import('./selftest.js').then((m) => m.run(" + JSON.stringify(CHECK) + "))").then((ok) => end(String(ok)), (err) => end("failed: " + err.message)), 4000));
+  }
   // packaged-build check: WB_SELFTEST=<file.png> opens, waits for the UI, saves a screenshot and quits
   const log = []; if (process.env.WB_SELFTEST) win.webContents.on("console-message", (e, level, message, line, src) => log.push(level + " " + (message || (e && e.message)) + " " + (src || "") + ":" + (line || "")));
   if (process.env.WB_SELFTEST) win.webContents.once("did-finish-load", () => setTimeout(async () => {
@@ -70,25 +84,39 @@ ipcMain.handle("app:reveal", (e, file) => { shell.showItemInFolder(file); return
 ipcMain.on("app:close-ok", () => { if (win) { win.__closeOk = true; win.close(); } if (quitting) app.quit(); });
 ipcMain.on("app:title", (e, t) => { if (win) win.setTitle(t); });
 
+// ---- pictures to 3D: AI depth. The model downloads once into the app's own data folder and runs in a separate process (depth/host.js)
+const Depth = require("./depth/depth.js"), depthDir = () => process.env.PX_MODELS || path.join(app.getPath("userData"), "models");
+let depthChild = null, depthJobs = new Map(), nextDepth = 1, installing = null;
+function depthHost() {
+  if (depthChild) return depthChild;
+  const child = depthChild = utilityProcess.fork(path.join(__dirname, "depth", "host.js"), [], { serviceName: "Pixel Scape AI depth" });
+  child.on("message", ({ id, out, error }) => { const j = depthJobs.get(id); depthJobs.delete(id); if (j) error ? j.reject(new Error(error)) : j.resolve(out); });
+  child.on("exit", () => { depthChild = null; for (const j of depthJobs.values()) j.reject(new Error("AI depth stopped unexpectedly. Try again.")); depthJobs.clear(); });
+  return child;
+}
+ipcMain.handle("depth:has", () => Depth.hasModel(depthDir()));
+ipcMain.handle("depth:run", async (e, img) => {
+  let last = -1; installing = installing || Depth.ensureModel(depthDir(), (p) => { const now = Math.floor(p * 100); if (now !== last && !e.sender.isDestroyed()) { last = now; e.sender.send("depth:progress", p); } }, (url, o) => net.fetch(url, o)).finally(() => { installing = null; });
+  const model = await installing, input = Depth.prepareInput(img);
+  return new Promise((resolve, reject) => {
+    const id = nextDepth++, child = depthHost(), watchdog = setTimeout(() => child.kill(), 180000), done = (fn) => (v) => { clearTimeout(watchdog); fn(v); };   // a stuck model is stopped; the exit handler then reports it
+    depthJobs.set(id, { resolve: done(resolve), reject: done(reject) }); child.postMessage({ id, job: Object.assign({ model }, input) });
+  });
+});
+
 // ---- Terrain Lab (0.11): real elevation + Sentinel-2 photos, downloaded here (no browser security limits, one cache)
-const GEO = { P: require("./geo/proj.js"), NET: require("./geo/net.js"), DEM: require("./geo/dem.js"), S2: require("./geo/sentinel.js"), BL: require("./geo/buildings.js") };
+const GEO = { NET: require("./geo/net.js"), DEM: require("./geo/dem.js"), F: require("./geo/fetch.js"), AIR: require("./geo/aerial.js") };
+GEO.AIR.setDecoder((buf) => {   // JPEG -> RGBA with Electron's own reader (it answers in blue, green, red order)
+  const im = nativeImage.createFromBuffer(buf), z = im.getSize(1); if (im.isEmpty()) throw new Error("the photo could not be read");
+  const d = im.toBitmap({ scaleFactor: 1 }); for (let i = 0; i < d.length; i += 4) { const b = d[i]; d[i] = d[i + 2]; d[i + 2] = b; d[i + 3] = 255; } return { w: z.width, h: z.height, d };
+});
 const geoCache = () => GEO.NET.setCache(process.env.PX_GEO_CACHE || path.join(app.getPath("userData"), "terrain-cache"));
 if (process.env.PX_GEO_OFFLINE) GEO.NET.setOffline(true);
 let geoJob = 0;
-// { box, grid, photoPx, season, months, scene? } -> { dem, photo, picks }; progress goes to "geo:progress"
-ipcMain.handle("geo:fetch", async (e, o) => {
-  geoCache(); const job = ++geoJob, send = (f, msg) => { if (job === geoJob && win) win.webContents.send("geo:progress", { f, msg }); };
-  const box = o.box, dem = await GEO.DEM.heights(box, o.grid || 256, { progress: (f, m) => send(f * 0.3, m) });
-  let photo = null, picks = [];
-  if (o.photoPx) {
-    picks = await GEO.S2.findScenes(box, { months: o.months || 12, season: o.season || "Any", date: o.date || null, progress: (f, m) => send(0.3 + f * 0.4, m) });
-    if (picks.length) photo = await GEO.S2.photo(box, picks.slice(0, 3), o.photoPx, { progress: (f, m) => send(0.3 + f * 0.65, m) });
-  }
-  // buildings (Overture Maps): a failure here never stops the terrain
-  let buildings = null, bErr = null;
-  if (o.buildings) { try { buildings = await GEO.BL.fetch(box, { progress: (f, m) => send(0.95 + f * 0.05, m) }); } catch (err) { bErr = String(err.message || err); } }
-  send(1, "Done");
-  return { dem, photo, buildings, buildingsError: bErr, picks: picks.map((p) => ({ date: p.scene.date, name: p.scene.name, tile: p.tile.id, cloud: p.cloud, gap: p.gap, sun: p.sun })) };
+// { box, grid, photoPx, season, ... } -> { dem, photo, buildings, picks } (geo/fetch.js); progress goes to "geo:progress"
+ipcMain.handle("geo:fetch", (e, o) => {
+  geoCache(); const job = ++geoJob;
+  return GEO.F.fetchAll(o, (f, msg) => { if (job === geoJob && win) win.webContents.send("geo:progress", { f, msg }); });
 });
 ipcMain.handle("geo:tile", async (e, z, x, y) => { geoCache(); return GEO.NET.get(GEO.DEM.TERRARIUM(z, x, y)); });
 // place names: OpenStreetMap Nominatim (free, light use: one search per press, with the app named)

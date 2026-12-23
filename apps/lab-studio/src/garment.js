@@ -277,6 +277,12 @@ async function runDtf(src, job, progress) {
   if (job.scale == null || job.scale >= 1) for (let p = 0; p < N; p++) white[p] = white[p] >= 128 ? 255 : 0;   // film has no greys
   return { colour, plates: [{ name: "White", hex: "#FFFFFF", white: true, mask: white }], proofRGB, warnings: check(job, { lost, empty: !any }) };
 }
+// the shirt / film part of a saved look, with anything missing or odd replaced by the default
+function clean(p) {
+  p = p || {}; const num = (v, lo, hi, def) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def), g = p.garment || {}, b = p.base || {}, on = p.on === "shirt" || p.on === "dtf" ? p.on : "paper";
+  const garment = /^#[0-9a-f]{6}$/i.test(g.hex) ? { name: String(g.name || "Own colour").slice(0, 40), hex: g.hex } : GARMENTS[0];
+  return { on, garment, base: { density: num(b.density, 0, 150, 100), angle: num(b.angle, 0, 180, null) }, choke: num(p.choke, 0, 3, on === "dtf" ? 0.3 : 0.5), trap: num(p.trap, 0, 3, 0.3), knock: num(p.knock, 0, 100, 28) };
+}
 function run(src, job, progress) { return job.on === "dtf" ? runDtf(src, job, progress) : runShirt(src, job, progress); }
 
 function notes(o) {
@@ -296,7 +302,7 @@ function notes(o) {
     if (dot) L.push("Mesh guide: about 4 to 5 times the LPI, so " + Math.round(J.lpi * 4) + "-" + Math.round(J.lpi * 5) + " threads per inch.");
   }
   if (o.warnings.length) { L.push("", "Checks:"); o.warnings.forEach((w) => L.push("  ! " + w)); }
-  L.push("", "Ink and shirt colours are approximate screen colours. Test on a real shirt first.");
+  L.push("", "Ink and shirt colours are approximate screen colours. Not yet tested on real film or fabric: print a test piece first.");
   return L.join("\n") + "\n";
 }
-module.exports = { GARMENTS, SETS, BASE, BASE_ANGLE, separate, run, check, notes, proof, ptToPx, _internal: { distance, choke, trap, target } };
+module.exports = { GARMENTS, SETS, BASE, BASE_ANGLE, separate, run, clean, check, notes, proof, ptToPx, _internal: { distance, choke, trap, target } };

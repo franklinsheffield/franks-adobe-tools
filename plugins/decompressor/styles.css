@@ -3,4 +3,5 @@
 .stops .row { margin-bottom: 4px; }
 .lbl3 { font-size: 11px; opacity: 0.75; margin: 6px 0 2px; }
 /* Plugin neon (neon green): title text and every glow use this colour. */
-:root { --glow: #39ff14; --glowbg: #082b04; }
+:root { --glow: #39ff14; --glowbg: #082b04; --glow2: #ff3131;
+  --lead-line: rgba(57, 255, 20, 0.55); --lead-haze: rgba(57, 255, 20, 0.22); --second-line: rgba(255, 49, 49, 0.5); --second-haze: rgba(255, 49, 49, 0.16); }

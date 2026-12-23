@@ -35,7 +35,7 @@ let built = false, saveT = null, lib = null;
 let lookBase = clone(state);
 const KEYS_IDLE = QW.keysIdle("the batch after the current job");
 
-const ui = createUI({ getState: () => state, onChange: () => touch(), pickColor: (hex) => PS.pickColor(hex), brand: "console", glow: "#fe5e4f", storeKey: BRAND.LEGACY,
+const ui = createUI({ getState: () => state, onChange: () => touch(), pickColor: (hex) => PS.pickColor(hex), brand: "console", arcade: true, glass: "BM-07", glow: "#fe5e4f", storeKey: BRAND.LEGACY,
   getDefault: (path) => getPath(lookBase, path), onSelect: (i) => { if (refs.keys) refs.keys.textContent = i ? QW.keysFor(i) : KEYS_IDLE; } });
 const { el, card, row, segGroup, selectRow, checkRow, sliderRow, textRow, showIf, refreshAll, bind, hexField } = ui;
 
@@ -248,8 +248,8 @@ const ORDER = [{ v: "mockup", l: "Mockup name" }, { v: "artwork", l: "Artwork na
 function build(root) {
   ui.clear(root);
   const lay = splitLayout(root, el);
-  root.classList.add("brand-console");
-  refs.led = ui.brand.header({ title: TITLE, code: "BM-07" });
+  root.classList.add("brand-console", "arcade", "glass");
+  refs.led = ui.brand.header({ title: TITLE, code: "BM-07" }); refs.led.node.classList.add("slim");
   lay.pinned.appendChild(refs.led.node);
   refs.brew = el("button", { class: "apply", text: "Run Batch" });
   refs.brew.addEventListener("click", () => brew(false));
@@ -287,7 +287,7 @@ function build(root) {
   const numbered = checkRow("Numbered slots (artwork_1, artwork_2 take name_1, name_2)", "so.numbered");
   s.appendChild(card("Smart Objects", [
     textRow("Layer name", "so.name", "artwork"),
-    row("Match", segGroup("so.rule", [{ v: "exact", l: "Exact" }, { v: "starts", l: "Starts with" }, { v: "contains", l: "Contains" }])),
+    row("Match", segGroup("so.rule", [{ v: "exact", l: "Exact" }, { v: "starts", l: "Starts", t: "The layer name starts with this text" }, { v: "contains", l: "Contains" }])),
     row("Replace", segGroup("so.all", [{ v: true, l: "All matching" }, { v: false, l: "First only" }])),
     numbered
   ], { hint: "Copies of one Smart Object update together. Linked-file Smart Objects are left alone." }));

@@ -31,7 +31,7 @@ const BASE = process.argv[2] || "http://localhost:8787", SHOTS = process.argv[3]
     const ex = await p.evaluate(() => ({ on: document.body.classList.contains("ps-explore"), tabs: getComputedStyle(document.getElementById("ps-tabs")).display, h: document.getElementById("vpwrap").clientHeight }));
     assert.ok(ex.on && ex.tabs === "none" && ex.h > vh0, "Explore hides the panels and the view grows (" + vh0 + " -> " + ex.h + ")"); await shot(p, "explore-phone");
     const c0 = await p.evaluate(() => Object.assign({}, window.__wb.st.scene.cam)), fwd = await p.locator('.ps-xpad [data-k="w"]').boundingBox();
-    await p.mouse.move(fwd.x + 20, fwd.y + 20); await p.mouse.down(); await p.waitForTimeout(600); await p.mouse.up();
+    await p.mouse.move(fwd.x + 20, fwd.y + 20); await p.mouse.down(); await p.waitForFunction((q) => { const c = window.__wb.st.scene.cam; return Math.hypot(c.tx - q.tx, c.tz - q.tz) > 0.2; }, c0, { timeout: 10000 }).catch(() => {}); await p.mouse.up();
     const c1 = await p.evaluate(() => Object.assign({}, window.__wb.st.scene.cam)); assert.ok(Math.hypot(c1.tx - c0.tx, c1.tz - c0.tz) > 0.2, "holding Forward flies forward " + JSON.stringify([c0, c1]));
     await p.tap(".ps-xkind"); await p.waitForTimeout(200);
     const wk = await p.evaluate(() => { const c = window.__wb.st.scene.cam, r = Math.PI / 180; return { dist: c.dist, eyeY: c.ty + Math.sin(c.pitch * r) * c.dist }; });
@@ -49,7 +49,7 @@ const BASE = process.argv[2] || "http://localhost:8787", SHOTS = process.argv[3]
     await D.p.evaluate(() => document.querySelector(".ps-tip .ghost").click());
     await D.p.waitForFunction(() => !window.__psSeer || window.__psSeer.bubble.hidden, null, { timeout: 12000 }).catch(() => {}); // let Flint finish his hello (swiftshader frames slow while he talks)
     await D.p.click(".ps-mode"); const k0 = await D.p.evaluate(() => Object.assign({}, window.__wb.st.scene.cam));
-    await D.p.keyboard.down("w"); await D.p.waitForTimeout(500); await D.p.keyboard.up("w");
+    await D.p.keyboard.down("w"); await D.p.waitForFunction((q) => { const c = window.__wb.st.scene.cam; return Math.hypot(c.tx - q.tx, c.tz - q.tz) > 0.2; }, k0, { timeout: 10000 }).catch(() => {}); await D.p.keyboard.up("w");
     const k1 = await D.p.evaluate(() => Object.assign({}, window.__wb.st.scene.cam)); assert.ok(Math.hypot(k1.tx - k0.tx, k1.tz - k0.tz) > 0.2, "W flies forward");
     assert.strictEqual(await D.p.evaluate(() => window.__wb.st.view.gizmo), "move", "W does not switch the gizmo in Explore"); await shot(D.p, "explore-desktop");
     await D.c.close();

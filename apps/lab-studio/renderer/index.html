@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <title>Lab Studio</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="skin/core.css">
+<script src="skin/core-data.js"></script>
+<script src="skin/core.js"></script>
+<script>LabCore.start({ code: "LS-11", icons: {"openBtn": "open", "exportBtn": "send", "layersBtn": "layers", "addStep": "plus", "dupStep": "browse", "resetBtn": "refresh", "compareBtn": "compare", "addInk": "plus", "removeInk": "minus", "pxOpenModel": "build", "pxOpenClip": "open", "pxReset": "refresh", "pxCompare": "compare", "pxLoadPal": "open", "pxSavePal": "send", "proofStart": "record", "proofFinish": "apply", "proofContinue": "play", "proofDiscard": "trash", "proofAiSave": "save", "playBtn": "play", "batchBtn": "folder", "watchBtn": "eye"} });</script>
 <script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }</script>
 </head>
 <body>
@@ -24,8 +28,16 @@
 
 <main class="main">
   <aside class="side" id="side">
+    <!-- Undo / Redo and My looks (src/state/state-ui.js fills this in) -->
+    <div id="shared"></div>
+
     <!-- Effects mode -->
     <section id="effectsPanel">
+      <div class="card">
+        <h2>Effect stack <span id="stackCount"></span></h2>
+        <div id="stack"></div>
+        <div class="row"><button id="addStep" title="Add another effect that works on this result">Add effect</button><button id="dupStep" title="Copy the selected effect">Duplicate</button></div>
+      </div>
       <div class="card">
         <h2>Tool</h2>
         <div class="tools" id="tools"></div>
@@ -33,10 +45,17 @@
       <div class="card">
         <h2>Look</h2>
         <select id="look"></select>
-        <label class="field">Mix <input type="range" id="mix" min="0" max="100" value="100"><output id="mixOut">100</output></label>
+        <label class="field"><span>Blend</span><select id="blend" title="How this effect mixes with the picture under it, like a layer's blend mode"></select></label>
+        <div id="mixRow"></div>
         <div class="row"><button id="resetBtn">Reset look</button><button id="compareBtn" title="Hold to see the original">Hold: original</button></div>
       </div>
+      <div id="varyCard"></div>
       <div id="settings"></div>
+      <div id="maskCard"></div>
+      <div id="tone-pre"></div>
+      <div id="tone-post"></div>
+      <div id="motionCard"></div>
+      <div id="exportCard"></div>
     </section>
 
     <!-- Print mode -->
@@ -58,14 +77,12 @@
       <div class="card" id="garmentCard" hidden>
         <h2>Shirt colour</h2>
         <div class="field"><select id="garment"></select><input type="color" id="garmentHex" title="Match your own shirt colour"></div>
-        <label class="field" title="Artwork this close to the shirt colour, on the dark side, is left as bare shirt"><span>Knock out</span><input type="range" id="knock" min="0" max="100"><output id="knockOut"></output></label>
+        <div id="knockDial"></div>
+        <p class="hint-line untested">New: not yet tested on real film or fabric. Print a test piece first.</p>
       </div>
       <div class="card" id="baseCard" hidden>
         <h2>White underbase</h2>
-        <label class="field shirt-only" title="How much white goes under the inks (0 = no white plate)"><span>Strength (%)</span><input type="range" id="baseDensity" min="0" max="150"><output id="baseDensityOut"></output></label>
-        <label class="field shirt-only" title="Screen angle of the white plate"><span>Angle (°)</span><input type="number" id="baseAngle" min="0" max="180"></label>
-        <label class="field" title="Pulls the white in from the edge so it does not peek out. Plain white areas keep their shape."><span>Choke (pt)</span><input type="range" id="choke" min="0" max="3" step="0.1"><output id="chokeOut"></output></label>
-        <label class="field shirt-only" title="Spreads the lighter ink under a darker neighbour so no white gap shows"><span>Trap (pt)</span><input type="range" id="trap" min="0" max="3" step="0.1"><output id="trapOut"></output></label>
+        <div id="baseDials"></div>
       </div>
       <div class="card">
         <h2>Screen</h2>
@@ -138,6 +155,16 @@
         <div class="row"><button id="proofContinue">Continue</button><button id="proofDiscard">Discard</button></div>
       </div>
       <div class="card">
+        <h2>AI use</h2>
+        <label class="field"><span>AI in this piece</span><select id="proofAiMode"><option value="unset">Not stated</option><option value="none">No AI used</option><option value="some">Some AI used</option></select></label>
+        <div id="proofAiSome" hidden></div>
+        <label class="field" id="proofAiNoteRow" hidden><span>Note</span><input type="text" id="proofAiNote" maxlength="200" placeholder="Tools used, or anything to add"></label>
+        <div class="proof-info" id="proofAiText"></div>
+        <div class="proof-info proof-ai" id="proofAiList"></div>
+        <div class="row"><button id="proofAiSave">Save AI-use sheet</button></div>
+        <div class="proof-info" id="proofAiFine"></div>
+      </div>
+      <div class="card">
         <h2>Share</h2>
         <div class="row"><button id="proofCard">Save process card</button><button id="proofReplay">Save replay video</button><button id="proofVerify">Verify a .proof</button></div>
       </div>
@@ -150,11 +177,16 @@
     </section>
   </aside>
 
+  <div class="stagebox">
+  <div class="viewbar" id="viewbar"></div>
   <section class="stage" id="stage">
     <canvas id="view"></canvas>
-    <div class="drop" id="drop"><div>Drop an image here<br><span>PNG, JPEG or WebP</span></div></div>
+    <div class="drop" id="drop"><div>Drop an image here<br><span>PNG, JPEG, WebP, GIF or video</span></div></div>
     <div class="plates" id="plates" hidden></div>
+    <div class="plates grid9" id="grid" hidden></div>
   </section>
+  <div class="timebar" id="timebar" hidden><button id="playBtn" title="Plays a small preview of the clip or the moving dials.">Play</button><input type="range" id="pos" min="0" max="0" value="0" title="The moment shown in the picture." aria-label="Position"><output id="posOut">1 / 1</output></div>
+  </div>
 </main>
 
 <footer class="bottom">
