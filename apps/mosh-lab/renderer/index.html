@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <title>Mosh Lab</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="skin/core.css">
+<script src="skin/core-data.js"></script>
+<script src="skin/core.js"></script>
+<script>LabCore.start({ code: "MO-15", deck: true, icons: {"openBtn": "open", "swapBtn": "flip", "saveBtn": "save", "exportBtn": "send", "reseedBtn": "refresh", "addLayerBtn": "plus", "frameBtn": "save", "playBtn": "play", "startBtn": "start", "prevBtn": "prev", "nextBtn": "next", "origBtn": "compare"} });</script>
 </head>
 <body>
 <header class="top">
@@ -65,6 +69,7 @@
       <button id="nextBtn" data-help="One frame forward (right arrow).">Frame +</button>
       <button id="origBtn" data-help="Hold to see the original frame.">Hold: original</button>
     </div>
+    <div id="jogBox" data-help="Jog dial: drag round to move frame by frame, one turn is 60 frames. Up and down arrows move 1 frame, Page Up and Page Down 10."></div>
     <div class="tlbox"><canvas id="timeline" data-help="Timeline: click to move the playhead. Drag a layer bar to move it, drag its ends to trim it. Red ticks are detected cuts. White diamonds are dial keyframes."></canvas></div>
     <div class="meter"><div id="meterFill"></div></div>
   </section>
