@@ -32,7 +32,7 @@ const panel = createToolPanel({
   presetFile: "presets.json", exportName: "paint-looks.json",
   Engine, DEFAULTS, PRESETS, merge, clone,
   cancellable: true,
-  code: "PB-09", glow: "#6c96ff", ui3: true, help: HELP, version: "3.0",
+  code: "PB-09", glow: "#6c96ff", ui3: true, glass: true, help: HELP, version: "3.0",
   autoTone: { on: true },
   // the group says which style was painted, even after the style was changed by hand
   groupLabel: (s, name) => {

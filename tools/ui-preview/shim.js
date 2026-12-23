@@ -6,6 +6,8 @@
     photoshop: { app: { activeDocument: null, documents: [] }, action: { batchPlay: async () => [] }, core: { executeAsModal: async (f) => f({}) }, imaging: {} },
     uxp: { entrypoints: { setup() {} }, storage: { localFileSystem: { getDataFolder: async () => ({ getEntry: async () => { throw new Error("none"); }, createFile: async () => ({ write: async () => {} }) }) }, formats: { utf8: "utf8" } } }
   };
+  stubs.fs = { readFile: async () => { throw new Error("no files in the preview"); }, writeFile: async () => {}, readdir: async () => [], mkdir: async () => {} };
+  stubs.os = { homedir: () => "/", platform: () => "browser" };
   function resolve(base, p) {
     const parts = (base + "/" + p).split("/"), out = [];
     parts.forEach((s) => { if (s === "..") out.pop(); else if (s && s !== ".") out.push(s); });

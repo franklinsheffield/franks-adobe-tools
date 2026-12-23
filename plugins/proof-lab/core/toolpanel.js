@@ -18,7 +18,7 @@
 //                                   saved; a Re-edit button loads them back from the selected group, and the
 //                                   next Apply hides that old group (non-destructive re-runs)
 //     code, glow                    the tool's rack code ("PB-09") and neon hex for the knobs
-//     glass                         { second, pattern, icon }: the curved Glass Rack skin (shared/glass.js), with ui3
+//     glass                         true: the curved Glass Rack skin (shared/glass.js), with ui3; colours by code from glass-apps.js
 //     brand                         "console" (default, the suite look since 2026-11-22) or "none"
 //     colour                        false = no Colour Deck card (export-mode tools never get one)
 //     colourBase                    background the Colour Deck reads tones from: "black" (default) or "white"
@@ -98,7 +98,7 @@ function createToolPanel(cfg) {
   if (cfg.ui3) cfg.brand = "console";
   const ui = createUI({ getState: () => state, onChange: () => touch(), pickColor: (hex) => PS.pickColor(hex), brand: cfg.brand, glow: cfg.glow, storeKey: cfg.storeKey || cfg.appName || cfg.title,
     getDefault: (path) => getPath(lookBase, path), onSelect: (i) => showKeys(i),
-    arcade: !!cfg.ui3, helpText: cfg.ui3 ? (cfg.help || {}) : null, glass: cfg.ui3 ? cfg.glass : null });
+    arcade: !!cfg.ui3, helpText: cfg.ui3 ? (cfg.help || {}) : null, glass: cfg.ui3 && cfg.glass ? cfg.code : null });
   // live key hints for the selected knob (Blender-style status line, research quick win ID-13)
   const KEYS_IDLE = QW.keysIdle(cfg.cancellable ? "a running Apply" : "");
   function showKeys(i) {

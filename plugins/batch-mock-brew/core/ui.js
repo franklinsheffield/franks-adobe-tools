@@ -89,8 +89,9 @@ function createUI(opts) {
 
   const S = () => getState();
   ARCADE_SPRITES = opts.arcade ? { glow: opts.glow || "#5cf2ff" } : null;
-  // Glass Rack skin (shared/glass.js): opts.glass = { second, pattern, icon }
-  const glass = opts.glass ? require("./glass.js").createGlass({ lead: opts.glow, second: opts.glass.second, pattern: opts.glass.pattern }) : null;
+  // Glass Rack skin (shared/glass.js): opts.glass = the app's rack code, a key of shared/glass-apps.js
+  const app = opts.glass ? require("./glass-apps.js").APPS[opts.glass] : null;
+  const glass = app ? require("./glass.js").createGlass({ lead: opts.glow, second: app.second, pattern: app.pattern }) : null;
   if (opts.arcade) require("./pixfont.js").setSkin(glass);
   // Brew 3.0 hover help (shared/help.js): opts.helpText = { key: text } from the plugin,
   // merged over shared/help-text.js. Every control attaches itself; sweep() catches the rest.
@@ -113,7 +114,7 @@ function createUI(opts) {
   function refreshAll() { binders.forEach((f) => f()); rules.forEach((f) => f()); if (evenRoot) evenRows(evenRoot); }
   // Optional "Hardware Console" brand: dials and switches instead of sliders and checkboxes.
   const brand = opts.brand === "console"
-    ? require("./console.js").createConsoleKit({ el, bind, getState: S, getPath, setPath, onChange: () => onChange(), onLive: opts.onLive, glow: opts.glow, getDefault: opts.getDefault, onSelect: (i) => { if (opts.onSelect) opts.onSelect(i); }, help, lcd: !!opts.arcade, glass, glassIcon: opts.glass && opts.glass.icon })
+    ? require("./console.js").createConsoleKit({ el, bind, getState: S, getPath, setPath, onChange: () => onChange(), onLive: opts.onLive, glow: opts.glow, getDefault: opts.getDefault, onSelect: (i) => { if (opts.onSelect) opts.onSelect(i); }, help, lcd: !!opts.arcade, glass, glassIcon: app && app.icon })
     : null;
 
   // Put the suite's own icon on a button (glass panels only; others keep their text).
