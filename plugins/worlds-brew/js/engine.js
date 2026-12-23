@@ -4,7 +4,7 @@
 // plus a bounding-volume tree of triangles for imported models. Sun + sky light, soft shadows,
 // reflections, water ripples, aerial haze, height fog and procedural clouds.
 const { clamp, vnoise, fbm } = require("./noise.js");
-const { matOf, SKIES, heightmap, hmAt, camBasis, withDefaults } = require("./scene.js");
+const { matOf, skyOf, heightmap, hmAt, camBasis, withDefaults } = require("./scene.js");
 const { rotMat } = require("./motion.js");
 // an object's own directions <-> the world's (b = an entry of O below)
 const toW = (b, x, y, z) => { const R = b.R; return R ? [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z] : [b.c * x + b.sn * z, y, -b.sn * x + b.c * z]; };
@@ -16,9 +16,10 @@ const LENS = require("./lens.js");
 // "#RRGGBB" -> linear-ish 0..1 floats
 function hexRGB(h, fb) { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || "")); if (!m) return fb; const n = parseInt(m[1], 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255].map((v) => Math.pow(v, 2.2)); }
 
-function compile(scene) {
+function compile(scene, T) {
+  const LOOP = scene.motion && scene.motion.loop !== false ? scene.motion.dur : 0;   // moving surfaces make whole rounds in a looping film
   scene = withDefaults(Object.assign({}, scene));
-  const sk = SKIES[scene.sky] || SKIES.Noon, sunK = scene.sunPow / 100, ambK = scene.ambPow / 100;
+  const sk = skyOf(scene), sunK = scene.sunPow / 100, ambK = scene.ambPow / 100;
   // sun colour: the sky's own unless the user picked one (kept at the sky's brightness)
   let sunC = sk.sun;
   if (scene.sunCol) { const c = hexRGB(scene.sunCol, null); if (c) { const m = Math.max(c[0], c[1], c[2]) || 1, lv = Math.max(sk.sun[0], sk.sun[1], sk.sun[2]); sunC = [c[0] / m * lv, c[1] / m * lv, c[2] / m * lv]; } }
@@ -64,12 +65,12 @@ function compile(scene) {
     const lp = toL(b, wx, wy, wz), ln = toL(b, nx, ny, nz);
     let uv = null; if (tri >= 0 && UVA[tri * 6] > -1e8) { const w = 1 - mu - mv, p = tri * 6; uv = [UVA[p] * w + UVA[p + 2] * mu + UVA[p + 4] * mv, UVA[p + 1] * w + UVA[p + 3] * mu + UVA[p + 5] * mv]; }
     const base = { r: cr, g: cg, b: cb, rough: 1 - Math.min(1, spec), metal: refl }, r0 = base.rough, m0 = base.metal;
-    const res = SF.shade(b.o, F, lp, ln, ny, uv, base);
+    const res = SF.shade(b.o, F, lp, ln, ny, uv, base, T, LOOP);
     const out = { r: base.r, g: base.g, b: base.b, spec: base.rough !== r0 ? 1 - base.rough : spec, refl: base.metal !== m0 ? base.metal : refl, nx, ny, nz, glow: res.glow[0] + res.glow[1] + res.glow[2] > 0 ? res.glow : null };
     if (b.bumpy) {   // relief: how fast the layers' height changes along two directions on the surface
       const e = b.reliefE, A = b.reliefA, t1 = cross(ln, Math.abs(ln[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]), l1 = Math.hypot(t1[0], t1[1], t1[2]) || 1; t1[0] /= l1; t1[1] /= l1; t1[2] /= l1;
       const t2 = cross(ln, t1), junk = { r: 0, g: 0, b: 0, rough: 0, metal: 0 };
-      const hAt = (d) => SF.shade(b.o, F, [lp[0] + d[0] * e, lp[1] + d[1] * e, lp[2] + d[2] * e], ln, ny, uv, junk).h;
+      const hAt = (d) => SF.shade(b.o, F, [lp[0] + d[0] * e, lp[1] + d[1] * e, lp[2] + d[2] * e], ln, ny, uv, junk, T, LOOP).h;
       const g1 = (hAt(t1) - res.h) * A / e, g2 = (hAt(t2) - res.h) * A / e;
       let qx = ln[0] - g1 * t1[0] - g2 * t2[0], qy = ln[1] - g1 * t1[1] - g2 * t2[1], qz = ln[2] - g1 * t1[2] - g2 * t2[2]; const l = Math.hypot(qx, qy, qz) || 1; qx /= l; qy /= l; qz /= l;
       [out.nx, out.ny, out.nz] = toW(b, qx, qy, qz);
@@ -299,11 +300,11 @@ function compile(scene) {
 function tone(v) { v = v / (1 + v * 0.12) * 1.06; return clamp(Math.round(Math.pow(clamp(v, 0, 1), 0.95) * 255), 0, 255); }
 
 /* Render a scene to RGBA (+ optional depth / object-id buffers for the extra layers).
-   opt: { step (1 = every pixel, 3 = draft blocks), aa (1 or 2 = 2x2 samples), passes, slice (ms of work between yields, default 16) }
+   opt: { step (1 = every pixel, 3 = draft blocks), aa (1 or 2 = 2x2 samples), passes, t (the moment, in seconds, for moving surfaces), slice (ms of work between yields, default 16) }
    hooks: { yield(progress) -> Promise (called about every 16 ms), cancelled() -> bool } */
 async function render(scene, cam, W, H, opt, hooks) {
   opt = opt || {}; hooks = hooks || {};
-  const step = opt.step || 1, aa = opt.aa || 1, R = compile(scene), B = camBasis(cam, W / H), n = aa * aa;
+  const step = opt.step || 1, aa = opt.aa || 1, R = compile(scene, opt.t), B = camBasis(cam, W / H), n = aa * aa;
   const rgba = new Uint8Array(W * H * 4), depth = opt.passes ? new Float32Array(W * H) : null, ids = opt.passes ? new Int16Array(W * H) : null;
   const col = [0, 0, 0], info = { t: 0, id: 0 }, now = () => (typeof performance !== "undefined" ? performance.now() : Date.now()), t0 = now();
   const slice = opt.slice || 16; let tick = t0 + slice;

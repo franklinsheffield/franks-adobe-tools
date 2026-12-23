@@ -22,7 +22,7 @@ const OK_LICENCE = /^(CC0|CC[- ]BY(?![- ]?(NC|ND|SA))|Public domain|Three D Scan
       m.tris || 0, m.bytes || 0, m.thumb || "", (m.vibes || []).join(" "), (m.tags || []).join(" "), m.pointCloud ? 1 : 0]);
   }
   const out = { v: 1, built: new Date().toISOString().slice(0, 10), source: /^https?:/.test(SRC) ? SRC : "local file", count: rows.length,
-    files: "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main/models/", site: "https://web-pipeline-kit.vercel.app", fields: FIELDS, rows };
+    files: "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main/models/", site: "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main", fields: FIELDS, rows };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out));
   console.log(`models index: ${rows.length} models (${skipped.length} skipped), ${(fs.statSync(OUT).size / 1e6).toFixed(2)} MB -> ${path.relative(process.cwd(), OUT)}`);

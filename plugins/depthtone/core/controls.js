@@ -109,12 +109,12 @@ function createControls(env, selection) {
     const { path, min, max, step } = o;
     const u = String(o.unit || "").trim();
     const fmt = fmtFor(step), snap = snapFor(min, max, step);
-    const get = () => { const v = env.getPath(S(), path); return typeof v === "number" && isFinite(v) ? v : min; };   // missing array slot reads as min
+    const get = () => { const v = env.getPath(S(), path); return typeof v === "number" && isFinite(v) ? v : Math.max(min, Math.min(max, 0)); };   // a setting that is not there yet reads as 0, or the nearest number the dial can show
     const startV = get();
     const baseline = () => { let v; try { v = env.getDefault ? env.getDefault(path) : undefined; } catch (e) { v = undefined; } return typeof v === "number" && isFinite(v) ? v : startV; };
     const box = valueBox({ cls: o.boxCls });
     const lab = paintLabel(el("div", { class: "dlabel scrub" }), o.label);
-    const me = { path, label: o.label };
+    const me = { path, label: o.label, baseline };
     const vis = o.visual(me);
     const isSel = () => selection.get() === me;
     const draw = (v) => { vis.draw(v, isSel()); box.draw(fmt(v), isSel()); };
@@ -235,6 +235,7 @@ function createControls(env, selection) {
   function stepper(label, path, min, max, step, unit) {
     let me = null;
     const minus = el("button", { class: "stepb", text: "-" }), plus = el("button", { class: "stepb", text: "+" });
+    if (env.glass) { env.glass.face(minus, "minus"); env.glass.face(plus, "plus"); }
     const vis = el("span", { class: "stepvis" });
     me = numeric({ label, path, min, max, step, unit, kind: "stepper", cls: "stepper",
       layout: (v, box, lab, kids) => [el("div", { class: "srow" }, [lab, minus, box, plus, kids[2]])],
@@ -262,7 +263,8 @@ function createControls(env, selection) {
     const img = el("img", { class: "adial" });
     min = min == null ? 0 : min; max = max == null ? 360 : max; step = step || 1;
     me = numeric({ label, path, min, max, step, unit: "°", kind: "angle", cls: "angle dial",
-      visual: () => ({ node: img, draw: (v, sel) => { const u = angleImage(v, glow(), sel); if (img.__u !== u) { img.__u = u; img.src = u; } } }) });
+      layout: env.glass ? (vis, box, lab, kids) => [vis, lab, el("div", { class: "dialrow" }, [box, kids[2]])] : null,
+      visual: () => ({ node: img, draw: (v, sel) => { const u = env.glass ? env.glass.compass(v, sel) : angleImage(v, glow(), sel); if (img.__u !== u) { img.__u = u; img.src = u; } } }) });
     dragOn(img, me, (e, d) => {
       let r = null; try { r = img.getBoundingClientRect(); } catch (err) { r = null; }
       if (!r || !r.width) return d.v + (d.y - e.clientY);

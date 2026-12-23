@@ -1,4 +1,4 @@
-# Proof Lab 2.0 (PF-13)
+# Proof Lab 2.1 (PF-13)
 
 A **process record** of how a piece was made, for artists who get asked "was this AI?". Spec (gate 1, approved
 2026-12-16): https://claude.ai/artifact/MVkrSk5VaCrMCs6kR4kxKs
@@ -33,6 +33,19 @@ cd apps/lab-studio && npm run sync && npm test
 ```
 
 Lab Studio headless check of Proof mode: `LS_SELFTEST=out.png LS_MODE=proof LS_IMAGE=<png> LS_WATCH=<empty dir> xvfb-run -a npx electron . --no-sandbox`.
+
+## New in 2.1: the AI-use sheet
+
+- **AI use** card (panel and Lab Studio): the artist picks Not stated, No AI used or Some AI used, ticks what AI did, and
+  gets wording to post plus what YouTube, TikTok, Instagram/Facebook and Etsy ask for. "Save AI-use sheet" writes a text file.
+- On Finish the answer goes into the record as `aiUse` and is signed with it (`signedText` in `js/record.js`), so adding,
+  changing or removing it breaks the signature. It is the artist's own statement: nothing checks that it is true, and the
+  Verify page says so. It is cleared after each piece, never reused.
+- Records without a sheet are byte-for-byte what 2.0 made. Records **with** a sheet need a 2.1 Verify page: an older copy
+  reports the signature as not matching.
+- The rules live in `js/aiuse.js`, dated `RULES_READ`. They were read from the platforms' help pages (YouTube, TikTok, Meta,
+  Etsy House Rules and Etsy's 22 October 2026 seller update). Instagram's December 2026 rule for photos comes from press
+  reports that quote it (TechCrunch, PetaPixel), because Instagram's own post needs a login. Read the pages again before each release.
 
 ## New in 2.0
 

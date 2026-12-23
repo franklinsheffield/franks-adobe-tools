@@ -6,28 +6,30 @@
 // in the same form as the ray tracer, so engine.layers() turns either result into the same pictures.
 import * as THREE from "three";
 import { World, placeCamera, applyLook } from "./view3d.js";
+import { Finisher, active } from "./moodfx.js";
 
 const E = window.require("../engine/engine.js");
 const STUDIO = "./compositing.js";   // EXR extras, loaded only when asked for (opt.linear)
 let R = null, canvas = null;
 function renderer() {
-  if (R) return R;
+  if (R && !R.getContext().isContextLost()) return R;   // a card that gave up between two renders: start afresh
   canvas = document.createElement("canvas");
   R = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.0; R.outputColorSpace = THREE.SRGBColorSpace; R.setPixelRatio(1);
   return R;
 }
-const ID_VERT = `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const ID_FRAG = `uniform float id; varying vec3 vW; void main() { gl_FragColor = vec4(distance(vW, cameraPosition), id + 10.0, 0.0, 1.0); }`;
-const idMat = (id, side) => new THREE.ShaderMaterial({ vertexShader: ID_VERT, fragmentShader: ID_FRAG, uniforms: { id: { value: id } }, side: side || THREE.FrontSide, fog: false });
+const ID_VERT = `varying vec3 vW; varying vec2 vU; void main() { vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const ID_FRAG = `uniform float id; uniform float cut; uniform sampler2D map; varying vec3 vW; varying vec2 vU; void main() { if (cut > 0.0 && texture2D(map, vU).a < cut) discard; gl_FragColor = vec4(distance(vW, cameraPosition), id + 10.0, 0.0, 1.0); }`;
+const idMat = (id, side, like) => new THREE.ShaderMaterial({ vertexShader: ID_VERT, fragmentShader: ID_FRAG, uniforms: { id: { value: id }, cut: { value: like && like.map ? like.alphaTest : 0 }, map: { value: like && like.alphaTest > 0 ? like.map : null } }, side: side || THREE.FrontSide, fog: false });
 const wait = () => new Promise((r) => setTimeout(r, 0));
 
 // distance + object id per pixel. f = the raw picture (bottom row first): r = distance, g = id + 10 (0 = sky)
 export function passBuffers(r, world, data, camera, W, H) {
   const objs = data.objs.filter((o) => o.type !== "light"), swaps = [];
-  for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side); swaps.push([n, n.material]); n.material = m; }
-  const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false;
+  for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side, n.material);   // leaves are cut out by their picture
+    swaps.push([n, n.material]); n.material = m; const f = n.userData.fur; if (f) { swaps.push([f, f.material]); f.material = idMat(objs.indexOf(o), THREE.DoubleSide); } }
+  const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false; const drops = (world.weather || []).filter((m) => m.visible); drops.forEach((m) => { m.visible = false; });
   const fog = world.scene.fog; world.scene.fog = null;
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: true });
   r.setSize(W, H, false); r.setClearColor(0x000000, 0); r.setRenderTarget(rt); r.clear(); r.render(world.scene, camera); r.setRenderTarget(null);
@@ -35,7 +37,7 @@ export function passBuffers(r, world, data, camera, W, H) {
   const depth = new Float32Array(W * H), ids = new Int16Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = ((H - 1 - y) * W + x) * 4, p = y * W + x; if (f[s + 1] < 1) { depth[p] = -1; ids[p] = -1; } else { depth[p] = f[s]; ids[p] = Math.round(f[s + 1] - 10); } }
   for (const [n, m] of swaps) { if (m) { n.material.dispose(); n.material = m; } else n.visible = true; }
-  world.water.material.dispose(); world.ground.material.dispose(); world.water.material = keep[0]; world.ground.material = keep[1]; world.sky.visible = true; world.scene.fog = fog;
+  world.water.material.dispose(); world.ground.material.dispose(); world.water.material = keep[0]; world.ground.material = keep[1]; world.sky.visible = true; world.scene.fog = fog; drops.forEach((m) => { m.visible = true; });
   return { depth, ids, f };
 }
 
@@ -49,11 +51,12 @@ export function openGPU(W, H, opt) {
   const world = new World(final ? 1024 : 512), camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000), out = document.createElement("canvas"); out.width = W; out.height = H;
   const g = out.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
   if (final) world.sun.shadow.mapSize.set(4096, 4096);
-  let env = null, crt = null, cc = null, pm = null, mix = null;
+  let env = null, crt = null, cc = null, pm = null, mix = null, fx = null;
   // Final: metals and glossy surfaces reflect the scene itself (a cube map taken at the camera's aim point)
   const reflect = (data, cam) => {
-    const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) { metals.push(m); hide.push(rec.node); } }
+    const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) { metals.push(m); if (rec.node.visible) hide.push(rec.node); } }
     if (!metals.length) return;
+    for (const m of world.weather || []) if (m.visible) hide.push(m);   // rain and snow right beside this camera would cover its whole view
     if (!crt) { crt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }); cc = new THREE.CubeCamera(0.1, 1200, crt); pm = new THREE.PMREMGenerator(r); }
     cc.position.set(cam.tx, Math.max(cam.ty, (data.waterLvl || 0) + 0.3), cam.tz); hide.forEach((n) => { n.visible = false; });
     world.scene.add(cc); cc.update(r, world.scene); world.scene.remove(cc); hide.forEach((n) => { n.visible = true; });
@@ -67,18 +70,19 @@ export function openGPU(W, H, opt) {
   // a graphics card that gives up draws plain white from then on: stop with a message, and start afresh next time
   const alive = () => { if (!gl.isContextLost()) return; if (R === r) { R = null; canvas = null; } throw new Error("The graphics card stopped during this render. Try again with a smaller size or the Draft quality."); };
   const paper = canvas, draw = () => { r.setSize(W * ss, H * ss, false); r.setRenderTarget(null); r.render(world.scene, camera); };
+  const mood = (data, t) => { if (!active(data)) return; if (!fx) fx = new Finisher(r); fx.draw(world, data, camera, t); };   // moods and effects, over the finished picture
   return {
     ss, world, camera, canvas: out,
-    frame(data, cam, t) { set(data, cam, t); draw(); alive(); g.drawImage(paper, 0, 0, W, H); return out; },   // down to the output size (2x2 box average when supersampled)
+    frame(data, cam, t) { set(data, cam, t); draw(); mood(data, t); alive(); g.drawImage(paper, 0, 0, W, H); return out; },   // down to the output size (2x2 box average when supersampled)
     // motion blur: n moments while the shutter is open, averaged as light. moment(i) -> { data, cam, t }
     blurred(n, moment) {
-      if (!mix) mix = shutter(W * ss, H * ss); mix.start(r);
-      for (let i = 0; i < n; i++) { const q = moment(i); set(q.data, q.cam, q.t); draw(); mix.add(r, n); }
-      mix.show(r); alive(); g.drawImage(paper, 0, 0, W, H); return out;
+      if (!mix) mix = shutter(W * ss, H * ss); mix.start(r); let q = null;
+      for (let i = 0; i < n; i++) { q = moment(i); set(q.data, q.cam, q.t); draw(); mix.add(r, n); }
+      mix.show(r); mood(q.data, q.t); alive(); g.drawImage(paper, 0, 0, W, H); return out;
     },
     pixels: () => new Uint8Array(g.getImageData(0, 0, W, H).data.buffer),
     passes: (data) => passBuffers(r, world, data, camera, W, H),
-    close() { world.dispose(); [env, crt, pm, mix].forEach((e) => e && e.dispose()); r.setSize(1, 1, false); }
+    close() { world.dispose(); [env, crt, pm, mix, fx].forEach((e) => e && e.dispose()); r.setSize(1, 1, false); }
   };
 }
 // adds finished pictures together in linear light (a bright spot then leaves a bright streak, as on film)

@@ -67,4 +67,32 @@ module.exports = async function (t) {
     const pawn = (e) => S.obj("mesh", 0, 0, 0, 1.6, "Matte", Object.assign({ mesh: M.SAMPLES.pawn }, e)), p = box(await mask(pawn({}))), q = box(await mask(pawn({ rz: 90 }))); assert.ok(p[1] > p[0] && q[0] > q[1], p + " / " + q);
     const sc = scene(), o = sc.objs[0]; o.rz = 45; ED.dropToGround(sc, o); close(o.y, Math.SQRT2, 1e-3); o.rz = 0; ED.dropToGround(sc, o); close(o.y, 1, 1e-3);
   });
+  await t("Motion: the sky follows the sun: high sun keeps every sky as it was, sunset reddens, night falls smoothly", () => {
+    const at = (sky, sunAlt) => S.skyAt({ sky, sunAlt }), lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    for (const n in S.SKIES) for (const a of [20, 35, 90]) assert.deepStrictEqual(at(n, a), S.SKIES[n], n);
+    for (const n of ["Dawn", "Dusk", "Alien"]) assert.deepStrictEqual(at(n, 5), S.SKIES[n], n + " keeps its own low sun");
+    assert.deepStrictEqual(at("Night", -30), S.SKIES.Night, "the moon stays");
+    assert.ok(at("Noon", 2).hor[0] / at("Noon", 2).hor[2] > 3 && at("Noon", 30).hor[0] < at("Noon", 30).hor[2], "blue by day, red at sunset");
+    for (const n of ["Noon", "Dawn", "Dusk", "Alien"]) {
+      assert.deepStrictEqual(at(n, -20).sun, [0, 0, 0]); assert.ok(lum(at(n, -20).zen) < 0.03, n + " is dark at night");
+      for (let a = 25; a > -16; a -= 0.25) { const p = at(n, a), q = at(n, a - 0.25); for (const k in p) p[k].forEach((v, i) => assert.ok(Math.abs(v - q[k][i]) < 0.06, `${n} ${k} jumps at ${a}`)); assert.ok(lum(q.sun) <= lum(p.sun) + 1e-9, n + " sun only dims"); }
+    }
+    const own = JSON.stringify(S.SKIES); at("Noon", 40).zen[0] = 9; assert.strictEqual(JSON.stringify(S.SKIES), own, "gives copies");
+  });
+  await t("Camera path: points go where they are put, keep their aim and full circles, and nothing else moves", () => {
+    const CP = require(J + "/campath.js"), at = (sc, q) => CP.posOf(CP.camAt(sc, q)), same = (a, b, e) => ["x", "y", "z"].forEach((k) => close(a[k], b[k], e || 1e-6, k));
+    const sc = scene(), cam0 = JSON.stringify(sc.cam); assert.deepStrictEqual([CP.samples(sc, 10), CP.points(sc)], [[], []]); assert.strictEqual(CP.append(sc, 2), 0); sc.cam.yaw = 100; assert.strictEqual(CP.append(sc, 2), 2); sc.cam.dist = 9; assert.strictEqual(CP.append(sc, 2), 4); sc.cam.yaw = 170; assert.strictEqual(CP.append(sc, 2), 6); assert.strictEqual(sc.motion.dur, 6, "the film grows");
+    const was = CP.points(sc), seen = JSON.stringify(sc.cam); assert.ok(CP.moveTo(sc, 2, { x: 5, y: 3, z: -4 })); same(at(sc, 2), { x: 5, y: 3, z: -4 }); const now = CP.points(sc); same(now[1].aim, was[1].aim); [0, 2, 3].forEach((i) => same(now[i].pos, was[i].pos)); assert.strictEqual(JSON.stringify(sc.cam), seen, "the view stays"); assert.notStrictEqual(seen, cam0);
+    CP.aimAt(sc, 4, { x: 1, y: 2, z: 3 }); const p = CP.points(sc)[2]; same(p.pos, was[2].pos); same(p.aim, { x: 1, y: 2, z: 3 }); assert.ok(!CP.moveTo(sc, 4, { x: 1, y: 2, z: 3 }), "not onto its own aim");
+    const n = CP.insert(sc, 3), before = CP.times(sc.motion); assert.strictEqual(n, 3); assert.strictEqual(CP.insert(sc, 3), null); assert.deepStrictEqual(before, [0, 2, 3, 4, 6]); CP.remove(sc, 3); assert.deepStrictEqual(CP.times(sc.motion), [0, 2, 4, 6]);
+    const end = CP.close(sc); assert.strictEqual(end, 8); same(at(sc, 8), at(sc, 0)); assert.strictEqual(CP.close(sc), null); [0, 2, 4, 6, 8].forEach((q) => CP.remove(sc, q)); assert.strictEqual(sc.motion.tracks.length, 0, "no empty tracks");
+    const o = scene(); MO.cameraMove(o, "Orbit"); const y = () => MO.track(o.motion, "cam", "yaw").k.map((k) => k.v); const e0 = at(o, 5); CP.moveTo(o, 5, { x: e0.x + 0.5, y: e0.y, z: e0.z }); assert.ok(y()[1] - y()[0] > 300, "still a full turn: " + y());
+    o.motion.look = o.objs[0].id; MO.setKey(o.motion, o.objs[0].id, "x", 0, 0); MO.setKey(o.motion, o.objs[0].id, "x", 5, 10); close(CP.camAt(o, 5).tx, 10); CP.moveTo(o, 5, { x: 12, y: 4, z: 6 }); same(at(o, 5), { x: 12, y: 4, z: 6 });
+  });
+  await t("Camera path: even speed shares time by distance and keeps every point", () => {
+    const CP = require(J + "/campath.js"), sc = scene(); Object.assign(sc.cam, { yaw: 0, pitch: 10, dist: 10 }); [[0, 0], [4, 10], [5, 90], [6, 180]].forEach(([q, yaw]) => { sc.cam.yaw = yaw; MO.keyCamera(sc, q); });
+    const pace = () => { const P = CP.samples(sc, 60).slice(6, -6), v = P.slice(1).map((p, i) => Math.hypot(p.x - P[i].x, p.y - P[i].y, p.z - P[i].z)); return Math.max(...v) / Math.max(1e-6, Math.min(...v)); }, a = pace(), P = CP.points(sc).map((p) => p.pos); assert.ok(CP.even(sc)); const b = pace(), T = CP.times(sc.motion);
+    assert.ok(b < 3 && b < a / 3, a + " -> " + b); assert.strictEqual(T.length, 4); assert.deepStrictEqual([T[0], T[3]], [0, 6]); T.forEach((q) => close(q * 30, Math.round(q * 30), 1e-6)); CP.points(sc).forEach((p, i) => ["x", "y", "z"].forEach((k) => close(p.pos[k], P[i][k])));
+    const still = scene(); [0, 1, 2].forEach((q) => MO.keyCamera(still, q)); assert.ok(!CP.even(still), "a camera that never travels has nothing to share");
+  });
 };

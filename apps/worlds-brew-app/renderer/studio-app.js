@@ -13,7 +13,7 @@ const extOf = (f) => String(f).split(".").pop().toLowerCase(), baseOf = (f) => S
 
 export async function exportScene(data, file, opt, hooks) {
   const ext = extOf(file), base = baseOf(file); if (!["usdz", "usda", "fbx"].includes(ext)) throw new Error("Pixel Scape saves scenes as .usdz, .usda or .fbx");
-  const sc = await (await import("./studioscene.js")).buildScene(data, data.cam, Object.assign({}, opt, ext === "fbx" ? { sky: false } : null), hooks); if (!sc) return null;
+  const sc = await (await import("./studioscene.js")).buildScene(data, data.cam, Object.assign({}, opt, ext === "fbx" ? { sky: false, repeat: false } : null), hooks); if (!sc) return null; if (hooks && hooks.scene) hooks.scene(sc);
   hooks && hooks.status && hooks.status("Writing ." + ext + "..."); await new Promise((r) => setTimeout(r, 0));
   if (ext === "fbx") return [{ name: base + ".fbx", bytes: req("../engine/fbx.js").fbx(sc) }];
   const U = req("../engine/usd.js"); if (ext === "usdz") return [{ name: base + ".usdz", bytes: U.usdz(sc) }];

@@ -5,12 +5,11 @@ import * as THREE from "three";
 import { World, placeCamera } from "./view3d.js";
 import { bake, bakeTerrain, plainPicture, pictureMesh, isTerrain, layersOf, skyEquirect } from "./cinema.js";
 
-const req = window.require, X = req("../engine/exchange.js"), LENS = req("../engine/lens.js"), EXR = req("../engine/exr.js");
-let MO = null; try { MO = req(MOTION); } catch (e) { /* no motion in this version: still scenes only */ }
+const load = window.require;   // desktop only: the web build bundles what "req" asks for
+const req = window.require, X = req("../engine/exchange.js"), LENS = req("../engine/lens.js"), EXR = req("../engine/exr.js"), MO = req("../engine/motion.js");
 const breathe = () => new Promise((res) => setTimeout(res, 0)), D2R = Math.PI / 180;
 const title = (o) => { const n = o.name || (o.type === "mesh" ? String((o.mesh && o.mesh.name) || "Model").replace(/\.(glb|gltf|obj|stl|fbx|usd[acz]?)$/i, "") : o.type === "light" ? (o.kind || "Bulb") + " light" : o.type === "terrain" ? "Mountain" : o.type); return n.charAt(0).toUpperCase() + n.slice(1); };
 // one unique name per object, the same in USD, FBX and the EXR masks
-const MOTION = "../engine/motion.js";   // arrives with 0.17. Kept out of the require() call so the web build does not insist on it before then
 export function objectNames(data) { const used = new Set(["Ground", "Water", "Sun", "Sky", "Camera"]); return new Map(data.objs.map((o) => [o, X.unique(title(o), used)])); }
 
 // ---- pictures: draw a texture into plain bytes (top row first), then PNG
@@ -31,6 +30,13 @@ const flatPic = ({ d }) => { for (let i = 4; i < d.length; i += 4) if (Math.abs(
 async function png(p) { const c = new OffscreenCanvas(p.w, p.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(p.d.buffer), p.w, p.h), 0, 0); return new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()); }
 const lin1 = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 
+// the colours of a model's triangles as a few shades: the widest group is split in two until there are enough. at = shade of each triangle
+function shades(C, want) {
+  const at = new Uint8Array(C.count / 3), v = (t, c) => Math.sqrt(C.array[t * 9 + c]), groups = [Uint32Array.from({ length: at.length }, (_, t) => t)], span = (G) => { let best = [0, -1]; for (let c = 0; c < 3; c++) { let a = 9, b = -9; for (const t of G) { const q = v(t, c); if (q < a) a = q; if (q > b) b = q; } if (b - a > best[1]) best = [c, b - a, (a + b) / 2]; } return best; };
+  const S = [span(groups[0])]; while (groups.length < want) { let k = 0; S.forEach((s, i) => { if (s[1] * Math.sqrt(groups[i].length) > S[k][1] * Math.sqrt(groups[k].length)) k = i; }); if (S[k][1] < 0.004) break; const [c, , mid] = S[k], G = groups[k], a = G.filter((t) => v(t, c) <= mid), b = G.filter((t) => v(t, c) > mid); if (!a.length || !b.length) { S[k][1] = 0; continue; } groups[k] = a; S[k] = span(a); groups.push(b); S.push(span(b)); }
+  return { at, list: groups.map((G, i) => { const m = [0, 0, 0]; for (const t of G) { at[t] = i; for (let c = 0; c < 3; c++) m[c] += C.array[t * 9 + c] / G.length; } return m; }) };
+}
+
 // ---- the sky as a round-the-world EXR, turned to the direction USD and OpenEXR expect
 function skyPicture(r, world, w) {
   const t = skyEquirect(r, world, w), h = w / 2, src = t.image.data, out = new Float32Array(w * h * 4);
@@ -40,14 +46,14 @@ function skyPicture(r, world, w) {
 }
 
 /* opt = { looks: true (bake paint and layers into pictures; false = plain materials, untouched triangles), mountains: 256 | 512 | 1024,
-           pictures: 2048 (longest side), ground: true, sky: true, lights: true, camera: true, motion: true, aspect: 16 / 9 }
+           pictures: 2048 (longest side), ground: true, sky: true, lights: true, camera: true, motion: true, repeat: true (false = no repeated pictures, for FBX), aspect: 16 / 9 }
    hooks = { status(text), stop() -> true to cancel }. Returns the exchange scene, or null when cancelled */
 export async function buildScene(data0, cam0, opt, hooks) {
-  opt = Object.assign({ looks: true, mountains: 512, pictures: 2048, ground: true, sky: true, lights: true, camera: true, motion: true, aspect: 16 / 9 }, opt); hooks = hooks || {};
-  const say = (t) => hooks.status && hooks.status(t), film = MO && opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, data = film ? MO.sceneAt(data0, 0) : data0, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
+  opt = Object.assign({ looks: true, mountains: 512, pictures: 2048, ground: true, sky: true, lights: true, camera: true, motion: true, repeat: true, aspect: 16 / 9 }, opt); hooks = hooks || {};
+  const say = (t) => hooks.status && hooks.status(t), film = opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, data = film ? MO.sceneAt(data0, 0) : data0, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
   const names = objectNames(data), canvas = document.createElement("canvas"), r = new THREE.WebGLRenderer({ canvas, antialias: false }), world = new World(opt.mountains), trash = [];
   r.setPixelRatio(1); r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
-  const sc = { name: data0.name || "Pixel Scape scene", app: "Pixel Scape", meshes: [], materials: [], pictures: [], lights: [], camera: null, sky: null }, picNames = new Set(), size = Math.min(opt.pictures, r.capabilities.maxTextureSize), seen = new Map();
+  const sc = { name: data0.name || "Pixel Scape scene", app: "Pixel Scape", meshes: [], materials: [], pictures: [], lights: [], camera: null, sky: null, ids: {} }, picNames = new Set(), size = Math.min(opt.pictures, r.capabilities.maxTextureSize), seen = new Map();
   const addPicture = async (name, p, srgb) => { sc.pictures.push({ name: X.unique(name, picNames, true) + ".png", bytes: await png(p), srgb: !!srgb }); return sc.pictures.length - 1; };
   // a Three.js material -> plain numbers and pictures. baked = its maps came from the baking
   const material = async (name, m, baked) => {
@@ -70,6 +76,18 @@ export async function buildScene(data0, cam0, opt, hooks) {
     for (let t = 0; t < n; t++) { const i = slot[Math.floor(t / 3)]; uv[t * 2] = ((i % G) + 0.5) / G; uv[t * 2 + 1] = 1 - (Math.floor(i / G) + 0.5) / G; }
     return { uv, pic: await addPicture(name + "_colours", { w, h: w, d }, true) };
   };
+  // a plant (0.21): its leaf and bark picture once for each of 16 shades of its colours, side by side in one picture that also cuts
+  // the leaves out. The relief is one picture, repeated under every shade
+  const GRID = 4, plant = async (name, o, m, g) => {
+    const SK = load("../engine/plantskin.js"), k = SK.skin(o.mesh.skin), C = g.getAttribute("color"), U = g.getAttribute("uv"), n = C.count, enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055), tints = shades(C, GRID * GRID), W = Math.min(size * 2, k.w * GRID, r.capabilities.maxTextureSize), step = Math.max(1, Math.round(k.w * GRID / W)), w = k.w / step, h = k.h / step, d = new Uint8Array(w * GRID * h * GRID * 4), uv = new Float32Array(n * 2), base = m.color.toArray();
+    const small = (src) => { if (step === 1) return src; const q = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) { let t = 0; for (let b = 0; b < step; b++) for (let a = 0; a < step; a++) t += src[((y * step + b) * k.w + x * step + a) * 4 + c]; q[(y * w + x) * 4 + c] = Math.round(t / step / step); } return q; }, pic = small(k.rgba), rel = small(k.normal);
+    tints.list.forEach((t, i) => { const T = [0, 1, 2].map((c) => Uint8Array.from({ length: 256 }, (_, v) => Math.round(255 * Math.min(1, enc(lin1(v / 255) * t[c] * base[c]))))), gx = i % GRID * w, gy = Math.floor(i / GRID) * h; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = (y * w + x) * 4, b = ((h * GRID - 1 - gy - y) * w * GRID + gx + x) * 4; d[b] = T[0][pic[a]]; d[b + 1] = T[1][pic[a + 1]]; d[b + 2] = T[2][pic[a + 2]]; d[b + 3] = pic[a + 3]; } });
+    for (let i = 0; i < n; i++) { const t = tints.at[Math.floor(i / 3)]; uv[i * 2] = (t % GRID + (U.getX(i) * (w - 2) + 1) / w) / GRID; uv[i * 2 + 1] = (Math.floor(t / GRID) + (U.getY(i) * (h - 2) + 1) / h) / GRID; }
+    const i = await material(name, new THREE.MeshStandardMaterial({ roughness: m.roughness, metalness: m.metalness })), out = sc.materials[i], key = o.mesh.skin + step; out.maps.base = await addPicture(name + "_leaves", { w: w * GRID, h: h * GRID, d }, true); out.cut = m.alphaTest; if (opt.repeat) out.reliefTile = GRID;
+    if (!seen.has(key)) {   // FBX programs disagree on what "repeated 4 times" means, so there the picture holds the copies itself, at half the detail
+      const c = opt.repeat ? 1 : GRID, z = opt.repeat ? 1 : 2, a = w / z, b = h / z, f = new Uint8Array(a * c * b * c * 4); for (let y = 0; y < b * c; y++) for (let x = 0; x < a * c; x++) { const s = ((b * c - 1 - y) % b * z * w + x % a * z) * 4, q = (y * a * c + x) * 4; f[q] = rel[s]; f[q + 1] = rel[s + 1]; f[q + 2] = rel[s + 2]; f[q + 3] = 255; }
+      seen.set(key, await addPicture(o.mesh.skin + "_relief", { w: a * c, h: b * c, d: f }, false)); } out.maps.normal = seen.get(key); return { i, uv };
+  };
   const T = new THREE.Vector3(), Q = new THREE.Quaternion(), Z = new THREE.Vector3(), V = new THREE.Vector3();
   // geometry in the node's own space -> size put into the points, place and turn kept apart (what studios call frozen scale)
   const mesh = (name, node, g, uvs, mat, inWorld) => {
@@ -90,14 +108,15 @@ export async function buildScene(data0, cam0, opt, hooks) {
         sc.lights.push(l); made.set(o.id, l); continue;
       }
       const m = n.material, g = n.geometry, L = plainPicture(n), colours = m.vertexColors && !!g.getAttribute("color"); let res;
-      if (isTerrain(n)) {
+      if (m.alphaTest > 0 && m.normalMap && o.mesh && o.mesh.skin && colours) { const p = await plant(name, o, m, g); res = mesh(name, n, g, p.uv, p.i); }
+      else if (isTerrain(n)) {
         if (opt.looks) { const b = bakeTerrain(r, n, data, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "terrain")); }
         else res = mesh(name, n, g, null, await material(name, new THREE.MeshStandardMaterial({ color: 0x8a8178, roughness: 0.95 })));
       } else if (L) { const q = pictureMesh(n, L); trash.push(q.geometry, q.material); res = mesh(name, n, q.geometry, uvOf(q.geometry), await material(name, q.material)); }
       else if (opt.looks && (layersOf(n).length || m.bumpMap || (m.map && colours))) { const b = bake(r, n, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.geometry, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "layers"), true); }
       else if (colours && !m.map) { const p = await palette(name, g), i = await material(name, m); sc.materials[i].maps.base = p.pic; res = mesh(name, n, g, p.uv, i); }
       else res = mesh(name, n, g, uvOf(g, m.map), await material(name, m));
-      if (res) made.set(o.id, res);
+      if (res) { made.set(o.id, res); sc.ids[res.name] = o.id; }
     }
     if (opt.ground && world.ground.visible) mesh("Ground", world.ground, world.ground.geometry, uvOf(world.ground.geometry, world.ground.material.map), await material("Ground", world.ground.material));
     if (opt.ground && world.water.visible) mesh("Water", world.water, world.waterGeo, null, await material("Water", world.waterMat));

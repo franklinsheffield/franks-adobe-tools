@@ -29,16 +29,18 @@ function lanky() {
   const mesh = inflateCharacter(parts), rig = buildRig(parts, mesh.frame, mesh.info); return { parts, mesh, rig, skin: skinWeights(mesh, rig) };
 }
 const P = pip(), L = lanky(), CAST = [["Pip", P], ["Lanky", L]].map(([name, f]) => ({ name, f, T: figureTarget(f.rig, f.mesh, f.skin) }));
+const glb = (f, opt = {}) => writeGLB(f.mesh, f.rig, f.skin, { name: "x", ...opt });
 const steps = (m, fps = 60) => Array.from({ length: Math.round(m.length * fps) }, (_, i) => i / fps);
 
 test("every move: known group and licence, finite, unit rotations, no sudden flips, loops close", () => {
-  assert.ok(allMoves().length >= 50);
+  assert.ok(allMoves().filter((m) => m.licence === "ours").length >= 50); assert.ok(allMoves().filter((m) => m.licence === "CC0 1.0").length >= 40, "the recorded clips are in the list");
   for (const m of allMoves()) {
     assert.ok(GROUPS.includes(m.group) && m.source && m.licence, m.id);
     let prev = null;
     for (const t of [...steps(m), m.loop ? 0 : m.length]) {
       const p = poseOf(m.id, t); for (const r of ROLES) assert.ok(Math.abs(Math.hypot(...p.q[r]) - 1) < 1e-6, m.id + " " + r); assert.ok([...p.hips, p.low].every(Number.isFinite));
-      if (prev) assert.ok(poseGap(prev, p) < 40, `${m.id} jumps ${poseGap(prev, p).toFixed(0)} degrees at ${t.toFixed(2)} s`);
+      if (prev) assert.ok(poseGap(prev, p) < (m.licence === "ours" ? 40 : 60), // a real sword arm is that fast
+         `${m.id} jumps ${poseGap(prev, p).toFixed(0)} degrees at ${t.toFixed(2)} s`);
       prev = p;
     }
   }
@@ -56,7 +58,7 @@ test("walks and runs: a planted foot stays where it is, on every body", () => {
 test("feet: never through the floor, and jumps leave it", () => {
   for (const { name, T } of CAST) {
     const rise = (id, t) => { const r = retarget(T, poseOf(id, t)); return Math.min(...["left", "right"].map((s) => r.P[T.at[s + "Foot"]][1] - T.joints[T.at[s + "Foot"]].pos[1])); };
-    for (const m of allMoves()) for (const t of steps(m, 12)) assert.ok(rise(m.id, t) > -0.03, `${m.id} on ${name}`);
+    for (const m of allMoves()) for (const t of steps(m, 12)) assert.ok(rise(m.id, t) > (m.licence === "ours" ? -0.03 : -0.08), `${m.id} on ${name}`); // the ankle of a kneeling leg lies lower than a standing one
     assert.ok(rise("jump", 0.76) > 0.25 * T.scale, name);
   }
 });
@@ -100,12 +102,23 @@ test("any rest pose: bones with their own axes and an A-pose end up pointing the
   names.forEach((r, i) => { assert.ok(v3.len(v3.sub(a.P[i], b.P[i])) < 1e-6, r); assert.ok(v3.len(v3.sub(a.P[i], [M[r][12], M[r][13], M[r][14]])) < 1e-6, r + " matches the reference body"); });
 });
 
-test("bone names: Figure Lab, Mixamo and Unreal", () => {
-  assert.equal(roleOfBone("mixamorig:LeftForeArm"), "leftLowerArm"); assert.equal(roleOfBone("mixamorigRightUpLeg"), "rightUpperLeg"); assert.equal(roleOfBone("calf_l"), "leftLowerLeg");
-  assert.equal(roleOfBone("leftHand"), "leftHand"); assert.equal(roleOfBone("mixamorig:RightHandPinky3"), "rightLittleDistal"); assert.equal(roleOfBone("Tail_1"), null);
+test("recorded moves: no body sinks into the floor, a lying one rests on it, and a roll carries on from where it ended", () => {
+  // the body rests on the floor; a kneeling foot or a fingertip may dip in by a few centimetres
+  for (const f of [P, L]) {
+    const c = loadCharacter(glb(f)), low = (id, t) => { const p = c.poseAt([{ clip: id, start: 0, length: 99 }], t, { fitted: false }).positions; let y = Infinity; for (let i = 1; i < p.length; i += 3) y = Math.min(y, p[i]); return y; };
+    for (const m of allMoves().filter((x) => x.licence !== "ours")) for (let i = 0; i <= 8; i++) assert.ok(low(m.id, (m.length * i) / 8.001) > -0.07, `${m.id} at ${i}/8`);
+    assert.ok(Math.abs(low("rec-collapse", 2.4)) < 0.06, "lying on the floor: " + low("rec-collapse", 2.4));
+  }
+  const m = getMove("rec-roll"), S = [{ clip: "rec-roll", start: 0, length: 5 }]; assert.ok(m.speed > 2);
+  assert.ok(Math.abs(poseStrips(S, 4).travel - m.speed * m.length) < 1e-6, "no gliding after the roll has ended");
 });
 
-const glb = (f, opt = {}) => writeGLB(f.mesh, f.rig, f.skin, { name: "x", ...opt });
+test("bone names: Figure Lab, Mixamo, Unreal and Rigify", () => {
+  assert.equal(roleOfBone("mixamorig:LeftForeArm"), "leftLowerArm"); assert.equal(roleOfBone("mixamorigRightUpLeg"), "rightUpperLeg"); assert.equal(roleOfBone("calf_l"), "leftLowerLeg");
+  assert.equal(roleOfBone("leftHand"), "leftHand"); assert.equal(roleOfBone("mixamorig:RightHandPinky3"), "rightLittleDistal"); assert.equal(roleOfBone("Tail_1"), null);
+  assert.equal(roleOfBone("DEF-upper_arm.L"), "leftUpperArm"); assert.equal(roleOfBone("DEF-f_pinky.03.R"), "rightLittleDistal"); assert.equal(roleOfBone("DEF-thumb.02.L"), "leftThumbProximal"); assert.equal(roleOfBone("DEF-spine.003"), "upperChest");
+});
+
 test("character player: same vertices as Pixel Scape's model reader, steady size, works with every bone naming", () => {
   const MODELS = require("../../../plugins/worlds-brew/js/models.js"), bytes = glb(P), m = MODELS.parseGLB(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "pip.glb");
   const c = loadCharacter(bytes), rest = c.poseAt([], 0); assert.ok(c.humanoid); assert.equal(rest.positions.length, m.v.length);
@@ -114,6 +127,7 @@ test("character player: same vertices as Pixel Scape's model reader, steady size
   assert.ok(Math.abs(a.travel.z - (1.3 * 1.3 * c.scale) / c.half) < 1e-6);
   for (let i = 0; i < a.normals.length; i += 3) assert.ok(Math.abs(Math.hypot(a.normals[i], a.normals[i + 1], a.normals[i + 2]) - 1) < 1e-3);
   const mix = loadCharacter(glb(P, { boneNames: "mixamo" })).poseAt(S, 1.3).positions; let d = 0; for (let i = 0; i < pa.length; i++) d = Math.max(d, Math.abs(pa[i] - mix[i])); assert.ok(d < 1e-6, "Mixamo names pose the same");
+  const node = loadCharacter(Buffer.concat([Buffer.alloc(8), bytes]).subarray(8)).poseAt(S, 1.3).positions; assert.deepEqual(node, pa, "a Node Buffer reads the same");
   const vrm = loadCharacter(glb(P, { vrm: {} })); assert.ok(vrm.humanoid); assert.ok(vrm.poseAt(S, 1.3).positions.every(Number.isFinite));
   assert.throws(() => loadCharacter(new Uint8Array(40)), /glb/);
 });

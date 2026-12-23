@@ -3,7 +3,8 @@
 .stops .row { margin-bottom: 4px; }
 .lbl3 { font-size: 11px; opacity: 0.75; margin: 6px 0 2px; }
 /* Plugin neon (hot pink): title text and every glow use this colour. */
-:root { --glow: #ff2fd6; --glowbg: #2e0826; }
+:root { --glow: #ff2fd6; --glowbg: #2e0826; --glow2: #ffb35c;
+  --lead-line: rgba(255, 47, 214, 0.55); --lead-haze: rgba(255, 47, 214, 0.22); --second-line: rgba(255, 179, 92, 0.5); --second-haze: rgba(255, 179, 92, 0.16); }
 /* Mobglow 2.0 Glow card: Render key + three icon keys (Frank's reference panel) */
 .mgrender { display: block; width: 100%; text-align: center; padding: 6px 0; margin: 4px 0 8px; border-radius: 14px; font-weight: 600; }
 .mgkeys { justify-content: space-around; align-items: center; padding: 4px 0 8px; border-bottom: 1px solid rgba(255,255,255,0.35); margin-bottom: 6px; }

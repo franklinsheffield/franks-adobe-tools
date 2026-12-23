@@ -100,6 +100,9 @@ body.dragging .drop { display: grid; border-color: var(--select); box-shadow: in
 /* Proof mode (Proof Lab PF-13) */
 .proof-state { font: 600 16px ui-monospace, Menlo, monospace; color: #ff7eb6; }
 .proof-info { color: rgba(255, 255, 255, 0.75); font-size: 11px; overflow-wrap: anywhere; }
+.proof-ai { white-space: pre-line; }
+#proofAiSome { display: grid; gap: 6px; }
+.proof-tick { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .proof-id { font: 600 14px ui-monospace, Menlo, monospace; color: #ff7eb6; letter-spacing: 0.06em; }
 
 /* undo bar, My looks and the effect stack (2.1) */

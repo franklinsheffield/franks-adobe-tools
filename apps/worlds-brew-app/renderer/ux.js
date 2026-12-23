@@ -131,7 +131,7 @@ export function axisGizmo(host, getCam, o) {
 // commands: [{ id, label, group, keys, run }]; getCommands is called each time the palette opens (so lists stay current)
 export function palette(getCommands, onRun) {
   const wrap = document.createElement("div"); wrap.id = "palette"; wrap.hidden = true;
-  wrap.innerHTML = '<div class="palbox" role="dialog" aria-label="Command palette"><input class="palin" type="text" spellcheck="false" placeholder="Type a command: add a model, load a scene, render, view..."><div class="pallist" role="listbox"></div><div class="palfoot">Up / Down to choose, Return to run, Esc to close</div></div>';
+  wrap.innerHTML = '<div class="palbox" role="dialog" aria-label="Command palette"><input class="palin" type="text" spellcheck="false" placeholder="Find anything: snow, lens blur, knight, top view..."><div class="pallist" role="listbox"></div><div class="palfoot">Up / Down to choose, Return to run, Esc to close</div></div>';
   document.body.appendChild(wrap);
   const input = wrap.querySelector(".palin"), list = wrap.querySelector(".pallist");
   let cmds = [], shown = [], cur = 0;
@@ -139,7 +139,7 @@ export function palette(getCommands, onRun) {
   function score(q, s) {
     if (!q) return 1; s = s.toLowerCase(); let i = 0, sc = 0, run = 0;
     for (const ch of q) { const j = s.indexOf(ch, i); if (j < 0) return 0; run = j === i ? run + 1 : 0; sc += 1 + run * 2 + (j === 0 || s[j - 1] === " " ? 3 : 0); i = j + 1; }
-    return sc - s.length * 0.01;
+    return sc + (s.includes(q) ? 40 : 0) - s.length * 0.01;   // the words as typed beat scattered letters
   }
   function render() {
     const q = input.value.trim().toLowerCase();

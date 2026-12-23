@@ -6,15 +6,18 @@
 import * as THREE from "three";
 import { World, placeCamera, applyLook, worldHooks } from "./view3d.js";
 import { picTexture } from "./surfaces.js";
+import { glowPicture } from "./translucent.js";
+import { cinemaFur } from "./furview.js";
 import { GLSL as TERRAIN, uniforms as terrainUniforms } from "./terrainlook.js";
 import { passBuffers } from "./gpurender.js";
+import { finishPicture } from "./moodfx.js";
 import { WebGLPathTracer, PhysicalCamera, PhysicalSpotLight, ShapedAreaLight } from "./vendor/pathtracer.js";
 
 const LENS = window.require("../engine/lens.js"), SF = window.require("../engine/surface.js");
 export const SAMPLES = { draft: 48, final: 400 };
 let R = null, canvas = null;
 function renderer() {
-  if (R) return R;
+  if (R && !R.getContext().isContextLost()) return R;   // a card that gave up between two renders: start afresh
   canvas = document.createElement("canvas");
   R = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
   R.setPixelRatio(1); R.outputColorSpace = THREE.SRGBColorSpace; R.autoClear = true;
@@ -31,10 +34,10 @@ function draw(r, mesh, target) { const s = new THREE.Scene(); s.add(mesh); mesh.
 const floatRT = (w, h, o) => new THREE.WebGLRenderTarget(w, h, Object.assign({ type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, o || {}));
 
 // ---- 1. the scene
-// per-corner data of a node's geometry in world space: position 3, normal 3, local position 3, local normal 3, uv 2, model uv 2, colour 3
-const STRIDE = 19;
+// per-corner data of a node's geometry in world space: position 3, normal 3, local position 3, local normal 3, uv 2, model uv 2, colour 3, thickness 1 (translucent.js)
+const STRIDE = 20;
 function corners(node) {
-  const g = node.geometry, at = (n) => g.getAttribute(n), P = at("position"), N = at("normal"), U = at("uv"), M = at("wbuv"), C = at("color"), I = g.index, n = I ? I.count : P.count;
+  const g = node.geometry, at = (n) => g.getAttribute(n), P = at("position"), N = at("normal"), U = at("uv"), M = at("wbuv"), C = at("color"), H = at("wbth"), I = g.index, n = I ? I.count : P.count;
   const nm = new THREE.Matrix3().getNormalMatrix(node.matrixWorld), v = new THREE.Vector3(), out = new Float32Array(n * STRIDE);
   for (let k = 0; k < n; k++) {
     const i = I ? I.getX(k) : k, q = k * STRIDE;
@@ -43,6 +46,7 @@ function corners(node) {
     if (U) { out[q + 12] = U.getX(i); out[q + 13] = U.getY(i); }
     if (M) { out[q + 14] = M.getX(i); out[q + 15] = M.getY(i); }
     if (C) { out[q + 16] = C.getX(i); out[q + 17] = C.getY(i); out[q + 18] = C.getZ(i); } else out[q + 16] = out[q + 17] = out[q + 18] = 1;
+    if (H) out[q + 19] = H.getX(i);
   }
   return out;
 }
@@ -70,10 +74,10 @@ out vec3 wbLP; out vec3 wbLN; out vec3 wbWN; out vec2 wbUV; out vec3 vW; out vec
 void main() { wbLP = lp * wbScale; wbLN = ln / wbScale; wbWN = wn; wbUV = muv; vW = position; vT = tang; vB = buv; vC = vcol; gl_Position = vec4(cell * 2.0 - 1.0, 0.0, 1.0); }`;
 /* An object with surface layers, relief or bump: draw its finished colour, shine, relief and glow into texture maps, one
    square per triangle, using the live view's own shader code. Returns { mesh, targets }. */
-function bake(r, node, size, type) {
+function bake(r, node, size, type, lit) {
   const m = node.material, src = evenOut(corners(node), 5000), n = src.length / STRIDE / 3, G = Math.ceil(Math.sqrt(n)), c = 1 / G, pad = Math.min(1.5 / size, c * 0.2), inn = c - 2 * pad, k = pad / inn;
   const geo = new THREE.BufferGeometry(), P = new Float32Array(n * 9), N = new Float32Array(n * 9), UV = new Float32Array(n * 6), T = new Float32Array(n * 12);
-  const names = { position: [0, 3], wn: [3, 3], lp: [6, 3], ln: [9, 3], buv: [12, 2], muv: [14, 2], vcol: [16, 3] }, B = { cell: new Float32Array(n * 12), tang: new Float32Array(n * 18) };
+  const names = { position: [0, 3], wn: [3, 3], lp: [6, 3], ln: [9, 3], buv: [12, 2], muv: [14, 2], vcol: [16, 3], th: [19, 1] }, B = { cell: new Float32Array(n * 12), tang: new Float32Array(n * 18) };
   for (const q in names) B[q] = new Float32Array(n * 6 * names[q][1]);
   const ST = [[-k, -k], [1 + k, -k], [-k, 1 + k], [-k, 1 + k], [1 + k, -k], [1 + k, 1 + k]], t3 = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
@@ -87,18 +91,20 @@ function bake(r, node, size, type) {
     });
   }
   geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(N, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(UV, 2)); geo.setAttribute("tangent", new THREE.BufferAttribute(T, 4));
-  const bg = new THREE.BufferGeometry(); for (const q in B) bg.setAttribute(q, new THREE.BufferAttribute(B[q], q === "cell" || q === "buv" || q === "muv" ? 2 : 3));
+  const bg = new THREE.BufferGeometry(); for (const q in B) bg.setAttribute(q, new THREE.BufferAttribute(B[q], names[q] ? names[q][1] : q === "cell" ? 2 : 3));
   // the layer code, taken from the live material by giving it a small shader with the same variable names
   const sh = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n//SPLIT\n#include <emissivemap_fragment>" };
   if (m.userData.wbUpdate) m.onBeforeCompile(sh);
   const [head, body] = sh.fragmentShader.split("//SPLIT"), U = Object.assign({ wbScale: { value: node.scale.clone() } }, sh.uniforms, {
     baseCol: { value: m.color }, baseMap: { value: m.map }, rep: { value: m.map ? m.map.repeat : new THREE.Vector2(1, 1) }, useMap: { value: m.map ? 1 : 0 }, rm: { value: new THREE.Vector2(m.roughness, m.metalness) },
     emi: { value: m.emissive.clone().multiplyScalar(m.emissiveIntensity) }, bumpT: { value: m.bumpMap }, bumpK: { value: m.bumpMap ? m.bumpScale : 0 } });
+  const shine = lit ? glowPicture(r, lit.world, lit.camera, node, bg, size) : null; if (shine) Object.assign(U, { glowT: { value: shine.texture }, glowK: { value: Math.min(1, node.userData.obj.ptrans || 0) } });   // light that glows through (translucent.js)
+  const EMI = shine && !(m.emissiveIntensity > 1 && m.emissive.getHex()) && !layersOf(node).some((L) => L.glow) ? 3 : 8;   // the brightest it can store: less means finer steps
   const relief = "vec3 bakeRelief(vec3 sp, vec3 sn, vec2 dH) { vec3 sx = dFdx(sp), sy = dFdy(sp), R1 = cross(sy, sn), R2 = cross(sn, sx); float det = dot(sx, R1); return normalize(abs(det) * sn - sign(det) * (dH.x * R1 + dH.y * R2)); }";
   const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: U, vertexShader: BAKE_VERT,
     fragmentShader: `layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oORM; layout(location = 2) out vec4 oNrm; layout(location = 3) out vec4 oEmi;
 in vec3 vW; in vec3 vT; in vec2 vB; in vec3 vC; ${m.userData.wbUpdate ? "" : "in vec3 wbWN;"}
-uniform vec3 baseCol; uniform sampler2D baseMap; uniform vec2 rep; uniform float useMap; uniform vec2 rm; uniform vec3 emi; uniform sampler2D bumpT; uniform float bumpK;
+uniform vec3 baseCol; uniform sampler2D baseMap; uniform vec2 rep; uniform float useMap; uniform vec2 rm; uniform vec3 emi; uniform sampler2D bumpT; uniform float bumpK; ${shine ? "uniform sampler2D glowT; uniform float glowK;" : ""}
 ${head}
 ${relief}
 void main() {
@@ -106,17 +112,18 @@ void main() {
   vec4 diffuseColor = vec4(baseCol * vC, 1.0); if (useMap > 0.5) diffuseColor.rgb *= texture(baseMap, vB * rep).rgb;
   if (bumpK > 0.0) { float h = texture(bumpT, vB).r * bumpK; normal = bakeRelief(vW, normal, vec2(dFdx(h), dFdy(h))); }
 ${body}
+${shine ? `  { vec3 b = max(diffuseColor.rgb, vec3(0.03)); totalEmissiveRadiance += texelFetch(glowT, ivec2(gl_FragCoord.xy), 0).rgb * mix(b, sqrt(b), 0.5); diffuseColor.rgb *= mix(1.0, 0.7, glowK); }` : ""}
   // the relief normal in the frame the path tracer rebuilds from the normal and the tangent
   vec3 T = normalize(vT), B = normalize(cross(N0, T)), To = normalize(cross(B, N0)); float t1 = max(1e-3, dot(T, To)), t2 = dot(T, N0), a = dot(normal, To) / t1;
   vec3 tn = normalize(vec3(a, dot(normal, B), max(0.05, dot(normal, N0) - a * t2)));
-  oCol = vec4(clamp(diffuseColor.rgb, 0.0, 1.0), 1.0); oORM = vec4(1.0, clamp(roughnessFactor, 0.0, 1.0), clamp(metalnessFactor, 0.0, 1.0), 1.0); oNrm = vec4(tn * 0.5 + 0.5, 1.0); oEmi = vec4(clamp(totalEmissiveRadiance / 8.0, 0.0, 1.0), 1.0);
+  oCol = vec4(clamp(diffuseColor.rgb, 0.0, 1.0), 1.0); oORM = vec4(1.0, clamp(roughnessFactor, 0.0, 1.0), clamp(metalnessFactor, 0.0, 1.0), 1.0); oNrm = vec4(tn * 0.5 + 0.5, 1.0); oEmi = vec4(clamp(totalEmissiveRadiance / ${EMI}.0 + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0 * step(1e-5, dot(totalEmissiveRadiance, vec3(1.0))), 0.0, 1.0), 1.0);
 }` });
   const rt = new THREE.WebGLRenderTarget(size, size, { type: type || THREE.UnsignedByteType, count: 4, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
   rt.textures.forEach((t) => { t.source = new THREE.Source(Object.assign({}, t.image)); });   // clones share one source, and the path tracer tells pictures apart by it
-  const mesh = new THREE.Mesh(bg, mat); mesh.frustumCulled = false; draw(r, mesh, rt); bg.dispose(); mat.dispose();
-  const glows = m.emissiveIntensity > 0 && m.emissive.getHex() !== 0 || layersOf(node).some((L) => L.glow), out = m.clone(); out.onBeforeCompile = () => {}; out.userData = {};
+  const mesh = new THREE.Mesh(bg, mat); mesh.frustumCulled = false; draw(r, mesh, rt); bg.dispose(); mat.dispose(); if (shine) shine.dispose();
+  const glows = !!shine || m.emissiveIntensity > 0 && m.emissive.getHex() !== 0 || layersOf(node).some((L) => L.glow), out = m.clone(); out.onBeforeCompile = () => {}; out.userData = {};
   Object.assign(out, { map: rt.textures[0], roughnessMap: rt.textures[1], metalnessMap: rt.textures[1], normalMap: rt.textures[2], emissiveMap: glows ? rt.textures[3] : null, bumpMap: null, vertexColors: false, roughness: 1, metalness: 1, side: THREE.DoubleSide });
-  out.color.setRGB(1, 1, 1); if (glows) out.emissive.setRGB(1, 1, 1); out.emissiveIntensity = glows ? 8 : 0;
+  out.color.setRGB(1, 1, 1); if (glows) out.emissive.setRGB(1, 1, 1); out.emissiveIntensity = glows ? EMI : 0;
   return { mesh: new THREE.Mesh(geo, out), rt };
 }
 // a mountain: its surface code drawn into maps, looking straight down, so one texel covers the same patch of ground everywhere
@@ -165,23 +172,50 @@ function skyEquirect(r, world, w) {
   const d = new Float32Array(w * h * 4); r.readRenderTargetPixels(rt, 0, 0, w, h, d); rt.dispose();
   const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
-export function prepareScene(r, data, world, final) {
+const rgba = (c) => { const d = new Float32Array(c.count * 4); for (let i = 0; i < c.count; i++) { d[i * 4] = c.getX(i); d[i * 4 + 1] = c.getY(i); d[i * 4 + 2] = c.getZ(i); d[i * 4 + 3] = 1; } return new THREE.BufferAttribute(d, 4); };
+const glows = (n) => !!(n.material.userData && n.material.userData.trUpdate);
+// small changes to the path tracer's program, which has no settings for them
+const rewrite = (material) => { let f = material.fragmentShader; return [(find, put) => { if (f.split(find).length !== 2) throw new Error("The path tracer has changed: no place for " + find); f = f.replace(find, () => put); }, () => { material.fragmentShader = f; material.needsUpdate = true; }]; };
+// Leaves let light through, as leafy() in view3d.js does for the graphics card. The path tracer has no thin leaves, so its program gets
+// them here: half the rays that meet a leaf carry on from its other side, a little yellower. Twice the weight makes up for the choice.
+// The plant colours are made for the even light of the graphics card; inside a crown it is really much darker, so leaves are lighter here.
+// A leaf is the left part of a plant's picture (plantskin.js), cut at LEAF_CUT: no other material is cut at that value
+const LEAF_CUT = 0.07;
+export function thinLeaves(material) {
+  const [swap, done] = rewrite(material);
+  swap("int getSurfaceRecord(", "float leafHit = 0.0;\n\tint getSurfaceRecord(");
+  swap("surf.volumeParticle = false;", "surf.volumeParticle = false; leafHit = abs( material.alphaTest - " + LEAF_CUT.toFixed(2) + " ) < 0.001 && uv.x < 0.45 ? 1.0 : 0.0;");
+  swap("scatterRec = bsdfSample( - ray.direction, surf );", `vec3 seen = - ray.direction;
+						if ( leafHit > 0.5 ) {
+							state.throughputColor *= 2.0; surf.color = min( surf.color * vec3( 0.95, 1.05, 1.1 ) * ( 1.15 + 1.1 * exp( - 12.0 * surf.color.g ) ), vec3( 0.8 ) );
+							if ( rand( 17 ) < 0.5 ) {
+								seen = reflect( seen, surf.normal ); surf.normal = - surf.normal; surf.faceNormal = - surf.faceNormal; surf.clearcoatNormal = - surf.clearcoatNormal;
+								surf.color *= vec3( 0.75, 1.0, 0.35 ); surf.specularIntensity = 0.0;
+								surf.normalBasis = getBasisFromNormal( surf.normal ); surf.normalInvBasis = inverse( surf.normalBasis ); surf.clearcoatBasis = surf.normalBasis; surf.clearcoatInvBasis = surf.normalInvBasis;
+							}
+						}
+						scatterRec = bsdfSample( seen, surf );`);
+  swap("directLightContribution( - ray.direction, surf, state, hitPoint )", "directLightContribution( seen, surf, state, hitPoint )");
+  done();
+}
+export function prepareScene(r, data, world, final, camera) {
   const scene = new THREE.Scene(), rts = [], geos = [], mats = [], lamps = [], nodes = [...world.nodes.values()].map((x) => x.node), P3 = (v) => v.clone();
   world.scene.updateMatrixWorld(true);
   const keep = (m) => { geos.push(m.geometry); mats.push(m.material); return m; };
   const place = (mesh, node) => { node.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale); scene.add(mesh); return mesh; };
   // all pictures share one size in the path tracer: as sharp as the number of them allows (about 1 GB at most)
-  const needsBake = nodes.filter((n) => n.isMesh && !plainPicture(n) && (isTerrain(n) || layersOf(n).length || n.material.bumpMap)), pics = needsBake.length * 4 + nodes.filter((n) => n.isMesh && plainPicture(n)).length + 3;
+  const needsBake = nodes.filter((n) => n.isMesh && (!plainPicture(n) || glows(n)) && (isTerrain(n) || layersOf(n).length || glows(n) || n.material.bumpMap)), pics = needsBake.length * 4 + nodes.filter((n) => n.isMesh && plainPicture(n)).length + nodes.filter((n) => n.isMesh && n.material.alphaTest > 0).length * 2 + 3;
   const cap = Math.min(r.capabilities.maxTextureSize, final ? 4096 : 2048); let size = 4096; while (size > 512 && (size > cap || pics * size * size * 4 > 1.1e9)) size /= 2;
-  if (pics === 3) size = Math.min(size, 1024);   // only the small built-in patterns
+  if (!needsBake.length && !nodes.some((n) => n.isMesh && plainPicture(n))) size = Math.min(size, 1024);   // only the small built-in patterns
   let glass = false;
   for (const n of nodes) {
     if (n.isMesh) {
-      const L = plainPicture(n);
+      const L = glows(n) ? null : plainPicture(n);
       if (L) place(keep(pictureMesh(n, L)), n);
       else if (isTerrain(n)) { const b = bakeTerrain(r, n, data, size); keep(b.mesh); rts.push(b.rt); place(b.mesh, n); }
-      else if (needsBake.includes(n)) { const b = bake(r, n, size); keep(b.mesh); rts.push(b.rt); scene.add(b.mesh); }
-      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
+      else if (needsBake.includes(n)) { const b = bake(r, n, size, null, camera && glows(n) ? { world, camera } : null); keep(b.mesh); rts.push(b.rt); scene.add(b.mesh); }
+      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; if (m.alphaTest > 0) m.alphaTest = LEAF_CUT;   /* the faint rim of plantskin.js: fuller needles */ mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
+      const fur = cinemaFur(n, world, data); if (fur) scene.add(keep(fur));
       if (n.material.transmission > 0) glass = true;
       continue;
     }
@@ -205,8 +239,11 @@ export function prepareScene(r, data, world, final) {
     if (world.simSea) { m.vertexColors = true; m.needsUpdate = true; }   // foam travels in the sheet's own colours
     mats.push(m); place(new THREE.Mesh(world.waterGeo, m), world.water); if (clear) glass = true;
   }
+  // The path tracer joins every shape into one and drops colours stored as three numbers (they come out black, and see-through things
+  // vanish: that is what happened to fur). Four numbers survive, so such shapes go in as a copy
+  scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); m.geometry.setAttribute("color", rgba(c)); geos.push(m.geometry); } });
   const env = skyEquirect(r, world, glass && final ? 4096 : 2048); scene.environment = env; scene.environmentIntensity = SKY_LIGHT * (data.ambPow == null ? 100 : data.ambPow) / 100; scene.background = glass ? env : null;
-  return { scene, lamps, glass, size, dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
+  return { scene, lamps, glass, size, leaves: mats.some((m) => m.alphaTest === LEAF_CUT), dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
 }
 const SKY_LIGHT = 1;
 
@@ -232,15 +269,16 @@ void main() { vec4 g = texture2D(guide, vUv), m = texture2D(msk, vUv); float e =
   float top = 0.0, second = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec3 q = full(vUv + vec2(x, y) * px); float l = max(q.r, max(q.g, q.b)); if (l > top) { second = top; top = l; } else second = max(second, l); }
   float me = max(c.r, max(c.g, c.b)); if (me > second * 1.25 + 0.02) c *= (second * 1.25 + 0.02) / me;   // a lone bright dot is a stray sample, not a detail
   gl_FragColor = vec4(c / k, e); }`;
+// top: a sun in chrome is thousands of times brighter than the metal beside it, and even a trace of it there shows as a grid of dots
 const DENOISE = `varying vec2 vUv; uniform sampler2D src; uniform sampler2D guide; uniform sampler2D nrm; uniform sampler2D msk; uniform vec2 px; uniform float stepW; uniform float sig;
 float L(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-void main() { vec4 c0 = texture2D(src, vUv), g0 = texture2D(guide, vUv); vec3 n0 = texture2D(nrm, vUv).xyz * 2.0 - 1.0; float l0 = L(c0.rgb), W = 0.0, sharp = texture2D(msk, vUv).r; vec3 S = vec3(0.0);
-  float mean = 0.0, mw = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 c = texture2D(src, vUv + vec2(x, y) * px * stepW); float w = abs(c.a - c0.a) < 0.25 ? 1.0 : 0.0; mean += L(c.rgb) * w; mw += w; } mean /= mw;
-  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 uv = vUv + vec2(x, y) * px * stepW; vec4 c = texture2D(src, uv), g = texture2D(guide, uv); if (abs(c.a - c0.a) > 0.25) continue; vec3 n = texture2D(nrm, uv).xyz * 2.0 - 1.0;
-    float k = exp(-float(x * x + y * y) * 0.35), l = L(c.rgb), d = abs(l - mix(l0, mean, 0.5)) / (0.5 * (l + mean) + 0.03) / (sig * mix(2.5, 1.0, sharp));
+void main() { vec4 c0 = texture2D(src, vUv), g0 = texture2D(guide, vUv); vec3 n0 = texture2D(nrm, vUv).xyz * 2.0 - 1.0; float l0 = L(c0.rgb), W = 0.0; vec2 m0 = texture2D(msk, vUv).rg; float sharp = m0.r, line = m0.r * m0.g, top = sharp < 0.5 ? 1e9 : stepW < 1.5 ? 3.0 * l0 + 0.6 : 1.6 * l0 + 0.2; vec3 S = vec3(0.0);   // an outline in focus holds two objects (needles before the sky): it only mixes with the outline right beside it
+  float mean = 0.0, mw = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 c = texture2D(src, vUv + vec2(x, y) * px * stepW); float w = abs(c.a - c0.a) < 0.25 && sharp * abs(texture2D(msk, vUv + vec2(x, y) * px * stepW).g - m0.g) < 0.5 ? 1.0 : 0.0; mean += min(L(c.rgb), top) * w; mw += w; } mean /= mw;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 uv = vUv + vec2(x, y) * px * stepW; vec4 c = texture2D(src, uv), g = texture2D(guide, uv); if (abs(c.a - c0.a) > 0.25 || sharp * abs(texture2D(msk, uv).g - m0.g) > 0.5) continue; vec3 n = texture2D(nrm, uv).xyz * 2.0 - 1.0;
+    float l = L(c.rgb); if (l > top) continue; float k = exp(-float(x * x + y * y) * 0.35), d = abs(l - mix(l0, mean, 0.5 - 0.4 * line)) / (0.5 * (l + mean) + 0.03) / (sig * mix(2.5, 1.0 - 0.5 * line, sharp));
     float same = g.g < 1.0 && g0.g < 1.0 ? 1.0 : (abs(g.g - g0.g) < 0.5 ? 1.0 : 0.0) * exp(-abs(g.r - g0.r) / (0.02 * g0.r + 0.01) * 0.5 / stepW) * pow(max(dot(n, n0), 0.0), 16.0);
     k *= exp(-d * d) * mix(1.0, same, sharp) + 1e-5 * float(x == 0 && y == 0); S += c.rgb * k; W += k; }
-  gl_FragColor = vec4(S / W, c0.a); }`;
+  gl_FragColor = vec4(line > 0.5 && stepW > 1.5 ? c0.rgb : S / W, c0.a); }`;
 const BLUR = `varying vec2 vUv; uniform sampler2D src; uniform vec2 dir; uniform float cut; void main() { vec3 s = vec3(0.0); float w = 0.0; for (int i = -8; i <= 8; i++) { float k = exp(-float(i * i) / 24.0); vec3 c = texture2D(src, vUv + dir * float(i)).rgb; if (cut > 0.0) c *= smoothstep(cut, cut * 2.0, max(c.r, max(c.g, c.b))); s += min(c, vec3(40.0)) * k; w += k; } gl_FragColor = vec4(s / w, 1.0); }`;
 const FINAL = `varying vec2 vUv; uniform sampler2D src; uniform sampler2D b1; uniform sampler2D b2; uniform float bloom;
 void main() { gl_FragColor = vec4(texture2D(src, vUv).rgb + (texture2D(b1, vUv).rgb * 0.6 + texture2D(b2, vUv).rgb * 0.8) * bloom, 1.0);
@@ -257,9 +295,11 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
   const maxSide = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE)); if (Math.max(W, H) > maxSide) throw new Error("This size is larger than the graphics card can draw (" + maxSide + " px).");
   const world = new World(final ? 1024 : 512), rts = [], quads = [], RT = (...a) => { const t = floatRT(...a); rts.push(t); return t; }, Q = (...a) => { const q = pass(...a); quads.push(q); return q; };
   let prep = null, pt = null, guide = null;
+  // a graphics card that gives up draws plain black from then on: stop with a message, and start afresh next time
+  const alive = () => { if (!gl.isContextLost()) return; if (R === r) { R = null; canvas = null; } throw new Error("The graphics card stopped during this render. Try again with a smaller size or the Draft quality."); };
   try {
     say("Preparing the scene..."); await breathe();
-    r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.waveT = opt.t || 0; world.sync(data, r);
+    r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.waveT = opt.t || 0; world.noWeather = true;   /* painted over the finished picture */ world.sync(data, r);
     const flat = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000); placeCamera(flat, cam, W / H);
     // guides: distance + object id, surface direction, and the sky on its own
     const pb = passBuffers(r, world, data, flat, W, H); r.setSize(W, H, false);
@@ -268,13 +308,13 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const fog = world.scene.fog; world.scene.fog = null; bulbs.forEach((n) => { n.visible = false; }); world.sky.visible = false; world.scene.overrideMaterial = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
     r.setRenderTarget(nrm); r.render(world.scene, flat); world.scene.overrideMaterial.dispose(); world.scene.overrideMaterial = null;
     const only = new THREE.Scene(); only.add(world.sky); world.sky.visible = true; r.setRenderTarget(sky); r.render(only, flat); r.setRenderTarget(null);
-    prep = prepareScene(r, data, world, final); await breathe();
+    prep = prepareScene(r, data, world, final, flat); await breathe();
     const alb = RT(W, H, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), plain = [];   // base colours on their own, for the noise filter
-    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side }); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
+    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side, alphaTest: k.alphaTest }); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
     const bg = prep.scene.background; prep.scene.background = null; r.setRenderTarget(alb); r.render(prep.scene, flat); r.setRenderTarget(null); prep.scene.background = bg; plain.forEach(([m, k]) => { m.material.dispose(); m.material = k; });
     // the lens
-    const pc = new PhysicalCamera(45, W / H, 0.1, 2000); placeCamera(pc, cam, W / H); pc.focusDistance = LENS.focusDist(data, cam); pc.fStop = 1; const A = LENS.aperture(data, cam); pc.bokehSize = Math.max(1e-6, A * 1000); pc.apertureBlades = 0;
-    pt = new WebGLPathTracer(r); pt.renderToCanvas = false; pt.renderDelay = 0; pt.minSamples = 0; pt.rasterizeScene = false; pt.dynamicLowRes = false; pt.bounces = final ? 7 : 4; pt.transmissiveBounces = 10; pt.filterGlossyFactor = 0.5; pt.textureSize.set(prep.size, prep.size); pt.multipleImportanceSampling = true;
+    const pc = new PhysicalCamera(45, W / H, 0.1, 2000); placeCamera(pc, cam, W / H); pc.focusDistance = LENS.focusDist(data, cam); pc.fStop = 1; const A = LENS.aperture(data, cam); pc.bokehSize = Math.max(1e-6, A * 1000); pc.apertureBlades = data.fxBokShape === "Hexagon" ? 6 : 0; pc.anamorphicRatio = data.fxBokShape === "Oval" ? 0.5 : 1;
+    pt = new WebGLPathTracer(r); if (prep.leaves) thinLeaves(pt._pathTracer.material); pt.renderToCanvas = false; pt.renderDelay = 0; pt.minSamples = 0; pt.rasterizeScene = false; pt.dynamicLowRes = false; pt.bounces = final ? 7 : 4; pt.transmissiveBounces = 10; pt.filterGlossyFactor = 0.5; pt.textureSize.set(prep.size, prep.size); pt.multipleImportanceSampling = true;
     const tiles = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(W * H / 400000)))); pt.tiles.set(tiles, tiles);
     say("Building the light tree..."); await breathe(); pt.setScene(prep.scene, pc);
     // the finishing passes
@@ -299,18 +339,18 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     say("Compiling (first time only)..."); jitter(0);
     while (pt.samples < total) {
       stop = hooks.stop && hooks.stop(); if (stop === "cancel") return null; if (stop === "finish" && pt.samples >= 1) break;
-      pt.renderSample(); if (pt.isCompiling) { await new Promise((q) => setTimeout(q, 30)); continue; }
+      alive(); pt.renderSample(); if (pt.isCompiling) { await new Promise((q) => setTimeout(q, 30)); continue; }
       r.readRenderTargetPixels(pt.target, 0, 0, 1, 1, probe);   // wait for the card, so Cancel and the window stay responsive
       if (Number.isInteger(pt.samples) && pt.samples !== seen) { seen = pt.samples; jitter(seen); const now = performance.now();
         if (hooks.frame && seen < total && (seen === 1 || now - last > 700)) { last = now; show(seen, opt.denoise !== false); hooks.frame(canvas, seen, total); }
         say(seen + " / " + total + " samples"); }
       await breathe();
     }
-    const n = Math.max(1, Math.floor(pt.samples)); say("Finishing..."); show(n, opt.denoise !== false);
+    const n = Math.max(1, Math.floor(pt.samples)); say("Finishing..."); show(n, opt.denoise !== false); alive();
     const out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0);
     let extra = null; if (opt.linear) { say("Linear light and masks..."); await breathe(); const C = await import("./compositing.js"), lit = RT(W, H); draw(r, qF, lit); extra = Object.assign({ linear: C.readLinear(r, lit, W, H) }, C.studioPasses(r, world, data, flat, W, H, final ? 16 : 8)); }
     const pic = Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
-    worldHooks.picture.forEach((f) => f(pic, data, cam)); return pic;
+    worldHooks.picture.forEach((f) => f(pic, data, cam, opt.t)); return finishPicture(pic, data, flat, opt.t, A > 0);
   } finally {
     if (pt) pt.dispose(); if (prep) prep.dispose(); if (guide) guide.dispose(); rts.forEach((t) => t.dispose()); quads.forEach((q) => q.material.dispose()); world.dispose(); r.setSize(1, 1, false);
   }

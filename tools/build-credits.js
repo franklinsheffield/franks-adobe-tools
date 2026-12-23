@@ -27,6 +27,7 @@ p();
 p("| Font | Used in | Licence file |");
 p("|---|---|---|");
 p("| Orbitron (Matt McInerney) | Lab Suite panels, AE Console, OBS Lab Console, Pixel Scape | `fonts/OFL-Orbitron.txt` |");
+p("| Zen Dots, Saira | Lab Suite glass panels (lettering drawn as pictures in `shared/glass-assets.js`) | `fonts/OFL-ZenDots.txt`, `fonts/OFL-Saira.txt` |");
 for (const f of JSON.parse(fs.readFileSync(path.join(ROOT, "apps/worlds-brew-app/fonts/fonts.json"), "utf8"))) p(`| ${f.name} | Pixel Scape 3D text | \`apps/worlds-brew-app/fonts/OFL.txt\` |`);
 for (const f of fs.readdirSync(path.join(ROOT, "apps/oracle-discord/activity/src/fonts")).filter((f) => f.startsWith("LICENSE-")))
   p(`| ${f.replace(/^LICENSE-|-\d.*$/g, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).replace("Vt323", "VT323")} | Oracle Chamber / Common Grounds Arcade | \`apps/oracle-discord/activity/src/fonts/${f}\` |`);
@@ -58,6 +59,7 @@ p();
 p("- Pixel Scape Fantasy kit: Kenney (kenney.nl) Starter Kits, CC0.");
 p("- Pixel Scape satellite photos: contains modified Copernicus Sentinel-2 data, processed by ESA.");
 p("- Pixel Scape library: third-party CC0 / CC BY models are credited per model in the in-app library and are never sold.");
+p("- Figure Lab and Pixel Scape character moves: our own, plus recorded clips from Universal Animation Library 1 and 2 by Quaternius (quaternius.com), CC0.");
 p();
 p("## Software libraries");
 p();

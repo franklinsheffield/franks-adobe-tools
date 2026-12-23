@@ -6,7 +6,7 @@ import { worldHooks } from "./view3d.js";
 
 const req = window.require;
 const PH = req("../engine/physics.js"), MO = req("../engine/motion.js"), CT = req("../engine/controls.js");
-const KINDS = Object.keys(PH.KINDS), LABEL = { solid: "Solid", break: "Breaks", cloth: "Cloth", smoke: "Smoke, fire", flow: "Water" }, FIRST = 6;   // the first settings of each kind are always shown
+const KINDS = Object.keys(PH.KINDS), LABEL = { solid: "Solid", break: "Breaks", cloth: "Cloth", smoke: "Smoke, fire", flow: "Water", liquid: "Liquid" }, FIRST = 6;   // the first settings of each kind are always shown
 worldHooks.sync.push(applySim); worldHooks.picture.push(overSmoke);
 
 /* h = { st, mot, scene(), selected(), commit(), changed(kind), say(text, isError), busy(), leave() } */
@@ -33,7 +33,7 @@ export function createPhysics(h) {
 
   // work the scene out. Quick when nothing changed; parts that did not change are kept
   function bake() {
-    if (baking) return baking; if (!any()) { h.say("Nothing to work out yet. Pick what an object does in the Physics tab.", true); return Promise.resolve(false); }
+    if (baking) return baking; if (!any()) { h.say("Nothing to work out yet. Pick what an object does in the Physics card.", true); return Promise.resolve(false); }
     if (fresh()) { shown = true; setTime(res, h.mot.time); return Promise.resolve(true); }
     stop = false; failed = ""; const t0 = performance.now(), scene = base();
     baking = bakeScene(scene, MO.sceneAt, { stop: () => stop, progress: (p, what) => { h.say(what + "... " + Math.round(p * 100) + "%"); if (h.meter) h.meter(p); } }).then((r) => {

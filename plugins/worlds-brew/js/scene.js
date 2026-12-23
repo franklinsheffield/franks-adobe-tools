@@ -6,6 +6,8 @@ const QOI = require("./qoi.js");
 const MOD = require("./models.js");
 const MO = require("./motion.js");
 const OE = require("./objedit.js");
+const FUR = require("./fur.js");
+const MOOD = require("./mood.js");
 
 const MATS = {
   Chrome: { col: [0.78, 0.8, 0.84], refl: 0.75, spec: 1.0 },
@@ -17,12 +19,16 @@ const MATS = {
   Checker: { col: [0.95, 0.95, 0.95], refl: 0.1, spec: 0.4, tex: 2 },
   Custom: { col: [0.8, 0.8, 0.8], refl: 0.05, spec: 0.5 },   // 0.16: every property is a dial (see PBR)
 };
-// the Custom material's dials: colour, metal, roughness, glass (see-through), glass bend (IOR), lacquer coat, cloth sheen, glow
-const PBR = { pcol: "#C8C8C8", pmet: 0, prough: 0.5, pglass: 0, pior: 1.5, pcoat: 0, psheen: 0, pglow: 0 };
+// the Custom material's dials: colour, metal, roughness, glass (see-through), glass bend (IOR), lacquer coat, cloth sheen, glow,
+// and light that glows through (0.19): how much, how deep it gets (% of the size) and the colour it picks up inside
+const PBR = { pcol: "#C8C8C8", pmet: 0, prough: 0.5, pglass: 0, pior: 1.5, pcoat: 0, psheen: 0, pglow: 0, ptrans: 0, pdeep: 30, pscat: "#FF7A4A" };
 const FINISHES = {
   Porcelain: { pcol: "#F2EFE8", prough: 0.22, pcoat: 0.6 }, Clay: { pcol: "#B8795A", prough: 0.95 }, Rubber: { pcol: "#1B1B1D", prough: 0.75 },
   "Car paint": { pcol: "#A60F1A", pmet: 0.55, prough: 0.38, pcoat: 1 }, Steel: { pcol: "#C4C7CC", pmet: 1, prough: 0.28 }, Copper: { pcol: "#E08A5B", pmet: 1, prough: 0.2 },
   Glass: { pcol: "#F4FBFF", prough: 0, pglass: 1, pior: 1.5 }, "Frosted glass": { pcol: "#E6F4FF", prough: 0.35, pglass: 1, pior: 1.45 }, Emerald: { pcol: "#19C37A", prough: 0.02, pglass: 1, pior: 1.58 },
+  Wax: { pcol: "#F1DFC0", prough: 0.38, ptrans: 0.9, pdeep: 40, pscat: "#FFA55A" }, Skin: { pcol: "#D9A283", prough: 0.46, ptrans: 0.55, pdeep: 14, pscat: "#FF4A2E" },
+  Jade: { pcol: "#4E9A6B", prough: 0.12, pcoat: 0.6, ptrans: 0.85, pdeep: 45, pscat: "#8CF0A8" }, Leaf: { pcol: "#4C7F2A", prough: 0.5, ptrans: 1, pdeep: 25, pscat: "#C8F04A" },
+  Milk: { pcol: "#F6F1E6", prough: 0.12, ptrans: 0.75, pdeep: 30, pscat: "#FFE3C0" }, Gummy: { pcol: "#E2342B", prough: 0.18, pcoat: 0.5, ptrans: 1, pdeep: 90, pscat: "#FF5A3C" },
   Velvet: { pcol: "#5A1230", prough: 0.9, psheen: 1 }, Lamp: { pcol: "#FFD9A0", prough: 0.6, pglow: 6 },
 };
 function finish(o, name) { const f = FINISHES[name]; if (f) Object.assign(o, PBR, f, { mat: "Custom", refl: null, hue: 0 }); return o; }
@@ -39,6 +45,30 @@ const SKIES = {
   Alien: { zen: [0.02, 0.1, 0.13], hor: [0.22, 0.92, 0.72], sun: [0.95, 0.55, 1.1], amb: [0.18, 0.36, 0.38] },
   Night: { zen: [0.01, 0.012, 0.04], hor: [0.07, 0.09, 0.2], sun: [0.45, 0.5, 0.68], amb: [0.07, 0.08, 0.14] },
 };
+// The sky for the sun's height. High up it is the plain SKIES entry; towards the horizon a day sky turns gold, then red, and
+// below it every sky falls through twilight into night. Night itself never changes: its "sun" is the moon.
+// Each stop is [sun height in degrees, colours]; between two stops the colours blend smoothly.
+const LOW_SUN = [
+  [8, { zen: [0.16, 0.3, 0.62], hor: [1.0, 0.78, 0.52], sun: [1.15, 0.82, 0.52], amb: [0.36, 0.36, 0.42] }],
+  [2, { zen: [0.12, 0.16, 0.42], hor: [1.0, 0.52, 0.28], sun: [1.1, 0.5, 0.24], amb: [0.3, 0.24, 0.32] }],
+];
+const TWILIGHT = { zen: [0.05, 0.06, 0.2], hor: [0.62, 0.3, 0.3], sun: [0.25, 0.1, 0.06], amb: [0.3, 0.25, 0.36] };
+const SKY_PARTS = ["zen", "hor", "sun", "amb"];
+function skyStops(name) {
+  const own = SKIES[name] || SKIES.Noon, dark = Object.assign({}, SKIES.Night, { sun: [0, 0, 0], amb: [0.2, 0.23, 0.34] });
+  if (name === "Alien") { const dim = (k) => Object.fromEntries(SKY_PARTS.map((p) => [p, own[p].map((v) => v * k)])); return [[3, own], [-4, dim(0.35)], [-12, Object.assign(dim(0.08), { sun: [0, 0, 0] })]]; }
+  if (name === "Dawn" || name === "Dusk") return [[3, own], [-4, TWILIGHT], [-12, dark]];
+  return [[20, own], ...LOW_SUN, [-4, TWILIGHT], [-12, dark]];
+}
+function skyAt(scene) {
+  const own = SKIES[scene.sky] || SKIES.Noon, alt = scene.sunAlt == null ? 90 : +scene.sunAlt, copy = (s) => Object.fromEntries(SKY_PARTS.map((p) => [p, s[p].slice()]));
+  if (own === SKIES.Night) return copy(own);
+  const st = skyStops(scene.sky), i = st.findIndex((q) => alt >= q[0]);
+  if (i === 0 || Number.isNaN(alt)) return copy(own);
+  if (i < 0) return copy(st[st.length - 1][1]);
+  const [hi, a] = st[i - 1], [lo, b] = st[i], u = (hi - alt) / (hi - lo), k = u * u * (3 - 2 * u);
+  return Object.fromEntries(SKY_PARTS.map((p) => [p, a[p].map((v, j) => v + (b[p][j] - v) * k)]));
+}
 const HM_N = 96, hmCache = new Map();
 // smooth edge mask (1 inside, 0 at the footprint's rim) shared by the generator and the sculpt brush
 function edgeMask(p) { const N = HM_N, u = (p % N) / (N - 1) * 2 - 1, v = Math.floor(p / N) / (N - 1) * 2 - 1, rr = clamp((Math.hypot(u, v) - 0.5) / 0.45, 0, 1); return 1 - rr * rr * (3 - 2 * rr); }
@@ -137,17 +167,19 @@ function obj(type, x, y, z, s, mat, extra) {
     col: "#FFE2B0", pow: 100, range: 6, glow: true, shadow: true,
     kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2,   // lamps (0.16)
     detail: 70, weather: 60, tlook: "Alpine", snow: 72,   // mountains (0.16, terrainhd.js)
-    mesh: null, smooth: true, sx: 1, sy: 1, sz: 1, disp: 0, pat: "None", ts: 1, bump: 0, img: null }, PBR, extra || {});
+    mesh: null, smooth: true, sx: 1, sy: 1, sz: 1, disp: 0, pat: "None", ts: 1, bump: 0, img: null }, PBR, FUR.DEFAULTS, extra || {});
 }
 function meshObj(m, x, z, s, mat, extra) { const o = obj("mesh", x, 0, z, s, mat, Object.assign({ mesh: m }, extra || {})); o.y = m.hy * s; return o; }
 const SAMPLES = MOD.SAMPLES;
 
 /* 12 built-in scenes (Frank's spec: 12 for the gate-2 contact sheet) */
 const BASE = { sky: "Noon", sunAz: 200, sunAlt: 30, haze: 15, fog: 0, fogH: 1, clouds: 30, water: false, ground: false, waterLvl: 0 };
+// the sky's colours for the sun's height, with the scene's own (moods) in place of them
+const skyOf = (scene) => { const now = skyAt(scene); return MOOD.skyOf(scene, { Noon: now, [scene.sky]: now }); };
 // lighting and water settings every scene gets (older saved scenes are filled in by withDefaults)
-const DEFAULTS = { sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
-  camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 };   // 0.16: the lens (lens.js)
-const OBJ_DEFAULTS = Object.assign({ detail: 70, weather: 60, tlook: "Alpine", snow: 72, kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2 }, PBR);
+const DEFAULTS = Object.assign({ rain: 0, snow: 0, wxWind: 30, wet: 0, cloud3d: 0, cloudGo: 0, sunCol: "", sunPow: 100, ambPow: 100, waveH: 0, waveSize: 1, wind: 30, ripple: 1, waterCol: "#05171F", clarity: 0, waterRefl: 100, foam: 0,
+  camSensor: "Full frame", camDof: false, camF: 2.8, camFocus: 0, camMini: 1, camEV: 0, camLook: "Natural", camBloom: 0, sunSoft: 1 }, MOOD.DEFAULTS);   // 0.16: the lens (lens.js); moods and effects (mood.js)
+const OBJ_DEFAULTS = Object.assign({ detail: 70, weather: 60, tlook: "Alpine", snow: 72, kind: "Bulb", tilt: 45, cone: 45, edge: 30, lw: 2, lh: 2 }, PBR, FUR.DEFAULTS);
 function withDefaults(s) { Object.keys(DEFAULTS).forEach((k) => { if (s[k] === undefined) s[k] = DEFAULTS[k]; });
   (s.objs || []).forEach((o) => { for (const k in OBJ_DEFAULTS) if (o[k] === undefined) o[k] = OBJ_DEFAULTS[k]; }); return s; }
 // a point light: an object of type "light" (position x / y / z, colour, brightness %, reach)
@@ -203,7 +235,7 @@ function toJSON(scene) {
     if (o.mesh) c.mesh = MOD.meshToJSON(o.mesh); if (o.rig) c.rig = { glb: MOD.b64(o.rig.glb) }; if (o.edit) c.edit = OE.save(o);
     if (o.hmap) { const hm = o.hmap; c.hmap = { id: hm.id, name: hm.name, d: b64u8(new Uint8Array(hm.d.buffer, hm.d.byteOffset, hm.d.byteLength)) }; if (hm.hi) c.hmap.hi = { n: hm.hi.n, d: b64u8(new Uint8Array(hm.hi.d.buffer, hm.hi.d.byteOffset, hm.hi.d.byteLength)) }; }
     if (o.img) c.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: b64u8(o.img.d) };
-    if (o.layers) c.layers = o.layers.map(packLayer);
+    if (o.layers) c.layers = o.layers.map(packLayer); if (o.furMap) c.furMap = FUR.used(o.furMap) ? FUR.packMap(o.furMap, b64u8) : null;
     return c; }) }));
 }
 const pic = (p) => (p ? { w: p.w, h: p.h, name: p.name, d: b64u8(p.d) } : null);
@@ -217,7 +249,7 @@ function fromJSON(text) {
   const s = JSON.parse(text), ids = new Map();
   s.objs = s.objs.map((o) => { const was = o.id; o.id = UID++; if (was != null) ids.set(was, o.id); if (o.mesh) o.mesh = MOD.meshFromJSON(o.mesh); if (o.rig) o.rig = typeof o.rig.glb === "string" ? { glb: new Uint8Array(MOD.unb64(o.rig.glb)) } : undefined; if (o.edit) o.edit = OE.load(o, o.edit);
     if (o.img) { const raw = typeof atob === "function" ? atob(o.img.d) : Buffer.from(o.img.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.img = { w: o.img.w, h: o.img.h, name: o.img.name, d: u }; }
-    if (o.layers) o.layers = o.layers.map(unpackLayer);
+    if (o.layers) o.layers = o.layers.map(unpackLayer); if (o.furMap) o.furMap = FUR.unpackMap(o.furMap, (s) => new Uint8Array(MOD.unb64(s)));
     if (o.hmap && typeof o.hmap.d === "string") { const raw = typeof atob === "function" ? atob(o.hmap.d) : Buffer.from(o.hmap.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); const hi = o.hmap.hi; o.hmap = { id: o.hmap.id, name: o.hmap.name, d: new Float32Array(u.buffer) }; if (hi) { const r2 = typeof atob === "function" ? atob(hi.d) : Buffer.from(hi.d, "base64").toString("binary"), u2 = new Uint8Array(r2.length); for (let i = 0; i < r2.length; i++) u2[i] = r2.charCodeAt(i); o.hmap.hi = { n: hi.n, d: new Uint16Array(u2.buffer) }; } }
     if (typeof o.sculpt === "string") { const raw = typeof atob === "function" ? atob(o.sculpt) : Buffer.from(o.sculpt, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); o.sculpt = new Float32Array(u.buffer); }
     return o; });
@@ -226,4 +258,4 @@ function fromJSON(text) {
   return withDefaults(s);
 }
 
-module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };
+module.exports = { MATS, PBR, FINISHES, finish, matOf, SKIES, skyAt, skyOf, heightmap, baseHeightmap, heightFromPic, heightFromGrey, edgeMask, hmAt, setFine, groundAt, light, DEFAULTS, withDefaults, camBasis, obj, meshObj, PRESETS, loadPreset, toJSON, fromJSON, HM_N, pic, unpic, packLayer, unpackLayer };

@@ -16,7 +16,7 @@ async function prepareSource(doc, r, phase) {
 }
 
 panel = createToolPanel({
-  code: "DC-05", glow: "#39ff14", ui3: true, help: HELP, version: "3.0",
+  code: "DC-05", glow: "#39ff14", ui3: true, glass: true, help: HELP, version: "3.0",
   autoTone: { on: false },
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "jpeg rot  /  bit crush  /  datamosh", panelId: "decompressorPanel",
   presetFile: "presets.json", exportName: "decompressor-looks.json",

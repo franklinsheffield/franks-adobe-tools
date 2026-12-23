@@ -14,7 +14,7 @@ const phaseOn = (s) => s.phase.mode !== "off";
 const lidar = (s) => s.phase.mode === "lidar";
 
 const panel = createToolPanel({
-  code: "CRT-06", glow: "#bc71fe", ui3: true, help: HELP, version: "3.0",
+  code: "CRT-06", glow: "#bc71fe", ui3: true, glass: true, help: HELP, version: "3.0",
   autoTone: { on: (s) => !!(s.phase && s.phase.mode !== "off") },
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "phase fx  /  scanlines  /  phosphor  /  tube", panelId: "crtPhaserPanel",
   presetFile: "presets.json", exportName: "crt-phaser-looks.json",

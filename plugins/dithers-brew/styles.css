@@ -1,6 +1,7 @@
 /* Dithers Brew overrides on top of core/panel.css. Empty: uses the suite defaults. */
 /* Plugin neon (neon orange): title text and every glow use this colour. */
-:root { --glow: #ff9f1c; --glowbg: #2e1a03; }
+:root { --glow: #ff9f1c; --glowbg: #2e1a03; --glow2: #2b6bff;
+  --lead-line: rgba(255, 159, 28, 0.55); --lead-haze: rgba(255, 159, 28, 0.22); --second-line: rgba(43, 107, 255, 0.5); --second-haze: rgba(43, 107, 255, 0.16); }
 
 /* 1.1 widgets (layout only; colours come from the suite theme) */
 .algostrip { display: flex; overflow-x: scroll; gap: 4px; padding: 2px 0 6px; }
