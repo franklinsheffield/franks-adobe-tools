@@ -1,9 +1,14 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Puppet Lab</title><link rel="stylesheet" href="/renderer/app.css"></head>
+<head><meta charset="utf-8"><title>Puppet Lab</title><link rel="stylesheet" href="/renderer/app.css">
+<link rel="stylesheet" href="/renderer/skin/core.css">
+<script src="/renderer/skin/core-data.js"></script>
+<script src="/renderer/skin/core.js"></script>
+<script>LabCore.start({ code: "PU-17", icons: {"camBtn": "webcam", "voiceBtn": "voice", "videoBtn": "play", "neutral": "centre", "stop": "halt", "copy": "link"} });</script>
+</head>
 <body>
 <header class="top">
-  <div class="mark"><span class="screw"></span><span class="code">PU-17</span><span class="word">PUPPET LAB</span><span class="screw"></span></div>
+  <div class="mark"><span class="screw"></span><span class="code">PU-17</span><span class="word">Puppet Lab</span><span class="screw"></span></div>
   <div class="rack-right">
     <label class="switch" data-help="Assistance: hover help on every control. Turn off to hide all help bubbles."><input type="checkbox" id="assist" checked><span></span>Assistance</label>
     <span class="led" id="led"></span><span class="ledtxt" id="ledtxt">READY</span>
@@ -14,12 +19,12 @@
     <div class="card">
       <h2>Perform with</h2>
       <div class="row" id="sources">
-        <button data-src="camera" data-help="Your webcam moves the head, eye, brow and mouth. The picture stays on this computer.">Camera</button>
-        <button data-src="voice" data-help="Microphone only: your voice moves the mouth, and the character looks around and blinks by itself.">Voice only</button>
-        <button data-src="video" data-help="Perform from a recorded video of a face.">Video file</button>
+        <button id="camBtn" data-src="camera" data-help="Your webcam moves the head, eye, brow and mouth. The picture stays on this computer.">Camera</button>
+        <button id="voiceBtn" data-src="voice" data-help="Microphone only: your voice moves the mouth, and the character looks around and blinks by itself.">Voice</button>
+        <button id="videoBtn" data-src="video" data-help="Perform from a recorded video of a face.">Video</button>
       </div>
       <label class="field" data-help="Which camera to use."><span>Camera</span><select id="cam"><option value="">Default</option></select></label>
-      <label class="field" data-help="Which microphone Voice only uses."><span>Microphone</span><select id="mic"><option value="">Default</option></select></label>
+      <label class="field" data-help="which microphone Voice uses."><span>Microphone</span><select id="mic"><option value="">Default</option></select></label>
       <div class="row"><button id="neutral" data-help="Look at the camera with a relaxed face, then press. That becomes the character's resting pose.">Set neutral</button><button id="stop" data-help="Turn the camera or microphone off. The character keeps idling.">Stop</button></div>
       <input type="file" id="file" accept="video/*" hidden>
     </div>
@@ -36,9 +41,10 @@
     </div>
     <div class="card">
       <h2>Show in OBS or Cast Spells</h2>
-      <p>Add a <b>Browser</b> source, paste this address, set the size to 1080 x 1010. The background is already transparent.</p>
+      <p>In Cast Spells: open <b>Docks &gt; Host</b> and press <b>Add host</b>.</p>
+      <p>In OBS: add a <b>Browser</b> source, paste this address, set the size to 1080 x 1010. The background is already transparent.</p>
       <div class="url" id="url"></div>
-      <div class="row"><button id="copy" class="key" data-help="Copy the browser source address.">Copy address</button></div>
+      <div class="row"><button id="copy" class="go" data-help="Copy the browser source address.">Copy address</button></div>
       <p class="dim" id="viewers">Not open anywhere yet</p>
     </div>
   </aside>
@@ -46,7 +52,7 @@
     <div class="screen" id="screen"><canvas id="view"></canvas><video id="cam-view" muted playsinline></video></div>
   </section>
 </main>
-<footer class="bottom"><span class="status" id="status">Pick Camera or Voice only to start.</span><span class="frameinfo" id="info"></span></footer>
+<footer class="bottom"><span class="status" id="status">Pick Camera or Voice to start.</span><span class="frameinfo" id="info"></span></footer>
 <div class="help" id="help" hidden></div>
 <script type="module" src="/renderer/app.js"></script>
 </body>

@@ -3,7 +3,7 @@
 const { app, BrowserWindow, ipcMain, session, systemPreferences, clipboard, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
-let win = null, server = null;
+let win = null, server = null, state = {}, ready = false;
 const T = process.env.PL_SELFTEST; // container / packaged-build check, see README
 // a performer usually has OBS in front: keep tracking at full speed while this window is covered
 for (const s of ["disable-renderer-backgrounding", "disable-background-timer-throttling", "disable-backgrounding-occluded-windows"]) app.commandLine.appendSwitch(s);
@@ -12,7 +12,10 @@ if (T) { app.commandLine.appendSwitch("enable-unsafe-swiftshader"); app.commandL
 const ours = (url) => { try { return new URL(url).origin === server.url; } catch { return false; } };
 async function start() {
   const { startServer } = await import("./src/server.js");
-  server = await startServer({ port: Number(process.env.PL_PORT) || 4817 });
+  server = await startServer({
+    port: Number(process.env.PL_PORT) || 4817, status: () => ({ version: app.getVersion(), ready, ...state }),
+    onCommand: (c) => { if (c.do === "show") { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } else if (win && ready) win.webContents.send("command", c); }
+  });
   const ses = session.defaultSession, blocked = [];
   // nothing in this app may reach the internet, MediaPipe's usage log included
   ses.webRequest.onBeforeRequest((d, cb) => { const ok = ours(d.url) || /^(blob|data|devtools):/.test(d.url); if (!ok) blocked.push(d.url); cb({ cancel: !ok }); });
@@ -30,6 +33,7 @@ async function start() {
 }
 const mine = (e) => win && e.sender === win.webContents;
 ipcMain.on("frame", (e, f) => { if (mine(e)) server.send(f); });
+ipcMain.on("state", (e, s) => { if (mine(e)) { state = s; ready = true; } }); // what Cast Spells' Host dock shows
 ipcMain.handle("info", (e) => mine(e) && { url: server.url + "/output", viewers: server.viewers() });
 ipcMain.handle("copy", (e) => { if (mine(e)) clipboard.writeText(server.url + "/output"); return true; });
 ipcMain.handle("ask", async (e, kind) => { // macOS asks once per app

@@ -77,3 +77,4 @@ input[type=range] { accent-color: var(--accent); flex: 1; min-width: 0; }
 button:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--select); outline-offset: 2px; }
 .switch input { display: block; position: absolute; opacity: 0; width: 1px; height: 1px; }
 .side { scrollbar-color: #555 #000; }
+.top .rack-right { justify-self: end; }

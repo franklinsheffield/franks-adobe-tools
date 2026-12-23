@@ -8,7 +8,9 @@ import { NEUTRAL } from "/src/face/mapping.mjs";
 const $ = (id) => document.getElementById(id), video = $("cam-view"), canvas = $("view");
 const S = { src: null, pose: null, mode: "face", expr: null, face: null, mic: null, stream: null, file: null, fps: 0, run: 0, take: null };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem("puppet." + k) : localStorage.setItem("puppet." + k, v); } catch { return null; } };
-const led = (state, text) => { $("led").className = "led " + state; $("ledtxt").textContent = text; }, say = (t) => { $("status").textContent = t; };
+let led_ = { state: "", text: "READY" };
+const tell = () => window.lab?.state({ source: S.src, live: led_.state === "ok", light: led_.text, text: $("status").textContent, expression: S.expr, expressions: Object.entries(EXPRESSIONS).map(([id, x]) => ({ id, label: x.label })) });
+const led = (state, text) => { led_ = { state, text }; $("led").className = "led " + state; $("ledtxt").textContent = text; tell(); }, say = (t) => { $("status").textContent = t; tell(); };
 
 const puppet = await loadPuppet("/puppets/oracle/"), view = new PuppetView(canvas, puppet), anim = new Animator(puppet.rig);
 const fit = () => { const r = $("screen").getBoundingClientRect(); canvas.width = Math.round(r.width * devicePixelRatio); canvas.height = Math.round(r.height * devicePixelRatio); };
@@ -84,13 +86,22 @@ $("cam").onchange = () => { store("cam", $("cam").value); if (S.src === "camera"
 $("sources").onclick = (e) => { const s = e.target.dataset.src; if (s === "video") $("file").click(); else if (s) start(s); };
 $("file").onchange = () => { const f = $("file").files[0]; $("file").value = ""; if (f) start("video", f); };
 $("stop").onclick = () => stop();
-$("neutral").onclick = () => { if (S.face && S.mode === "face" && S.src) { S.face.tracker.recentre(); say("Look at the camera with a relaxed face for a second."); } else say("Start the camera first."); };
+const neutral = () => { if (S.face && S.mode === "face" && S.src) { S.face.tracker.recentre(); say("Look at the camera with a relaxed face for a second."); } else say("Start the camera first."); };
+$("neutral").onclick = neutral;
 for (const id of ["gHead", "gMouth", "gBlink"]) { const r = $(id), out = r.parentElement.querySelector("output"), show = () => { out.textContent = r.value + "%"; if (S.face) Object.assign(S.face.tracker.opts, settings()); }; r.value = store(id) || r.value; r.oninput = () => { store(id, r.value); show(); }; r.addEventListener("wheel", () => r.blur(), { passive: true }); show(); }
 $("mirror").checked = store("mirror") !== "0"; $("mirror").onchange = () => { store("mirror", $("mirror").checked ? "1" : "0"); video.classList.toggle("flip", $("mirror").checked); if (S.face) Object.assign(S.face.tracker.opts, settings()); };
 
-const setFace = (id) => { S.expr = S.expr === id ? null : id; document.querySelectorAll("#faces button").forEach((b) => { b.classList.toggle("on", b.dataset.id === S.expr); b.setAttribute("aria-pressed", b.dataset.id === S.expr); }); publish(); };
+const setFace = (id) => { S.expr = S.expr === id ? null : id; document.querySelectorAll("#faces button").forEach((b) => { b.classList.toggle("on", b.dataset.id === S.expr); b.setAttribute("aria-pressed", b.dataset.id === S.expr); }); publish(); tell(); };
 Object.entries(EXPRESSIONS).forEach(([id, x], i) => { const b = document.createElement("button"); b.dataset.id = id; b.textContent = `${i + 1} ${x.label}`; b.dataset.help = `${x.label}: press ${i + 1} to turn it on, again to turn it off.`; b.onclick = () => setFace(id); $("faces").append(b); });
 addEventListener("keydown", (e) => { if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== "range" || e.metaKey || e.ctrlKey || e.altKey) return; const id = Object.keys(EXPRESSIONS)[Number(e.key) - 1]; if (id) setFace(id); });
+
+// Cast Spells' Host dock presses the same buttons from its own window
+window.lab?.onCommand((c) => {
+  if (c.do === "source") { if (c.value === "stop") stop(); else if (c.value !== S.src) start(c.value); }
+  else if (c.do === "expression") { if (c.value === null ? S.expr : c.value in EXPRESSIONS && c.value !== S.expr) setFace(c.value === null ? S.expr : c.value); }
+  else if (c.do === "neutral") neutral();
+});
+tell();
 
 $("copy").onclick = async () => { await window.lab?.copy(); say("Address copied. Paste it into a Browser source."); };
 const poll = async () => { const i = await window.lab?.info(); $("url").textContent = i ? i.url : location.origin + "/output"; if (i) $("viewers").textContent = i.viewers ? `Open in ${i.viewers} place${i.viewers > 1 ? "s" : ""}` : "Not open anywhere yet"; }; poll(); setInterval(poll, 2000);

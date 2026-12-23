@@ -7,7 +7,7 @@ import { VoiceMouth, blockOf } from "../src/face/voice.mjs";
 import { warp, grid } from "../src/warp.js";
 import { Animator, EXPRESSIONS, alphaOf } from "../src/animator.js";
 import { pose } from "../src/engine.js";
-import { startServer } from "../src/server.js";
+import { startServer, readCommand } from "../src/server.js";
 import { readTake } from "../scripts/play-take.mjs";
 
 const rig = JSON.parse(readFileSync(new URL("../puppets/oracle/puppet.json", import.meta.url)));
@@ -90,6 +90,21 @@ test("the output server is local, read-only and passes frames on", async () => {
     assert.equal((await get("/output", { host: "evil.example" })).code, 403); assert.equal((await get("/events", {}, "POST")).code, 405);
     const got = await new Promise((ok, no) => { const r = http.get({ host: "127.0.0.1", port: s.port, path: "/events" }, (res) => { let b = ""; res.on("data", (d) => { b += d; if (b.includes('"e":"wow"')) { r.destroy(); ok(b); } }); setTimeout(() => s.send({ p: null, m: "face", e: "wow" }), 20); }); r.on("error", (e) => e.code !== "ECONNRESET" && no(e)); });
     assert.match(got, /data: \{"p":null/);
+  } finally { await s.close(); }
+});
+
+test("Cast Spells can press the buttons, a web page can't", async () => {
+  const got = [], s = await startServer({ port: 0, onCommand: (c) => got.push(c), status: () => ({ source: "camera", live: true, app: "something else" }) });
+  const ask = (path, { headers = {}, body } = {}) => new Promise((ok, no) => { const r = http.request({ host: "127.0.0.1", port: s.port, path, headers, method: body === undefined ? "GET" : "POST" }, (x) => { let b = ""; x.on("data", (d) => (b += d)); x.on("end", () => ok({ code: x.statusCode, h: x.headers, b })); }); r.on("error", no); r.end(body); });
+  const key = { "x-puppet-lab": "1" };
+  try {
+    const st = await ask("/status"), j = JSON.parse(st.b); assert.equal(j.app, "puppet-lab"); assert.equal(j.source, "camera"); assert.equal(j.viewers, 0); assert.equal(st.h["access-control-allow-origin"], undefined);
+    assert.equal((await ask("/command", { headers: key, body: '{"do":"expression","value":"happy","junk":1}' })).code, 202); assert.deepEqual(got, [{ do: "expression", value: "happy" }]);
+    assert.equal((await ask("/command", { body: '{"do":"neutral"}' })).code, 403, "no header"); assert.equal((await ask("/command", { headers: { ...key, origin: "https://evil.example" }, body: '{"do":"neutral"}' })).code, 403, "a web page");
+    assert.equal((await ask("/command", { headers: { ...key, host: "evil.example" }, body: '{"do":"neutral"}' })).code, 403, "another name");
+    for (const bad of ["", "[]", "null", '{"do":"quit"}', '{"do":"source","value":"video"}', '{"do":"expression","value":"<b>"}', '{"do":"expression"}', '{"do":"neutral","x":"' + "a".repeat(5000) + '"}']) assert.equal((await ask("/command", { headers: key, body: bad })).code, 400, bad.slice(0, 40));
+    assert.equal(got.length, 1);
+    const page = await ask("/"), csp = page.h["content-security-policy"]; assert.match(csp, /script-src 'self' 'sha256-[^']+' 'wasm-unsafe-eval'/); assert.ok(!/script-src[^;]*unsafe-inline/.test(csp));
   } finally { await s.close(); }
 });
 

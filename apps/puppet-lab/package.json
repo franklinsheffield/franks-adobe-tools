@@ -1,7 +1,7 @@
 {
   "name": "puppet-lab",
   "productName": "Puppet Lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Puppet Lab (PU-17): layered 2D drawings performed live by webcam or microphone, shown in OBS and Cast Spells",
   "type": "module",
   "main": "main.cjs",
