@@ -589,3 +589,126 @@ input.cdnum { width: 30px; margin-left: 2px; text-align: center; }
 #app.brand-console .tabbtn .tabtxt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .seg .segbtn, .row > button, .jump .jumpbtn { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .seg { flex-wrap: wrap; }
+
+/* ======================================================================
+   Glass Rack (Frank picked "Mix: each where it fits", 2026-12-23): the 3.0 panel in
+   curved glass. Opt-in per tool with createToolPanel({ glass: {...} }) -> #app.glass, on top
+   of #app.arcade. Needs --glow2, --lead-line/-haze and --second-line/-haze in the plugin's
+   styles.css. Spheres, icons and lettering are drawn by shared/glass.js.
+   Lead colour = what is on; second colour = where it starts, edges and depth.
+   ====================================================================== */
+#app.glass {
+  --void: #05060a; --panel: #0c0e15; --line: rgba(255, 255, 255, 0.22); --dim: rgba(255, 255, 255, 0.16); --arcade: var(--ui);
+  background-color: var(--void);
+  background-image: radial-gradient(circle at 100% 0, var(--second-haze) 0, rgba(0, 0, 0, 0) 260px), radial-gradient(circle at 0 100%, var(--lead-haze) 0, rgba(0, 0, 0, 0) 240px);
+  background-size: 100% 100%;
+}
+#app.glass .pfoot { background: transparent; }
+#app.glass .pinned, #app.glass .pfoot { border-color: rgba(255, 255, 255, 0.08); }
+
+/* glass sheets */
+#app.glass .card, #app.glass .fxpanes {
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.11) 0, rgba(255, 255, 255, 0.035) 26%, rgba(255, 255, 255, 0.02) 100%);
+  border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+#app.glass .fxpanes { padding: 10px; border-color: var(--lead-line); }
+#app.glass .cardhead { border-bottom-color: rgba(255, 255, 255, 0.08); padding: 6px 12px; }
+#app.glass .cardbody { padding: 10px 12px; }
+#app.glass .fxpanes .cardbody { padding: 0; }
+#app.glass .card.intab { background: transparent; border: none; box-shadow: none; }
+#app.glass .card.advcard { background: rgba(0, 0, 0, 0.25); border-color: var(--dim); border-radius: 12px; box-shadow: none; }
+#app.glass .fxpanes .card.advcard > .cardbody { padding: 8px 10px; }
+#app.glass .card.shut > .cardbody, #app.glass .fxpanes .tabpane .card.shut > .cardbody { display: none; }   /* a folded Advanced card really folds */
+#app.glass .section { margin: 10px 4px 6px 4px; }
+#app.glass .secl { width: 7px; height: 7px; border-radius: 4px; box-shadow: 0 0 6px var(--glow); }
+#app.glass .secn { font-size: 11px; letter-spacing: 0; text-transform: capitalize; opacity: 0.85; }
+#app.glass .secrule { background: linear-gradient(90deg, var(--second-line), rgba(0, 0, 0, 0)); }
+
+/* 1. header: the app's sphere, the wordmark, lights */
+#app.glass .rack.slim { height: 40px; padding: 0 4px 0 2px; background: transparent; background-image: none; border: none; box-shadow: none; margin-bottom: 5px; }
+#app.glass .screw { display: none; }
+#app.glass .gorb { width: 42px; height: 42px; flex: none; margin-right: 7px; }
+#app.glass .rack.slim .rackl { flex: 1; min-width: 0; overflow: hidden; }
+@media (max-width: 310px) { #app.glass .ledtxt, #app.glass .asstxt { display: none; } #app.glass .assist .aled { margin-right: 0; } }
+#app.glass .rack.slim .rackcode { margin: 0 0 -3px 2px; opacity: 0.6; }
+#app.glass .led { width: 8px; height: 8px; border-radius: 4px; }
+#app.glass .ledtxt, #app.glass .asstxt { font-size: 10px; letter-spacing: 0; }
+#app.glass .assist { border-radius: 11px; padding: 3px 8px; margin-right: 8px; }
+#app.glass .assist .aled { border-radius: 4px; }
+#app.glass .assist.on { border-color: var(--second-line); }
+#app.glass .assist.on .aled { background: var(--glow2); border-color: var(--glow2); box-shadow: 0 0 5px var(--glow2); }
+
+/* every button is a glass pill; on = lit in the lead colour */
+#app.glass .ub, #app.glass .btn, #app.glass .segbtn, #app.glass .tbtn, #app.glass .lookbtn, #app.glass .stepb, #app.glass .tabbtn, #app.glass .jumpbtn, #app.glass .jump.secmenu .jumpbtn {
+  border-radius: 13px; border: 1px solid var(--line); color: #e9ebf3; letter-spacing: 0; min-height: 26px; padding-top: 3px; padding-bottom: 3px; font-size: 11px; justify-content: center;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.04) 48%, rgba(0, 0, 0, 0.2) 52%, rgba(255, 255, 255, 0.05) 100%);
+}
+#app.glass .segbtn.on, #app.glass .tbtn.on, #app.glass .zbar .tbtn.on, #app.glass .tabbtn.cur, #app.glass .btn.lsrc.on, #app.glass .btn.on {
+  color: #ffffff; border-color: var(--glow); font-weight: normal; background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0, var(--lead-haze) 48%, rgba(0, 0, 0, 0.1) 52%, var(--lead-line) 100%); box-shadow: 0 0 9px var(--lead-line);
+}
+#app.glass .btn.pressed, #app.glass .segbtn.pressed, #app.glass .tbtn.pressed, #app.glass .lookbtn.pressed, #app.glass .stepb.pressed, #app.glass .apply.pressed, #app.glass .tile.pressed {
+  background: var(--pressbg); color: var(--press); border-color: var(--press); box-shadow: 0 0 8px var(--press), 0 0 18px rgba(92, 242, 255, 0.35);
+}
+#app.glass .gicon { width: 18px; height: 18px; flex: none; }
+
+/* 2 + 3. preview window */
+#app.glass .previewbox { background: rgba(0, 0, 0, 0.55); background-image: none; border: 1px solid var(--lead-line); border-radius: 18px; padding: 4px; box-shadow: 0 0 16px var(--lead-haze); }
+#app.glass .preview { border-radius: 12px; }
+#app.glass .lookbar { padding: 0 0 3px 0; }
+#app.glass .lookbar .ch { display: none; }
+#app.glass .lookbtn { min-width: 34px; }
+#app.glass .lookname3 { flex: 1; min-width: 0; justify-content: center; margin: 0 4px; overflow: hidden; }
+#app.glass .lookbar .grow { display: none; }
+#app.glass .lookbtn.browse { margin-left: 4px; }
+#app.glass .bezel { border-top-color: rgba(255, 255, 255, 0.1); margin: 3px 12px -3px 12px; }
+#app.glass .navmap { border-radius: 6px; }
+#app.glass .tbtn, #app.glass .zbar .tbtn { padding-left: 4px; padding-right: 4px; }
+#app.glass .pinned .tbtn, #app.glass .pinned .tabbtn, #app.glass .lookbtn { min-height: 24px; height: 24px; padding-top: 2px; padding-bottom: 2px; }
+#app.glass .gobtn { order: 9; margin-left: 4px; margin-right: 0 !important; }
+
+/* 4. effects bar */
+#app.glass .tabdot { flex: none; width: 9px; height: 9px; border-radius: 5px; }
+#app.glass .jump.secmenu, #app.glass .zlist, #app.glass .helptip, #app.glass .helppop { background: #12141d; border-color: var(--second-line); border-radius: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7); }
+#app.glass .jump.secmenu { padding: 6px; }
+#app.glass .zlist { padding: 5px; } #app.glass .zitem { border-radius: 8px; }
+#app.glass .helppop { overflow: hidden; }
+#app.glass .helpbar { background: linear-gradient(90deg, var(--glow2), var(--glow)); }
+
+/* 5. sphere knobs: name, then the value box under the sphere */
+#app.glass .dial { align-items: center; padding: 0; margin-bottom: 10px; }
+#app.glass .knob, #app.glass .adial { width: 64px; height: 64px; }
+#app.glass .dial .dlabel { margin: -3px 0 2px 0; padding: 0; justify-content: center; max-width: 100%; overflow: hidden; }
+#app.glass .vbox, #app.glass .vbox .dialval { border-radius: 11px; }
+#app.glass .vbox { height: 22px; background: rgba(0, 0, 0, 0.5); border-color: rgba(255, 255, 255, 0.14); overflow: hidden; }
+#app.glass .dial .vbox { width: 48px; margin: 0; }
+#app.glass .dial .dunit { width: 10px; margin: 0 -13px 0 3px; }
+#app.glass .vbox.typing { border-color: var(--press); }
+
+/* fader and range: a lit tube, second colour into lead */
+#app.glass .ftrack, #app.glass .rtrack { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); border: none; margin: 6px 8px; }
+#app.glass .ffill, #app.glass .rfill { top: 1px; bottom: 1px; border-radius: 3px; opacity: 1; background: linear-gradient(90deg, var(--glow2), var(--glow)); box-shadow: 0 0 8px var(--lead-line); }
+#app.glass .fthumb, #app.glass .rh { top: -5px; width: 18px; height: 18px; margin-left: -9px; border-radius: 9px; background: #ffffff; border: 5px solid #1a1c28; box-shadow: 0 0 0 1px var(--glow), 0 0 8px var(--glow); }
+
+/* stepper: one glass capsule */
+#app.glass .srow .vbox { width: 56px; margin: 0 4px; }
+#app.glass .stepb { width: 30px; height: 26px; }
+#app.glass .switch.on { border-color: var(--glow); background: linear-gradient(90deg, var(--second-haze), var(--lead-line)); }
+#app.glass input[type="text"], #app.glass select { border-radius: 11px; border-color: var(--line); background: #08090e; color: #ffffff; }
+#app.glass .row input[type="text"], #app.glass .row select { padding-left: 9px; padding-right: 6px; }
+#app.glass .stops .row input.num { padding-left: 6px; }
+#app.glass .sw { border-radius: 9px; border-color: var(--line); }
+
+/* tiles and look pictures */
+#app.glass .tile, #app.glass .look { border-radius: 12px; border-color: var(--dim); background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+#app.glass .tile.on, #app.glass .look.on { border-color: var(--glow); box-shadow: 0 0 9px var(--lead-line); }
+#app.glass .tile .tname { justify-content: center; }
+#app.glass .lookgrid { border: none; padding: 0; }
+#app.glass .lookname { padding: 3px 7px 5px 7px; font-size: 10px; }
+
+/* 7. Apply: the one big lit key */
+#app.glass .meter .mlbl { opacity: 0.6; }
+#app.glass .seg8 { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); border: none; }
+#app.glass .seg8.on { background: var(--glow); }
+#app.glass .apply { min-height: 38px; border: 1px solid var(--glow); border-radius: 19px; color: #ffffff; font-size: 14px; letter-spacing: 0; padding: 6px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0, var(--second-haze) 47%, rgba(0, 0, 0, 0.3) 51%, var(--lead-line) 100%), #14101f; box-shadow: 0 0 14px var(--lead-line); }
+#app.glass .apply.blocked { opacity: 0.55; box-shadow: none; border-style: solid; }

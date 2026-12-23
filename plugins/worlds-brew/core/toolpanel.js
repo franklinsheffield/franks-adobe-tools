@@ -18,6 +18,7 @@
 //                                   saved; a Re-edit button loads them back from the selected group, and the
 //                                   next Apply hides that old group (non-destructive re-runs)
 //     code, glow                    the tool's rack code ("PB-09") and neon hex for the knobs
+//     glass                         { second, pattern, icon }: the curved Glass Rack skin (shared/glass.js), with ui3
 //     brand                         "console" (default, the suite look since 2026-11-22) or "none"
 //     colour                        false = no Colour Deck card (export-mode tools never get one)
 //     colourBase                    background the Colour Deck reads tones from: "black" (default) or "white"
@@ -97,7 +98,7 @@ function createToolPanel(cfg) {
   if (cfg.ui3) cfg.brand = "console";
   const ui = createUI({ getState: () => state, onChange: () => touch(), pickColor: (hex) => PS.pickColor(hex), brand: cfg.brand, glow: cfg.glow, storeKey: cfg.storeKey || cfg.appName || cfg.title,
     getDefault: (path) => getPath(lookBase, path), onSelect: (i) => showKeys(i),
-    arcade: !!cfg.ui3, helpText: cfg.ui3 ? (cfg.help || {}) : null });
+    arcade: !!cfg.ui3, helpText: cfg.ui3 ? (cfg.help || {}) : null, glass: cfg.ui3 ? cfg.glass : null });
   // live key hints for the selected knob (Blender-style status line, research quick win ID-13)
   const KEYS_IDLE = QW.keysIdle(cfg.cancellable ? "a running Apply" : "");
   function showKeys(i) {
@@ -439,6 +440,7 @@ function createToolPanel(cfg) {
     const minus = b("-", "zoom.out", "Zoom out", () => setZoom(Z.step(zoomNow(), -1)), "zstep");
     const plus = b("+", "zoom.in", "Zoom in", () => setZoom(Z.step(zoomNow(), 1)), "zstep");
     refs.gridBtn = b("Grid", "zoom.grid", "Pixel grid", () => { gridOn = !gridOn; showZoom(); if (zoomNow() >= 8) schedulePreview(0); });
+    ui.face(refs.fitBtn, "fit"); ui.face(minus, "minus"); ui.face(plus, "plus"); ui.face(refs.gridBtn, "grid");
     const vb = ui.brand.valueBox({ cls: "zbox" });
     refs.zoomBox = vb;
     const lab = el("div", { class: "dlabel scrub zlab", text: "%" });
@@ -942,6 +944,7 @@ function createToolPanel(cfg) {
     clear(root);
     layout = splitLayout(root, el, { footer: true });
     root.classList.add("brand-console", "arcade", "ui3");
+    if (cfg.glass) root.classList.add("glass");
     const top = layout.pinned, H = ui.helpAt;
     // 1. rack header (32 px) with the Assistance switch beside the status LED
     const h = ui.brand.header(cfg);
@@ -987,10 +990,12 @@ function createToolPanel(cfg) {
     // background behind transparent parts: one button that cycles Checker / White / Black
     const BG = [["checker", "Chk"], ["white", "Wht"], ["black", "Blk"]];
     const bgBtn = el("button", { class: "tbtn bgbtn", text: "BG" });
-    const paintBg = () => { const b = BG.find((x) => x[0] === state.view.bg) || BG[2]; bgBtn.textContent = "BG " + b[1]; };
+    const paintBg = () => { const b = BG.find((x) => x[0] === state.view.bg) || BG[2]; bgBtn.textContent = "BG " + b[1]; ui.face(bgBtn, "bg-" + b[0]); };
     bgBtn.addEventListener("click", () => { const i = BG.findIndex((x) => x[0] === state.view.bg); state.view.bg = BG[(i + 1) % BG.length][0]; paintBg(); touch(); });
     bind(paintBg);
     H(bgBtn, { key: "view.bg", name: "Background", kind: "button" });
+    ui.face(prev, "prev"); ui.face(next, "next"); ui.face(browse, "browse");
+    ui.face(splitBtn, "compare"); ui.face(refresh, "refresh");
     refs.docline.classList.add("inline");
     refs.previewTools = el("div", { class: "ptools" }, [splitBtn, bgBtn, refresh, refs.docline]);
     top.appendChild(el("div", { class: "pzone" }, [refs.previewBox, zoomBar(), refs.previewTools]));
@@ -1050,9 +1055,12 @@ function createToolPanel(cfg) {
     go.addEventListener("click", (e) => { jump.style.display = jump.style.display === "none" ? "" : "none"; if (e.stopPropagation) e.stopPropagation(); });
     jump.addEventListener("click", () => { jump.style.display = "none"; });
     try { document.addEventListener("mousedown", (e) => { if (!go.contains(e.target) && !jump.contains(e.target)) jump.style.display = "none"; }); } catch (e) { /* no document */ }
+    ui.face(go, "sections");
     H(go, { key: "secmenu", name: "Go to section", kind: "button" });
     // 3.0 button rule: the effect buttons have their own bar; GO sits on a header strip above it
-    const fxhead = el("div", { class: "fxhead" }, [el("span", { class: "fxlbl", text: "EFFECTS" }), el("span", { class: "grow" }), go]);
+    // (glass: it joins the preview tools, so the strip's height goes to the preview)
+    const fxhead = cfg.glass ? null : el("div", { class: "fxhead" }, [el("span", { class: "fxlbl", text: "EFFECTS" }), el("span", { class: "grow" }), go]);
+    if (cfg.glass) refs.previewTools.appendChild(go);
     top.appendChild(el("div", { class: "fxzone" }, [fxhead, fx.bar, jump]));
 
     // 7. Apply footer (pinned)
