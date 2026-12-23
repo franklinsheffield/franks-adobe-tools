@@ -59,4 +59,12 @@ module.exports = async function (t) {
     assert.ok(w.w > 80 && w.w < 160 && n.w < 40, "wordmark " + w.w + " px, number " + n.w + " px");
     assert.throws(() => g.icon("nope"), /no icon/);
   });
+
+  // the Pixel Scape deploy bundles the kit: one missing file stops it
+  await t("Glass: Pixel Scape's copy of the UI kit has every file the kit asks for", () => {
+    const src = fs.readFileSync(path.join(ROOT, "apps/worlds-brew-app/tools/sync-engine.js"), "utf8");
+    const kit = JSON.parse(/const KIT = (\[[^\]]*\])/.exec(src)[1]);
+    kit.filter((f) => /\.js$/.test(f)).forEach((f) => (fs.readFileSync(path.join(ROOT, "shared", f), "utf8").match(/require\("\.\/[^"]+"\)/g) || [])
+      .forEach((r) => { const need = r.slice(11, -2).replace(/(\.js)?$/, ".js"); assert.ok(kit.includes(need), f + " needs " + need + ": add it to KIT in sync-engine.js"); }));
+  });
 };
