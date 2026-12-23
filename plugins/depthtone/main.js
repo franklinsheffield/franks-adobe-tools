@@ -18,7 +18,7 @@ const st = () => (panel ? panel._test.state : DEFAULTS);
 const prepareSource = (doc, r, phase) => DS.prepareSourceFor(st, APP)(doc, r, phase);
 
 panel = createToolPanel({
-  code: "DT-03", glow: "#f5ff3b", ui3: true, help: HELP, version: "3.0",
+  code: "DT-03", glow: "#f5ff3b", ui3: true, glass: true, help: HELP, version: "3.0",
   appName: APP, title: APP, storeKey: BRAND.LEGACY, sub: "smart depth  /  contours  /  ridges  /  relief", panelId: "depthtonePanel",
   presetFile: "presets.json", exportName: "depthtone-looks.json",
   footer: APP + " 3.0  -  " + SUITE,

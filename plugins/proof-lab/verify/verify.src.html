@@ -96,6 +96,12 @@ footer { color: var(--soft); font-size: 12px; margin: 18px 0; }
         <div class="row"><button id="cardBtn">Save process card</button><button id="replayBtn">Save replay video</button><button id="jsonBtn">Save step list</button></div>
       </div>
     </div>
+    <div class="card" id="aiCard" hidden>
+      <h2>AI use, stated by the artist</h2>
+      <div id="aiText"></div>
+      <p class="limits">This is the artist's own signed statement. The check above shows it was not changed after signing. It does not show that it is true.</p>
+      <div class="row"><button id="aiBtn">Save AI-use sheet</button></div>
+    </div>
     <div class="card">
       <h2>Every step</h2>
       <ol class="timeline" id="timeline"></ol>
@@ -107,7 +113,7 @@ footer { color: var(--soft); font-size: 12px; margin: 18px 0; }
     <p>Proof Lab records snapshots of a piece while the artist works, links every step to the one before it, and signs the finished record with the artist's own key. A replay video made here stamps every frame with its step code, so it can be matched to this record. Changing, removing or reordering any step after signing breaks the check above. It is evidence of a process, not a certificate.</p>
     <ul id="limits"></ul>
   </section>
-  <footer>Proof Lab 2.0 · format proof-lab/1 · SHA-256 hash chain + Ed25519 signature (TweetNaCl, public domain) · this page works offline.</footer>
+  <footer>Proof Lab 2.1 · format proof-lab/1 · SHA-256 hash chain + Ed25519 signature (TweetNaCl, public domain) · this page works offline.</footer>
 </div>
 <canvas id="cardCanvas" hidden></canvas><canvas id="replayCanvas" hidden></canvas>
 <script>/*SCRIPTS*/</script>

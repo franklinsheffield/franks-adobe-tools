@@ -202,6 +202,15 @@ module.exports = async function (t) {
     assert.ok(!disk["data/journal/manifest.json"], "journal cleared after finish");
     assert.strictEqual(T.recorder.session, null);
     // "Save to: My Proof Lab folder": no Save window, both files land in the folder picked once
+    // 2.1 AI use card: "Some AI" without ticks holds Finish back; a stated sheet is signed in and cleared for the next piece
+    assert.strictEqual(res.manifest.aiUse, undefined, "not stated unless the artist says so");
+    await T.start(); T.state.aiMode = "some"; T.ui.refreshAll();
+    await T.finish(); assert.ok(T.recorder.session && /Tick what AI did/.test(T.refs.status.textContent), T.refs.status.textContent);
+    T.state.ai_parts = true; T.state.aiRealistic = true; await T.saveAI();
+    assert.match(Zip.fromUtf8(saves[saves.length - 1].d), /YouTube: Label it/); assert.strictEqual(saves[saves.length - 1].name, "moth-ai-use.txt");
+    await T.finish();
+    assert.deepStrictEqual(R.verify(saves.filter((x) => /\.proof$/.test(x.name)).pop().d).manifest.aiUse, { uses: ["parts"], realistic: true, note: "" });
+    assert.strictEqual(T.state.aiMode, "unset"); assert.strictEqual(T.state.ai_parts, false);
     T.state.saveTo = "folder"; const before = saves.length;
     await T.start();
     P.host.doc.historyStates.push({}); P.host.doc.activeHistoryState = { name: "Smudge Tool" };
@@ -243,6 +252,43 @@ module.exports = async function (t) {
     assert.ok(p.end.lines[0].includes(m.chainHead.slice(0, 16)) && p.end.lines[1].includes(m.final.hash.slice(0, 16)));
     const big = { ...m, steps: Array.from({ length: 2000 }, (_, i) => ({ ...snaps[0], i, hash: "ab" + i })) };
     assert.ok(Replay.plan(big).seconds <= Replay.MAX_SECONDS + 3 * 1.2, "long records are compressed");
+  });
+
+  await t("Proof Lab 2.1: a record without an AI-use sheet is byte-for-byte what 2.0 made", () => {
+    const g = rig(), s = R.createSession({ key: g.key, title: "Moth study", host: "test", now: g.now });
+    s.step({ name: "Brush Tool", layers: 1, w: 800, h: 600 }, { bytes: Uint8Array.from([1, 2, 3]), type: "image/png" });
+    s.finish(Uint8Array.from([137, 80]), { w: 3, h: 2 });
+    assert.strictEqual(SHA.sha256hex(s.pack()), "5c6704ddd17c53d506a2d66d87172bda4d255daa7675abaa13cfde820adc9a8c");   // made with the 2.0 code
+  });
+
+  await t("Proof Lab 2.1: the AI-use statement is signed: adding, changing or removing it breaks the signature", () => {
+    const make = (aiUse) => { const g = rig(), s = R.createSession({ key: g.key, title: "Moth", now: g.now }); s.step({ name: "Brush" }); s.finish(Uint8Array.from([1]), { aiUse }); return s.pack(); };
+    const plain = make(), none = make({ uses: [] }), some = make({ uses: ["music", "parts"], realistic: true, note: " Krita  plugin " });
+    for (const p of [plain, none, some]) assert.ok(R.verify(p, Uint8Array.from([1])).ok);
+    assert.strictEqual(R.verify(plain).manifest.aiUse, undefined);
+    assert.deepStrictEqual(R.verify(some).manifest.aiUse, { uses: ["parts", "music"], realistic: true, note: "Krita plugin" });
+    assert.match(Zip.fromUtf8(Zip.read(some)["AI-USE.txt"]), /AI was used for parts of the picture and the music in this piece\. Krita plugin\./);
+    const bad = { removed: [some, (m) => { delete m.aiUse; }], changed: [some, (m) => { m.aiUse.uses = []; }], note: [some, (m) => { m.aiUse.note = "x"; }], added: [plain, (m) => { m.aiUse = { uses: [], realistic: false, note: "" }; }], nulled: [some, (m) => { m.aiUse = null; }] };
+    for (const [k, [p, fn]] of Object.entries(bad)) assert.deepStrictEqual(failed(R.verify(tamper(p, fn))), ["signature"], k);
+    // the statement cannot be hidden in the title of a plain record either
+    const ai = R.verify(some).manifest.aiUse;
+    assert.deepStrictEqual(failed(R.verify(tamper(some, (m) => { delete m.aiUse; m.title = "+ai|" + SHA.sha256hex(R.canon(ai)) + "|" + m.title; }))), ["signature"]);
+  });
+
+  await t("Proof Lab 2.1: the sheet gives each platform's rule for what the artist ticked", () => {
+    const AI = require("../plugins/proof-lab/js/aiuse.js");
+    const ask = (uses, realistic) => Object.fromEntries(AI.advice({ uses, realistic }).map((p) => [p.id, p.ask]));
+    assert.deepStrictEqual(ask([]), { youtube: "no", tiktok: "no", meta: "no", etsy: "no" });
+    assert.deepStrictEqual(ask(["ideas", "fixes"], true), { youtube: "no", tiktok: "no", meta: "no", etsy: "maybe" });
+    assert.deepStrictEqual(ask(["parts"], true), { youtube: "yes", tiktok: "yes", meta: "yes", etsy: "yes" });
+    assert.deepStrictEqual(ask(["whole"], false), { youtube: "no", tiktok: "maybe", meta: "no", etsy: "yes" });
+    assert.deepStrictEqual(ask(["music"], false), { youtube: "yes", tiktok: "maybe", meta: "maybe", etsy: "yes" });
+    assert.deepStrictEqual(ask(["person"], false), { youtube: "yes", tiktok: "yes", meta: "yes", etsy: "yes" });
+    assert.strictEqual(AI.clean(null), null); assert.strictEqual(AI.clean({ uses: ["nope"] }), null, "unknown answers never turn into 'no AI'");
+    assert.strictEqual(AI.wording({ uses: [] }), "No AI was used to make this piece.");
+    const txt = AI.sheet({ uses: ["whole"] }, "Moth");
+    assert.ok(/not legal advice/.test(txt) && /does not check it/.test(txt) && txt.includes(AI.RULES_READ));
+    for (const p of AI.PLATFORMS) { assert.match(p.url, /^https:\/\//); assert.ok(txt.includes(p.url)); }
   });
 
   await t("Proof Lab: committed Verify page matches its sources (node tools/build-proof-verify.js)", () => {

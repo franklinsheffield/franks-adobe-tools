@@ -1,6 +1,7 @@
 // Server layout for the House gate rework, run by .github/workflows/server-layout.yml (the bot token lives in GitHub).
 //   node scripts/server-layout.js snapshot   read only: prints every category, channel, its permission overwrites
 //                                            (by role name) and the role list, and writes snapshot.json
+//                                            (counts only in GitHub Actions, where the log is public)
 //   node scripts/server-layout.js plan       read only: lists what stage1 would create
 //   node scripts/server-layout.js stage1     creates the new categories and channels HIDDEN from @everyone (the bot
 //                                            keeps view). Idempotent: anything with the same name is reused. Moves and
@@ -43,6 +44,8 @@ const ow = (c) => (c.permission_overwrites || []).map((o) => `${o.type === 0 ? r
 const cats = channels.filter((c) => c.type === 4).sort((a, b) => a.position - b.position);
 const kids = (id) => channels.filter((c) => c.parent_id === id && c.type !== 4).sort((a, b) => a.position - b.position);
 const line = (c, ind) => console.log(`${ind}${TYPE[c.type] || c.type} #${c.name} (${c.id})${ow(c) ? "  || " + ow(c) : ""}`);
+// This repository is public, and so are its workflow logs: in GitHub Actions the snapshot prints counts only.
+if (process.env.GITHUB_ACTIONS) { console.log(`${channels.length} channels, ${cats.length} categories, ${roles.length} roles. Run this script on your own computer for the full list.`); process.exit(0); }
 console.log("== Channels ==");
 kids(null).forEach((c) => line(c, ""));
 for (const cat of cats) { line(cat, ""); kids(cat.id).forEach((c) => line(c, "   ")); }

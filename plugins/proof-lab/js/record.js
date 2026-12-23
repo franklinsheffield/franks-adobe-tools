@@ -10,6 +10,7 @@
   const SHA = req ? require("./sha256.js") : root.ProofSHA;
   const Zip = req ? require("./zipstore.js") : root.ProofZip;
   const nacl = req ? require("./nacl-fast.js") : root.nacl;
+  const AI = req ? require("./aiuse.js") : root.ProofAI;
 
   const FORMAT = "proof-lab/1";
   const IDLE_GAP_S = 300;   // gaps longer than 5 minutes do not count as active time
@@ -69,7 +70,9 @@
   // so 1.0 records hash exactly as before.
   function stepCore(s) { return { i: s.i, t: s.t, kind: s.kind, name: s.name, layers: s.layers, w: s.w, h: s.h, hist: s.hist, back: s.back, snap: s.snap, snapHash: s.snapHash, prev: s.prev }; }
   function stepHash(s) { return SHA.sha256hex(canon(stepCore(s))); }
-  function signedText(m) { return FORMAT + "|" + m.chainHead + "|" + (m.final ? m.final.hash : "") + "|" + (m.title || ""); }
+  // aiUse (2.1): the artist's AI-use statement is signed too. A record without one signs exactly as before; the
+  // different start keeps the two kinds apart, so a statement cannot be added, changed or removed afterwards.
+  function signedText(m) { return (m.aiUse === undefined ? FORMAT : FORMAT + "+ai|" + SHA.sha256hex(canon(m.aiUse))) + "|" + m.chainHead + "|" + (m.final ? m.final.hash : "") + "|" + (m.title || ""); }
   function snapName(i, type) { return "snaps/" + String(i).padStart(5, "0") + (type === "image/webp" ? ".webp" : type === "image/jpeg" ? ".jpg" : ".png"); }
 
   // opts: { key:{publicKey,secretKey}, title, app, appVersion, host, now?:()=>Date }
@@ -125,6 +128,8 @@
       finish(artwork, info) {
         if (paused) this.resume();
         m.final = { hash: SHA.sha256hex(artwork), bytes: artwork.length, w: (info && info.w) | 0, h: (info && info.h) | 0, t: now().toISOString() };
+        const ai = AI.clean(info && info.aiUse);
+        if (ai) m.aiUse = ai; else delete m.aiUse;
         m.signature = b64(nacl.sign.detached(SHA.utf8(signedText(m)), unb64(opts.key.secretKey)));
         finished = true;
         return m;
@@ -136,12 +141,13 @@
 
   function pack(m, snaps) {
     const files = [{ name: "manifest.json", data: JSON.stringify(m, null, 1) }, { name: "README.txt", data: readme(m) }];
+    if (m.aiUse) files.push({ name: "AI-USE.txt", data: AI.sheet(m.aiUse, m.title) });
     Object.keys(snaps).sort().forEach((k) => files.push({ name: k, data: snaps[k] }));
     return Zip.write(files);
   }
   function readme(m) {
     return "Proof Lab process record (" + FORMAT + ")\n\n\"" + m.title + "\" by artist key " + m.artistId + "\n" +
-      m.steps.length + " recorded steps from " + m.startedAt + ".\n\nOpen this file in the Proof Lab Verify page to check it and play the build-up.\n\n" +
+      m.steps.length + " recorded steps from " + m.startedAt + ".\n" + (m.aiUse ? "The artist's own AI-use statement: " + AI.wording(m.aiUse) + "\n" : "") + "\nOpen this file in the Proof Lab Verify page to check it and play the build-up.\n\n" +
       "What a record cannot show:\n- " + LIMITS.join("\n- ") + "\n";
   }
 

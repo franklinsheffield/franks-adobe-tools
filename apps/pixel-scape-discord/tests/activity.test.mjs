@@ -46,7 +46,7 @@ test("3D library: list from the web build, files and thumbs proxied, nothing els
   let asked = null; const e = env({ ASSETS: { fetch: async (r) => { asked = new URL(r.url).pathname; return new Response("{}"); } } });
   assert.strictEqual(await (await W.fetch(new Request("https://x/.proxy/api/lib/index.json"), e)).text(), "{}"); assert.strictEqual(asked, "/kit-models.json");
   assert.strictEqual(libTarget("/api/lib/file/things/chess-set.glb").url, "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main/models/things/chess-set.glb");
-  assert.strictEqual(libTarget("/api/lib/thumb/library/thumbs/models/a-b.webp").url, "https://web-pipeline-kit.vercel.app/library/thumbs/models/a-b.webp");
+  assert.strictEqual(libTarget("/api/lib/thumb/library/thumbs/models/a-b.webp").url, "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main/library/thumbs/models/a-b.webp");
   for (const bad of ["/api/lib/file/../secret.glb", "/api/lib/file/things/x.exe", "/api/lib/file/other/x.glb", "/api/lib/thumb/etc/passwd", "/api/lib/file/things/..glb"]) assert.strictEqual(libTarget(bad), null, bad);
   const real = globalThis.fetch, urls = [];
   globalThis.fetch = async (u) => { urls.push(String(u)); return new Response(new Uint8Array([1, 2, 3]), { status: 200 }); };
