@@ -9,6 +9,11 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GLOW = (143, 216, 255)  # fallback if a styles.css has no --glow
 
+def partner(tool):
+    """The second colour of a two-colour tool (Glass Rack), or None."""
+    m = re.search(r"--glow2:\s*#([0-9a-fA-F]{6})", open(os.path.join(ROOT, "plugins", tool, "styles.css")).read())
+    return tuple(int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4)) if m else None
+
 def neon(tool):
     css = open(os.path.join(ROOT, "plugins", tool, "styles.css")).read()
     m = re.search(r"--glow:\s*#([0-9a-fA-F]{6})", css)
@@ -85,6 +90,17 @@ def glyph_crt(d, s, c):
         d.line([(s * 0.27, y), (s * 0.73, y)], fill=c, width=int(w * 0.7))
     d.line([(s * 0.38, s * 0.84), (s * 0.62, s * 0.84)], fill=c, width=w)
     d.line([(s * 0.5, s * 0.72), (s * 0.5, s * 0.84)], fill=c, width=w)
+
+def glass_crt(d, s, c, bead):
+    # same drawing as the "scanline" icon in tools/make-glass-assets.js: rounded open lines + one bead
+    u, w = s / 24, max(1, int(s * 0.07))
+    d.rounded_rectangle([3 * u, 4 * u, 21 * u, 17.5 * u], radius=4.5 * u, outline=c, width=w)
+    def line(x0, x1, y):
+        r = w / 2
+        d.line([(x0 * u, y * u), (x1 * u, y * u)], fill=c, width=w)
+        for x in (x0, x1): d.ellipse([x * u - r, y * u - r, x * u + r, y * u + r], fill=c)
+    line(7.5, 16.5, 8.2); line(11.5, 16.5, 10.9); line(7.5, 16.5, 13.6); line(9, 15, 20.7)
+    d.ellipse([7.6 * u - 1.5 * u, 10.9 * u - 1.5 * u, 7.6 * u + 1.5 * u, 10.9 * u + 1.5 * u], fill=bead)
 
 def glyph_mock(d, s, c):
     # a stack of mockup cards, a tee on the front one
@@ -180,12 +196,47 @@ def draw(glyph, size, color, tile, glow=GLOW):
     ImageDraw.Draw(im).rounded_rectangle([S * 0.02, S * 0.02, S * 0.98 - 1, S * 0.98 - 1], radius=S // 5, outline=(255, 255, 255, 220), width=max(SS, int(S * 0.018)))
     return im.resize((size, size), Image.LANCZOS)
 
+GLASS = {"crt-phaser": glass_crt}   # tools with a --glow2: two-colour icons
+
+def draw_glass(glyph, size, line, bead, sphere=None):
+    S = size * SS
+    g = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    if not sphere:
+        glyph(ImageDraw.Draw(g), S, line + (255,), bead + (255,))
+        return g.resize((size, size), Image.LANCZOS)
+    # plugin list icon: the glyph inside the hollow sphere, lead colour on top, partner below
+    lead, second = sphere
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ramp = Image.new("RGBA", (S, S))
+    rd = ImageDraw.Draw(ramp)
+    for y in range(S):
+        t = y / (S - 1)
+        rd.line([(0, y), (S, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(lead, second)) + (255,))
+    box = [S * 0.03, S * 0.03, S * 0.97, S * 0.97]
+    ImageDraw.Draw(im).ellipse(box, fill=(6, 7, 12, 255))
+    rim = Image.new("L", (S, S), 0); ImageDraw.Draw(rim).ellipse(box, outline=255, width=int(S * 0.05))
+    disc = Image.new("L", (S, S), 0); ImageDraw.Draw(disc).ellipse(box, fill=255)
+    soft = Image.composite(rim.filter(ImageFilter.GaussianBlur(S * 0.07)), Image.new("L", (S, S), 0), disc)
+    for m in (soft, soft, rim): im.paste(ramp, (0, 0), m)
+    q = int(S * 0.6)
+    s = Image.new("RGBA", (q, q), (0, 0, 0, 0)); glyph(ImageDraw.Draw(s), q, line + (255,), bead + (255,))
+    im.alpha_composite(s, ((S - q) // 2, (S - q) // 2))
+    return im.resize((size, size), Image.LANCZOS)
+
 import sys
 ONLY = sys.argv[1:]  # optional: tool names to redraw
 for tool, (glyph, dark, light) in TOOLS.items():
     if ONLY and tool not in ONLY: continue
     out = os.path.join(ROOT, "plugins", tool, "icons")
-    n = neon(tool)
+    n, two = neon(tool), partner(tool)
+    if two and tool in GLASS:
+        for size, suf in [(23, ""), (46, "@2x")]:
+            draw_glass(GLASS[tool], size, n, two).save(os.path.join(out, dark + suf + ".png"))
+            draw_glass(GLASS[tool], size, (50, 50, 50), (50, 50, 50)).save(os.path.join(out, light + suf + ".png"))
+        for size, suf in [(48, ""), (96, "@2x")]:
+            draw_glass(GLASS[tool], size, (255, 255, 255), n, (n, two)).save(os.path.join(out, "plugin" + suf + ".png"))
+        print("icons:", tool, "(two colours)")
+        continue
     for size, suf in [(23, ""), (46, "@2x")]:
         draw(glyph, size, n + (255,), False).save(os.path.join(out, dark + suf + ".png"))
         draw(glyph, size, (50, 50, 50, 255), False).save(os.path.join(out, light + suf + ".png"))

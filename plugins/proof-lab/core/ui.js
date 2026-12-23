@@ -89,6 +89,9 @@ function createUI(opts) {
 
   const S = () => getState();
   ARCADE_SPRITES = opts.arcade ? { glow: opts.glow || "#5cf2ff" } : null;
+  // Glass Rack skin (shared/glass.js): opts.glass = { second, pattern, icon }
+  const glass = opts.glass ? require("./glass.js").createGlass({ lead: opts.glow, second: opts.glass.second, pattern: opts.glass.pattern }) : null;
+  if (opts.arcade) require("./pixfont.js").setSkin(glass);
   // Brew 3.0 hover help (shared/help.js): opts.helpText = { key: text } from the plugin,
   // merged over shared/help-text.js. Every control attaches itself; sweep() catches the rest.
   const help = opts.helpText ? require("./help.js").createHelp({
@@ -110,8 +113,12 @@ function createUI(opts) {
   function refreshAll() { binders.forEach((f) => f()); rules.forEach((f) => f()); if (evenRoot) evenRows(evenRoot); }
   // Optional "Hardware Console" brand: dials and switches instead of sliders and checkboxes.
   const brand = opts.brand === "console"
-    ? require("./console.js").createConsoleKit({ el, bind, getState: S, getPath, setPath, onChange: () => onChange(), onLive: opts.onLive, glow: opts.glow, getDefault: opts.getDefault, onSelect: (i) => { if (opts.onSelect) opts.onSelect(i); }, help, lcd: !!opts.arcade })
+    ? require("./console.js").createConsoleKit({ el, bind, getState: S, getPath, setPath, onChange: () => onChange(), onLive: opts.onLive, glow: opts.glow, getDefault: opts.getDefault, onSelect: (i) => { if (opts.onSelect) opts.onSelect(i); }, help, lcd: !!opts.arcade, glass, glassIcon: opts.glass && opts.glass.icon })
     : null;
+
+  // Put the suite's own icon on a button (glass panels only; others keep their text).
+  // The words stay for tests, screen readers and help.
+  function face(btn, icon) { return glass ? glass.face(btn, icon) : btn; }
 
   function row(label, ...controls) {
     return el("div", { class: "row" }, [label ? el("span", { class: "lbl", text: label }) : null].concat(controls));
@@ -432,7 +439,9 @@ function createUI(opts) {
         b.style.marginBottom = i < Math.floor((n - 1) / per) * per ? "3px" : "0";
       });
     } else {
-      const px = Math.max(24, Math.round(longest * 6.5 + 14));
+      // a row of icon buttons (glass) needs no room for words
+      const iconRow = btns.some((b) => b.querySelector && b.querySelector(".gicon")) && btns.every((b) => labelLen(b) <= 3 || b.querySelector(".gicon"));
+      const px = iconRow ? 36 : Math.max(24, Math.round(longest * 6.5 + 14));
       btns.forEach((b) => { b.style.flex = "none"; b.style.boxSizing = "border-box"; b.style.minWidth = "0"; b.style.width = px + "px"; b.style.marginLeft = "0"; b.style.marginRight = "4px"; });
     }
   }
@@ -460,7 +469,7 @@ function createUI(opts) {
   }
 
   return {
-    help, helpAt, sweep, evenRows, evenRow,
+    help, helpAt, sweep, evenRows, evenRow, face, glass,
     el, clear, bind, showIf, refreshAll, getPath, setPath,
     row, sliderRow, fader, stepper, angle, range, grid, selectRow, checkRow, segGroup, pill, textRow, numInput, hexField, card, brand,
     section, tabs, jumpStrip, foldAll, anyOpen

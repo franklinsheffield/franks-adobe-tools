@@ -3,4 +3,6 @@
 .stops .row { margin-bottom: 4px; }
 .lbl3 { font-size: 11px; opacity: 0.75; margin: 6px 0 2px; }
 /* Plugin neon (neon purple): title text and every glow use this colour. */
-:root { --glow: #bc71fe; --glowbg: #1e0c2b; }
+/* Glass Rack (3.1 pilot): the partner colour, and see-through tints of both (UXP has no color-mix). */
+:root { --glow: #bc71fe; --glowbg: #1e0c2b; --glow2: #2ff3e0;
+  --lead-line: rgba(188, 113, 254, 0.55); --lead-haze: rgba(188, 113, 254, 0.22); --second-line: rgba(47, 243, 224, 0.5); --second-haze: rgba(47, 243, 224, 0.16); }

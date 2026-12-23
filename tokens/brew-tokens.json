@@ -222,7 +222,8 @@
         "$extensions": {
           "brew": {
             "code": "CRT-06",
-            "glowbg": "#1e0c2b"
+            "glowbg": "#1e0c2b",
+            "second": "#2ff3e0"
           }
         }
       },

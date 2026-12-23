@@ -116,6 +116,13 @@ module.exports = async function (t) {
       const tok = T.color.glow[p];
       assert.ok(tok && tok.$type === "color", p + " has a glow token");
       assert.strictEqual(m && m[1].toLowerCase(), tok.$value.hex.toLowerCase(), p + " styles.css glow = token");
+      // two-colour tools (Glass Rack): the partner colour matches its token and the panel's glass setting
+      const two = /--glow2:\s*(#[0-9a-fA-F]{6})/.exec(fs.readFileSync(css, "utf8")), second = tok.$extensions.brew.second;
+      assert.strictEqual(two ? two[1].toLowerCase() : undefined, second, p + " styles.css glow2 = token second");
+      if (second) {
+        assert.ok(fs.readFileSync(path.join(ROOT, "plugins", p, "main.js"), "utf8").includes('second: "' + second + '"'), p + " glass second = token");
+        assert.ok((lum(second) + 0.05) / 0.05 >= 4.5, p + " second colour reads on black");
+      }
       const ratio = (lum(tok.$value.hex) + 0.05) / 0.05;
       assert.ok(ratio >= 4.5, p + " glow contrast on black " + ratio.toFixed(1));
     }
