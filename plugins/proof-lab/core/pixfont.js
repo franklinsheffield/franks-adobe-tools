@@ -228,6 +228,8 @@ function text(str, opts) {
 // Put sprite text into a DOM element: an <img> for the eye plus the same text in a hidden
 // span, so textContent, tests and screen readers still read the words.
 function paint(e, str, opts) {
+  // a picture can't wrap: on a glass panel a long label stays ordinary text
+  if (SKIN && String(str).length > 30 && !e.__pxImg) { e.textContent = String(str); e.__pxStr = String(str); return e; }
   const t = text(str, opts);
   let img = e.__pxImg, txt = e.__pxTxt;
   if (!img) {

@@ -2,9 +2,9 @@
 // ======================================================================
 // Glass Rack: the curved sci-fi skin for plugin panels (Frank picked "Mix: each where it
 // fits", 2026-12-23). Opt-in per tool, on top of the 3.0 layout:
-//   createToolPanel({ ui3: true, glass: { second: "#2ff3e0", pattern: "scan", icon: "scanline" } })
-// The app's lead colour is still cfg.glow; `second` is its partner colour. The rest of the
-// look is CSS under #app.glass (panel.css). Same controls, keys and help as every 3.0 panel.
+//   createToolPanel({ ui3: true, code: "CRT-06", glass: true })
+// The app's second colour, sphere pattern and icon come from shared/glass-apps.js by its
+// code; the lead colour is still cfg.glow. The rest of the look is CSS under #app.glass (panel.css). Same controls, keys and help as every 3.0 panel.
 //
 // Photoshop panels can't run live 3D or load fonts, so this file draws PNGs and caches them:
 //   knob(frac, o)   hollow sphere in a lit ring. o.base = the look's own value (a white
@@ -30,8 +30,52 @@ const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 
 // What is drawn on the sphere, one pattern per app: (x, y, z) on the unit sphere ->
 // [strength 0..1, colour 0 (second) .. 1 (lead)]
+const fract = (v) => v - Math.floor(v), tall = (y) => clamp(0.5 - y * 0.5);
+const hash = (a, b) => fract(Math.sin(a * 127.1 + b * 311.7) * 43758.5453);
+function noise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+  const top = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * a, low = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * a;
+  return top + (low - top) * b;
+}
+const lat = (y) => Math.asin(y < -1 ? -1 : y > 1 ? 1 : y), PI = Math.PI;
 const PATTERNS = {
-  scan: (x, y) => [smooth(0.25, 0.75, 0.5 + 0.5 * Math.sin(y * 24)), clamp(0.5 - y * 0.6 + x * 0.3)]
+  // Scanline: beam lines
+  scan: (x, y) => [smooth(0.25, 0.75, 0.5 + 0.5 * Math.sin(y * 24)), clamp(0.5 - y * 0.6 + x * 0.3)],
+  // Dithers: halftone dots, big at the bottom
+  dots: (x, y, z) => {
+    const la = lat(y) / PI + 0.5, row = Math.floor(la * 9), n = Math.max(3, Math.floor(18 * Math.sin((row + 0.5) / 9 * PI)));
+    const d = Math.hypot(fract((Math.atan2(x, z) / (2 * PI) + 0.5) * n) - 0.5, fract(la * 9) - 0.5), s = 0.2 + 0.26 * clamp(0.5 + y * 0.5);
+    return [1 - smooth(s - 0.12, s + 0.04, d), tall(y)];
+  },
+  // Chroma: liquid metal bands
+  bands: (x, y, z) => { const la = lat(y), lo = Math.atan2(x, z); return [Math.pow(0.5 + 0.5 * Math.sin(la * 7 + Math.sin(lo * 2 + la * 3) * 1.6), 2.4), 0.5 + 0.5 * Math.sin(la * 3.5 + lo)]; },
+  // Depth: contour lines
+  contours: (x, y, z) => { const e = lat(y) * 4.5 + (noise(x * 2 + 4, z * 2 + 4) * 0.7 + noise(x * 4.2, z * 4.2) * 0.3) * 3; return [smooth(0.55, 0.95, 0.5 + 0.5 * Math.sin(e * PI)), tall(y)]; },
+  // Glow: a burning horizon with rays
+  horizon: (x, y, z) => { const la = lat(y), lo = Math.atan2(x, z); return [Math.min(1.2, Math.exp(-la * la * 26) * 1.2 + 0.4 * Math.pow(0.5 + 0.5 * Math.sin(lo * 8), 8) * Math.cos(la)), 0.5 + 0.5 * Math.sin(lo)]; },
+  // Decompressor: broken blocks
+  blocks: (x, y, z) => {
+    const u = (Math.atan2(x, z) / (2 * PI) + 0.5) * 11, v = (lat(y) / PI + 0.5) * 7, r = hash(Math.floor(u), Math.floor(v) + 7);
+    return [r > 0.4 && Math.max(Math.abs(fract(u) - 0.5), Math.abs(fract(v) - 0.5)) < 0.4 ? 0.35 + r * 0.6 : 0, r < 0.75 ? 1 : 0];
+  },
+  // Batch Mock: a card on every side of a cube
+  cards: (x, y, z) => {
+    const a = Math.abs(x), b = Math.abs(y), c = Math.abs(z), p = a > b && a > c ? [y / a, z / a] : b > c ? [x / b, z / b] : [x / c, y / c];
+    const m = Math.max(Math.abs(fract(p[0] * 1.5 + 0.5) - 0.5), Math.abs(fract(p[1] * 1.5 + 0.5) - 0.5)), edge = smooth(0.3, 0.36, m) * (1 - smooth(0.42, 0.47, m));
+    return [m < 0.33 ? 0.28 : edge, m < 0.33 ? 0 : 1];
+  },
+  // Paint: brush strokes
+  strokes: (x, y, z) => { const la = lat(y), lo = Math.atan2(x, z); return [smooth(0.42, 0.85, noise(lo * 1.6 + la * 2 + 9, la * 9 + 9)), noise(lo + 5, la * 3 + 5) > 0.5 ? 1 : 0.1]; },
+  // Pixel Scape: a ridge line over layered ground
+  terrain: (x, y, z) => { const g = 0.12 - (noise(Math.atan2(x, z) * 2.4 + 9, 1) - 0.4) * 0.8, d = y - g; return [(1 - smooth(0, 0.07, Math.abs(d))) * 1.2 + (d > 0 ? smooth(0.6, 1, Math.sin(d * 26)) * 0.6 : 0), d > 0.04 ? 0.05 : 1]; },
+  // ASCII: + - . marks
+  marks: (x, y, z) => {
+    const u = Math.atan2(x, z) * 2.7, v = lat(y) * 3.6, r = hash(Math.floor(u) + 3, Math.floor(v) + 11), a = Math.abs(fract(u) - 0.5), b = Math.abs(fract(v) - 0.5);
+    const h = b < 0.1 && a < 0.32, w = a < 0.09 && b < 0.32;
+    return [r < 0.35 ? +h : r < 0.65 ? +(h || w) : r < 0.88 ? +(Math.hypot(a, b) < 0.17) : 0, r > 0.55 ? 0 : 1];
+  },
+  // Proof: a fingerprint
+  whorl: (x, y) => { const d = Math.hypot(x, y * 0.8) + noise(x * 2.5 + 5, y * 2.5 + 5) * 0.16; return [smooth(0.3, 0.8, 0.5 + 0.5 * Math.sin(d * 24)), tall(y)]; }
 };
 
 // base64 -> one value 0..15 per pixel
@@ -211,7 +255,8 @@ function createGlass(o) {
         for (let k = 0; k < 3; k++) out[i * 4 + k] = (ink[k] * a + hue[k] * halo) / al;
         out[i * 4 + 3] = al * 255;
       }
-      return { url: PNG.dataURL(out, W, H, 4), w: W / 2, h: H / 2 };
+      const fit = Math.min(1, 156 / (W / 2));   // long names shrink to leave room for the lights
+      return { url: PNG.dataURL(out, W, H, 4), w: W / 2 * fit, h: H / 2 * fit };
     });
   }
 

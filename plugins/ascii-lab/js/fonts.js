@@ -230,7 +230,8 @@ function pickerRow(ui, kit) {
   });
   find.addEventListener("input", () => { search = find.value; rebuildOptions(); });
   all.addEventListener("click", () => { showAll = !showAll; all.textContent = showAll ? "All fonts" : "Mono only"; rebuildOptions(); note.textContent = showAll ? "Showing all installed fonts." : "Showing monospace fonts (best for ASCII)."; });
-  const wrap = el("div", {}, [row("Fonts", load, all), row("Search", find), note]);
+  const rowF = row("Fonts", load, all); rowF.classList.add("wraps");
+  const wrap = el("div", {}, [rowF, row("Search", find), note]);
   if (ui.helpAt) { ui.helpAt(load, { key: "fonts.load", name: "Installed fonts" }); ui.helpAt(all, { key: "fonts.mono", name: "Mono only" }); ui.helpAt(find, { key: "fonts.search", name: "Search fonts" }); }
   return wrap;
 }

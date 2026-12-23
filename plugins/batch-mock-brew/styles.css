@@ -7,4 +7,5 @@
 .info.counts { margin-bottom: 4px; opacity: 0.9; }
 .info.example { margin-top: 4px; opacity: 0.9; }
 /* Plugin neon (signal red): title text and every glow use this colour. */
-:root { --glow: #fe5e4f; --glowbg: #2e0b09; }
+:root { --glow: #fe5e4f; --glowbg: #2e0b09; --glow2: #ffe6bd;
+  --lead-line: rgba(254, 94, 79, 0.55); --lead-haze: rgba(254, 94, 79, 0.22); --second-line: rgba(255, 230, 189, 0.5); --second-haze: rgba(255, 230, 189, 0.16); }

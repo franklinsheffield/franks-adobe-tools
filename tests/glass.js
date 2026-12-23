@@ -1,21 +1,28 @@
 "use strict";
 // Glass Rack skin (shared/glass.js; Frank picked "Mix: each where it fits" 2026-12-23).
-// Scanline Lab is the pilot: same controls and rules as every 3.0 panel, drawn as curved glass.
+// Scanline Lab was the pilot; every plugin has it now: same controls and rules as every 3.0 panel, drawn as curved glass.
 const assert = require("assert");
+const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
-const GLASS = ["crt-phaser"];
+const GLASS = ["ascii-lab", "chrometone", "crt-phaser", "decompressor", "depthtone", "mobglow", "paint-brew"];   // built by toolpanel.js
 
 module.exports = async function (t) {
   const { loadPanel } = require("./harness.js");
   const ready = async (P) => { for (let i = 0; i < 200 && !/^Preview /.test((P.document.querySelector(".status") || {}).textContent || ""); i++) await P.settle(50); };
 
-  await t("Glass: opt-in only; other 3.0 panels keep pixel lettering and their own knobs", async () => {
-    const P = await loadPanel(path.join(ROOT, "plugins", "mobglow"), { withDoc: false });
-    await ready(P);
-    assert.ok(!P.document.getElementById("app").classList.contains("glass"), "Glow is not glass");
-    assert.strictEqual(P.document.querySelectorAll(".gicon, .gorb").length, 0, "no glass icons");
-    assert.strictEqual(P.mod._test.refs.fitBtn.textContent, "Fit");
+  await t("Glass: every plugin wears it, with its own colours, sphere pattern and icon", async () => {
+    const { APPS } = require("../shared/glass-apps.js"), { PATTERNS, ICON_NAMES } = require("../shared/glass.js");
+    const all = Object.values(APPS), uniq = (k) => assert.strictEqual(new Set(all.map(k)).size, all.length, "every app its own: " + k);
+    uniq((a) => a.pattern); uniq((a) => a.icon); uniq((a) => a.lead); uniq((a) => a.second);
+    all.forEach((a) => assert.ok(PATTERNS[a.pattern] && ICON_NAMES.includes(a.icon), a.name + " pattern and icon exist"));
+    for (const tool of fs.readdirSync(path.join(ROOT, "plugins"))) {
+      const P = await loadPanel(path.join(ROOT, "plugins", tool), { withDoc: false });
+      await P.settle(300);
+      const app = P.document.getElementById("app") || P.document.querySelector(".glass");
+      assert.ok(app && app.classList.contains("glass"), tool + " is glass");
+      assert.ok(/^data:image\/png/.test(P.document.querySelector(".rack .gorb").getAttribute("src")), tool + " header sphere");
+    }
   });
 
   await t("Glass: sphere, icons with hidden words, value boxes and help on every control", async () => {
