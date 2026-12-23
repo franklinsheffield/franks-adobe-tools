@@ -80,9 +80,11 @@ function unitGeo(type) {
   UNIT[type] = g; return g;
 }
 // imported / pack models: one triangle list per (mesh, displacement, smooth, colours)
+// plants (0.21): a leaf and bark picture, unless something else covers the surface. Its maker is desktop only: worldHooks.skin
+const skinned = (o) => !!(worldHooks.skin && o.type === "mesh" && o.mesh && o.mesh.skin && o.mesh.pu && o.mesh.pu.length === o.mesh.f.length * 2 && o.vc !== false && !o.img && (!o.pat || o.pat === "None") && !(S.MATS[o.mat] || {}).tex && !(o.mat === "Custom" && (o.pglass > 0 || o.ptrans > 0)) && !SF.active(o));
 const meshGeoCache = new WeakMap();
 function meshGeo(o) {
-  const mv = M.meshVerts(o), f = o.mesh.f, tc = o.vc !== false ? o.mesh.tc : null, key = (o.disp || 0) + "|" + (o.smooth ? 1 : 0) + "|" + (tc ? 1 : 0);
+  const sk = skinned(o), pu = o.mesh.pu, mv = M.meshVerts(o), f = o.mesh.f, tc = o.vc !== false ? o.mesh.tc : null, key = (o.disp || 0) + "|" + (o.smooth ? 1 : 0) + "|" + (tc ? 1 : 0) + (sk ? "|skin" : "");
   let per = meshGeoCache.get(o.mesh); if (!per) { per = new Map(); meshGeoCache.set(o.mesh, per); }
   if (per.has(key)) return per.get(key);
   const n = f.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), UV = new Float32Array(n * 2), C = tc ? new Float32Array(n * 3) : null, v = mv.v;
@@ -94,7 +96,7 @@ function meshGeo(o) {
     for (let j = 0; j < 3; j++) {
       const i = f[t + j] * 3, q = (t + j) * 3;
       P[q] = v[i]; P[q + 1] = v[i + 1]; P[q + 2] = v[i + 2];
-      if (o.smooth) { N[q] = mv.n[i]; N[q + 1] = mv.n[i + 1]; N[q + 2] = mv.n[i + 2]; } else { N[q] = nx; N[q + 1] = ny; N[q + 2] = nz; }
+      if (o.smooth || (sk && pu[t * 2] >= 128 && pu[t * 2 + 2] >= 128)) { N[q] = mv.n[i]; N[q + 1] = mv.n[i + 1]; N[q + 2] = mv.n[i + 2]; } else { N[q] = nx; N[q + 1] = ny; N[q + 2] = nz; }
       const u2 = (t + j) * 2; if (ax >= ay && ax >= az) { UV[u2] = v[i + 2] * 0.5; UV[u2 + 1] = v[i + 1] * 0.5; } else if (ay >= az) { UV[u2] = v[i] * 0.5; UV[u2 + 1] = v[i + 2] * 0.5; } else { UV[u2] = v[i] * 0.5; UV[u2 + 1] = v[i + 1] * 0.5; }
       if (C) { C[q] = tc[t] / 255 * 0.92; C[q + 1] = tc[t + 1] / 255 * 0.92; C[q + 2] = tc[t + 2] / 255 * 0.92; }
     }
@@ -102,6 +104,7 @@ function meshGeo(o) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(UV, 2));
   const box = o.mesh.buv; if (box && box.length === n * 2) UV.set(box);   // pieces of a broken object keep the old pattern coordinates
+  if (sk) for (let i = 0; i < n * 2; i++) UV[i] = pu[i] / 255;
   if (o.mesh.uv && o.mesh.uv.length === n * 2) g.setAttribute("wbuv", new THREE.BufferAttribute(o.mesh.uv, 2));
   if (C) { const lin = new Float32Array(C.length); const tmp = new THREE.Color(); for (let i = 0; i < C.length; i += 3) { tmp.setRGB(C[i], C[i + 1], C[i + 2], SRGB); lin[i] = tmp.r; lin[i + 1] = tmp.g; lin[i + 2] = tmp.b; } g.setAttribute("color", new THREE.BufferAttribute(lin, 3)); }
   g.computeBoundingSphere(); g.computeBoundingBox();
@@ -144,26 +147,29 @@ function material(o) {
   mat.envMapIntensity = mat.metalness > 0.5 || mat.transmission > 0 ? 1.1 : o.mat === "Glossy" || mat.clearcoat > 0.4 ? 0.6 : 0.3;
   if (o.bump > 0) { mat.bumpMap = PATTERNS.Noise(); mat.bumpScale = o.bump * 3; }
   if (SF.active(o)) attachLayers(mat, o);   // surface layers (bitmaps over the base material)
-  if (o.plant && !SF.active(o) && !(custom && o.ptrans > 0)) leafy(mat);
+  if (skinned(o)) {   // bytes of the plant's colours x the picture; WHITE in it means unchanged
+    const k = worldHooks.skin(o.mesh.skin); if (k) { mat.map = k.map.clone(); mat.normalMap = k.normal.clone(); mat.color.multiplyScalar(k.gain); mat.alphaTest = 0.35; mat.bumpMap = null; if (o.mat === "Matte" && o.refl == null) mat.roughness = 0.72; }
+  }
+  if ((o.plant || mat.normalMap) && !SF.active(o) && !(custom && o.ptrans > 0)) leafy(mat, !!mat.normalMap);
   if (custom && o.ptrans > 0) translucent(mat, o);   // light that glows through
   return mat;
 }
 // leaves are thin: light from behind shines through them, a little yellower. The shadow map still decides what gets light at all
-function leafy(mat) {
+function leafy(mat, half) {
   mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>
 void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
   RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-  reflectedLight.directDiffuse += max(0.0, -dot(geometryNormal, directLight.direction)) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(0.95, 0.9, 0.35)); }
+  ${half ? "if (vMapUv.x < 0.45) " : ""}reflectedLight.directDiffuse += max(0.0, -dot(geometryNormal, directLight.direction)) * directLight.color * BRDF_Lambert(material.diffuseColor * vec3(0.95, 0.9, 0.35)); }
 #undef RE_Direct
-#define RE_Direct RE_Direct_Leaf`); }; mat.customProgramCacheKey = () => "leaf";
+#define RE_Direct RE_Direct_Leaf`); }; mat.customProgramCacheKey = () => (half ? "leaf half" : "leaf");
 }
-function disposeMat(m) { if (!m) return; if (m.map) m.map.dispose(); m.dispose(); }
+function disposeMat(m) { if (!m) return; if (m.map) m.map.dispose(); if (m.normalMap) m.normalMap.dispose(); m.dispose(); }
 
 // what has to change for an object's geometry / material to be rebuilt (anything else is just a transform)
 function texKey(o) { return o.img ? (o.img.name + o.img.w + "x" + o.img.h + "#" + (o.img.__k || (o.img.__k = Math.random().toString(36).slice(2)))) : ""; }
-function lookKey(o) { if (o.type === "terrain") return "terrain"; const textured = o.img || (o.pat && o.pat !== "None"); return [o.plant ? "leaf" : "", o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
+function lookKey(o) { if (o.type === "terrain") return "terrain"; const textured = o.img || (o.pat && o.pat !== "None"); return [o.plant ? "leaf" : "", skinned(o) ? o.mesh.skin : "", o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
 function geoKey(o, scene) {
-  if (o.type === "mesh") return o.mesh.id + "|" + o.disp + "|" + o.smooth + "|" + (o.vc !== false);
+  if (o.type === "mesh") return o.mesh.id + "|" + o.disp + "|" + o.smooth + "|" + (o.vc !== false) + (skinned(o) ? "|skin" : "");
   return o.type;
 }
 
@@ -353,7 +359,7 @@ export class World {
 // add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), moving(scene) -> true while the live view
 // has to keep drawing, tick(world, scene) on each of those frames (plants in the wind), picture(result, data, camera) on a
 // finished picture from a renderer that can't draw everything itself (smoke in Cinema)
-export const worldHooks = { sync: [(w, sc) => flicker(w, sc, w.waveT)], picture: [], moving: [], tick: [] };   // lamps that flicker come first
+export const worldHooks = { sync: [(w, sc) => flicker(w, sc, w.waveT)], picture: [], moving: [], tick: [], skin: null };   // lamps that flicker come first
 
 // put a Three camera where the Pixel Scape camera is
 export function placeCamera(camera, c, aspect) {

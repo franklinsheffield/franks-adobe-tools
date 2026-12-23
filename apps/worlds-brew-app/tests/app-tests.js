@@ -982,6 +982,18 @@ async function uiTests() {
     });
     assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
   });
+  await t("app 0.21: plants: leaf and bark pictures in the view, off under a pattern, old plants as before, cut out in the object pass, and in the USD file", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, PL = window.require("../engine/plants.js"), out = {}, g = PL.build({ kind: "Fern", seed: 2 }), plant = (mesh, x) => S.obj("mesh", x, g.mid, 0, g.half, "Matte", { mesh, vc: true, smooth: false, plant: g.settings }), old = Object.assign({}, g.model, { id: 990001 }); delete old.pu; delete old.skin;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: false, clouds: 0, sunAz: 40, sunAlt: 38, cam: { yaw: 0, pitch: 5, dist: 5, fov: 40, tx: 0, ty: 0.7, tz: 0 }, objs: [plant(g.model, -0.9), plant(old, 0.9)] })); const [a, b] = w.st.scene.objs, mat = (o) => w.vp.world.nodes.get(o).node.material, uv = (o) => w.vp.world.nodes.get(o).node.geometry.attributes.uv.array; w.vp.sync(w.st.scene, null, "all");
+      out.now = [!!mat(a).map, !!mat(a).normalMap, mat(a).alphaTest > 0, Math.max(...uv(a).slice(0, 3000)) <= 1]; out.old = [!!mat(b).map, !!mat(b).normalMap, mat(b).alphaTest];
+      const G = await import("./gpurender.js"), ids = async (mesh) => { const sc = S.withDefaults({ sky: "Noon", sunAz: 40, sunAlt: 38, ground: false, clouds: 0, objs: [plant(mesh, 0)] }); return (await G.renderGPU(sc, { yaw: 0, pitch: 25, dist: 2, fov: 40, tx: 0, ty: 0.3, tz: 0 }, 480, 288, { quality: "draft", passes: true })).ids; };
+      const cut = await ids(g.model), full = await ids(old), n = [0, 0, 0]; for (let i = 0; i < cut.length; i++) { if (full[i] === 0) n[0]++; if (full[i] === 0 && cut[i] !== 0) n[1]++; if (full[i] !== 0 && cut[i] === 0) n[2]++; } out.holes = n[0] > 5000 && n[1] > 200 && n[2] === 0; if (!out.holes) out.n = n;   // the same plant in the same place: its picture only takes pixels away
+      const M = await import("./studioscene.js"), sc = await M.buildScene(w.st.scene, w.st.scene.cam, { sky: false, ground: false, pictures: 512 }), U = window.require("../engine/usd.js").usda(sc); out.usd = [sc.materials.map((m) => [!!m.cut, m.maps.normal != null]), /opacity\.connect = <[^>]*baseMap\.outputs:a>/.test(U), /opacityThreshold = 0\.35/.test(U), /UsdTransform2d/.test(U)]; const q = sc.meshes[0].uvs; out.uv = q.every((v) => v >= 0 && v <= 1);
+      a.pat = "Marble"; w.vp.sync(w.st.scene, null, "all"); out.pattern = [!!mat(a).normalMap, mat(a).alphaTest]; return out;
+    });
+    assert.deepStrictEqual(r, { now: [true, true, true, true], old: [false, false, 0], holes: true, usd: [[[true, true], [false, false]], true, true, true], uv: true, pattern: [false, 0] });
+  });
   await t("app 0.20: Blender bridge: the scene goes out whole, a model that came from it is updated in place, others are added, old numbers and old files are left alone", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "px-blender-")), r = await W(async (tmp) => {
       const w = window.__wb, S = w.S, out = {}, fs = window.require("fs"), path = window.require("path"), was = Object.assign({}, w.st.out), root = w.BR.root(), wait = (ms) => new Promise((f) => setTimeout(f, ms));

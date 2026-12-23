@@ -174,15 +174,17 @@ function skyEquirect(r, world, w) {
 }
 const rgba = (c) => { const d = new Float32Array(c.count * 4); for (let i = 0; i < c.count; i++) { d[i * 4] = c.getX(i); d[i * 4 + 1] = c.getY(i); d[i * 4 + 2] = c.getZ(i); d[i * 4 + 3] = 1; } return new THREE.BufferAttribute(d, 4); };
 const glows = (n) => !!(n.material.userData && n.material.userData.trUpdate);
+// leaves let light through (leafy in view3d.js does that for the graphics card); the path tracer has no thin leaves, so theirs are lighter instead. Not the bark
+const shine = (col, uv) => { for (let i = 0; i < col.count; i++) if (uv.getX(i) < 0.45) { const c = [col.getX(i), col.getY(i), col.getZ(i)], k = Math.min(1.7, 0.9 / Math.max(...c, 0.01)); if (k > 1) col.setXYZ(i, c[0] * k, c[1] * k, c[2] * k); } };
 export function prepareScene(r, data, world, final, camera) {
   const scene = new THREE.Scene(), rts = [], geos = [], mats = [], lamps = [], nodes = [...world.nodes.values()].map((x) => x.node), P3 = (v) => v.clone();
   world.scene.updateMatrixWorld(true);
   const keep = (m) => { geos.push(m.geometry); mats.push(m.material); return m; };
   const place = (mesh, node) => { node.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale); scene.add(mesh); return mesh; };
   // all pictures share one size in the path tracer: as sharp as the number of them allows (about 1 GB at most)
-  const needsBake = nodes.filter((n) => n.isMesh && (!plainPicture(n) || glows(n)) && (isTerrain(n) || layersOf(n).length || glows(n) || n.material.bumpMap)), pics = needsBake.length * 4 + nodes.filter((n) => n.isMesh && plainPicture(n)).length + 3;
+  const needsBake = nodes.filter((n) => n.isMesh && (!plainPicture(n) || glows(n)) && (isTerrain(n) || layersOf(n).length || glows(n) || n.material.bumpMap)), pics = needsBake.length * 4 + nodes.filter((n) => n.isMesh && plainPicture(n)).length + nodes.filter((n) => n.isMesh && n.material.alphaTest > 0).length * 2 + 3;
   const cap = Math.min(r.capabilities.maxTextureSize, final ? 4096 : 2048); let size = 4096; while (size > 512 && (size > cap || pics * size * size * 4 > 1.1e9)) size /= 2;
-  if (pics === 3) size = Math.min(size, 1024);   // only the small built-in patterns
+  if (!needsBake.length && !nodes.some((n) => n.isMesh && plainPicture(n))) size = Math.min(size, 1024);   // only the small built-in patterns
   let glass = false;
   for (const n of nodes) {
     if (n.isMesh) {
@@ -190,7 +192,7 @@ export function prepareScene(r, data, world, final, camera) {
       if (L) place(keep(pictureMesh(n, L)), n);
       else if (isTerrain(n)) { const b = bakeTerrain(r, n, data, size); keep(b.mesh); rts.push(b.rt); place(b.mesh, n); }
       else if (needsBake.includes(n)) { const b = bake(r, n, size, null, camera && glows(n) ? { world, camera } : null); keep(b.mesh); rts.push(b.rt); scene.add(b.mesh); }
-      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
+      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; if (m.alphaTest > 0) m.alphaTest = 0.07;   /* the faint rim of plantskin.js: fuller needles */ mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
       const fur = cinemaFur(n, world, data); if (fur) scene.add(keep(fur));
       if (n.material.transmission > 0) glass = true;
       continue;
@@ -217,7 +219,7 @@ export function prepareScene(r, data, world, final, camera) {
   }
   // The path tracer joins every shape into one and drops colours stored as three numbers (they come out black, and see-through things
   // vanish: that is what happened to fur). Four numbers survive, so such shapes go in as a copy
-  scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); m.geometry.setAttribute("color", rgba(c)); geos.push(m.geometry); } });
+  scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); const q = rgba(c); if (m.material.alphaTest > 0) shine(q, m.geometry.getAttribute("uv")); m.geometry.setAttribute("color", q); geos.push(m.geometry); } });
   const env = skyEquirect(r, world, glass && final ? 4096 : 2048); scene.environment = env; scene.environmentIntensity = SKY_LIGHT * (data.ambPow == null ? 100 : data.ambPow) / 100; scene.background = glass ? env : null;
   return { scene, lamps, glass, size, dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
 }
@@ -247,13 +249,13 @@ void main() { vec4 g = texture2D(guide, vUv), m = texture2D(msk, vUv); float e =
   gl_FragColor = vec4(c / k, e); }`;
 const DENOISE = `varying vec2 vUv; uniform sampler2D src; uniform sampler2D guide; uniform sampler2D nrm; uniform sampler2D msk; uniform vec2 px; uniform float stepW; uniform float sig;
 float L(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-void main() { vec4 c0 = texture2D(src, vUv), g0 = texture2D(guide, vUv); vec3 n0 = texture2D(nrm, vUv).xyz * 2.0 - 1.0; float l0 = L(c0.rgb), W = 0.0, sharp = texture2D(msk, vUv).r; vec3 S = vec3(0.0);
-  float mean = 0.0, mw = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 c = texture2D(src, vUv + vec2(x, y) * px * stepW); float w = abs(c.a - c0.a) < 0.25 ? 1.0 : 0.0; mean += L(c.rgb) * w; mw += w; } mean /= mw;
-  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 uv = vUv + vec2(x, y) * px * stepW; vec4 c = texture2D(src, uv), g = texture2D(guide, uv); if (abs(c.a - c0.a) > 0.25) continue; vec3 n = texture2D(nrm, uv).xyz * 2.0 - 1.0;
-    float k = exp(-float(x * x + y * y) * 0.35), l = L(c.rgb), d = abs(l - mix(l0, mean, 0.5)) / (0.5 * (l + mean) + 0.03) / (sig * mix(2.5, 1.0, sharp));
+void main() { vec4 c0 = texture2D(src, vUv), g0 = texture2D(guide, vUv); vec3 n0 = texture2D(nrm, vUv).xyz * 2.0 - 1.0; float l0 = L(c0.rgb), W = 0.0; vec2 m0 = texture2D(msk, vUv).rg; float sharp = m0.r, line = m0.r * m0.g; vec3 S = vec3(0.0);   // an outline in focus holds two objects (needles before the sky): it only mixes with the outline right beside it
+  float mean = 0.0, mw = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 c = texture2D(src, vUv + vec2(x, y) * px * stepW); float w = abs(c.a - c0.a) < 0.25 && sharp * abs(texture2D(msk, vUv + vec2(x, y) * px * stepW).g - m0.g) < 0.5 ? 1.0 : 0.0; mean += L(c.rgb) * w; mw += w; } mean /= mw;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 uv = vUv + vec2(x, y) * px * stepW; vec4 c = texture2D(src, uv), g = texture2D(guide, uv); if (abs(c.a - c0.a) > 0.25 || sharp * abs(texture2D(msk, uv).g - m0.g) > 0.5) continue; vec3 n = texture2D(nrm, uv).xyz * 2.0 - 1.0;
+    float k = exp(-float(x * x + y * y) * 0.35), l = L(c.rgb), d = abs(l - mix(l0, mean, 0.5 - 0.4 * line)) / (0.5 * (l + mean) + 0.03) / (sig * mix(2.5, 1.0 - 0.5 * line, sharp));
     float same = g.g < 1.0 && g0.g < 1.0 ? 1.0 : (abs(g.g - g0.g) < 0.5 ? 1.0 : 0.0) * exp(-abs(g.r - g0.r) / (0.02 * g0.r + 0.01) * 0.5 / stepW) * pow(max(dot(n, n0), 0.0), 16.0);
     k *= exp(-d * d) * mix(1.0, same, sharp) + 1e-5 * float(x == 0 && y == 0); S += c.rgb * k; W += k; }
-  gl_FragColor = vec4(S / W, c0.a); }`;
+  gl_FragColor = vec4(line > 0.5 && stepW > 1.5 ? c0.rgb : S / W, c0.a); }`;
 const BLUR = `varying vec2 vUv; uniform sampler2D src; uniform vec2 dir; uniform float cut; void main() { vec3 s = vec3(0.0); float w = 0.0; for (int i = -8; i <= 8; i++) { float k = exp(-float(i * i) / 24.0); vec3 c = texture2D(src, vUv + dir * float(i)).rgb; if (cut > 0.0) c *= smoothstep(cut, cut * 2.0, max(c.r, max(c.g, c.b))); s += min(c, vec3(40.0)) * k; w += k; } gl_FragColor = vec4(s / w, 1.0); }`;
 const FINAL = `varying vec2 vUv; uniform sampler2D src; uniform sampler2D b1; uniform sampler2D b2; uniform float bloom;
 void main() { gl_FragColor = vec4(texture2D(src, vUv).rgb + (texture2D(b1, vUv).rgb * 0.6 + texture2D(b2, vUv).rgb * 0.8) * bloom, 1.0);
@@ -270,6 +272,8 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
   const maxSide = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE)); if (Math.max(W, H) > maxSide) throw new Error("This size is larger than the graphics card can draw (" + maxSide + " px).");
   const world = new World(final ? 1024 : 512), rts = [], quads = [], RT = (...a) => { const t = floatRT(...a); rts.push(t); return t; }, Q = (...a) => { const q = pass(...a); quads.push(q); return q; };
   let prep = null, pt = null, guide = null;
+  // a graphics card that gives up draws plain black from then on: stop with a message, and start afresh next time
+  const alive = () => { if (!gl.isContextLost()) return; if (R === r) { R = null; canvas = null; } throw new Error("The graphics card stopped during this render. Try again with a smaller size or the Draft quality."); };
   try {
     say("Preparing the scene..."); await breathe();
     r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.waveT = opt.t || 0; world.noWeather = true;   /* painted over the finished picture */ world.sync(data, r);
@@ -283,7 +287,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const only = new THREE.Scene(); only.add(world.sky); world.sky.visible = true; r.setRenderTarget(sky); r.render(only, flat); r.setRenderTarget(null);
     prep = prepareScene(r, data, world, final, flat); await breathe();
     const alb = RT(W, H, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), plain = [];   // base colours on their own, for the noise filter
-    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side }); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
+    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side, alphaTest: k.alphaTest }); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
     const bg = prep.scene.background; prep.scene.background = null; r.setRenderTarget(alb); r.render(prep.scene, flat); r.setRenderTarget(null); prep.scene.background = bg; plain.forEach(([m, k]) => { m.material.dispose(); m.material = k; });
     // the lens
     const pc = new PhysicalCamera(45, W / H, 0.1, 2000); placeCamera(pc, cam, W / H); pc.focusDistance = LENS.focusDist(data, cam); pc.fStop = 1; const A = LENS.aperture(data, cam); pc.bokehSize = Math.max(1e-6, A * 1000); pc.apertureBlades = data.fxBokShape === "Hexagon" ? 6 : 0; pc.anamorphicRatio = data.fxBokShape === "Oval" ? 0.5 : 1;
@@ -312,14 +316,14 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     say("Compiling (first time only)..."); jitter(0);
     while (pt.samples < total) {
       stop = hooks.stop && hooks.stop(); if (stop === "cancel") return null; if (stop === "finish" && pt.samples >= 1) break;
-      pt.renderSample(); if (pt.isCompiling) { await new Promise((q) => setTimeout(q, 30)); continue; }
+      alive(); pt.renderSample(); if (pt.isCompiling) { await new Promise((q) => setTimeout(q, 30)); continue; }
       r.readRenderTargetPixels(pt.target, 0, 0, 1, 1, probe);   // wait for the card, so Cancel and the window stay responsive
       if (Number.isInteger(pt.samples) && pt.samples !== seen) { seen = pt.samples; jitter(seen); const now = performance.now();
         if (hooks.frame && seen < total && (seen === 1 || now - last > 700)) { last = now; show(seen, opt.denoise !== false); hooks.frame(canvas, seen, total); }
         say(seen + " / " + total + " samples"); }
       await breathe();
     }
-    const n = Math.max(1, Math.floor(pt.samples)); say("Finishing..."); show(n, opt.denoise !== false);
+    const n = Math.max(1, Math.floor(pt.samples)); say("Finishing..."); show(n, opt.denoise !== false); alive();
     const out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0);
     let extra = null; if (opt.linear) { say("Linear light and masks..."); await breathe(); const C = await import("./compositing.js"), lit = RT(W, H); draw(r, qF, lit); extra = Object.assign({ linear: C.readLinear(r, lit, W, H) }, C.studioPasses(r, world, data, flat, W, H, final ? 16 : 8)); }
     const pic = Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
