@@ -50,3 +50,21 @@ input[type=password]:focus { outline: none; border-color: var(--glow); box-shado
 .morow .btn { flex: 1 1 0; min-width: 0; }
 .morow .num { width: 42px; flex: none; }
 .morow .unit { width: auto; font-size: 7px; }
+
+/* Glass Rack (ae/console/css/glass.css): the dock's own parts */
+#app.glass .rackcode #ver { opacity: 0.8; }
+#app.glass .tools.two .tool img { width: 46px; height: 46px; }
+#app.glass .tools.two .tool .tn { font-size: 10px; }
+#app.glass .lookbtn { height: 40px; border-radius: 12px; padding: 4px 10px; justify-content: center; gap: 1px; }
+#app.glass .lookbtn .ln { font: 500 11px var(--arcade); letter-spacing: 0; }
+#app.glass .lookbtn .lc { font: 500 9px var(--arcade); letter-spacing: 0; }
+#app.glass .lookbtn.cur { border-color: var(--tool); box-shadow: 0 0 9px var(--lead-line); } #app.glass .lookbtn.cur .ln { color: #ffffff; }
+#app.glass .grp { font: 600 10px var(--arcade); letter-spacing: 0.3px; margin: 12px 4px 3px 4px; }
+#app.glass .ctl .lbl { font-size: 10px; width: 88px; }
+#app.glass .ctl .seg button { font-size: 10px; min-height: 24px; padding: 2px; border-top-width: 1px; }
+#app.glass .section .fold { font: 500 10px var(--arcade); padding: 2px 10px; min-height: 22px; }
+#app.glass .mopresets .btn { font-size: 10px; padding: 3px 4px; }
+#app.glass .morow .unit { font-size: 10px; }
+#app.glass .ctl input[type=color] { border-radius: 11px; border-color: var(--line); padding: 2px; }
+#app.glass .lookgrid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+#app.glass #connBox .lbl { width: 64px; flex: none; }

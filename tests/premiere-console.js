@@ -58,7 +58,7 @@ module.exports = async function (t) {
     run("brewmap.js"); run("ppro-map.js");
     const fake = fakePremiere(Object.assign({ map: w.LAB_PPRO, popupBase: 1 }, opts));
     w.__LAB_PPRO_FAKE__ = fake;
-    for (const f of ["ppro-host.js", "help.js", "convert.js", "main.js"]) run(f);
+    for (const f of ["ppro-host.js", "help.js", "convert.js", "glass-art.js", "glass-skin.js", "main.js"]) run(f);
     await new Promise((r) => setTimeout(r, 50));
     return { w, fake, $: (id) => w.document.getElementById(id) };
   }

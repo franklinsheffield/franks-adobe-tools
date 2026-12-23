@@ -20,15 +20,17 @@ execFileSync(process.execPath, [path.join(ROOT, "ae/tools/gen-ppro-map.js")], { 
 fs.rmSync(OUT, { recursive: true, force: true });
 // shared console: styles, tool icons, look thumbnails, UI code
 copyDir(path.join(AE, "css"), path.join(OUT, "css"));
+fs.unlinkSync(path.join(OUT, "css", "fonts.css"));
 copyDir(path.join(AE, "icons"), path.join(OUT, "icons"));
 copyDir(path.join(AE, "thumbs"), path.join(OUT, "thumbs"));
 fs.mkdirSync(path.join(OUT, "js"), { recursive: true });
-for (const f of ["brewmap.js", "help.js", "convert.js", "main.js"]) fs.copyFileSync(path.join(AE, "js", f), path.join(OUT, "js", f));
+for (const f of ["brewmap.js", "help.js", "convert.js", "glass-art.js", "glass-skin.js", "main.js"]) fs.copyFileSync(path.join(AE, "js", f), path.join(OUT, "js", f));
 // Premiere parts (manifest, adapter, map, UXP CSS) on top
 copyDir(PR, OUT);
 // index.html: the AE page + Premiere CSS + adapter scripts before main.js
 let html = fs.readFileSync(path.join(AE, "index.html"), "utf8");
-html = html.replace('<link rel="stylesheet" href="css/console.css">', '<link rel="stylesheet" href="css/console.css">\n<link rel="stylesheet" href="css/ppro.css">')
+html = html.replace('<link rel="stylesheet" href="css/fonts.css">\n', "")   // UXP has no web fonts
+  .replace('<link rel="stylesheet" href="css/console.css">', '<link rel="stylesheet" href="css/console.css">\n<link rel="stylesheet" href="css/ppro.css">')
   .replace('<script src="js/main.js"></script>', '<script src="js/ppro-map.js"></script>\n<script src="js/ppro-host.js"></script>\n<script src="js/main.js"></script>')
   .replace("LAB · AE CONSOLE", "LAB · PR CONSOLE");
 if (!/ppro-host\.js/.test(html) || !/ppro\.css/.test(html)) throw new Error("index.html injection failed");

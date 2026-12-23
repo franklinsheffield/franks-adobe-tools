@@ -99,7 +99,7 @@
       const live = !!t.match;
       const n = document.createElement("div");
       n.className = "tool" + (live ? "" : " soon");
-      n.style.setProperty("--c", t.glow);
+      n.style.setProperty("--c", t.glow); LabGlass.vars(n, t.code);
       n.title = t.title + (live ? "" : " - After Effects version coming next");
       n.innerHTML = `<img src="icons/${t.id}.png"><div class="tn">${shortName(t)}</div><div class="tc">${t.code}</div>` + (live ? "" : `<div class="badge">SOON</div>`);
       if (live) n.addEventListener("click", () => selectTool(t));
@@ -112,8 +112,7 @@
     try { localStorage.setItem("brewconsole.tool", t.id); } catch (e) { /* no storage */ }
     Object.values(toolNodes).forEach((n) => n.classList.remove("on"));
     toolNodes[t.id].classList.add("on");
-    document.documentElement.style.setProperty("--tool", t.glow);
-    document.querySelector(".title").textContent = shortName(t) + " LAB";
+    LabGlass.wear(t.code, shortName(t) + " LAB", "icons/" + t.id + ".png");
     document.querySelector(".rackcode").textContent = "LAB · " + t.code + " · " + W.app;
     buildCats(); buildLooks(); buildMotion(); buildAudio(); refillMine();
   }
@@ -200,9 +199,9 @@
     audioIds().forEach((id) => { const o = document.createElement("option"); o.value = id; o.textContent = tool.params[id]; sel.appendChild(o); });
   }
   $("audAmt").addEventListener("input", () => { $("audAmtN").value = $("audAmt").value; });
-  $("audAmtN").addEventListener("change", () => { $("audAmt").value = $("audAmtN").value; });
+  $("audAmtN").addEventListener("change", () => { $("audAmt").value = $("audAmtN").value; LabGlass.tube($("audAmt")); });
   $("audLink").addEventListener("click", async (e) => {
-    flash(e.target);
+    flash(e.currentTarget);
     const id = Number($("audTarget").value), amt = Number($("audAmtN").value) || 0;
     const r = await run("Linking to audio", host("brew_linkAudio", tool.match, id, amt));
     if (r.ok) status(`${tool.params[id]} now follows "${r.layer}" on ${r.count} ${W.layer}${r.count === 1 ? "" : "s"}.`);
@@ -304,6 +303,9 @@
   }
 
   if (HOST && HOST.noAudio) document.querySelectorAll(".aud").forEach((n) => { n.style.display = "none"; });
+  const FACES = { audLink: "link", audUnlink: "unlink", saveBtn: "save", mineApply: "apply", mineDel: "trash", exportBtn: "send", importBtn: "open" };
+  Object.keys(FACES).forEach((id) => LabGlass.face($(id), FACES[id]));
+  LabGlass.tube($("audAmt"));
   buildTools(); selectTool(tool); loadMine(); poll(); setInterval(poll, 1500);
   status(W.start);
 })();

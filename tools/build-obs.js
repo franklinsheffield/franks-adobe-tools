@@ -48,8 +48,8 @@ function build() {
   for (const [k, T] of Object.entries(P.TOOLS)) tools[k] = Object.assign({}, T);
   const data = { VERSION, TOOLS: tools, LOOKS: P.buildLooks(ROOT), SHADERS: shaders, ICONS: {} };
   for (const [k, T] of Object.entries(P.TOOLS)) data.ICONS[k] = icon(T.icon || { scanline: "crt-phaser.png", halo: "mobglow.png" }[k]);
-  const css = fs.readFileSync(path.join(ROOT, "ae/console/css/console.css"), "utf8") + "\n" + fs.readFileSync(path.join(SRC, "dock.css"), "utf8");
-  const js = ["obsws.js", "motion.js", "dock.js"].map((f) => fs.readFileSync(path.join(SRC, f), "utf8")).join("\n");
+  const css = ["console.css", "fonts.css", "glass.css"].map((f) => fs.readFileSync(path.join(ROOT, "ae/console/css", f), "utf8")).join("\n") + "\n" + fs.readFileSync(path.join(SRC, "dock.css"), "utf8");
+  const js = ["glass-art.js", "glass-skin.js"].map((f) => fs.readFileSync(path.join(ROOT, "ae/console/js", f), "utf8")).concat(["obsws.js", "motion.js", "dock.js"].map((f) => fs.readFileSync(path.join(SRC, f), "utf8"))).join("\n");
   let html = fs.readFileSync(path.join(SRC, "dock.html"), "utf8");
   const put = (mark, s) => { const i = html.indexOf(mark); if (i < 0) throw new Error("missing " + mark); html = html.slice(0, i) + s + html.slice(i + mark.length); };
   put("/*@CSS@*/", css);
