@@ -19,6 +19,9 @@ import { createText, textCard, TEXT_HELP } from "./text-app.js";
 import { createFur, furCard, furBrush, FUR_HELP } from "./furpanel.js";
 import { createMood, moodCard, MOOD_HELP } from "./mood-app.js";
 import { createMusic, musicCard, isMusic, MUSIC_HELP } from "./music-app.js";
+import { createPlants, plantsCard, PLANTS_HELP } from "./plants-app.js";
+import { createBlender } from "./blender-app.js";
+import { overWeather } from "./weather3d.js";
 import { createPicture, pictureCard, PICTURE_HELP } from "./picture-app.js";
 import { createSculptLive, sculptCard, sculptDefaults, SCULPT_HELP } from "./sculptlive.js";
 import { MeshoptDecoder } from "./vendor/meshopt_decoder.module.js";
@@ -33,7 +36,7 @@ const CT = req("../engine/controls.js");
 const PNG = req("../engine/kit/png.js");
 const { createUI, el, clear } = req("../engine/kit/ui.js");
 const { pressGlow } = req("../engine/kit/layout.js");
-const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, PICTURE_HELP, MOVES_HELP, MOOD_HELP, FUR_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
+const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, PICTURE_HELP, MOVES_HELP, MOOD_HELP, FUR_HELP, PLANTS_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js"), MOOD_LIST = req("../engine/mood.js").MOODS;
@@ -44,7 +47,8 @@ const MODELS = req("../engine/models.js");
 const GB = req("../geo/build.js"), GB2 = req("../geo/buildings.js");
 
 const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photoshop bridge there
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.19.0";
+const WX = req("../engine/weather.js");   // rain and snow
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.20.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, cloud3d: 1, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -59,6 +63,8 @@ const st = {
   medit: editDefaults(),   // model editing (meshedit.js)
   film: { format: "mp4", blur: true }
 };
+let blender = null;   // the Blender bridge (blender-app.js); null in the web build
+let plants = null;   // plants and their wind (plants-app.js); null in the web build
 let txt = null, pics = null;   // 3D text and logos (text-app.js), pictures to 3D (picture-app.js); null in the web build
 let chars = null;   // characters and their moves (char-app.js); null in the web build
 let phys = null;  // physics on the timeline (physics-app.js); null in the web build
@@ -85,7 +91,7 @@ const hist = { list: [], i: -1 };
 const net = {};
 const netCall = (k) => { if (net[k]) try { net[k](); } catch (err) { console.error("[multi]", err); } };
 function snap() { const sc = st.scene; return { scene: Object.assign({}, sc, { cam: Object.assign({}, sc.cam), objs: sc.objs.map((o) => Object.assign({}, o, o.layers ? { layers: o.layers.map((L) => Object.assign({}, L)) } : null)) }, sc.motion ? { motion: MO.clone(sc.motion) } : null), sel: hasSel() ? st.sel.id : null }; }
-function commit() { medit.settle(); if (txt) txt.settle(); if (mot) mot.record(); else MO.prune(st.scene); hist.list = hist.list.slice(0, hist.i + 1); hist.list.push(snap()); if (hist.list.length > 80) hist.list.shift(); hist.i = hist.list.length - 1; markDirty(); netCall("commit"); }
+function commit() { medit.settle(); if (txt) txt.settle(); if (plants) plants.settle(); if (mot) mot.record(); else MO.prune(st.scene); hist.list = hist.list.slice(0, hist.i + 1); hist.list.push(snap()); if (hist.list.length > 80) hist.list.shift(); hist.i = hist.list.length - 1; markDirty(); netCall("commit"); }
 function resetHistory() { hist.list = [snap()]; hist.i = 0; }
 function restore(sn) {
   const byId = new Map(st.scene.objs.map((o) => [o.id, o])), cam = st.scene.cam;
@@ -104,7 +110,7 @@ let TP = null;   // painting on models (texpaint.js)
 let fur = null;   // the fur brush (furpanel.js)
 let uis = [], space = null;   // space: the six-step workspace (desktop only, workspace.js)
 function changed(kind) {
-  if (kind === "drag") { mood.tune(); medit.tune(); if (txt) txt.tune(false); if (chars) chars.tune(); if (phys) phys.tune(); }
+  if (kind === "drag") { mood.tune(); medit.tune(); if (txt) txt.tune(false); if (plants) plants.tune(false); if (chars) chars.tune(); if (phys) phys.tune(); }
   if (kind !== "drag" && kind !== "view") uis.forEach((u) => u.refreshAll());
   else if (refs.insp) refs.insp.refreshAll();
   refreshObjList();
@@ -123,7 +129,7 @@ function select(o) { if (o && o !== NONE && net.canSelect && !net.canSelect(o)) 
   if (cpath) cpath.clear();
   st.sel = o || NONE; lastStretch = hasSel() ? { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 } : null; changed("sel"); netCall("sel"); }
 function edited() { // a committed Inspector edit
-  mood.tune(); medit.tune(); if (pics) pics.tune(); if (txt) txt.tune(true); if (chars) chars.tune(); if (phys) phys.tune();
+  mood.tune(); medit.tune(); if (pics) pics.tune(); if (txt) txt.tune(true); if (plants) plants.tune(true); if (chars) chars.tune(); if (phys) phys.tune();
   if (hasSel() && st.view.lockScale && lastStretch && SC.applyLock(st.sel, lastStretch)) { /* spread W / H / D */ }
   if (hasSel()) lastStretch = { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 };
   if (hasLay() && st.lay.shader && (st.lay.shader.bt !== st.lay.shader.t || st.lay.shader.bs !== st.lay.shader.size)) { try { LIB.rebake(st.lay); } catch (err) { setStatus(String(err.message || err), true); } }   // shader Time / Detail changed: bake again
@@ -306,7 +312,8 @@ Object.defineProperty(st, "mod", { get: () => medit.dials() });
 if (!WEB) {
   const host = { scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), select: (o) => select(o), commit: () => commit(), changed: (k) => changed(k), say: setStatus, follow: medit.follow, ipc: ipcRenderer, decode: (name, buf, max) => decodeImage(name, buf, max), place: (o, at) => CT.placeAt(st.scene, o, at.x, at.z, true),
     add: (model, half, mat) => { leaveSculpt(); const o = ED.addMesh(st.scene, model, mat), c = st.scene.cam; o.s = half; o.smooth = true; o.ry = Math.round(c.yaw || 0); ED.dropToGround(st.scene, o); return o; } };
-  txt = createText(host); pics = createPicture(host);
+  txt = createText(host); pics = createPicture(host); plants = createPlants(Object.assign({}, host, { time: () => (mot ? mot.time : 0) }));
+  Object.defineProperty(st, "pl", { get: () => plants.dials() }); st.plv = plants.view;
   Object.defineProperty(st, "txt", { get: () => txt.dials() }); Object.defineProperty(st, "pic", { get: () => pics.dials() });
 }
 const showTab = (title) => { if (refs.tabs && refs.tabs.__tabs) refs.tabs.__tabs.choose(title); };
@@ -406,7 +413,7 @@ function rebakeShader() {
 }
 
 // ---- files
-const still = (sc) => { const a = phys ? phys.forStill(sc) : sc; return mood.lampsAt(chars ? chars.forStill(a) : a, mot ? mot.time : 0); };   // the scene at the playhead, for the ray tracer
+const still = (sc) => { const b = phys ? phys.forStill(sc) : sc, a = plants ? plants.forStill(b) : b; return mood.lampsAt(chars ? chars.forStill(a) : a, mot ? mot.time : 0); };   // the scene at the playhead, for the ray tracer
 async function importModelData(name, buf, at, part) {   // .vrm is a .glb with a list of its bones
   if (chars) name = name.replace(/\.vrm$/i, ".glb");   // part = one of several: the caller selects, places and commits
   try {
@@ -554,6 +561,7 @@ async function renderNow() {
       : await E.render(still(st.scene), cam, W, H, { aa: q === "final" ? 2 : 1, passes: true, slice: 400 }, { yield: (p) => { refs.status.textContent = "Rendering " + what + "...  " + Math.round(p * 100) + "%"; return yieldNow(); }, cancelled: () => cancelReq });
     if (!r) { refs.meter.idle(); document.getElementById("shot").hidden = true; setStatus("Render cancelled"); return; }
     if (ray && phys && phys.shown) phys.over(r, st.scene, cam);
+    if (ray) overWeather(r, st.scene, cam, t);
     if (ray) mood.over(r, st.scene, cam, t);
     const secs = (performance.now() - t0) / 1000; refs.lastRender = r; refs.lastSecs = secs; refs.meter.done(secs);
     refs.lastMeta = { scene: st.scene.name || "Scene", w: W, h: H, engine: gpu ? "gpu" : cine ? "cinema" : "ray", quality: q, app: VERSION };
@@ -929,6 +937,12 @@ function buildInspector(ui) {
     el("div", { class: "row wrap" }, [sliderRow("Fog", "scene.fog", 0, 100, 1, "%"), sliderRow("Fog height", "scene.fogH", 0.2, 6, 0.1, "")]),
     checkRow("Ground plane", "scene.ground")
   ]);
+  const wx = (o, name) => { Object.assign(st.scene, o); edited(); setStatus(name + (o.rain || o.snow ? ". A Storm or Overcast mood gives it a sky to match." : " weather")); };
+  const weatherCard = WEB ? null : card("Weather", [
+    el("div", { class: "row wrap" }, Object.entries(WX.LOOKS).map(([k, o]) => btn(k, () => wx(o, k)))),
+    el("div", { class: "row wrap" }, [sliderRow("Rain", "scene.rain", 0, 100, 1, "%"), sliderRow("Snow", "scene.snow", 0, 100, 1, "%"), sliderRow("Wind force", "scene.wxWind", 0, 100, 1, "%")]),
+    el("div", { class: "row wrap" }, [sliderRow("Wind", "scene.wind", 0, 359, 1, " deg"), sliderRow("Wet ground", "scene.wet", 0, 100, 1, "%")])
+  ]);
   const blurOn = () => !!st.scene.camDof, sharpLine = el("div", { class: "wbsize" });
   bind(() => { const r = LENS.sharpRange(st.scene, st.scene.cam), m = (v) => (v === Infinity ? "the horizon" : v.toFixed(v < 10 ? 2 : 0) + " m"); sharpLine.textContent = "Sharp from " + m(r.near) + " to " + m(r.far); });
   const camCard = card("Camera", [
@@ -1010,7 +1024,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  const all = [objCard, scaleCard, matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC, picC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, moodCard(ui, { el, btn, live: mood, scene: () => st.scene, mot }), ...(music ? [musicCard(ui, { el, btn, live: music, lamp: mood.lamp })] : []), waterCard, skyCard, camCard, ...(mot ? [mot.card(ui), ...(cpath ? [cpath.card(ui, btn)] : []), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
+  const all = [objCard, scaleCard, ...(plants ? [plantsCard(ui, { el, btn, live: plants, selected: () => (hasSel() ? st.sel : null) })] : []), matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC, picC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, moodCard(ui, { el, btn, live: mood, scene: () => st.scene, mot }), ...(music ? [musicCard(ui, { el, btn, live: music, lamp: mood.lamp })] : []), waterCard, skyCard, ...(weatherCard ? [weatherCard] : []), camCard, ...(mot ? [mot.card(ui), ...(cpath ? [cpath.card(ui, btn)] : []), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : [])];
   if (!WEB) { refs.cards = all; return; }   // arranged by workspace.js
   refs.tabs = ui.tabs(all, { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
@@ -1042,7 +1056,7 @@ function buildOutput(ui, bar, num, size) {
     lbl("RENDERER"), segGroup("out.engine", [{ v: "gpu", l: "GPU", t: "Graphics card: the live view's look at full size, in seconds" }, { v: "cinema", l: "Cinema", t: "Path traced: real light, glass, soft shadows and lens blur, in minutes" }, { v: "ray", l: "Ray traced", t: "The CPU ray tracer: true reflections and soft light, slower" }], "wsseg"),
     lbl("QUALITY"), segGroup("out.quality", [{ v: "draft", l: "Draft", t: "Fast: one sample per pixel" }, { v: "final", l: "Final", t: "Smooth edges (2x2 samples); on the GPU also sharper shadows and scene reflections" }], "wsseg")
   ]), card("Send it out", [
-    grid(btn("Save EXR...", () => saveEXR(), "Linear light, depth and masks for compositing"), btn("Export scene...", () => exportScene(), "USD or FBX for Blender, Cinema 4D, Unreal and others"), btn("Render video...", () => renderFilm(), "Render the whole film at the output size"), btn("Send to Photoshop", () => sendToPhotoshop())),
+    grid(btn("Save EXR...", () => saveEXR(), "Linear light, depth and masks for compositing"), btn("Export scene...", () => exportScene(), "USD or FBX for Blender, Cinema 4D, Unreal and others"), btn("Render video...", () => renderFilm(), "Render the whole film at the output size"), btn("Send to Photoshop", () => sendToPhotoshop()), btn("Send to Blender", () => blender.send()), btn("Blender add-on...", () => blender.addon())),
     ui.brand.toggle("Auto-send", "out.autoSend")
   ]));
 }
@@ -1055,7 +1069,7 @@ function commands() {
   add("File", "Save", () => save(false), M + "S", true); add("File", "Save as...", () => save(true), M + "Shift+S");
   add("File", "Import model...", () => importModel(), M + "I", true); if (txt) { add("Add", "3D text", () => { txt.addText(); showTab("Text"); }); add("Add", "Logo from an SVG file...", async () => { if (await txt.openLogo()) showTab("Text"); }); add("Add", "Picture to 3D, hard lines...", async () => { if (await pics.pick("Hard lines")) showTab("Picture to 3D"); }); add("Add", "Picture to 3D, shaded depth...", async () => { if (await pics.pick("Shaded depth")) showTab("Picture to 3D"); }); }
   if (!WEB) { add("File", "Export scene (USD, FBX)...", () => exportScene()); add("Render", "Save EXR...", () => saveEXR()); } add("Render", "Render PNG", () => renderNow(), M + "R", true);
-  if (!WEB) add("Photoshop", "Send to Photoshop", () => sendToPhotoshop(), "", true); if (!WEB) add("Photoshop", (st.out.autoSend ? "Turn off" : "Turn on") + " Auto-send", () => { st.out.autoSend = !st.out.autoSend; changed("val"); });
+  if (!WEB) add("Photoshop", "Send to Photoshop", () => sendToPhotoshop(), "", true); if (!WEB) { add("Blender", "Send to Blender", () => blender.send(), "", true); add("Blender", "Get the Blender add-on...", () => blender.addon()); } if (!WEB) add("Photoshop", (st.out.autoSend ? "Turn off" : "Turn on") + " Auto-send", () => { st.out.autoSend = !st.out.autoSend; changed("val"); });
   add("Render", "Draft quality", () => { st.out.quality = "draft"; changed("val"); }); add("Render", "Render on the GPU", () => { st.out.engine = "gpu"; changed("val"); }); add("Render", "Render with the ray tracer", () => { st.out.engine = "ray"; changed("val"); }); add("Render", "Final quality", () => { st.out.quality = "final"; changed("val"); });
   [["HD 1920 x 1080", 1920, 1080], ["4K 3840 x 2160", 3840, 2160], ["Square 1080", 1080, 1080], ["Story 1080 x 1920", 1080, 1920], ["Print 3:2", 2400, 1600]].forEach(([l, w, h]) => add("Render size", l, () => { st.out.w = w; st.out.h = h; uis.forEach((u) => u.refreshAll()); placeFrameGuide(); }));
   add("Edit", "Undo", () => undo(), M + "Z", true); add("Edit", "Redo", () => redo(), M + "Shift+Z");
@@ -1086,6 +1100,8 @@ function commands() {
   if (refs.tabs && refs.tabs.__tabs) refs.tabs.__tabs.items.forEach((it) => add(it.step || "Inspector", it.title + (WEB ? " tab" : " card"), () => refs.tabs.__tabs.choose(it.title)));
   Object.keys(S.SKIES).forEach((k) => add("Sky", k, () => { sc().sky = k; edited(); }));
   MOOD_LIST.concat(mood.mine).forEach((m) => add("Mood", m.name, () => mood.use(m))); if (sc().moodName) add("Mood", "No mood", () => mood.none());
+  if (plants) Object.keys(plants.PL.KINDS).forEach((k) => { add("Plants", k, () => { plants.add(k); showTab("Plants"); }); add("Plants", k + " field", () => { plants.add(k, true); showTab("Plants"); }); });
+  if (!WEB) Object.entries(WX.LOOKS).forEach(([k, o]) => add("Weather", k + " weather", () => { Object.assign(sc(), o); edited(); }));
   Object.keys(WATER_LOOKS).forEach((k) => add("Water", k + " water", () => { Object.assign(sc(), WATER_LOOKS[k]); sc().water = true; edited(); }));
   add("Water", sc().water ? "Remove water" : "Add water", () => { sc().water = !sc().water; edited(); });
   if (!WEB) add("Render", "Render with Cinema (path traced)", () => { st.out.engine = "cinema"; changed("val"); });
@@ -1220,6 +1236,8 @@ if (!WEB) {
   space = createWorkspace({ st, ui, lui, refs, btn, cards: refs.cards, commands, find: () => pal.open(), say: setStatus, changed, selected: () => (hasSel() ? ED.label(st.sel) : ""),
     leaveTool: () => { leaveSculpt(); if (st.view.gizmo !== "move") { st.view.gizmo = "move"; changed("val"); } }, timeline: (on) => mot.show(on), timelineOpen: () => mot.open, onStep: () => { vp.dirty = true; },
     shelves: [   // ready-made things per step: each button runs the Find command of that group
+      { step: "Scene", name: "Plants", help: "shelf.plants", group: "Plants", list: Object.keys(plants.PL.KINDS) },
+      { step: "Scene", name: "Fields of plants", help: "shelf.fields", group: "Plants", list: Object.keys(plants.PL.KINDS).map((k) => k + " field") },
       { step: "Build", name: "Tools", help: "shelf.tool", group: "Tool", list: [["Edit model", "Edit model"], "Sculpt"] },
       { step: "Build", name: "Text and logos", help: "shelf.text", group: "Add", list: ["3D text", ["Logo (SVG)", "Logo from an SVG file..."]] },
       { step: "Build", name: "Pictures to 3D", help: "shelf.picture", group: "Add", list: [["Hard lines...", "Picture to 3D, hard lines..."], ["Shaded depth...", "Picture to 3D, shaded depth..."]] },
@@ -1228,6 +1246,7 @@ if (!WEB) {
       { step: "Surface", name: "Layer looks", help: "shelf.layer", group: "Surfaces", list: SF.presetNames().map((n) => [n, "Add preset: " + n]) },
       { step: "Light", name: "Skies", help: "shelf.sky", group: "Sky", list: Object.keys(S.SKIES) },
       { step: "Light", name: "Lamps", help: "shelf.lamp", group: "Light", list: ["Add light", ["Studio lights", "Studio lights (key, fill, rim)"]] },
+      { step: "Light", name: "Weather", help: "shelf.weather", group: "Weather", list: names(" weather", WX.LOOKS) },
       { step: "Light", name: "Water looks", help: "shelf.water", group: "Water", list: names(" water", WATER_LOOKS) },
       { step: "Animate", name: "Camera moves", help: "shelf.cam", group: "Camera move", list: Object.keys(MO.CAM_MOVES), replaces: true },
       { step: "Animate", name: "Object moves", help: "shelf.obj", group: "Move the object", list: Object.keys(MO.CLIPS), replaces: true },
@@ -1254,8 +1273,10 @@ setTimeout(() => drawLibrary().catch((err) => console.error(err)), 50);
 ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder + watching for the panel's requests
   if (!WEB) BR.setRoot(window.__wbBridgeRoot || info.docs);
   try { LIB.setRoot(window.__wbLibDocs || info.docs); refs.drawMyLib(); mood.scan(); } catch (err) { console.error(err); }
+  if (!WEB) { blender = createBlender({ root: () => BR.root(), scene: () => st.scene, out: () => st.out, name: () => fileBase(), busy: () => rendering || sculpt.active || medit.active || !!drag, job: studioJob, importModel: (n, b) => importModelData(n, b, null, true), select, commit, changed, say: setStatus, reveal: (f) => ipcRenderer.invoke("app:reveal", f),
+    detach: (o) => { ["text", "edit", "plant", "rig", "sim", "sculpt"].forEach((k) => { delete o[k]; }); Object.keys(o).forEach((k) => { if (k[0] === "_") delete o[k]; }); o.sculpt = null; } }); refs.blenderWatch = blender.watch(); }
   if (!WEB) refs.bridgeWatch = BR.watch({ docSize: applyDocSize, picture: (p) => { refs.psPic = p; uis.forEach((u) => u.refreshAll()); setStatus("Photoshop sent a picture: " + p.name + " (Surfaces card)"); } });
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { get space() { return space; }, get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get pics() { return pics; }, get chars() { return chars; }, get phys() { return phys; }, get music() { return music; }, mood, MO, get mot() { return mot; }, get cpath() { return cpath; }, CP: req("../engine/campath.js"), renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { get space() { return space; }, get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get pics() { return pics; }, get plants() { return plants; }, get blender() { return blender; }, get chars() { return chars; }, get phys() { return phys; }, get music() { return music; }, mood, MO, get mot() { return mot; }, get cpath() { return cpath; }, CP: req("../engine/campath.js"), renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };

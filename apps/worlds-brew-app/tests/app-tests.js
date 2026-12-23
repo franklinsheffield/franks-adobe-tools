@@ -812,7 +812,8 @@ async function uiTests() {
     assert.deepStrictEqual(r.arrows, [true, true, false, true, true, true], "the arrows show on a picked point and move it"); assert.deepStrictEqual(r.added, [4, true, true]); assert.deepStrictEqual(r.removed, [3, true]); assert.strictEqual(r.back, 4); assert.ok(r.loop); assert.strictEqual(r.cleared, null); assert.strictEqual(r.elsewhere, false); assert.deepStrictEqual(r.playing, [true, false]); assert.deepStrictEqual(r.through, [true, false], "Look through shows what the point sees, without its own path");
   });
   await t("app 0.17: the timeline: drag a key with the pointer, the keyboard, folding, delete", async () => {
-    const box = await W(async () => { const w = window.__wb; w.mot.show(true); w.mot.seek(0); await new Promise((q) => setTimeout(q, 200)); const i = w.mot.rows().findIndex((q) => q.name.startsWith("Cube")), b = document.querySelector(".mbody").getBoundingClientRect(); document.querySelector(".mscroll").scrollTop = 0; return { x: b.left + w.mot.X(2), to: b.left + w.mot.X(4), y: b.top + i * 18 + 9 }; });
+    const box = await W(async () => { const w = window.__wb, S = w.S; w.loadScene(S.withDefaults({ sky: "Noon", ground: true, clouds: 0, cam: { yaw: 30, pitch: 16, dist: 12, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("cube", 0, 1, 0, 1, "Gold")], name: "Film" }));
+      const o = w.st.scene.objs[0]; w.select(o); w.mot.seek(0); w.mot.key("position"); w.mot.seek(2); o.x = 4; w.commit(); w.changed("val"); w.mot.show(true); w.mot.seek(0); await new Promise((q) => setTimeout(q, 200)); const i = w.mot.rows().findIndex((q) => q.name.startsWith("Cube")), b = document.querySelector(".mbody").getBoundingClientRect(); document.querySelector(".mscroll").scrollTop = 0; return { x: b.left + w.mot.X(2), to: b.left + w.mot.X(4), y: b.top + i * 18 + 9 }; });
     await win.mouse.move(box.x, box.y); await win.mouse.down(); await win.mouse.move((box.x + box.to) / 2, box.y); await win.mouse.move(box.to, box.y); await win.mouse.up();
     const a = await W(() => { const w = window.__wb, x = w.MO.track(w.st.scene.motion, w.st.scene.objs[0].id, "x"); return { t: x.k.map((k) => k.t), picked: w.mot.picked.length, ease: !!document.querySelector("#insp") }; });
     assert.strictEqual(a.t.length, 2); assert.ok(Math.abs(a.t[1] - 4) < 0.06, "the key moved to " + a.t[1]); assert.ok(a.picked >= 1);
@@ -943,6 +944,63 @@ async function uiTests() {
       const wd = w.vp.world; wd.waveT = 2; wd.syncEnv(w.st.scene, null); const a = u().drift.value.x; wd.waveT = 4; wd.syncEnv(w.st.scene, null); out.speed = !!document.querySelector('#insp [data-help="scene.cloudGo"]'); out.drift = [a !== 0, Math.abs(u().drift.value.x - a * 2) < 1e-9]; Object.assign(w.st.out, was); return out;
     });
     assert.deepStrictEqual(r, { old: 0, on: [8, 24], differs: true, speed: true, drift: [true, true] });
+  });
+  await t("app 0.20: weather: a look from the Light step shows in the view, renders with every engine's drops, saves, undoes, and keeps the view moving", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, out = {}, was = Object.assign({}, w.st.out), wd = w.vp.world, load = () => w.loadScene(S.withDefaults({ sky: "Noon", ground: true, clouds: 0, objs: [], cam: { yaw: 20, pitch: 6, dist: 12, fov: 50, tx: 0, ty: 1.5, tz: 0 } }));
+      const pic = async (engine) => { Object.assign(w.st.out, { engine, quality: "draft", w: 160, h: 90 }); await w.renderNow(); return Array.from(w.refs.lastPng).join(); };
+      load(); out.calm = [!!(wd.weather && wd.weather.some((m) => m.visible)), wd.moving(w.st.scene)]; const dry = { gpu: await pic("gpu"), ray: await pic("ray") }, rough = wd.ground.material.roughness;
+      w.space.go("Light"); [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Downpour").click(); out.set = [w.st.scene.rain, w.st.scene.snow, w.st.scene.wet]; out.on = [wd.weather.filter((m) => m.visible).map((m) => m.userData.kindOf), wd.moving(w.st.scene)]; out.wet = wd.ground.material.roughness < rough * 0.5;
+      out.differs = [await pic("gpu") !== dry.gpu, await pic("ray") !== dry.ray]; out.saved = S.fromJSON(S.toJSON(w.st.scene)).rain; out.controls = ["rain", "snow", "wxWind", "wind", "wet"].map((k) => !!document.querySelector('#insp [data-help="scene.' + k + '"]'));
+      w.undo(); out.undone = [w.st.scene.rain, wd.weather.some((m) => m.visible)]; w.space.go("Scene"); Object.assign(w.st.out, was); return out;
+    });
+    assert.deepStrictEqual(r, { calm: [false, false], set: [100, 0, 100], on: [["rain", "rain"], true], wet: true, differs: [true, true], saved: 100, controls: [true, true, true, true, true], undone: [0, false] });
+  });
+  await t("app 0.20: reflections in a Final picture: the drops are left out, a hidden metal object stays hidden", async () => {
+    const r = await W(async () => {
+      const S = window.__wb.S, G = await import("./gpurender.js"), g = G.openGPU(96, 54, { quality: "final" }), out = {};
+      try {
+        const sc = S.withDefaults({ sky: "Noon", ground: true, clouds: 0, rain: 100, cam: { yaw: 20, pitch: 6, dist: 9, fov: 50, tx: 0, ty: 1.5, tz: 0 }, objs: [S.obj("sphere", -1, 1, 0, 1, "Chrome"), S.obj("cube", 2, 1, 0, 1, "Gold", { hide: true })] });
+        g.frame(sc, sc.cam, 1); const seen = g.world.weather.filter((m) => m.visible).map((m) => { const was = m.onBeforeRender, q = { n: 0 }; m.onBeforeRender = function () { q.n++; return was.apply(this, arguments); }; return q; });
+        g.frame(sc, sc.cam, 1); out.drawn = seen.map((q) => q.n); out.shown = sc.objs.map((o) => { const n = g.world.nodes.get(o); return !!(n && n.node.visible); });
+      } finally { g.close(); } return out;
+    });
+    assert.deepStrictEqual(r, { drawn: [1, 1], shown: [true, false] });
+  });
+  await t("app 0.20: plants: a field stands on a mountain, dials grow it again, the wind moves it in the view, renders and films, undo and Make a model", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, P = w.plants, out = {}, wd = w.vp.world, was = Object.assign({}, w.st.out), pts = (o) => wd.nodes.get(o).node.geometry.attributes.position.array;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, clouds: 0, cam: { yaw: 20, pitch: 10, dist: 14, fov: 45, tx: 0, ty: 1.5, tz: 0 }, objs: [S.obj("terrain", 0, 0, 0, 8, "Stone", { h: 3 })] })); w.space.go("Scene");
+      [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Bush field").click(); const o = w.st.sel; out.added = [P.is(o), o.plant.count, w.st.pl.count, w.st.pl.kind]; out.high = o.y + o.s * o.mesh.hy > 1;   // up on the mountain
+      const m0 = o.mesh, x = o.x, z = o.z; w.st.pl.season = "Autumn"; w.st.pl.count = 6; w.changed("drag"); out.draft = o.mesh !== m0; P.tune(true); w.commit(); w.changed("val"); out.grown = [o.plant.count, o.plant.season, o.plant.quality, o.x === x && o.z === z];
+      const m1 = o.mesh; w.st.pl.sway = 80; P.tune(true); w.commit(); w.changed("val"); out.windOnly = [o.mesh === m1, o.plant.sway];
+      wd.waveT = 1; wd.sync(w.st.scene, null); const a = Array.from(pts(o).slice(0, 6000)); wd.waveT = 2; wd.sync(w.st.scene, null); out.blows = [wd.moving(w.st.scene), a.some((v, i) => Math.abs(v - pts(o)[i]) > 1e-4)];
+      const still = P.forStill(w.st.scene).objs.find((q) => q.id === o.id); out.still = [still !== o, still.mesh.v.length === o.mesh.v.length, still.mesh.f === o.mesh.f];
+      const pic = async (t) => { Object.assign(w.st.out, { engine: "gpu", quality: "draft", w: 160, h: 90 }); w.mot.seek(t); await w.renderNow(); return Array.from(w.refs.lastPng).join(); }; const p1 = await pic(0.5), p2 = await pic(1.5), p3 = await pic(0.5); out.film = [p1 !== p2, p1 === p3]; w.mot.seek(0);
+      o.x += 2; w.commit(); w.changed("val"); out.moved = P.moved(); P.replant(); out.fits = !P.moved(); const n = w.st.scene.objs.length;
+      P.fixed(); out.fixed = [!o.plant, wd.moving(w.st.scene)]; w.undo(); const u = w.st.scene.objs.find((q) => q.id === o.id); out.undone = P.is(u); for (let i = 0; i < 5; i++) w.undo(); out.back = [n, w.st.scene.objs.length]; Object.assign(w.st.out, was); return out;
+    });
+    assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
+  });
+  await t("app 0.20: Blender bridge: the scene goes out whole, a model that came from it is updated in place, others are added, old numbers and old files are left alone", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "px-blender-")), r = await W(async (tmp) => {
+      const w = window.__wb, S = w.S, out = {}, fs = window.require("fs"), path = window.require("path"), was = Object.assign({}, w.st.out), root = w.BR.root(), wait = (ms) => new Promise((f) => setTimeout(f, ms));
+      const box = (x, y, z) => { const P = [], I = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5]; for (let i = 0; i < 8; i++) P.push(i & 1 ? x : -x, i & 2 ? y : -y, i & 4 ? z : -z);
+        const bin = new Uint8Array(96 + 72); bin.set(new Uint8Array(new Float32Array(P).buffer)); bin.set(new Uint8Array(new Uint16Array(I).buffer), 96); let j = JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }], buffers: [{ byteLength: 168 }], bufferViews: [{ buffer: 0, byteLength: 96 }, { buffer: 0, byteOffset: 96, byteLength: 72 }], accessors: [{ bufferView: 0, componentType: 5126, count: 8, type: "VEC3", min: [-x, -y, -z], max: [x, y, z] }, { bufferView: 1, componentType: 5123, count: 36, type: "SCALAR" }] }); while (j.length % 4) j += " ";
+        const u = new Uint8Array(28 + j.length + 168), d = new DataView(u.buffer); [0x46546C67, 2, u.length, j.length, 0x4E4F534A].forEach((v, i) => d.setUint32(i * 4, v, true)); u.set(new TextEncoder().encode(j), 20); d.setUint32(20 + j.length, 168, true); d.setUint32(24 + j.length, 0x004E4942, true); u.set(bin, 28 + j.length); return u; };
+      try {
+        w.BR.setRoot(tmp); const dir = path.join(w.blender.root(), "Scene"), back = path.join(w.blender.root(), "Models"); w.refs.blenderWatch.stop(); await w.blender.look();
+        w.loadScene(S.withDefaults({ sky: "Noon", ground: false, clouds: 0, camLook: "Filmic", camEV: 1, cam: { yaw: 0, pitch: 5, dist: 8, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("cube", -1, 1, 0, 1, "Gold"), S.obj("sphere", 2, 1, 0, 1, "Chrome")] })); const [cube, ball] = w.st.scene.objs; Object.assign(w.st.out, { w: 320, h: 200 });
+        await w.blender.send(); const note = JSON.parse(fs.readFileSync(path.join(dir, "scene.json"), "utf8")); out.note = [note.format, note.file, note.width, note.height, note.frames, note.looks, +note.exposure.toFixed(3), Object.values(note.objects).sort().join() === [cube.id, ball.id].sort().join()]; out.usd = /def Mesh "Cube"/.test(fs.readFileSync(path.join(dir, note.file), "utf8")) && fs.existsSync(path.join(dir, "scene_textures", "sky.exr"));
+        const reply = (stamp, models) => { fs.mkdirSync(back, { recursive: true }); models.forEach((m) => fs.writeFileSync(path.join(back, m.file), box(...m.box))); fs.writeFileSync(path.join(back, "models.json"), JSON.stringify({ format: 1, stamp, models })); }, turn = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+        reply(1, [{ file: "a.glb", name: "Cube", id: cube.id, sent: String(note.stamp), at: [-1, 2, 0], turn, half: 2, box: [1, 2, 0.5] }, { file: "b.glb", name: "Tower", id: 0, sent: "", at: [4, 3, 1], turn: [0, 0, 0, 1], half: 3, box: [1, 3, 1] }]);
+        await w.blender.look(); const n = w.st.scene.objs, h = w.hist.i; out.came = [n.length, n[0] === cube, cube.type, cube.mat, cube.ry, cube.s, cube.y]; const t = n[2]; out.tower = [t.mesh.name.replace(/\.glb$/, ""), t.x, t.y, t.z, t.s]; out.gone = fs.existsSync(path.join(back, "a.glb")); w.vp.sync(w.st.scene, null, "move"); const g = w.vp.world.nodes.get(cube).node; g.updateMatrixWorld(true); const b = g.geometry.boundingBox.clone().applyMatrix4(g.matrixWorld); out.box = [b.min, b.max].map((q) => [q.x, q.y, q.z].map((v) => +v.toFixed(3) + 0));
+        await w.blender.look(); out.once = w.st.scene.objs.length; w.undo(); out.undone = [w.st.scene.objs.length, w.st.scene.objs[0].type]; reply(2, [{ file: "c.glb", name: "Cube", id: ball.id, sent: "12345", at: [0, 0, 0], turn, half: 1, box: [1, 1, 1] }]); await w.blender.look(); out.strange = [w.st.scene.objs.length, w.st.scene.objs[1].type]; out.step = w.hist.i - h;
+        w.mot.camMove("Orbit"); w.mot.stop(); w.MO.ensure(w.st.scene).dur = 1; await w.blender.send(); const usd = fs.readFileSync(path.join(dir, note.file), "utf8"), film = JSON.parse(fs.readFileSync(path.join(dir, "scene.json"), "utf8")); out.film = [film.frames === film.fps + 1, /translate\.timeSamples = \{ 0: /.test(usd.slice(usd.indexOf('def Camera')))];
+      } finally { w.BR.setRoot(path.dirname(root)); Object.assign(w.st.out, was); } return out;
+    }, tmp);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    assert.deepStrictEqual(r, { note: [1, "scene.usda", 320, 200, 1, ["AgX"], 1, true], usd: true, came: [3, true, "mesh", "Gold", 90, 2, 2], tower: ["Tower", 4, 3, 1, 3], gone: false, box: [[-1.5, 0, -1], [-0.5, 4, 1]], once: 3, undone: [2, "cube"], strange: [3, "sphere"], step: 0, film: [true, true] });
   });
   await t("app 0.18: an object set to Breaks falls when it is off the ground and stays fixed when it stands on it", async () => {
     const r = await W(async () => {

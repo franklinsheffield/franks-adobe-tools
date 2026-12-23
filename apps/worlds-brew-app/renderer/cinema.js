@@ -272,7 +272,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
   let prep = null, pt = null, guide = null;
   try {
     say("Preparing the scene..."); await breathe();
-    r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.waveT = opt.t || 0; world.sync(data, r);
+    r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.waveT = opt.t || 0; world.noWeather = true;   /* painted over the finished picture */ world.sync(data, r);
     const flat = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000); placeCamera(flat, cam, W / H);
     // guides: distance + object id, surface direction, and the sky on its own
     const pb = passBuffers(r, world, data, flat, W, H); r.setSize(W, H, false);
@@ -323,7 +323,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const out = document.createElement("canvas"); out.width = W; out.height = H; const g = out.getContext("2d", { willReadFrequently: true }); g.drawImage(canvas, 0, 0);
     let extra = null; if (opt.linear) { say("Linear light and masks..."); await breathe(); const C = await import("./compositing.js"), lit = RT(W, H); draw(r, qF, lit); extra = Object.assign({ linear: C.readLinear(r, lit, W, H) }, C.studioPasses(r, world, data, flat, W, H, final ? 16 : 8)); }
     const pic = Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
-    worldHooks.picture.forEach((f) => f(pic, data, cam)); return finishPicture(pic, data, flat, opt.t, A > 0);
+    worldHooks.picture.forEach((f) => f(pic, data, cam, opt.t)); return finishPicture(pic, data, flat, opt.t, A > 0);
   } finally {
     if (pt) pt.dispose(); if (prep) prep.dispose(); if (guide) guide.dispose(); rts.forEach((t) => t.dispose()); quads.forEach((q) => q.material.dispose()); world.dispose(); r.setSize(1, 1, false);
   }

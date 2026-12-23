@@ -29,6 +29,10 @@ export async function run(dir) {
   await step("GPU final, sunset", async () => { w.loadScene(scene({ sunAlt: 4 }, things())); return picture("gpu-sunset", "gpu", "final", HD); });
   await step("GPU final, fur", async () => { w.loadScene(scene({}, things())); w.select(st.scene.objs[2]); w.fur.useLook("Shaggy"); return picture("gpu-fur", "gpu", "final", HD); });
   await step("GPU final, mood", async () => { const c = w.commands().find((x) => x.group === "Mood" && x.label === "Golden hour"); w.loadScene(scene({}, things())); c.run(); return picture("gpu-mood", "gpu", "final", HD); });
+  const find = (group, label) => w.commands().find((x) => x.group === group && x.label === label).run();
+  const forest = () => { w.loadScene(scene({}, things().slice(0, 2))); for (const [k, x, z] of [["Meadow field", 0, 0], ["Oak", -5, -5], ["Birch", 4.5, -4]]) { find("Plants", k); Object.assign(st.sel, { x, z }); } w.commit(); w.changed("val"); };
+  await step("GPU final, plants in the rain", async () => { forest(); find("Weather", "Rain weather"); return picture("gpu-rain", "gpu", "final", HD); });
+  await step("Cinema draft, plants in the snow", async () => { forest(); find("Weather", "Snowfall weather"); return picture("cinema-snow", "cinema", "draft", [1280, 720]); });
   await step("Cinema draft, sea at low sun", async () => { w.loadScene(scene({ sunAlt: 9, water: true, waterLvl: 0.3, waveH: 0.15, ripple: 1.5 }, things())); return picture("cinema-sea", "cinema", "draft", [1280, 720]); });
   await step("Cinema draft, fur", async () => { w.loadScene(scene({}, things())); w.select(st.scene.objs[2]); w.fur.useLook("Shaggy"); return picture("cinema-fur", "cinema", "draft", [1280, 720]); });
   const film = async (name, blur) => {
@@ -36,6 +40,11 @@ export async function run(dir) {
     const r = await w.renderFilm(path.join(dir, name + ".mp4")); if (!r) throw new Error("no film: " + document.querySelector("#bar .status").textContent); return { file: name + ".mp4", frames: r.frames, bytes: r.bytes, sound: r.sound };
   };
   const orbit = (secs) => { w.mot.camMove("Orbit"); w.mot.stop(); w.MO.ensure(st.scene).dur = secs; };
+  await step("film, plants in wind and rain", async () => { forest(); find("Weather", "Downpour weather"); orbit(2); return film("film-rain"); });
+  await step("scene for Blender", async () => {
+    const root = w.BR.root(); forest(); w.refs.blenderWatch.stop();
+    try { w.BR.setRoot(dir); await w.blender.send(); const f = path.join(w.blender.root(), "Scene"); return { usd: fs.statSync(path.join(f, "scene.usda")).size, objects: Object.keys(JSON.parse(fs.readFileSync(path.join(f, "scene.json"), "utf8")).objects).length }; } finally { w.BR.setRoot(path.dirname(root)); }
+  });
   await step("film, drifting clouds", async () => { w.loadScene(scene({ cloudGo: 60 }, things())); orbit(2); return film("film-clouds"); });
   await step("film, a stage with music and light in the air", async () => {
     const lamp = (x, c) => window.require("../engine/lens.js").aimLight(S.light(x, 6, 1, c, 300, 6, { kind: "Spot", cone: 24 }), 0, 0, -1);
