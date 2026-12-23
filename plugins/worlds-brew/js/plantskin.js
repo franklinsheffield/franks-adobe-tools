@@ -35,8 +35,9 @@ function leafAt(L, x, v, u) {
   const ax = Math.abs(x), wide = 0.985 * room(v), speck = fbm(u, v, 24, 24, 5, 3) - 0.5;
   if (L.needles) {   // a twig with needles pointing forwards on both sides
     const e = x > 0 ? 1 : 2, lean = 0.62, s = (v - ax * lean) * L.needles + (x > 0 ? 0.5 : 0) + (noise(ax * 5, v * 9 + e * 20, 64, 64, 8) - 0.5) * 0.9, i = Math.floor(s), h1 = hash(i, e, 3), len = wide * (0.55 + 0.45 * h1), k = ax / Math.max(len, 0.01);
-    const q = Math.abs(fr(s) - 0.35 - 0.3 * hash(i, e, 5)), stem = (1 - step(0.018, 0.04, ax)) * (1 - step(0.9, 0.98, v)), n = v > ax * lean && k < 1 ? 1 - step(0.1, 0.3, q / (1 - k * k * 0.7)) : 0;
-    return [Math.max(n * 0.7, stem), stem > 0.5 ? 0.55 : WHITE * (0.78 + 0.3 * h1 + 0.12 * k) * (0.75 + 0.25 * n) + speck * 0.08, clamp(Math.max(n * 1.4, stem), 0, 1)];
+    const q = Math.abs(fr(s) - 0.35 - 0.3 * hash(i, e, 5)), stem = (1 - step(0.018, 0.04, ax)) * (1 - step(0.9, 0.98, v)), on = v > ax * lean && k < 1, far = on ? q / (1 - k * k * 0.7) : 1, n = 1 - step(0.1, 0.3, far);
+    const thick = on ? 0.12 * (1 - step(0.4, 0.46, far)) : 0;   // a faint rim, far below the usual cut: Cinema cuts there (cinema.js), as it traces hair-thin needles that a graphics card fattens in the distance
+    return [Math.max(n * 0.7, stem), stem > 0.5 ? 0.55 : WHITE * (0.78 + 0.3 * h1 + 0.12 * k) * (0.75 + 0.25 * n) + speck * 0.08, clamp(Math.max(n * 1.4, stem, thick), 0, 1)];
   }
   const e = L.edge(v), rib = 1 - step(0.006 + 0.016 * (1 - v), 0.028 + 0.022 * (1 - v), ax), stalk = v < 0.09 && ax < 0.03 ? 1 : 0, k = ax / Math.max(e, 0.01); let vein = 0, puff = 0;
   if (L.veins) { const s = fr((v - ax * L.slant * 1.6) * L.veins); vein = (1 - step(0.03, 0.1, Math.min(s, 1 - s))) * step(1.05, 0.7, k); puff = Math.sin(s * Math.PI); } else { const s = fr(x * 7); vein = (1 - step(0.05, 0.2, Math.min(s, 1 - s))) * 0.4; puff = Math.sin(s * Math.PI) * 0.4; }

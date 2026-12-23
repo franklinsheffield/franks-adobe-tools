@@ -190,7 +190,7 @@ export function prepareScene(r, data, world, final, camera) {
       if (L) place(keep(pictureMesh(n, L)), n);
       else if (isTerrain(n)) { const b = bakeTerrain(r, n, data, size); keep(b.mesh); rts.push(b.rt); place(b.mesh, n); }
       else if (needsBake.includes(n)) { const b = bake(r, n, size, null, camera && glows(n) ? { world, camera } : null); keep(b.mesh); rts.push(b.rt); scene.add(b.mesh); }
-      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
+      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; if (m.alphaTest > 0) m.alphaTest = 0.07;   /* the faint rim of plantskin.js: fuller needles */ mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
       const fur = cinemaFur(n, world, data); if (fur) scene.add(keep(fur));
       if (n.material.transmission > 0) glass = true;
       continue;
@@ -244,6 +244,8 @@ void main() { vec4 g = texture2D(guide, vUv), m = texture2D(msk, vUv); float e =
   vec3 c = full(vUv); if (clean < 0.5) { gl_FragColor = vec4(c, 1.0); return; }
   float top = 0.0, second = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec3 q = full(vUv + vec2(x, y) * px); float l = max(q.r, max(q.g, q.b)); if (l > top) { second = top; top = l; } else second = max(second, l); }
   float me = max(c.r, max(c.g, c.b)); if (me > second * 1.25 + 0.02) c *= (second * 1.25 + 0.02) / me;   // a lone bright dot is a stray sample, not a detail
+  if (m.r * m.g > 0.5) { vec3 lo = vec3(1e3), lo2 = vec3(1e3); float a = 1e4, b = 1e4; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec3 q = full(vUv + vec2(x, y) * px); float l = max(q.r, max(q.g, q.b)); if (l < a) { b = a; lo2 = lo; a = l; lo = q; } else if (l < b) { b = l; lo2 = q; } }
+    if (max(c.r, max(c.g, c.b)) < b * 0.7) c = lo2; }   // and a lone dark dot on an outline
   gl_FragColor = vec4(c / k, e); }`;
 const DENOISE = `varying vec2 vUv; uniform sampler2D src; uniform sampler2D guide; uniform sampler2D nrm; uniform sampler2D msk; uniform vec2 px; uniform float stepW; uniform float sig;
 float L(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
