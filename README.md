@@ -192,7 +192,7 @@ Settings are remembered. A log file is written to the Export folder. MP4 needs a
 ```
 shared/            core every tool uses (edit here only)
 plugins/<tool>/    one UXP plugin per tool; core/ is a synced copy of shared/
-tools/             sync-core.js (copy shared/ into each plugin), build.js (.ccx files), make-icons.py
+tools/             sync-core.js (copy shared/ into each plugin), build.js (.ccx files), make-glass-assets.js (icons, lettering)
 tests/             Node tests, incl. a headless panel run against a fake Photoshop
 ```
 

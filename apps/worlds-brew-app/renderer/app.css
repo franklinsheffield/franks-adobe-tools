@@ -11,6 +11,7 @@
   --glowbg: oklch(0.27 0.05 var(--mint-h));
   --ax-x: oklch(0.72 0.17 25); --ax-y: oklch(0.72 0.17 145); --ax-z: oklch(0.72 0.17 255);   /* axis colours, equal brightness */
 }
+* { scrollbar-width: thin; scrollbar-color: var(--soft) transparent; }   /* dark, also where the system always shows scroll bars */
 html, body { height: 100%; overflow: hidden; user-select: none; }
 #app { height: 100vh; padding: 0; overflow: hidden; display: grid; grid-template-columns: 290px minmax(400px, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "top top top" "lib centre insp" "bar bar bar"; }
 #top { grid-area: top; display: flex; align-items: stretch; border-bottom: 1px solid var(--soft); }
@@ -48,7 +49,7 @@ html, body { height: 100%; overflow: hidden; user-select: none; }
 .axisgizmo text { font: 700 9px var(--ui, sans-serif); fill: #000; pointer-events: none; }
 .axisgizmo .agaxis:hover circle { stroke: #fff; stroke-width: 2; }
 #dropmark { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid var(--glow); border-radius: 50%; pointer-events: none; display: none; }
-#pad { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 8px; border-top: 1px solid var(--soft); max-height: 40vh; overflow-y: auto; }
+#pad { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 8px; border-top: 1px solid var(--soft); max-height: 27vh; overflow-y: auto; }
 #bar { grid-area: bar; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--soft); }
 #bar .status { flex: 0 1 260px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* live key hints */
@@ -57,6 +58,7 @@ html, body { height: 100%; overflow: hidden; user-select: none; }
 .kh kbd { font: 9px var(--ui, sans-serif); color: var(--glow); border: 1px solid var(--glow-dim); border-radius: 3px; padding: 0 4px; margin-right: 4px; background: var(--glowbg); }
 #bar input.num { width: 64px; }
 #bar .apply { padding: 6px 16px; min-width: 150px; width: auto; flex: none; }
+#bar .wbout { flex: none; min-width: 150px; height: 34px; }
 #bar select { width: auto; flex: none; }
 #app #bar .meter { flex: none; width: 210px; margin: 0; }
 /* pads under the viewport */
@@ -98,6 +100,7 @@ input.num.wide { width: 70px; }
 .shotbox { border: 1px solid var(--glow); background: #000; padding: 10px; max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; gap: 8px; }
 .shotbox img { max-width: 88vw; max-height: 78vh; object-fit: contain; }
 .shotrow { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+#shot .pxhide { display: none; }   /* the pixel labels carry a plain copy for screen readers; it is only hidden inside #app */
 
 /* dense inspector (Tweakpane-style density): smaller knobs, tighter rows and tabs, more controls on screen */
 #app.brand-console #insp .knob { width: 32px; height: 32px; }
@@ -109,6 +112,21 @@ input.num.wide { width: 70px; }
 #app.brand-console #insp .tabbtn { padding: 3px 5px; font-size: 8px; }
 #app.brand-console #insp .hint { font-size: 9px; margin: 2px 0 4px; }
 #app.brand-console #insp .lbl3 { margin-top: 4px; }
+/* motion timeline (0.17) */
+#motion { border-top: 1px solid var(--soft); }
+.mbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; }
+.mbar .btn.small { min-width: 34px; }
+.mbar .mplay { min-width: 64px; }
+.mbar .btn.rec { border-color: #ff4a3d; color: #ff4a3d; box-shadow: 0 0 6px #ff4a3d; }
+.mtime { font: 11px var(--ui, sans-serif); color: var(--glow); min-width: 104px; text-align: center; font-variant-numeric: tabular-nums; }
+.mpanel { padding: 0 1px; }
+.mscroll { max-height: 150px; overflow-y: auto; overflow-x: hidden; }
+.mruler, .mbody { display: block; touch-action: none; cursor: pointer; }
+.mruler { cursor: ew-resize; }
+#centre.timeline #pad { max-height: 20vh; }   /* leave the room to the picture */
+.mempty { padding: 4px 8px 8px; }
+#insp .meven { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+#insp .meven .btn { width: 100%; margin: 0; }
 /* command palette */
 #palette { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.55); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
 #palette[hidden] { display: none; }
@@ -205,3 +223,47 @@ input.num.wide { width: 70px; }
 .wbkit { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .wbkit .wbtile { cursor: pointer; min-width: 0; }
 .wbkit .wbtile img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; }
+.wbkit .wbtile.nopic { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; }
+.wbkit .wbtile.nopic img { display: none; }
+.wbkit .wbtile.nopic div { white-space: normal; font-size: 10px; overflow-wrap: anywhere; }
+/* Paint card (texpaint.js): every button in a group the same size */
+#app #insp .tpgrid, #app #insp .seg.tptools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+#app #insp .tpgrid.one { grid-template-columns: 1fr; }
+#app #insp .tpgrid .btn, #app #insp .tptools .segbtn { width: auto; min-width: 0; margin: 0; justify-content: center; }
+
+/* mood buttons: each carries a small picture of its own sky */
+.moodchip { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; min-width: 0; }
+.moodchip .moodsky { display: block; height: 26px; border-radius: 3px; }
+.moodchip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+/* ---- the six-step workspace (workspace.js, desktop) */
+#app.ws { grid-template-columns: 244px minmax(400px, 1fr) 330px; }
+#app.ws #top { align-items: center; flex-wrap: wrap; }
+#app.ws #top .rack.slim { flex: 0 0 300px; }
+.wssteps { order: 1; flex: 1 1 480px; max-width: 660px; margin: 6px auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 0 6px; }
+#app.ws #top .menu { order: 2; flex: none; gap: 4px; }
+#app.ws #top .menu > .btn, #app.ws .wsfile > .btn { min-width: 58px; }
+#app.ws .wsstep { min-height: 32px; width: 100%; font-size: 13px; font-weight: 600; }
+.wsfile { position: relative; }
+.wsmenu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; width: 200px; display: grid; gap: 4px; padding: 8px; background: var(--panel); border: 1px solid var(--line); box-shadow: 2px 2px 0 #000; }
+.wsmenu[hidden] { display: none; }
+.wsmenu .btn { width: 100%; margin: 0; }
+#app.ws #lib { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.wsshelf { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+#app.ws .wsobjects { flex: none; margin: 0; }
+#app.ws .wsobjects .wbobjs { max-height: 22vh; }
+#app.ws .wbtiles { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+#app.ws .wbtile { min-width: 0; }
+.wssrc { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+.wssrc .btn { width: 100%; margin: 0; padding-left: 0; padding-right: 0; }
+.wsgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+#app.ws .wsgrid .btn { width: 100%; min-height: 26px; margin: 0; }
+#app.ws #insp .wspane > .card { margin-bottom: 6px; }
+#app.ws #insp .hint.wsnone { font-size: 12px; color: var(--glow); margin: 2px 2px 8px; }
+#app.ws .wsdup { display: none !important; }
+#app.ws .wsfound { outline: 2px solid var(--press); outline-offset: 2px; }
+#app.ws #bar { flex-wrap: nowrap; }
+#app.ws #bar .status { flex: 1 1 260px; }
+#app.ws #bar .wswhat { flex: none; min-height: 34px; }
+#app.ws #toolbar .docname { margin-right: auto; }
+#app.ws #pad { gap: 4px; padding: 4px; }   /* both pads side by side in a 1440 px window */
+#app.ws #pad .wbpad { padding-left: 4px; padding-right: 4px; }

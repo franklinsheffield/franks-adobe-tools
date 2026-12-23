@@ -127,7 +127,8 @@
         "$extensions": {
           "brew": {
             "code": "DB-01",
-            "glowbg": "#2e1a03"
+            "glowbg": "#2e1a03",
+            "second": "#2b6bff"
           }
         }
       },
@@ -146,7 +147,8 @@
         "$extensions": {
           "brew": {
             "code": "CT-02",
-            "glowbg": "#00262b"
+            "glowbg": "#00262b",
+            "second": "#ff7a45"
           }
         }
       },
@@ -165,7 +167,8 @@
         "$extensions": {
           "brew": {
             "code": "DT-03",
-            "glowbg": "#282a06"
+            "glowbg": "#282a06",
+            "second": "#8a52ff"
           }
         }
       },
@@ -184,7 +187,8 @@
         "$extensions": {
           "brew": {
             "code": "MG-04",
-            "glowbg": "#2e0826"
+            "glowbg": "#2e0826",
+            "second": "#ffb35c"
           }
         }
       },
@@ -203,7 +207,8 @@
         "$extensions": {
           "brew": {
             "code": "DC-05",
-            "glowbg": "#082b04"
+            "glowbg": "#082b04",
+            "second": "#ff3131"
           }
         }
       },
@@ -222,7 +227,8 @@
         "$extensions": {
           "brew": {
             "code": "CRT-06",
-            "glowbg": "#1e0c2b"
+            "glowbg": "#1e0c2b",
+            "second": "#2ff3e0"
           }
         }
       },
@@ -241,7 +247,8 @@
         "$extensions": {
           "brew": {
             "code": "BM-07",
-            "glowbg": "#2e0b09"
+            "glowbg": "#2e0b09",
+            "second": "#ffe6bd"
           }
         }
       },
@@ -260,7 +267,8 @@
         "$extensions": {
           "brew": {
             "code": "PB-09",
-            "glowbg": "#0c1430"
+            "glowbg": "#0c1430",
+            "second": "#ffb400"
           }
         }
       },
@@ -279,7 +287,8 @@
         "$extensions": {
           "brew": {
             "code": "WB-10",
-            "glowbg": "#0a2b22"
+            "glowbg": "#0a2b22",
+            "second": "#ff6a3d"
           }
         }
       },
@@ -298,7 +307,8 @@
         "$extensions": {
           "brew": {
             "code": "AL-11",
-            "glowbg": "#1f2b05"
+            "glowbg": "#1f2b05",
+            "second": "#ff4f9a"
           }
         }
       },
@@ -317,7 +327,8 @@
         "$extensions": {
           "brew": {
             "code": "PF-13",
-            "glowbg": "#2e0a1e"
+            "glowbg": "#2e0a1e",
+            "second": "#4dffa6"
           }
         }
       }

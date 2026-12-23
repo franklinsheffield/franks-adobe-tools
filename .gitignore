@@ -13,3 +13,5 @@ apps/mosh-lab/tests/out/
 apps/puppet-lab/src/face/
 apps/puppet-lab/renderer/vendor/
 apps/puppet-lab/tests/out/
+apps/oracle-discord/.wrangler/
+apps/oracle-discord/activity/.wrangler/

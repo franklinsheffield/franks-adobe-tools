@@ -25,7 +25,7 @@ export async function exchange(env, code, fetchImpl = fetch) {
   if (!r.ok || !j.access_token) return { status: r.ok ? 502 : r.status, body: { error: j.error || "token exchange failed" } };
   return { status: 200, body: { access_token: j.access_token } };
 }
-export const LIB = { files: "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main/models/", site: "https://web-pipeline-kit.vercel.app" };
+export const LIB = { files: "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main/models/", site: "https://raw.githubusercontent.com/franklinsheffield/web-pipeline-assets/main" };
 // only the library's own paths are proxied (this is not an open proxy)
 export function libTarget(path) {
   let m = /^\/api\/lib\/file\/((?:things|places|characters|scans)\/[\w.-]+\.glb)$/.exec(path); if (m && !m[1].includes("..")) return { url: LIB.files + m[1], type: "model/gltf-binary" };

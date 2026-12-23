@@ -3,6 +3,7 @@
 // so the viewport is shown as an image like every Brew preview). Also returns the screen
 // positions of the move / rotate / scale handles so the panel can hit-test drags.
 const { camBasis, heightmap, hmAt } = require("./scene.js");
+const { rotMat } = require("./motion.js");
 const { meshVerts } = require("./models.js");
 
 const C = { bg: [22, 24, 27], grid: [255, 255, 255], water: [90, 160, 255], horizon: [94, 255, 200], obj: [255, 255, 255], terrain: [190, 215, 180],
@@ -53,7 +54,8 @@ function wireframe(scene, cam, W, H, opt) {
   for (let i = -40; i <= 40; i += 2) { seg([i, gy, -40], [i, gy, 40]); seg([-40, gy, i], [40, gy, i]); }
   for (const o of scene.objs) {
     const isSel = o === sel, ry = o.ry * Math.PI / 180, c = Math.cos(ry), s = Math.sin(ry), ss = o.s;
-    const P = (lx, ly, lz) => [o.x + c * lx + s * lz, o.y + ly, o.z - s * lx + c * lz];
+    const R = o.type !== "terrain" && (o.rx || o.rz) ? rotMat(o) : null;
+    const P = (lx, ly, lz) => (R ? [o.x + R[0] * lx + R[1] * ly + R[2] * lz, o.y + R[3] * lx + R[4] * ly + R[5] * lz, o.z + R[6] * lx + R[7] * ly + R[8] * lz] : [o.x + c * lx + s * lz, o.y + ly, o.z - s * lx + c * lz]);
     col = isSel ? C.sel : o.type === "terrain" ? C.terrain : C.obj; al = isSel ? 1 : o.type === "terrain" ? 0.55 : 0.72; thick = isSel;
     const circ = (r, y, n, ax) => { const pts = []; for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; pts.push(ax === "y" ? P(Math.cos(a) * r, y, Math.sin(a) * r) : ax === "z" ? P(Math.cos(a) * r, Math.sin(a) * r + y, 0) : P(0, Math.sin(a) * r + y, Math.cos(a) * r)); } poly(pts, true); };
     if (o.type === "sphere") { circ(ss, 0, 32, "y"); circ(ss, 0, 32, "z"); circ(ss, 0, 32, "x"); circ(ss * 0.71, ss * 0.71, 24, "y"); circ(ss * 0.71, -ss * 0.71, 24, "y"); }

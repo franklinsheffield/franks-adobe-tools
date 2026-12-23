@@ -1,6 +1,6 @@
 // Pixel Scape Terrain Lab (TL-11, 0.11, Frank 2026-11-26: "take a satellite photo and turn them into accurate 3D
 // terrain assets"). Phase 1 = Map pick: find a place, set the box, and the app fetches the real ground heights
-// (AWS Terrain Tiles) and the clearest recent Sentinel-2 photo, builds a real-scale terrain, saves it to
+// (laser scans where they exist) and the sharpest free photo (aerial, or the clearest recent Sentinel-2), builds a real-scale terrain, saves it to
 // My library / Terrains (glb + 16-bit heightmap + photo + terrain.json) and can add it to the scene.
 // Downloads happen in the main process (main.js "geo:*"), the meshes and files are made here (geo/build.js).
 import * as THREE from "three";
@@ -9,7 +9,7 @@ const req = window.require;
 const { ipcRenderer } = req("electron");
 const path = req("path"), fs = req("fs"), fsp = fs.promises;
 const { Buffer } = req("buffer");
-const P = req("../geo/proj.js"), B = req("../geo/build.js"), PNGX = req("../geo/png.js"), BL = req("../geo/buildings.js");
+const P = req("../geo/proj.js"), B = req("../geo/build.js"), PNGX = req("../geo/png.js"), BL = req("../geo/buildings.js"), DT = req("../geo/detail.js"), SF = req("../engine/surface.js");
 const { el, clear } = req("../engine/kit/ui.js");
 import { createMyPhoto } from "./tlphoto.js";
 
@@ -37,19 +37,21 @@ export const PLACES = [
   ["San Francisco, California", 37.7930, -122.3990, 3, 3],
   ["Chicago Loop, Illinois", 41.8810, -87.6290, 3, 3]
 ];
-const DETAILS = [256, 512, 1024, 2048], PHOTOS = [1024, 2048, 4096];
-const SCENE_MAX = 384;   // grid used for the copy in the scene (the ray tracer and the live view stay quick); exports use full detail
+const DETAILS = [256, 512, 1024, 2048], PHOTOS = [1024, 2048, 4096, 7680];
+const SCENE_MAX = 512;   // grid used for the copy in the scene (the ray tracer and the live view stay quick; a relief layer carries the finer heights); exports use full detail
+const SCENE_PHOTO = 4096, LITE = { grid: 384, photo: 2048 };   // LITE: the browser version, which also runs on phones
 
 export function createTerrainLab(ctx) {
   const tl = { quick: "", q: "", coords: "", lat: 36.075, lon: -112.13, wKm: 12.6, dKm: 10, turn: 0, exag: 1, smooth: 0, water: "off", waterM: 0,
-    photo: "sat", season: "Any", photoPx: 2048, detail: 512, base: "skirt", name: "Grand Canyon, Arizona", elev: "auto", bld: "on", bScale: 1, bMin: 8 };
+    photo: "sat", aerial: "on", close: "natural", season: "Any", photoPx: 4096, detail: 1024, base: "skirt", name: "Grand Canyon, Arizona", elev: "auto", bld: "on", bScale: 1, bMin: 8 };
+  let lite = false;
   const st = { tl, data: null, dataKey: "", mesh: null, bmesh: null, folder: null, busy: false, results: [] };
   const ui = ctx.createUI({ getState: () => st, onChange: () => changed(), onLive: () => changed(true) });
   const { card, segGroup, selectRow, sliderRow, textRow, row, bind, showIf } = ui;
   const btn = (l, fn, cls) => { const b = el("button", { class: cls || "btn small", text: l }); b.addEventListener("click", () => fn(b)); return ui.helpAt(b, { key: "btn:" + l, name: l, kind: "button" }); };
   const box = () => ({ lat: tl.lat, lon: tl.lon, w: tl.wKm * 1000, d: tl.dKm * 1000, turn: tl.turn });
   const boxKey = () => [tl.lat.toFixed(5), tl.lon.toFixed(5), tl.wKm, tl.dKm, tl.turn].join(",");
-  const dataKey = () => boxKey() + "|" + (tl.photo === "tint" ? "tint" : "sat") + "|" + tl.season + "|" + tl.bld;   // My photo goes over the same satellite download
+  const dataKey = () => boxKey() + "|" + (tl.photo === "tint" ? "tint" : "sat") + "|" + tl.season + "|" + tl.bld + "|" + tl.elev + "|" + tl.aerial;   // My photo goes over the same satellite download
 
   // ---- layout
   const root = el("div", { id: "tlab", class: "tlab", hidden: "" });
@@ -89,19 +91,26 @@ export function createTerrainLab(ctx) {
   const areaCard = card("Area", [sizeLine, sliderRow("Width", "tl.wKm", 0.5, 50, 0.1, " km"), sliderRow("Depth", "tl.dKm", 0.5, 50, 0.1, " km"), sliderRow("Turn", "tl.turn", 0, 359, 1, " deg"),
     el("div", { class: "row wrap" }, [btn("Square", () => { tl.dKm = tl.wKm; changed(); }), btn("Half size", () => { tl.wKm = Math.max(0.5, +(tl.wKm / 2).toFixed(2)); tl.dKm = Math.max(0.5, +(tl.dKm / 2).toFixed(2)); changed(); }), btn("Double size", () => { tl.wKm = Math.min(50, +(tl.wKm * 2).toFixed(2)); tl.dKm = Math.min(50, +(tl.dKm * 2).toFixed(2)); changed(); })])]);
   const waterRow = sliderRow("Water level", "tl.waterM", -100, 5000, 1, " m"); showIf(waterRow, () => tl.water === "custom");
+  const m1 = (v) => (v < 1.5 ? v.toFixed(1) : String(Math.round(v))), heightLine = el("div", { class: "hint" });
+  bind(() => { const d = st.data; heightLine.textContent = !d || !d.dem.measuredM ? "" : "Real heights here: one every " + m1(Math.max(d.dem.measuredM, gridStep(d))) + " m" + (d.dem.finer ? " (the survey is finer: raise Detail or shrink the box)." : ".") + (d.dem.note ? " " + d.dem.note : ""); });
   const heightCard = card("Height", [
-    selectRow("Elevation", "tl.elev", [{ v: "auto", l: "Auto (USA ~10 m, world ~30 m)" }]),
+    selectRow("Elevation", "tl.elev", [{ v: "auto", l: "Sharpest available" }, { v: "aws", l: "Standard (10 to 30 m)" }]),
     sliderRow("Height scale", "tl.exag", 1, 5, 0.1, "x"), sliderRow("Smooth", "tl.smooth", 0, 4, 1, ""),
     row("Water", segGroup("tl.water", [{ v: "off", l: "Off" }, { v: "sea", l: "Sea level" }, { v: "custom", l: "Custom" }])), waterRow,
-    el("div", { class: "hint", text: "1x is true scale. Water flattens everything below its level into a lake or sea surface." })]);
-  const pickLine = el("div", { class: "hint" }); bind(() => { const d = st.data; pickLine.textContent = !d ? "Press Preview to find the clearest recent picture." : d.photo ? (tl.photo === "my" ? "Under your photo: " : "") + "Photo: Sentinel-2, " + d.photo.dates.join(" + ") + (d.picks[0] ? "  (" + Math.round(d.picks[0].cloud * 100) + "% cloud over the box, sun " + Math.round(d.picks[0].sun || 0) + " deg)" : "") : "No photo: coloured by height."; });
+    heightLine, el("div", { class: "hint", text: "1x is true scale. Water flattens everything below its level into a lake or sea surface." })]);
+  const pickLine = el("div", { class: "hint" }); bind(() => { const d = st.data; pickLine.textContent = !d ? "Press Preview to find the clearest recent picture." : d.photo ? (tl.photo === "my" ? "Under your photo: " : "") + "Photo: " + (d.photo.aerial > 0 ? d.photo.source.replace("Sentinel-2 L2A true colour", "Sentinel-2") + ", real pixels of about " + m1(Math.max(d.photo.measuredM, d.box.w / d.photo.w)) + " m" : "Sentinel-2, real pixels of 10 m, " + d.photo.dates.join(" + ")) + (!(d.photo.aerial > 0) && d.picks[0] ? "  (" + Math.round(d.picks[0].cloud * 100) + "% cloud over the box, sun " + Math.round(d.picks[0].sun || 0) + " deg)" : "") + (d.photoNote ? ". " + d.photoNote : "") : "No photo: coloured by height."; });
+  const aerialRow = row("Aerial photos", segGroup("tl.aerial", [{ v: "on", l: "Use if free" }, { v: "off", l: "Satellite only" }])); showIf(aerialRow, () => tl.photo !== "tint" && !lite);
   const photoCard = card("Photo", [
-    row("Photo", segGroup("tl.photo", [{ v: "sat", l: "Satellite" }, { v: "my", l: "My photo" }, { v: "tint", l: "Heights" }])), myp.rows,
+    row("Photo", segGroup("tl.photo", [{ v: "sat", l: "Satellite" }, { v: "my", l: "My photo" }, { v: "tint", l: "Heights" }])), myp.rows, aerialRow,
     selectRow("Season", "tl.season", [{ v: "Any", l: "Any time" }, { v: "Spring", l: "Spring" }, { v: "Summer", l: "Summer" }, { v: "Autumn", l: "Autumn" }, { v: "Winter", l: "Winter" }]),
     selectRow("Photo detail", "tl.photoPx", PHOTOS.map((v) => ({ v, l: v + " px" }))), pickLine]);
   const triLine = el("div", { class: "wbsize" }); bind(() => { const n = tl.detail; triLine.textContent = (2 * (n - 1) * (n - 1)).toLocaleString() + " triangles, a point every " + Math.round(Math.max(tl.wKm, tl.dKm) * 1000 / (n - 1)) + " m"; });
   const meshCard = card("Mesh", [row("Detail", segGroup("tl.detail", DETAILS.map((v) => ({ v, l: String(v) })))), triLine,
     row("Base", segGroup("tl.base", [{ v: "skirt", l: "Solid base" }, { v: "none", l: "Surface only" }])), textRow("Name", "tl.name", "Terrain name")]);
+  const closeLine = el("div", { class: "hint" });
+  bind(() => { const d = st.data, i = st.invented; closeLine.textContent = tl.close === "off" ? "Off: only what was measured." : !d ? "Fills in what the survey and the photo are too coarse to show." : i ? "Invented here: " + [i.heightsBelowM ? "bumps smaller than " + m1(i.heightsBelowM) + " m" : "", i.photoBelowM ? "photo grain finer than " + m1(i.photoBelowM) + " m" : "", i.sceneTexture ? "ground texture for close cameras in the scene" : ""].filter(Boolean).join(", ") + "." : "Nothing invented."; });
+  const closeCard = card("Close-up detail", [row("Added detail", segGroup("tl.close", [{ v: "off", l: "Off" }, { v: "natural", l: "Natural" }, { v: "strong", l: "Strong" }])), closeLine,
+    el("div", { class: "hint", text: "This detail is invented, not measured. It copies how rough the real ground is nearby. terrain.json lists it." })]);
   const bldLine = el("div", { class: "hint" });
   bind(() => { const d = st.data, b = d && d.buildings; bldLine.textContent = tl.bld !== "on" ? "Buildings are off." : !d ? "Press Preview to load the buildings." : d.buildingsError ? "Buildings could not load: " + d.buildingsError : !b ? "Press Preview to load the buildings." : !b.list.length ? "No buildings mapped in this box." : (st.bmesh ? st.bmesh.count : 0).toLocaleString() + " buildings shown (" + b.list.filter((x) => x.known !== "guess").length.toLocaleString() + " with a real height or floor count, the rest estimated)."; });
   const bldCard = card("Buildings", [row("Buildings", segGroup("tl.bld", [{ v: "on", l: "On" }, { v: "off", l: "Off" }])),
@@ -109,8 +118,8 @@ export function createTerrainLab(ctx) {
     bldLine, el("div", { class: "hint", text: "Outlines and heights: Overture Maps (OpenStreetMap, Microsoft, Google). Roofs take their colour from the photo." })]);
   const resLine = el("div", { class: "hint" });
   bind(() => { const m = st.mesh, d = st.data; resLine.textContent = !d ? "Nothing built yet." : (Math.round(d.box.w) / 1000).toFixed(1) + " x " + (Math.round(d.box.d) / 1000).toFixed(1) + " km, ground " + Math.round(d.dem.min) + " to " + Math.round(d.dem.max) + " m (" + Math.round(d.dem.max - d.dem.min) + " m of relief)" + (m ? ", " + m.tris.toLocaleString() + " triangles" : "") + (st.folder ? ". Saved to My library / Terrains / " + path.basename(st.folder) : d.full ? "" : ". Preview quality: press Build for full detail."); });
-  const resultCard = card("Result", [resLine, el("div", { class: "hint", text: "Heights: AWS Terrain Tiles (USGS 3DEP, SRTM). Photo: Copernicus Sentinel-2 (ESA). Credits are written into terrain.json." })]);
-  [placeCard, areaCard, heightCard, photoCard, meshCard, bldCard, resultCard].forEach((c) => side.appendChild(c));
+  const resultCard = card("Result", [resLine, el("div", { class: "hint", text: "Heights: Mapterhorn (national surveys) or AWS Terrain Tiles. Photo: USGS, swisstopo or IGN aerial pictures, or Copernicus Sentinel-2. Full credits are written into terrain.json." })]);
+  [placeCard, areaCard, heightCard, photoCard, meshCard, closeCard, bldCard, resultCard].forEach((c) => side.appendChild(c));
   bind(() => { acts.add.disabled = !st.mesh || st.busy; acts.exp.disabled = !st.mesh || st.busy || !st.data || !st.data.full; acts.preview.disabled = st.busy; acts.build.disabled = st.busy; });
 
   // ---- status + progress
@@ -153,7 +162,7 @@ export function createTerrainLab(ctx) {
     if (st.busy) return null;
     st.busy = true; ui.refreshAll(); progress(0.01); say("Fetching heights and photo...");
     try {
-      const b = box(), r = await ipcRenderer.invoke("geo:fetch", { box: b, grid, photoPx: tl.photo !== "tint" ? photoPx : 0, season: tl.season, buildings: tl.bld === "on" });
+      const b = box(), r = await ipcRenderer.invoke("geo:fetch", { box: b, grid, photoPx: tl.photo !== "tint" ? photoPx : 0, season: tl.season, buildings: tl.bld === "on", sharpHeights: tl.elev !== "aws", aerial: tl.aerial === "on" });
       r.box = b; r.full = full; r.key = dataKey(); st.data = r; st.folder = null; return r;
     } catch (err) { say(String((err && err.message) || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ""), true); return null; }
     finally { st.busy = false; progress(1); ui.refreshAll(); }
@@ -173,20 +182,33 @@ export function createTerrainLab(ctx) {
   // with a base, the texture carries a band of earth layers under the photo for the walls (photo.jpg stays plain)
   const banded = (pic) => (tl.base === "skirt" ? B.addBand(pic) : pic);
   let remeshT = null;
+  const gridStep = (d) => Math.max(d.box.w, d.box.d) / (d.dem.n - 1);
+  // the measured data with the close-up detail laid in. Kept until the data or the setting changes; st.data itself stays as measured
+  const seedOf = (d) => (Math.abs(Math.round(d.box.lat * 1e4) * 31 + Math.round(d.box.lon * 1e4)) % 9973) + 1;
+  function dress(d) {
+    if (d.dressed && d.dressed.level === tl.close) return d.dressed;
+    const dem = DT.ground(d.dem, d.box, tl.close, seedOf(d)); let photo = d.photo;
+    if (photo && photo.missing < 0.999) { if (photo.missing > 0) fillTint(photo, d); photo = DT.photo(photo, d.box.w, photo.measuredM || 10, tl.close, seedOf(d) + 400); }
+    return (d.dressed = { level: tl.close, dem, photo });
+  }
+  function inventedInfo(d) {
+    if (tl.close === "off") return null; const D = dress(d), g = D.dem.invented, p = D.photo && D.photo.invented;
+    return { level: tl.close, heightsBelowM: g ? +g.belowM.toFixed(2) : null, photoBelowM: p ? +p.belowM.toFixed(2) : null, sceneTexture: true, note: "Detail finer than these sizes is random, matched to how rough the real ground is nearby. It is not measured." };
+  }
   function remesh() {
     const d = st.data; if (!d) return;
-    st.mesh = B.grid(d.dem, d.box, meshOpts(d.dem.n)); st.pic = picture(d); st.bmesh = bmesh(st.mesh); show3d(st.mesh, banded(st.pic), st.bmesh); ui.refreshAll();
+    const D = dress(d); st.invented = inventedInfo(d); st.mesh = B.grid(D.dem, d.box, meshOpts(d.dem.n)); st.pic = picture(d); st.bmesh = bmesh(st.mesh); show3d(st.mesh, banded(st.pic), st.bmesh); ui.refreshAll();
   }
   // the buildings, seated on this terrain mesh (same metres, same lowest point)
   function bmesh(m) {
     const d = st.data; if (!d || tl.bld !== "on" || !d.buildings || !d.buildings.list.length) return null;
     const list = d.buildings.list.filter((b) => b.foot >= tl.bMin); if (!list.length) return null;
-    return BL.mesh(list, d.dem, d.box, { lo: m.minH, exag: m.exag, water: meshOpts(0).water }, { scale: tl.bScale, photo: st.pic || d.photo });
+    return BL.mesh(list, dress(d).dem, d.box, { lo: m.minH, exag: m.exag, water: meshOpts(0).water }, { scale: tl.bScale, photo: st.pic || d.photo });
   }
   // the texture: the photo, with height colours wherever there is no photo
   function picture(d) { return myp.compose(basePicture(d), d.box); }   // My photo goes over the satellite / height colours
   function basePicture(d) {
-    if (d.photo && d.photo.missing < 0.999) { if (d.photo.missing > 0) fillTint(d.photo, d); return d.photo; }
+    if (d.photo && d.photo.missing < 0.999) return dress(d).photo;
     const n = Math.min(1024, Math.max(256, d.dem.n * 2)), pic = { w: n, h: Math.round(n * d.box.d / d.box.w), d: null }; pic.d = new Uint8Array(pic.w * pic.h * 4); fillTint(pic, d); return pic;
   }
   function fillTint(pic, d) {
@@ -207,10 +229,10 @@ export function createTerrainLab(ctx) {
   function small(pic, w) { const c = document.createElement("canvas"); c.width = pic.w; c.height = pic.h; const g = c.getContext("2d"), im = g.createImageData(pic.w, pic.h); im.data.set(pic.d); g.putImageData(im, 0, 0);
     const k = document.createElement("canvas"); k.width = w; k.height = Math.round(w * pic.h / pic.w); k.getContext("2d").drawImage(c, 0, 0, k.width, k.height); const d = k.getContext("2d").getImageData(0, 0, k.width, k.height); return { w: k.width, h: k.height, d: new Uint8Array(d.data.buffer) }; }
   async function files(name) {
-    const d = st.data, mesh = B.grid(d.dem, d.box, meshOpts(d.dem.n)), photo = await jpeg(st.pic, 0.9), tex = tl.base === "skirt" ? await jpeg(banded(st.pic), 0.9) : photo;
+    const d = st.data, dem = dress(d).dem, mesh = B.grid(dem, d.box, meshOpts(d.dem.n)), photo = await jpeg(st.pic, 0.9), tex = tl.base === "skirt" ? await jpeg(banded(st.pic), 0.9) : photo;
     const out = {
-      glb: B.glb(mesh, { bytes: tex, mime: "image/jpeg" }, name, { buildings: bmesh(mesh) }), photo, height: PNGX.encodeGray16(d.dem.n, d.dem.n, B.heightValues(d.dem)), thumb: await jpeg(small(st.pic, 192), 0.82),
-      info: Object.assign(B.info({ name, box: d.box, dem: d.dem, photo: d.photo, exag: tl.exag, app: "Pixel Scape " + (ctx.version || ""), files: ["terrain.glb", "height16.png", "photo.jpg", "thumb.jpg"].concat(st.bmesh ? ["buildings.json"] : []) }), bldInfo()), mesh,
+      glb: B.glb(mesh, { bytes: tex, mime: "image/jpeg" }, name, { buildings: bmesh(mesh) }), photo, height: PNGX.encodeGray16(dem.n, dem.n, B.heightValues(dem)), thumb: await jpeg(small(st.pic, 192), 0.82),
+      info: Object.assign(B.info({ name, box: d.box, dem, invented: inventedInfo(d), photo: d.photo, exag: tl.exag, app: "Pixel Scape " + (ctx.version || ""), files: ["terrain.glb", "height16.png", "photo.jpg", "thumb.jpg"].concat(st.bmesh ? ["buildings.json"] : []) }), bldInfo()), mesh,
       buildings: st.bmesh ? JSON.stringify({ release: d.buildings.release, list: d.buildings.list.filter((b) => b.foot >= tl.bMin).map((b) => ({ id: b.id, rings: b.rings.map((r) => r.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)])), seams: b.seams, foot: b.foot, height: b.height, base: b.base, known: b.known, roof: b.roof, wall: b.wall, part: b.part })) }) : null
     };
     if (out.info.credits && out.info.buildings) out.info.credits.push(out.info.buildings.credit);   // saved and exported files both credit the buildings
@@ -239,10 +261,12 @@ export function createTerrainLab(ctx) {
     await fsp.writeFile(stem + ".glb", f.glb); await fsp.writeFile(stem + "-height16.png", f.height); await fsp.writeFile(stem + "-photo.jpg", f.photo); await fsp.writeFile(stem + ".json", JSON.stringify(f.info, null, 1));
     say("Exported " + path.basename(stem) + ".glb (+ height16.png, photo.jpg, .json): real metres, Y up.");
   }
+  // surface layers for the copy in the scene: the real heights finer than its mesh, then the invented ground texture
+  function sceneLayers(dem, bx, n) { return closeLayers(dem, bx, n, { exag: tl.exag, smooth: tl.smooth, base: tl.base, close: tl.close }); }
   function addToScene() {
-    if (!st.mesh || !st.data) return;
-    const d = st.data, n = Math.min(SCENE_MAX, d.dem.n), mesh = B.grid(d.dem, d.box, meshOpts(n)), pic = banded(st.pic.w > 2048 ? small(st.pic, 2048) : st.pic);
-    ctx.addTerrain({ name: tl.name || "Terrain", mesh, pic, buildings: bmesh(mesh), info: { lat: d.box.lat, lon: d.box.lon, w: d.box.w, d: d.box.d, min: d.dem.min, max: d.dem.max, exag: tl.exag, folder: st.folder } });
+    if (!st.mesh || !st.data) return; const maxPic = lite ? LITE.photo : SCENE_PHOTO;
+    const d = st.data, dem = dress(d).dem, n = Math.min(lite ? LITE.grid : SCENE_MAX, dem.n), mesh = B.grid(dem, d.box, meshOpts(n)), pic = banded(st.pic.w > maxPic ? small(st.pic, maxPic) : st.pic);
+    ctx.addTerrain({ name: tl.name || "Terrain", mesh, pic, buildings: bmesh(mesh), layers: sceneLayers(dem, d.box, n), info: { lat: d.box.lat, lon: d.box.lon, w: d.box.w, d: d.box.d, min: d.dem.min, max: d.dem.max, exag: tl.exag, folder: st.folder } });
     say("Added " + (tl.name || "the terrain") + " to the scene (" + mesh.tris.toLocaleString() + " triangles). Close Terrain Lab to see it.");
   }
 
@@ -350,6 +374,8 @@ export function createTerrainLab(ctx) {
   function close() { root.hidden = true; ctx.closed && ctx.closed(); }
   document.addEventListener("keydown", (e) => { if (!root.hidden && e.key === "Escape") { e.stopPropagation(); if (myp.pin) myp.pin.finish(false); else close(); } }, true);
   ui.refreshAll(); progress(1);
+  // the browser version can only reach the standard sources, and keeps the smaller sizes
+  Promise.resolve(ipcRenderer.invoke("app:info")).then((i) => { if (!i || !i.web) return; lite = true; Object.assign(tl, { elev: "aws", aerial: "off", photoPx: 2048, detail: 512 }); ui.refreshAll(); }).catch(() => {});
   return { open, close, get isOpen() { return !root.hidden; }, root, ui, st, tl, myp, dataKey, box, changed, preview, build, remesh, addToScene, exportFiles, setPlace, search, pickResult, parseCoords, fitBox, drawMap, files, saveToLibrary, map };
 }
 
@@ -361,4 +387,15 @@ export function tint(v, metres) {
   const stops = [[0, [74, 112, 68]], [0.18, [118, 140, 82]], [0.38, [176, 158, 112]], [0.62, [140, 108, 80]], [0.85, [190, 184, 178]], [1, [245, 246, 248]]];
   for (let i = 1; i < stops.length; i++) if (v <= stops[i][0]) { const a = stops[i - 1], b = stops[i], t = (v - a[0]) / (b[0] - a[0]); return [0, 1, 2].map((k) => a[1][k] + (b[1][k] - a[1][k]) * t); }
   return stops[stops.length - 1][1];
+}
+
+// Relief layers for a terrain in the scene, which is a coarser mesh than the data it came from. o = { exag, smooth, base, close }
+// A layer's height unit is 0.015 of the object's half size, which is 0.0075 of the box's longest side in metres.
+export function closeLayers(dem, box, n, o) {
+  const band = o.base === "skirt" ? B.BAND : 0, unit = 0.0075 * Math.max(box.w, box.d), out = [], up3 = (v) => Math.max(0.001, Math.min(3, v));
+  const fine = o.smooth ? null : DT.relief(dem, box, n, B.resample, { band, exag: o.exag || 1 });
+  if (fine) out.push(SF.layer({ name: "Fine relief", img: fine, wrap: "UV", blend: "Relief", bump: up3(2 * fine.rangeM * (o.exag || 1) / unit) }));
+  const k = DT.LEVELS[o.close] || 0, copies = Math.round(Math.max(24, Math.min(160, box.w / 120)));   // one copy covers about 120 m
+  if (k) out.push(SF.layer({ name: "Close-up detail (invented)", img: DT.tile(512, box.d / box.w / (1 - band), 7), wrap: "UV", tile: copies, blend: "Relief", bump: up3(3.2 * k / copies) }));
+  return out;
 }
