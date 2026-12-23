@@ -491,6 +491,19 @@ async function uiTests() {
     await win.screenshot({ path: path.join(OUT, "app-surfaces.png") });
     await W(() => window.__wb.undo()); assert.ok(!(await W(() => (window.__wb.st.sel.layers || []).length)), "undo takes the layer off");
   });
+  await t("app: surface layers cover a mountain too: the live view and a GPU render show the material, a new picture replaces it, hiding it brings the ground back", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, SF = window.require("../engine/surface.js"), flat = (r, g, b) => { const d = new Uint8Array(8 * 8 * 4); for (let i = 0; i < d.length; i += 4) { d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; } return { w: 8, h: 8, d }; };
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, clouds: 0, haze: 0, fog: 0, cam: { yaw: 0, pitch: 35, dist: 14, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("terrain", 0, 0, 0, 8, "Stone", { h: 2 })] }));
+      const o = w.st.scene.objs[0]; Object.assign(w.st.out, { engine: "gpu", quality: "draft", w: 160, h: 90 });
+      const mean = (p, W, H) => { const m = [0, 0, 0]; let n = 0; for (let y = H * 0.4 | 0; y < H * 0.6; y++) for (let x = W * 0.4 | 0; x < W * 0.6; x++) { const i = (y * W + x) * 4; for (let k = 0; k < 3; k++) m[k] += p[i + k]; n++; } return m.map((v) => v / n); };
+      const live = () => { w.vp.draw(); const c = document.getElementById("vp"), g = c.getContext("webgl2"), p = new Uint8Array(c.width * c.height * 4); g.readPixels(0, 0, c.width, c.height, g.RGBA, g.UNSIGNED_BYTE, p); return mean(p, c.width, c.height); };
+      const both = async () => { w.changed("val"); const a = live(); await w.renderNow(); const R = w.refs.lastRender; document.getElementById("shot").hidden = true; return [a, mean(R.rgba, R.w, R.h)]; };
+      const cells = () => w.vp.world.nodes.get(o).node.geometry.getAttribute("position").count; w.changed("val"); w.vp.draw(); for (let k = 0; k < 600 && cells() !== 512 * 512; k++) await new Promise((q) => setTimeout(q, 100));   // the mountain sharpens first, so before and after show the same ground
+      const plain = await both(), L = SF.layer({ img: flat(220, 30, 20) }); o.layers = [L]; const red = await both(); L.img = flat(20, 40, 220); const blue = await both(); L.on = false; const off = await both(); return { plain, red, blue, off };
+    });
+    for (const k of [0, 1]) { const at = (k ? "GPU render" : "live view") + " " + JSON.stringify(r); assert.ok(r.red[k][0] > r.red[k][2] * 2, at); assert.ok(r.blue[k][2] > r.blue[k][0] * 2, at); assert.ok(r.off[k].every((v, i) => Math.abs(v - r.plain[k][i]) < 6), at); }
+  });
   await t("app: GPU render (Draft and Final) with Depth, Object mask and Sky mask passes; ray tracer still works", async () => {
     for (const [engine, quality] of [["gpu", "draft"], ["gpu", "final"], ["ray", "draft"]]) {
       await W(([e, q]) => { const w = window.__wb; Object.assign(w.st.out, { engine: e, quality: q, w: e === "gpu" ? 320 : 96, h: e === "gpu" ? 180 : 54 }); return w.renderNow(); }, [engine, quality]);
