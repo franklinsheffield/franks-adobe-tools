@@ -1,12 +1,13 @@
 // Pixel Scape web build: phone layout. On small screens the 3D view fills the screen and the side panels become
 // slide-up drawers opened from a bottom tab bar. Desktop and the Electron app are unchanged.
 const QUERY = "(max-width: 820px), (max-height: 520px) and (pointer: coarse)";
+// icons: the family's rounded lines with one bead in the second colour (tools/glass-icons.js)
 const TABS = [
-  { id: "lib", label: "Add", icon: "＋", el: "#lib" },
-  { id: "insp", label: "Edit", icon: "✎", el: "#insp" },
-  { id: "pad", label: "Move", icon: "✥", el: "#pad" },
-  { id: "bar", label: "Render", icon: "◉", el: "#bar" },
-  { id: "menu", label: "File", icon: "☰", el: "#top .menu" },
+  { id: "lib", label: "Add", icon: '<path d="M12 6.5v11M6.5 12h11"/>', el: "#lib" },
+  { id: "insp", label: "Edit", icon: '<path d="M4 7h10M4 12h6M4 17h10"/><circle cx="18.5" cy="12" r="2"/>', el: "#insp" },
+  { id: "pad", label: "Move", icon: '<path d="M12 3.5v5M12 15.500v5M3.500 12h5M15.500 12h5M9.500 6L12 3.500 14.500 6M9.500 18l2.500 2.500 2.500-2.500M6 9.500L3.500 12 6 14.500M18 9.500l2.500 2.500-2.500 2.500"/><circle cx="12" cy="12" r="1.600"/>', el: "#pad" },
+  { id: "bar", label: "Render", icon: '<path d="M20 12a8 8 0 1 1-4-6.900"/><circle cx="12" cy="12" r="3"/>', el: "#bar" },
+  { id: "menu", label: "File", icon: '<path d="M4 8a2.500 2.500 0 0 1 2.500-2.500h3l2 2.500h6A2.500 2.500 0 0 1 20 10.500v6a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 16.500z"/><circle cx="15.500" cy="13.500" r="1.800"/>', el: "#top .menu" },
 ];
 export const isPhone = () => window.matchMedia(QUERY).matches;
 
@@ -35,7 +36,7 @@ export function startPhone(doc = document, win = window) {
   };
   for (const t of TABS) {
     const b = doc.createElement("button"); b.type = "button"; b.dataset.tab = t.id; b.setAttribute("aria-pressed", "false");
-    b.innerHTML = '<span class="ps-tab-ic">' + t.icon + '</span><span class="ps-tab-lb">' + t.label + "</span>";
+    b.innerHTML = '<svg class="ps-tab-ic" viewBox="0 0 24 24" aria-hidden="true">' + t.icon + '</svg><span class="ps-tab-lb">' + t.label + "</span>";
     b.onclick = () => show(t.id); tabs.appendChild(b);
   }
   const app = doc.getElementById("app") || body; app.appendChild(tabs);

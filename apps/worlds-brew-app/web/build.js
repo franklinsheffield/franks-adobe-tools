@@ -34,7 +34,7 @@ async function build() {
     inject: [SH("buffer-global.js")], define: { "process.env": "{}", "process.platform": '"web"' }
   });
   // styles: the same three sheets the desktop window loads, plus the web host's own
-  const css = ["engine/kit/panel.css", "renderer/tokens.css", "renderer/app.css"].map((f) => fs.readFileSync(path.join(APP, f), "utf8")).join("\n") + "\n" + fs.readFileSync(path.join(WEB, "web.css"), "utf8");
+  const css = ["engine/kit/panel.css", "renderer/tokens.css", "renderer/app.css", "renderer/glass.css"].map((f) => fs.readFileSync(path.join(APP, f), "utf8")).join("\n") + "\n" + fs.readFileSync(path.join(WEB, "web.css"), "utf8");
   fs.writeFileSync(path.join(OUT, "app.css"), css);
   fs.copyFileSync(path.join(WEB, "index.html"), path.join(OUT, "index.html"));
   fs.copyFileSync(path.join(APP, "build/icon.png"), path.join(OUT, "icon.png"));
