@@ -13,6 +13,11 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.22.0: cleaner Cinema pictures**
+
+- **Leaves:** in Cinema, light now shines through leaves and needles, so trees glow against the sun and a pine is green instead of nearly black.
+- **Sun in chrome:** its reflection is a round spot instead of a grid of dots, and soft shadow edges have fewer streaks.
+
 **0.21.0: plants that hold up close**
 
 - **Leaves and bark:** every kind of plant has its own leaf shape with veins and folds, and its own bark with relief: furrowed oak, flaky pine, white birch paper, ringed palm. Pines have needles. Leaves of bushes, oaks and birches grow along small twigs. Plants saved in 0.20 look as before until a setting changes and they grow again.
