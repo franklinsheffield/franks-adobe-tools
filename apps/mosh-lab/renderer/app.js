@@ -360,7 +360,7 @@ function show() {
   if (cv.width !== f.w || cv.height !== f.h) { cv.width = f.w; cv.height = f.h; }
   cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(f.data.buffer, f.data.byteOffset, f.data.length), f.w, f.h), 0, 0);
   $("frameinfo").textContent = "frame " + i + " / " + (frames() - 1) + "   " + (i / st.info.fps).toFixed(2) + " s" + (st.out[i] ? "" : "   (rendering)");
-  drawPlayhead(); if (!st.playing) syncRows();
+  drawPlayhead(); paintJog(); if (!st.playing) syncRows();
 }
 // timeline: thumbnails (top 44 px), cut ticks, one bar row per layer, playhead
 const TL = { thumbH: 44, rowH: 16, top: 52 };
@@ -447,6 +447,7 @@ function drawPlayhead() {
 
 // ---------- transport ----------
 function seek(i) { st.frame = Math.max(0, Math.min(frames() - 1, i)); show(); }
+const paintJog = window.LabCore ? LabCore.jog($("jogBox"), { frame: () => st.frame, count: () => (st.proxy ? frames() : 0), fps: () => st.info && st.info.fps, seek, hold: () => { if (st.playing) stop(); } }) : () => {};
 let raf = 0, lastT = 0, acc = 0;
 function play() {
   if (!st.proxy) return;

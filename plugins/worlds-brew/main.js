@@ -65,7 +65,7 @@ let ROOT = documentsDir() ? documentsDir() + "/" + B.ROOT_NAME : null;
 const st = { place: { passes: true, fit: "cover" } };
 const refs = {};
 let latest = null, lastSeen = null, busy = false, pollT = null;
-const ui = createUI({ getState: () => st, onChange: () => ui.refreshAll(), brand: "console", glow: GLOW, storeKey: APP + " bridge" });
+const ui = createUI({ getState: () => st, onChange: () => ui.refreshAll(), brand: "console", arcade: true, glass: "WB-10", glow: GLOW, storeKey: APP + " bridge" });
 const { card, row, checkRow, bind } = ui;
 function setStatus(msg, err) { if (refs.status) { refs.status.textContent = msg; refs.status.className = "status" + (err ? " err" : ""); } if (refs.led) refs.led.set(err ? "err" : busy ? "busy" : "ready"); }
 const btn = (l, fn, t, cls) => { const b = el("button", { class: cls || "btn", text: l, title: t || "" }); b.addEventListener("click", () => { if (!b.hasAttribute("disabled")) fn(); }); return b; };
@@ -134,9 +134,9 @@ async function sendLayer() {
 
 // ---- panel
 function build(root) {
-  clear(root); root.classList.add("brand-console");
+  clear(root); root.classList.add("brand-console", "arcade", "glass");
   const lay = splitLayout(root, el);
-  refs.led = ui.brand.header({ title: APP + " Bridge", code: CODE }); lay.pinned.appendChild(refs.led.node);
+  refs.led = ui.brand.header({ title: APP + " Bridge", code: CODE }); refs.led.node.classList.add("slim"); lay.pinned.appendChild(refs.led.node);
   refs.status = el("div", { class: "status", text: "Looking for renders from the Pixel Scape app..." });
   refs.thumb = el("img", { class: "wbthumb" }); refs.thumb.style.display = "none";
   refs.info = el("div", { class: "info" });

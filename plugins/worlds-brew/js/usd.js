@@ -18,14 +18,15 @@ function material(m, id, path, pics, dir) {
   L.push('def Material "' + id + '" (', "    displayName = " + str(m.name), ")", "{", "    token outputs:surface.connect = <" + S + "/Surface.outputs:surface>", '    def Shader "Surface"', "    {", '        uniform token info:id = "UsdPreviewSurface"');
   const g = m.glow == null ? 1 : m.glow, em = m.emissive || [0, 0, 0];
   for (const s of [conn("diffuseColor", "color3f", "base", "rgb", tup(m.base)), conn("roughness", "float", "rough", "r", num(m.rough)), conn("metallic", "float", "metal", "r", num(m.metal)), conn("emissiveColor", "color3f", "emissive", "rgb", tup(em.map((v) => v * g))),
-    "float inputs:clearcoat = " + num(m.coat || 0), "float inputs:clearcoatRoughness = " + num(m.coatRough || 0.04), "float inputs:ior = " + num(m.ior || 1.5), "float inputs:opacity = " + num(m.opacity == null ? 1 : m.opacity)].concat(k.normal != null ? [conn("normal", "normal3f", "normal", "rgb")] : [])) L.push("        " + s);
+    "float inputs:clearcoat = " + num(m.coat || 0), "float inputs:clearcoatRoughness = " + num(m.coatRough || 0.04), "float inputs:ior = " + num(m.ior || 1.5), ...(m.cut && k.base != null ? ["float inputs:opacity.connect = <" + S + "/baseMap.outputs:a>", "float inputs:opacityThreshold = " + num(m.cut)] : ["float inputs:opacity = " + num(m.opacity == null ? 1 : m.opacity)])].concat(k.normal != null ? [conn("normal", "normal3f", "normal", "rgb")] : [])) L.push("        " + s);
   L.push("        token outputs:surface", "    }");
   if (Object.values(k).some((v) => v != null)) L.push('    def Shader "UV"', "    {", '        uniform token info:id = "UsdPrimvarReader_float2"', '        string inputs:varname = "st"', "        float2 outputs:result", "    }");
+  const tile = m.reliefTile > 1 && k.normal != null; if (tile) L.push('    def Shader "Relief"', "    {", '        uniform token info:id = "UsdTransform2d"', "        float2 inputs:in.connect = <" + S + "/UV.outputs:result>", "        float2 inputs:scale = " + tup([m.reliefTile, m.reliefTile]), "        float2 outputs:result", "    }");
   for (const map in k) { if (k[map] == null) continue; const n = map === "normal", e = map === "emissive";
-    L.push('    def Shader "' + map + 'Map"', "    {", '        uniform token info:id = "UsdUVTexture"', "        asset inputs:file = @" + dir + pics[k[map]].name + "@", '        token inputs:sourceColorSpace = "' + (pics[k[map]].srgb ? "sRGB" : "raw") + '"', "        float2 inputs:st.connect = <" + S + "/UV.outputs:result>",
+    L.push('    def Shader "' + map + 'Map"', "    {", '        uniform token info:id = "UsdUVTexture"', "        asset inputs:file = @" + dir + pics[k[map]].name + "@", '        token inputs:sourceColorSpace = "' + (pics[k[map]].srgb ? "sRGB" : "raw") + '"', "        float2 inputs:st.connect = <" + S + (n && tile ? "/Relief" : "/UV") + ".outputs:result>",
       '        token inputs:wrapS = "repeat"', '        token inputs:wrapT = "repeat"');
     if (n) L.push("        float4 inputs:bias = (-1, -1, -1, 0)", "        float4 inputs:scale = (2, 2, 2, 1)"); if (e && g !== 1) L.push("        float4 inputs:scale = " + tup([g, g, g, 1]));
-    L.push(map === "rough" || map === "metal" ? "        float outputs:r" : "        float3 outputs:rgb", "    }"); }
+    if (map === "base" && m.cut) L.push("        float outputs:a"); L.push(map === "rough" || map === "metal" ? "        float outputs:r" : "        float3 outputs:rgb", "    }"); }
   L.push("}"); return L;
 }
 // lamp brightness: Pixel Scape's lamps have a strength in a direction (candela-like); USD wants the glow of their surface

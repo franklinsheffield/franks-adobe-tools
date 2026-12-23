@@ -49,7 +49,7 @@ const GB = req("../geo/build.js"), GB2 = req("../geo/buildings.js");
 
 const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photoshop bridge there
 const WX = req("../engine/weather.js");   // rain and snow
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.20.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.21.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, cloud3d: 1, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -429,7 +429,7 @@ async function importModelData(name, buf, at, part) {   // .vrm is a .glb with a
     // one colour texture: also show it at full detail as a UV surface layer (the per-triangle colours stay underneath)
     if (m.texture) { o.layers = [SF.layer({ name: "Model texture", img: { w: m.texture.w, h: m.texture.h, d: m.texture.d, name }, wrap: "UV" })]; delete m.texture; }
     // relief, roughness, metal, glow and more than one picture: one sheet for all of it (engine/modelskin.js)
-    const sk = m.skin; if (sk) { delete m.skin; o.layers = [SF.layer({ name: "Model texture", img: Object.assign(sk.img, { name }), pbr: Object.assign(sk.pbr, { name: name + " surface" }), nrm: true, bump: 1, wrap: "UV" })]; if (sk.glow) o.layers.push(SF.layer({ name: "Model glow", img: Object.assign(sk.glow, { name: name + " glow" }), wrap: "UV", blend: "Relief", glow: +sk.glowK.toFixed(2) })); }
+    const sk = m.sheet; if (sk) { delete m.sheet; o.layers = [SF.layer({ name: "Model texture", img: Object.assign(sk.img, { name }), pbr: Object.assign(sk.pbr, { name: name + " surface" }), nrm: true, bump: 1, wrap: "UV" })]; if (sk.glow) o.layers.push(SF.layer({ name: "Model glow", img: Object.assign(sk.glow, { name: name + " glow" }), wrap: "UV", blend: "Relief", glow: +sk.glowK.toFixed(2) })); }
     const alive = !!chars && /\.glb$/i.test(name) && chars.adopt(o, buf);
     if (part) return o;
     if (at) CT.placeAt(st.scene, o, at.x, at.z, true); select(o); commit(); changed("val"); setStatus("Imported " + name + " (" + m.tris.toLocaleString() + " triangles" + (sk ? ", " + (sk.materials > 1 ? sk.materials + " materials, " : "") + "surface " + sk.size : "") + ")" + (alive ? ". It has bones: pick moves in the Moves tab." : "")); if (alive) showTab("Moves");
