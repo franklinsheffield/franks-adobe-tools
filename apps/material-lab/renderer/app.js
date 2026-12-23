@@ -1,7 +1,7 @@
 "use strict";
 // Material Lab renderer: photo -> tileable PBR maps, live preview (maps grid, single map, 2x2 tile, lit sphere / tile), export.
 const { ipcRenderer } = require("electron");
-const path = require("path");
+const path = require("path"), fs = require("fs");
 const SRC = path.join(__dirname, "..", "src");
 const M = require(path.join(SRC, "material.js"));
 const { CARDS } = require(path.join(SRC, "schema.js"));
@@ -10,6 +10,7 @@ const PNG = require(path.join(SRC, "png.js"));
 const Sphere = require(path.join(SRC, "sphere.js"));
 
 const Straighten = require(path.join(SRC, "straighten.js")), GLB = require(path.join(SRC, "glb.js")), { vary } = require(path.join(SRC, "vary.js"));
+const LAB = require(path.join(SRC, "link", "lab-link.js"));   // hands materials to Pixel Scape (shared/lab-link)
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
 
 const $ = (id) => document.getElementById(id);
@@ -232,7 +233,7 @@ function buildTargets() {
 
 // ---------- export ----------
 function exportSize(full) { return st.size || (st.P.source.square ? Math.min(full.w, full.h) : full.w); }
-async function writeSet(full, name, target, dir, plainFrame) {
+async function writeSet(full, name, target, dir, plainFrame, lab) {
   const P = JSON.parse(JSON.stringify(st.P)); P.normal.directx = false;   // built OpenGL-style; targets flip green themselves
   if (plainFrame) P.straight.corners = null;   // a folder of photos: the pinned corners fit only the open photo
   const src = frame(full, P.straight, false), m = M.make(src, P, exportSize(src)), n = m.w * m.h, T = Targets.TARGETS[target], files = [];
@@ -245,6 +246,7 @@ async function writeSet(full, name, target, dir, plainFrame) {
   }
   if (T.block) return files;   // a resource pack folder holds only its textures
   const info = { app: "Material Lab 2.2", source: path.basename(st.img ? st.img.file || "" : ""), target: T.name, size: [m.w, m.h], normal: target === "unreal" ? "DirectX" : target === "all" || target === "custom" ? "see file names" : "OpenGL", settings: P };
+  if (lab) info.lab = { id: lab };   // Pixel Scape shows a linked material once, from Documents/Lab
   await ipcRenderer.invoke("fs:write", path.join(dir, Targets.TARGETS[target].plain ? "material.json" : Targets.slug(name) + "_material.json"), JSON.stringify(info, null, 2));
   return files;
 }
@@ -259,11 +261,35 @@ async function exportTo(dir) {
   status("Saved " + files.length + " maps for " + Targets.TARGETS[st.target].name + " to " + out, "ok");
   return out;
 }
+// Send to Pixel Scape: a linked item in Documents/Lab (sending it again updates every object that wears it) and the plain
+// folder in Documents/Pixel Scape that versions before the link read. Photo and settings go along, for Reopen sent.
+const ROLES = { albedo: "colour", normal: "normal", height: "height", roughness: "rough", metallic: "metal", ao: "ao" };
 async function sendPixelScape(docs) {
-  const dir = Targets.pixelScapeDir(docs || await ipcRenderer.invoke("app:documents"), st.img.name);
-  const files = await writeSet(st.img.full, st.img.name, "pixelscape", dir);
-  status("Sent " + files.length + " maps to Pixel Scape: Library > Shaders > " + path.basename(dir), "ok");
-  return dir;
+  docs = docs || await ipcRenderer.invoke("app:documents");
+  const im = st.img, id = im.lab || LAB.newId(), dir = Targets.pixelScapeDir(docs, im.name), settings = JSON.parse(JSON.stringify(st.P));
+  const files = await writeSet(im.full, im.name, "pixelscape", dir, false, id);
+  const parts = files.map((f) => { const n = path.basename(f); return { role: ROLES[n.replace(/\.png$/, "")], name: n, copy: f }; });
+  if (im.file && fs.existsSync(im.file)) parts.push({ role: "photo", name: "photo" + path.extname(im.file).toLowerCase(), copy: im.file });
+  const r = await LAB.send({ docs, id, kind: "material", name: im.name, from: { app: "material-lab", version: await ipcRenderer.invoke("app:version") }, files: parts, settings: { P: settings, size: st.size } }, "pixel-scape");
+  im.lab = id; status(r.text, "ok"); listSent(docs).catch(() => {});
+  return { dir, opened: r.opened, card: r.card };
+}
+// ---------- materials sent before ----------
+let sent = [];
+async function listSent(docs) {
+  sent = LAB.list(docs || await ipcRenderer.invoke("app:documents"), "material").filter((c) => c.file("photo") && c.settings.P);
+  const sel = $("reopen"); sel.length = 1; for (const c of sent) sel.append(new Option(c.name + (c.changed ? ", " + new Date(c.changed).toLocaleDateString() : ""), c.id)); sel.value = ""; sel.disabled = !sent.length;
+}
+async function reopen(id) {
+  const c = sent.find((x) => x.id === id); if (!c) return;
+  status("Opening " + c.name + "...", "busy");
+  const full = await decode(await ipcRenderer.invoke("fs:read", c.file("photo")));
+  setImage(full, c.name, c.file("photo")); st.img.lab = c.id;
+  const straight = c.settings.P.straight, P = readLook(c.settings.P); P.look = String(c.settings.P.look || P.look); P.straight = readCard(CARDS.find((x) => x.id === "straight"), straight, Straighten.defaults());
+  if (straight && Straighten.okCorners(straight.corners)) P.straight.corners = straight.corners.map((q) => q.slice());
+  if ([...$("size").options].some((o) => o.value === String(c.settings.size))) { st.size = +c.settings.size; $("size").value = String(st.size); }
+  st.look = Math.max(0, M.LOOKS.findIndex(([n]) => n === P.look)); $("look").value = st.look; useP(P); if (hist) hist.reset();
+  await whenIdle(); status("Opened " + c.name + ". Send it again and it updates in Pixel Scape.", "ok");
 }
 async function batch(dir) {
   const list = await ipcRenderer.invoke("fs:images", dir), out = path.join(dir, OUT_DIR); let done = 0;
@@ -280,7 +306,8 @@ async function batch(dir) {
 function wire() {
   $("openBtn").onclick = async () => { const f = await ipcRenderer.invoke("dlg:open", {}); if (f) openImage(f[0]); };
   $("exportBtn").onclick = () => guarded("Exporting", async () => { const d = await ipcRenderer.invoke("dlg:dir", { title: "Export maps into folder" }); if (d) ipcRenderer.invoke("shell:show", await exportTo(d)); else status("Export cancelled.", "ok"); });
-  $("psBtn").onclick = () => guarded("Sending to Pixel Scape", async () => { ipcRenderer.invoke("shell:show", await sendPixelScape()); });
+  $("psBtn").onclick = () => guarded("Sending to Pixel Scape", async () => { const r = await sendPixelScape(); if (!r.opened) ipcRenderer.invoke("shell:show", r.dir); });
+  $("reopen").onfocus = () => listSent().catch(() => {}); $("reopen").onchange = () => reopen($("reopen").value).catch((e) => status("Could not open it: " + e.message, "err")); listSent().catch(() => {});
   $("batchBtn").onclick = async () => { const d = await ipcRenderer.invoke("dlg:dir", { title: "Folder of photos" }); if (d) { await whenIdle(); try { ipcRenderer.invoke("shell:show", await batch(d)); } catch (e) { status("Batch failed: " + e.message, "err"); } } };
   $("surpriseBtn").onclick = () => useP(another()); $("gridBtn").onclick = () => variations().catch((e) => status("Variations failed: " + e.message, "err"));
   $("wild").oninput = () => { $("wildOut").textContent = $("wild").value; };
@@ -328,13 +355,16 @@ hist = StateUI.mountHistory({
   set(s) { st.look = s.look; st.P = s.P; st.custom = s.custom; $("look").value = s.look; closeVary(); buildCards(); buildCustom(); schedule(); }
 });
 // a saved or imported look -> settings: anything missing or out of range falls back to the default
+function readCard(c, from, to) {
+  for (const it of c.items) {
+    const v = from && from[it.k];
+    if (it.kind === "num" ? typeof v === "number" && v >= it.min && v <= it.max : it.kind === "bool" ? typeof v === "boolean" : it.kind === "color" ? /^#[0-9a-f]{6}$/i.test(v) : it.options.includes(v)) to[it.k] = v;
+  }
+  return to;
+}
 function readLook(p) {
   const P = M.defaults();
-  for (const c of CARDS) for (const it of c.items) {
-    if (c.id === "straight") continue;   // framing belongs to the photo
-    const v = p && p[c.id] && p[c.id][it.k];
-    if (it.kind === "num" ? typeof v === "number" && v >= it.min && v <= it.max : it.kind === "bool" ? typeof v === "boolean" : it.kind === "color" ? /^#[0-9a-f]{6}$/i.test(v) : it.options.includes(v)) P[c.id][it.k] = v;
-  }
+  for (const c of CARDS) if (c.id !== "straight") readCard(c, p && p[c.id], P[c.id]);   // framing belongs to the photo
   return P;
 }
 const LOOK_FILE = [{ name: "Looks", extensions: ["json"] }];
@@ -376,7 +406,7 @@ async function maxSelftest(dir) {
   return "2.2 ok, " + Object.keys(Targets.TARGETS).length + " targets ";
 }
 // headless self-test (see main.js)
-window.__ml = {
+window.__ml = { st, whenIdle, selectLook, sendPixelScape, reopen, listSent, useP,
   async selftest(o) {
     if (o.image) await openImage(o.image);
     if (o.look) { const i = M.LOOKS.findIndex(([n]) => n.toLowerCase() === o.look.toLowerCase()); if (i >= 0) selectLook(i); }

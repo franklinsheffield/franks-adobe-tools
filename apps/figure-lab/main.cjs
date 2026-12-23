@@ -15,12 +15,12 @@ function createWindow() {
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
   win.once("ready-to-show", () => win.show());
   // container / packaged-build check: FL_SELFTEST=<out.png> [FL_TAB=draw|build|motion] [FL_ENGINE=inflate|turnaround]
-  // [FL_LOOK=solid|glow|bones|hidden] [FL_CLIP=walk] [FL_TIME=0.3] [FL_EXPORT=<dir>] [FL_IMAGE=<photo>] [FL_SHEET=<sheet> FL_CHECK=1] [FL_CLEAN=1 FL_CLEANSYM=both] saves a screenshot and quits
+  // [FL_LOOK=solid|glow|bones|hidden] [FL_CLIP=walk] [FL_TIME=0.3] [FL_EXPORT=<dir>] [FL_DOCS=<Documents folder to send to Pixel Scape in>] [FL_IMAGE=<photo>] [FL_SHEET=<sheet> FL_CHECK=1] [FL_CLEAN=1 FL_CLEANSYM=both] saves a screenshot and quits
   if (process.env.FL_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
     win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
     let ok = "no";
-    const o = {}; for (const k of ["TAB", "ENGINE", "LOOK", "CLIP", "TIME", "EXPORT", "IMAGE", "VIEW", "PUPPET", "AIGLB", "SHEET", "CHECK", "CLEAN", "CLEANSYM", "AIPANEL", "HANDS", "FACE"]) o[k.toLowerCase()] = process.env["FL_" + k] || "";
+    const o = {}; for (const k of ["TAB", "ENGINE", "LOOK", "CLIP", "TIME", "EXPORT", "IMAGE", "VIEW", "PUPPET", "AIGLB", "SHEET", "CHECK", "CLEAN", "CLEANSYM", "AIPANEL", "HANDS", "FACE", "DOCS"]) o[k.toLowerCase()] = process.env["FL_" + k] || "";
     try { ok = await win.webContents.executeJavaScript("window.__fl.selftest(" + JSON.stringify(o) + ")"); } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 500));
     const img = await win.webContents.capturePage();
@@ -42,6 +42,8 @@ ipcMain.handle("dlg:save", async (e, o = {}) => {
 });
 ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
 ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
+ipcMain.handle("app:documents", () => process.env.LAB_DOCS || app.getPath("documents"));
+ipcMain.handle("app:version", () => app.getVersion());
 ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
 ipcMain.handle("shell:open", (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return true; });
 

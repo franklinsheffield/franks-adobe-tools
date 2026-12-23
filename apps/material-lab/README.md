@@ -58,6 +58,9 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 Not in 2.0: AI depth (Smart depth needs Photoshop's subject mask, so it cannot run in the standalone app), multi-light
 capture. Pixel Scape's folder is unchanged.
 
+**Send to Pixel Scape** also writes a linked item (`shared/lab-link/README.md`): change the material, send again, and every object that
+wears it updates. **Reopen sent** opens a material you sent before with its photo and settings.
+
 ## How it works
 
 `src/material.js` (pure JS, no DOM): centre-square crop and resample; remove lighting (divide out a wide blur of the

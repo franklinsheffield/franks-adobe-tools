@@ -13,6 +13,9 @@ pick a tool and look, tweak the auto-built Settings panel, set Blend and Mix, th
 - **Batch folder**: every image in a folder, saved to `<folder>/Lab Studio/`.
 - **Watch folder**: point it at the folder your drawing app exports to. Every new export renders straight into `Lab Studio/`.
 
+- **Films and pictures from Pixel Scape** open here, and update in place with the effects kept when they are sent again.
+  **Send to Mosh Lab** passes the film on with its effects. See `shared/lab-link/README.md`.
+
 New in 2.2:
 
 - **Mask on every effect**: bright, dark, middle, colour, strong colours, detailed or smooth areas, oval, box, gradient, stripes,

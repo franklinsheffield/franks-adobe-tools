@@ -53,6 +53,8 @@ ipcMain.handle("dlg:save", async (e, o) => {
 ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
 ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
 ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => IMG_RE.test(f) && !f.startsWith(".")).sort().map((f) => path.join(dir, f)));
+ipcMain.handle("app:documents", () => process.env.LAB_DOCS || app.getPath("documents"));
+ipcMain.handle("app:version", () => app.getVersion());
 ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
 
 // watch folder: new or changed images (not our own output subfolder) are sent to the renderer, debounced per file

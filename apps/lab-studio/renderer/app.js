@@ -13,6 +13,7 @@ const Pixel = require(path.join(SRC, "pixel.js"));
 const Stack = require(path.join(SRC, "stack.js")), Tone = require(path.join(SRC, "tone.js"));
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
 const { state: plusState, createPlus } = require(path.join(__dirname, "fxplus.js")), { dial } = require(path.join(__dirname, "dials.js"));
+const { createLink, itemOf } = require(path.join(__dirname, "link.js"));
 const { createProofMode } = require(path.join(__dirname, "proof.js"));
 
 const $ = (id) => document.getElementById(id);
@@ -52,7 +53,7 @@ async function openImage(file) {
 function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && (st.mode === "pixel" || st.mode === "effects")) ? (st.mode === "effects" ? plus.openClip(file) : openClip(file)) : openImage(file); }
 function setImage(full, name, file, clip) {
   if (hist) hist.commit();
-  st.img = { full, name, file, prev: Raster.fit(full, st.view.quality) };
+  st.img = { full, name, file, lab: itemOf(file), prev: Raster.fit(full, st.view.quality) };   // lab: the item it came in, when another Lab sent it
   if (plus) plus.opened(clip);
   // print size starts at the picture's size at 300 PPI (rounded to 1/4 in), so plates are a sensible size
   st.print.widthIn = Math.max(1, Math.round(full.w / 300 * 4) / 4); $("widthIn").value = st.print.widthIn;
@@ -890,8 +891,10 @@ async function maxSelftest(o) {
   return "ok max\n" + out.join("\n");
 }
 
+const link = createLink({ st, plus, status, schedule, whenIdle, setMode, openImage });   // films and pictures from and to the other Labs
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
+  link, plus, whenIdle,
   st, Proof,
   async selftest(o) {
     await ready;
