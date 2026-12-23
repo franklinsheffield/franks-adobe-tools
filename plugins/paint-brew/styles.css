@@ -1,3 +1,4 @@
 /* Paint Brew overrides on top of core/panel.css. */
 /* Plugin neon (ultramarine): title text and every glow use this colour. */
-:root { --glow: #6c96ff; --glowbg: #0c1430; }
+:root { --glow: #6c96ff; --glowbg: #0c1430; --glow2: #ffb400;
+  --lead-line: rgba(108, 150, 255, 0.55); --lead-haze: rgba(108, 150, 255, 0.22); --second-line: rgba(255, 180, 0, 0.5); --second-haze: rgba(255, 180, 0, 0.16); }

@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <title>Material Lab</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="skin/core.css">
+<script src="skin/core-data.js"></script>
+<script src="skin/core.js"></script>
+<script>LabCore.start({ code: "ML-14", icons: {"openBtn": "open", "exportBtn": "send", "resetBtn": "refresh", "compareBtn": "compare", "surpriseBtn": "shuffle", "gridBtn": "tiles", "batchBtn": "folder", "psBtn": "pixelscape"} });</script>
 </head>
 <body>
 <header class="top">
@@ -12,7 +16,7 @@
     <button id="openBtn" title="Open a photo of a surface (PNG, JPEG or WebP)">Open photo</button>
     <select id="target" title="Which app the maps are for: sets file names, packing and normal-map direction"></select>
     <select id="size" title="Export size in pixels (square when Crop to square is on)">
-      <option value="0">Source size</option><option value="512">512</option><option value="1024" selected>1K (1024)</option><option value="2048">2K (2048)</option><option value="4096">4K (4096)</option>
+      <option value="0">Source size</option><option value="16">16</option><option value="32">32</option><option value="64">64</option><option value="128">128</option><option value="256">256</option><option value="512">512</option><option value="1024" selected>1K (1024)</option><option value="2048">2K (2048)</option><option value="4096">4K (4096)</option>
     </select>
     <button id="exportBtn" title="Save every map for the chosen app into a folder">Export maps</button>
   </div>
@@ -20,19 +24,35 @@
 
 <main class="main">
   <aside class="side" id="side">
+    <div id="shared"></div>
     <div class="card">
       <h2>Material look</h2>
       <select id="look" title="Starting settings for a kind of surface; every dial below can still be changed"></select>
       <div class="row"><button id="resetBtn" title="Put every dial back to the selected look">Reset look</button><button id="compareBtn" title="Hold to see the original photo">Hold: photo</button></div>
     </div>
+    <div class="card">
+      <h2>Surprise me</h2>
+      <label class="field" title="Low stays close to what you have, high goes far."><span>Wildness</span><input type="range" id="wild" min="5" max="100" value="50"><output id="wildOut">50</output></label>
+      <label class="switch" title="May add cracks, scratches, worn edges, rust, dirt, moss, snow or water."><input type="checkbox" id="weather" checked>Add age and weather</label>
+      <div class="row"><button id="surpriseBtn" title="One new version of these settings. Undo brings the old one back.">Surprise me</button><button id="gridBtn" title="Shows nine versions to choose from.">9 variations</button></div>
+    </div>
     <div id="cards"></div>
+    <div id="custom"></div>
   </aside>
 
   <section class="stage-wrap">
-    <div class="viewbar"><div class="views" id="views"></div></div>
+    <div class="viewbar"><div class="viewrow"><div class="views" id="views"></div><select id="oneMap" title="Shows one map on its own"></select></div>
+      <div class="viewrow lit" id="lit" hidden>
+        <label class="field" title="The shape the material is shown on, also used for the 3D model export."><span>Shape</span><select id="shape"><option value="sphere">Sphere</option><option value="cube">Cube</option><option value="cylinder">Cylinder</option><option value="plane">Floor</option></select></label>
+        <label class="field" title="How often the texture repeats."><span>Repeat</span><select id="tiles"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option></select></label>
+        <label class="field" title="What dragging in the picture does."><span>Drag</span><select id="drag"><option value="light">Moves the light</option><option value="turn">Turns the shape</option></select></label>
+        <label class="field" title="Strength of the light in this view only."><span>Light</span><input type="range" id="power" min="20" max="250" value="100"></label>
+        <label class="field" title="Real depth from the height map in this view only."><span>Depth</span><input type="range" id="depth" min="0" max="100" value="0"></label>
+      </div></div>
     <section class="stage" id="stage">
       <canvas id="view"></canvas>
       <div class="grid" id="grid" hidden></div>
+      <div class="grid vary" id="varyGrid" hidden></div>
       <div class="drop" id="drop"><div>Drop a photo of a surface here<br><span>Stone, brick, wood, fabric, metal... shot straight on, even light</span></div></div>
     </section>
   </section>

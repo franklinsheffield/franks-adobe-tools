@@ -45,7 +45,7 @@ function withDeck(res) {
 }
 
 const refs = {};
-const ui = createUI({ getState: () => state, onChange: () => touch(), pickColor: (hex) => PS.pickColor(hex), brand: "console", glow: "#ff9f1c", onLive: () => liveFrame(), storeKey: BRAND.LEGACY,
+const ui = createUI({ getState: () => state, onChange: () => touch(), pickColor: (hex) => PS.pickColor(hex), brand: "console", arcade: true, glass: "DB-01", glow: "#ff9f1c", onLive: () => liveFrame(), storeKey: BRAND.LEGACY,
   getDefault: (path) => getPath(lookBase, path), onSelect: (i) => { if (refs.keys) refs.keys.textContent = i ? QW.keysFor(i) : KEYS_IDLE; } });
 const KEYS_IDLE = QW.keysIdle("");
 const { el, clear, bind, showIf, refreshAll, row, sliderRow, selectRow, checkRow, segGroup, pill, textRow, numInput, hexField, card } = ui;
@@ -526,8 +526,8 @@ function build(root) {
   const top = layout.pinned;
 
   // header
-  root.classList.add("brand-console");
-  refs.led = ui.brand.header({ title: BRAND.NAME, code: "DB-01" });
+  root.classList.add("brand-console", "arcade", "glass");
+  refs.led = ui.brand.header({ title: BRAND.NAME, code: "DB-01" }); refs.led.node.classList.add("slim");
   top.appendChild(refs.led.node);
 
   // ---- preview card
@@ -555,7 +555,7 @@ function build(root) {
       segGroup("view.kind", [{ v: "detail", l: "Detail 1:1", t: "True dot size, centre crop" }, { v: "whole", l: "Whole", t: "Scaled-down view of everything" }]),
       segGroup("view.bg", [{ v: "white", l: "White" }, { v: "black", l: "Black" }, { v: "checker", l: "Checker" }])
     ]),
-    el("div", { class: "row" }, ui.brand ? [refresh,
+    el("div", { class: "row wraps" }, ui.brand ? [refresh,
       ui.brand.miniToggle("Auto-update", true, setAuto),
       ui.brand.miniToggle("Pin on top", true, setPin, pinCb.title),
       refs.splitSw = ui.brand.miniToggle("Before / After", !!state.view.split, (v) => { state.view.split = v ? 50 : 0; paintPreview(); }, "Split the preview: original on the left, result on the right. Drag on the preview to move the line.")

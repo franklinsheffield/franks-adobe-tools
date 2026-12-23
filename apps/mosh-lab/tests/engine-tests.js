@@ -90,13 +90,62 @@ test("seeking restarts clean (no stale motion)", () => {
 });
 test("every look builds layers and renders", () => {
   const cuts = M.findCuts(clip.map(M.analyse));
-  assert.strictEqual(M.LOOKS.length, 16);
+  assert.strictEqual(M.LOOKS.length, 28);
   for (const look of M.LOOKS) {
     const layers = M.lookLayers(look, N, cuts);
     const m = M.createMosher({ layers, seed: 3 });
     const swap = S.clip(N, 0);
     clip.forEach((f, i) => { const o = m.step(f, i, look.needsSwap ? { swapA: M.analyse(swap[i]), swapPrevA: M.analyse(swap[Math.max(0, i - 1)]) } : null); assert.strictEqual(o.data.length, f.data.length); });
   }
+});
+
+// ---------- 2.3 ----------
+const { CONTROLS, MASK, MASK_CONTROLS } = require("../src/controls.js"), V = require("../src/vary.js"), px3 = (f, x, y) => [...f.data.subarray((y * f.w + x) * 4, (y * f.w + x) * 4 + 3)];
+const TOP = Object.keys(M.EFFECTS).filter((k) => !M.MOTION_FX.has(k)), NEW = ["echo", "stutter", "tunnel", "smear", "slit", "mirror", "bend", "split", "crush", "acid", "snow"];
+test("2.3 every new effect changes the picture, repeats exactly, keeps alpha and the source frames", () => {
+  const before = clip.map(hash).join();
+  for (const fx of NEW) { const L = [{ fx, in: 2, out: N }], a = render(clip, L), b = render(clip, L); assert(a.some((o, i) => diff(o, clip[i]) > 0.5), fx); assert.strictEqual(a.map(hash).join(), b.map(hash).join(), fx); assert.strictEqual(hash(a[1]), hash(clip[1]), fx + " before its start"); for (let i = 3; i < a[10].data.length; i += 4) assert.strictEqual(a[10].data[i], 255, fx + " alpha"); }
+  assert.strictEqual(clip.map(hash).join(), before, "source frames untouched");
+});
+test("2.3 slit scan shows the right moment in every strip, mirror reflects, stutter holds, crush counts colours", () => {
+  const D = 8, out = render(clip, [{ fx: "slit", in: 0, out: N, params: { depth: D } }]), W = clip[0].w;
+  for (let k = 0; k < D; k++) { const x = Math.floor((k + 0.5) * W / D); assert.deepStrictEqual(px3(out[10], x, 40), px3(clip[10 - k], x, 40), "strip " + k); }
+  const m = render(clip, [{ fx: "mirror", in: 0, out: N, params: { shape: "four" } }])[5]; for (const [x, y] of [[3, 4], [70, 30]]) for (const [a, b] of [[W - 1 - x, y], [x, m.h - 1 - y]]) assert.deepStrictEqual(px3(m, x, y), px3(m, a, b));
+  const st = render(clip, [{ fx: "stutter", in: 0, out: N, params: { amount: 1, hold: 4 } }]); for (let i = 0; i < N; i++) assert.strictEqual(hash(st[i]), hash(clip[i - i % 4]), "frame " + i);
+  const c = new Set(render(clip, [{ fx: "crush", in: 0, out: N, params: { levels: 2 } }])[5].data); assert([...c].every((v) => v === 0 || v === 255));
+});
+test("2.3 dial keyframes: straight, smooth and jump; opacity and mask dials too", () => {
+  const k = [[0, 0], [10, 1]]; assert.deepStrictEqual([M.valueAt(k, 2.5), M.valueAt(k, 2.5, "smooth"), M.valueAt(k, 9, "hold"), M.valueAt(k, 10, "hold")], [0.25, 0.15625, 0, 1]);
+  const L = { fx: "split", in: 0, out: N, dials: { angle: [[0, 0], [20, 90]], opacity: [[0, 1], [20, 0]], "mask.size": [[0, 0.1], [20, 0.5]] }, mask: { kind: "centre" } }, s = M.settingsAt(L, 10, 1);
+  assert.deepStrictEqual([s.P.angle, s.opacity, +s.mask.size.toFixed(6), L.mask.size], [45, 0.5, 0.3, undefined]);
+  const out = render(clip, [L]); assert.strictEqual(hash(out[20]), hash(clip[20]), "opacity 0 leaves the frame alone"); assert(diff(out[1], clip[1]) > 0);
+});
+test("2.3 blending: known values, opacity, and a blended melt keeps its own pixels moving", () => {
+  const one = (v) => ({ w: 1, h: 1, data: Uint8Array.from([v, v, v, 255]) }), mix = (m, o) => M.blendLayer(one(100), one(200), m, o == null ? 1 : o, null).data[0];
+  assert.deepStrictEqual(["normal", "lighten", "darken", "add", "difference", "multiply", "subtract"].map((m) => mix(m)), [100, 200, 100, 255, 100, 78, 100]); assert.strictEqual(mix("normal", 0.5), 150);
+  const L = { fx: "melt", in: CUT, out: N }, plain = render(clip, [L]), d = render(clip, [{ ...L, blend: "difference" }]);
+  for (const i of [CUT + 1, N - 2]) for (const [x, y] of [[20, 20], [90, 50]]) assert.deepStrictEqual(px3(d[i], x, y), px3(plain[i], x, y).map((v, c) => Math.abs(v - px3(clip[i], x, y)[c])));
+});
+test("2.3 mute, solo, order, and effects on top do not build up in the mosh", () => {
+  const a = { fx: "tear", in: 0, out: N }, b = { fx: "mirror", in: 0, out: N }, H = (L) => render(clip, L).map(hash).join();
+  assert.strictEqual(H([a, { ...b, mute: true }]), H([a])); assert.strictEqual(H([a, { ...b, solo: true }]), H([b])); assert.notStrictEqual(H([a, b]), H([b, a]));
+  const melt = { fx: "melt", in: CUT, out: N }, bend = { fx: "bend", in: 0, out: N, params: { amount: 0.4 } }, m = render(clip, [melt]), on = render(clip, [melt, bend]), fed = render(clip, [melt, { ...bend, feeds: true }]);
+  const alone = M.createMosher({ layers: [bend], seed: 1 }), want = m.map((f, i) => alone.step(f, i)); assert.strictEqual(hash(on[N - 1]), hash(want[N - 1]), "bend lies on top of the plain melt"); assert.notStrictEqual(hash(fed[N - 1]), hash(on[N - 1]));
+});
+test("2.3 motion, push and refresh", () => {
+  const still = Array.from({ length: 10 }, () => clip[0]), go = render(still, [{ fx: "drift", in: 0, out: 10, params: { amount: 1, residual: 0, flow: 0.5, heading: 0 } }]);
+  const x = 60; assert.deepStrictEqual(px3(go[3], x, 48), px3(clip[0], x - 6, 48).map((v) => v), "0 degrees moves right, 2 px a frame at this size");
+  const r = render(clip, [{ fx: "melt", in: CUT, out: N, params: { refresh: 4 } }]); assert.strictEqual(hash(r[CUT + 4]), hash(clip[CUT + 4])); assert.notStrictEqual(hash(r[CUT + 5]), hash(clip[CUT + 5]));
+});
+test("2.3 new masks stay in 0..1 and really split the picture; the colour mask finds the orange disc", () => {
+  for (const kind of Object.keys(M.MASKS).filter((k) => k !== "none" && k !== "map" && k !== "moving")) { const m = M.maskFor({ kind }, clip[2]); let lo = 9, hi = -9; for (const v of m) { lo = Math.min(lo, v); hi = Math.max(hi, v); } assert(lo >= 0 && hi <= 1 && hi - lo > 0.5, kind + " " + lo + ".." + hi); assert(MASK[kind].every((k) => MASK_CONTROLS[k])); }
+  const m = M.maskFor({ kind: "colour", hue: 0.08, size: 0.1 }, clip[2]); assert(m[48 * 160 + 26] > 0.95 && m[48 * 160 + 120] < 0.05);
+});
+test("2.3 surprise and variations: repeatable, different, inside every dial, clip length kept", () => {
+  const seen = new Set();
+  for (let s = 1; s <= 60; s++) { const L = V.surprise(200, [50, 120], s, 100, {}); assert.deepStrictEqual(L, V.surprise(200, [50, 120], s, 100, {})); assert(L.length >= 1 && L.length <= 6, L.length + " layers"); seen.add(JSON.stringify(L)); assert(!L.some((l) => l.fx === "swap"));
+    for (const l of [...L, ...V.vary(L, s, 100)]) { assert(l.in >= 0 && l.out <= 200 && l.in < l.out); for (const [k, v] of Object.entries(l.params)) { const c = CONTROLS[k]; assert(c.kind === "num" ? v >= c.min && v <= c.max : c.kind === "on" ? typeof v === "boolean" : c.options[v], l.fx + "." + k + " " + v); } } }
+  assert.strictEqual(seen.size, 60);
 });
 
 // contact sheet: rows = looks, columns = frames 8..22 step 2

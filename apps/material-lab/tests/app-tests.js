@@ -95,7 +95,7 @@ t("PNG: 8 and 16-bit grey, RGB, RGBA round-trip", () => {
 t("export targets: names, packing, Unreal DirectX green, Unity smoothness, 16-bit height", () => {
   const m = M.make(photo, M.lookSettings(10), 32), n = 32 * 32;
   for (const [k, tg] of Object.entries(T.TARGETS)) {
-    assert.ok(tg.files.length >= 4, k);
+    assert.ok(tg.files.length >= 4 || tg.block || tg.model || tg.custom, k);
     for (const [suffix, ch, bits, fn] of tg.files) { const v = fn(m, n); assert.strictEqual(v.length, n * ch, k + " " + suffix); if (/height/i.test(suffix)) assert.strictEqual(bits, 16); }
   }
   const un = Object.fromEntries(T.TARGETS.unreal.files.map((f) => [f[0], f[3](m, n)]));
@@ -219,6 +219,77 @@ t("AI depth: height still tiles, and Brightness results ignore the depth map", (
   P.height.from = "AI depth"; P.height.fine = P.height.medium = 0; const level = worst(0), sloped = worst(6);
   assert.ok(sloped < level * 1.25, "worst step " + sloped.toFixed(3) + " with the false slope, " + level.toFixed(3) + " without");
   assert.throws(() => M.make(square, P, 128), /not ready/);
+});
+
+// ---------- 2.2 ----------
+const Surf = require("../src/surface.js"), Straight = require("../src/straighten.js"), Noise = require("../src/noise.js"), GLB = require("../src/glb.js"), { vary } = require("../src/vary.js");
+const avg = (f) => f.reduce((a, b) => a + b, 0) / f.length, diff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return d / a.length; };
+const AMOUNT = { water: "level" };
+
+t("2.2 new dials at rest change nothing", () => {
+  const P = M.lookSettings(1), a = M.make(photo, P, 96), old = JSON.parse(JSON.stringify(P)); for (const k of ["straight", "colour", "emit", "cut", ...Object.keys(Surf.defaults())]) delete old[k]; for (const k of ["low", "high", "mid", "vary", "grain"]) { delete old.height[k]; delete old.rough[k]; delete old.normal[k]; }
+  const b = M.make(photo, old, 96); for (const d of M.MAPS) assert.deepStrictEqual(a[d.id], b[d.id], d.id);   // a look saved by 2.1 gives the same maps
+  assert.strictEqual(Math.max(...a.emit), 0); assert.strictEqual(Math.min(...a.cut), 1);
+});
+t("2.2 every age and weather layer: works, grows with its amount, stays in range, still tiles", () => {
+  for (const k of Object.keys(Surf.defaults())) {
+    const P = M.lookSettings(1); P.source.tile = 40; const a = M.make(lit, P, 128), key = AMOUNT[k] || "amount"; let last = 0;
+    for (const v of [30, 90]) { P[k][key] = v; const b = M.make(lit, P, 128), d = diff(a.albedo, b.albedo) + diff(a.height, b.height) + diff(a.rough, b.rough); assert.ok(d > last, k + " " + v + ": " + d); last = d; for (const m of M.MAPS) assert.ok(inRange(b[m.id]), k + " " + m.id);
+      const seam = M.seamScore({ w: 128, h: 128, rgb: b.albedo }), was = M.seamScore({ w: 128, h: 128, rgb: a.albedo }); assert.ok(seam < was * 1.5 + 0.4, k + " " + v + " seam " + was.toFixed(2) + " -> " + seam.toFixed(2)); }
+    P[k].seed = 2; assert.ok(diff(M.make(lit, P, 128).albedo, (P[k].seed = 1, M.make(lit, P, 128)).albedo) > 0 || k === "water", k + " pattern");
+  }
+});
+t("2.2 dirt and moss sit in the mortar, wear and snow on the bricks, water lies flat and smooth", () => {
+  const P = M.lookSettings(1); P.source.tile = 0; P.source.square = false; const base = M.make(photo, P, 240).height, at = (f, hi) => { let s = 0, n = 0; for (let i = 0; i < base.length; i++) if (hi ? base[i] > 0.6 : base[i] < 0.25) { s += f(i); n++; } return s / n; };
+  const mask = (k, c, o) => { const Q = JSON.parse(JSON.stringify(P)); Object.assign(Q[k], o); const m = M.make(photo, Q, 240); return [at((i) => m.masks[i * 3 + c], false), at((i) => m.masks[i * 3 + c], true)]; };
+  let r = mask("dirt", 1, { amount: 45 }); assert.ok(r[0] > r[1] + 0.1, "dirt " + r); r = mask("moss", 2, { amount: 45 }); assert.ok(r[0] > r[1] + 0.05, "moss " + r);
+  r = mask("wear", 0, { amount: 60 }); assert.ok(r[1] > r[0] + 0.02, "wear " + r); r = mask("snow", 2, { amount: 45 }); assert.ok(r[1] > r[0], "snow " + r);
+  P.water.level = 40; P.water.damp = 0; const w = M.make(photo, P, 240); for (let i = 0; i < base.length; i++) if (base[i] < 0.3) { assert.ok(Math.abs(w.height[i] - 0.4) < 0.01); assert.ok(w.rough[i] < 0.1); }
+});
+t("2.2 amount means the share covered, on brick and on a flat even surface", () => {
+  const flat = { w: 128, h: 128, data: new Uint8Array(128 * 128 * 4).map((_, i) => (i % 4 === 3 ? 255 : 120 + ((i >> 2) * 7919 % 13))) };
+  for (const [k, c] of [["dirt", 1], ["moss", 2], ["snow", 2]]) for (const p of [photo, flat]) { let last = 0; for (const v of [25, 50, 75, 100]) { const P = M.lookSettings(1); P[k].amount = v; const m = M.make(p, P, 128); let s = 0; for (let i = c; i < m.masks.length; i += 3) s += m.masks[i]; s /= 128 * 128; assert.ok(s > last && Math.abs(s - v / 100) < 0.17, k + " " + v + " covers " + s.toFixed(2)); last = s; } }
+});
+t("2.2 patterns are the same at preview and export size", () => {
+  for (const f of [(s) => Noise.smooth(s, s, 6, 3, 4), (s) => Noise.cells(s, s, 6, 0.2, 4)]) { const a = f(128), b = f(512); let e = 0; for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { let v = 0; for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) v += b[(y * 4 + j) * 512 + x * 4 + k] / 16; e += Math.abs(v - a[y * 128 + x]); } assert.ok(e / 16384 < 0.03, "difference " + e / 16384); }
+});
+t("2.2 straighten: at rest it is the same photo; corners pull a tilted square flat; turns and mirror are exact", () => {
+  assert.strictEqual(Straight.apply(photo, Straight.defaults()), photo);
+  const quad = [[0.2, 0.1], [0.9, 0.25], [0.8, 0.9], [0.1, 0.7]], w = 200, h = 160, data = new Uint8Array(w * h * 4).fill(255), side = (a, b, x, y) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) > 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const X = (x + 0.5) / w, Y = (y + 0.5) / h; if (quad.every((p, i) => side(p, quad[(i + 1) % 4], X, Y))) data.set([200, 30, 30], (y * w + x) * 4); }
+  const f = Straight.apply({ w, h, data }, { corners: quad }); let red = 0; for (let y = 3; y < f.h - 3; y++) for (let x = 3; x < f.w - 3; x++) if (f.data[(y * f.w + x) * 4 + 1] < 60) red++; assert.strictEqual(red, (f.w - 6) * (f.h - 6));
+  const small = { w: 3, h: 2, data: Uint8Array.from({ length: 24 }, (_, i) => (i % 4 === 3 ? 255 : (i >> 2) * 40)) }, turn = Straight.apply({ w: 12, h: 8, data: big(small, 4) }, { turn: "90 right" }); assert.deepStrictEqual([turn.w, turn.h], [8, 12]); assert.deepStrictEqual([turn.data[(1 * 8 + 1) * 4], turn.data[(1 * 8 + 6) * 4]], [120, 0], "bottom left goes to top left");
+  assert.ok(!Straight.okCorners([[0, 0], [1, 1], [1, 0], [0, 1]]) && !Straight.active({ corners: [[0, 0]] }));
+});
+function big(s, k) { const o = new Uint8Array(s.w * s.h * k * k * 4); for (let y = 0; y < s.h * k; y++) for (let x = 0; x < s.w * k; x++) for (let c = 0; c < 4; c++) o[(y * s.w * k + x) * 4 + c] = s.data[(((y / k) | 0) * s.w + ((x / k) | 0)) * 4 + c]; return o; }
+t("2.2 levels, output limits, glow and cut-out", () => {
+  const P = M.lookSettings(1); P.rough.low = 30; P.rough.high = 60; const m = M.make(photo, P, 96); assert.ok(Math.min(...m.rough) >= 0.2999 && Math.max(...m.rough) <= 0.6001);
+  const f = Float32Array.from([0, 0.25, 0.5, 0.75, 1]); assert.deepStrictEqual([...M.levels(f, 25, 75, 0, 0, 100)], [0, 0, 0.5, 1, 1]); assert.ok(M.levels(f, 0, 100, 50, 0, 100)[2] > 0.6);
+  P.emit.mode = "Low areas"; P.cut.mode = "Dark areas"; const g = M.make(photo, P, 96); assert.ok(Math.max(...g.emit) > 0.5 && Math.min(...g.cut) === 0 && avg(g.cut) > 0.3);
+  const names = (x) => T.TARGETS.unreal.files.filter((q) => !q[4] || q[4](x)).map((q) => q[0]); assert.ok(!names(m).includes("Emissive")); assert.ok(names(g).includes("Emissive") && names(g).includes("BaseColorOpacity"));
+});
+t("2.2 LabPBR, specular and custom packing put the right map in the right channel", () => {
+  const P = M.lookSettings(10), m = M.make(photo, P, 16), n = 256, get = (k, s) => T.TARGETS[k].files.find((f) => f[0] === s)[3](m, n), S = get("minecraft", "s"), N = get("minecraft", "n");
+  for (let i = 0; i < n; i++) { assert.ok(Math.abs(S[i * 4] - 1 + m.rough[i]) < 1e-6); assert.strictEqual(S[i * 4 + 1], 1, "metal"); assert.strictEqual(S[i * 4 + 3], 1, "no glow"); assert.ok(Math.abs(N[i * 4 + 1] - 1 + m.normal[i * 3 + 1]) < 1e-6 && N[i * 4 + 3] > 0); }
+  assert.deepStrictEqual(["", "n", "s"].map((s) => T.fileName("minecraft", "Old Brick", s)), ["old_brick.png", "old_brick_n.png", "old_brick_s.png"]); assert.ok(Math.max(...get("specgloss", "Diffuse")) < 1e-6);
+  const c = T.customFiles([{ name: "A b", r: "ao", g: "smooth", b: "nyd", a: "height", bits: 16 }, { name: "a B", r: "zzz", g: "white", b: "r", a: "off", bits: 8 }]); assert.deepStrictEqual(c.map((f) => f.slice(0, 3)), [["A-b", 4, 16], ["a-B-2", 3, 8]]);
+  const v = c[0][3](m, n); assert.ok([0, 1, 2, 3].every((k) => Math.abs(v[20 + k] - [m.ao[5], 1 - m.rough[5], 1 - m.normal[16], m.height[5]][k]) < 1e-6)); assert.deepStrictEqual([...c[1][3](m, n).slice(0, 2)], [0, 1]);
+});
+t("2.2 GLB: valid container, lengths and accessors for every shape", () => {
+  const m = M.make(photo, M.lookSettings(1), 32);
+  for (const shape of ["sphere", "cube", "cylinder", "plane"]) {
+    const b = GLB.encode(m, "Brick", { shape, tiles: 2 }), jl = b.readUInt32LE(12), j = JSON.parse(b.toString("utf8", 20, 20 + jl)); assert.strictEqual(b.readUInt32LE(8), b.length); assert.strictEqual(jl % 4, 0); assert.strictEqual(b.toString("latin1", 24 + jl, 27 + jl), "BIN"); assert.strictEqual(b.readUInt32LE(20 + jl), j.buffers[0].byteLength); assert.strictEqual(j.images.length, 3);
+    const S = GLB.shape(shape, 1); assert.ok(Math.max(...S.idx) < S.pos.length / 3); let out = 0, tot = 0;
+    for (let i = 0; i < S.idx.length; i += 3) { const [a, c, d] = [0, 1, 2].map((k) => S.pos.slice(S.idx[i + k] * 3, S.idx[i + k] * 3 + 3)), e = c.map((v, k) => v - a[k]), f = d.map((v, k) => v - a[k]), x = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], q = x.reduce((s, v, k) => s + v * S.nor[S.idx[i] * 3 + k], 0); if (Math.hypot(...x) < 1e-9) continue; tot++; if (q > 0) out++; } assert.strictEqual(out, tot, shape + " faces point outwards");
+  }
+});
+t("2.2 every 3D shape renders, turned and with depth", () => {
+  const m = M.make(photo, M.lookSettings(1), 64);
+  for (const shape of ["sphere", "cube", "cylinder", "plane", "flat"]) for (const depth of [0, 80]) { const px = S.shade(m, 60, { shape, yaw: 0.6, pitch: 0.5, depth, tiles: 2 }); let n = 0; for (let i = 0; i < 3600; i++) if (px[i * 4] !== 10) n++; assert.ok(n > 900, shape + " covers " + n); }
+});
+t("2.2 variations: repeatable, in range, framing untouched", () => {
+  const P = M.lookSettings(1), seen = new Set();
+  for (let s = 1; s <= 12; s++) { const v = vary(P, s, { amount: 100 }); assert.deepStrictEqual(v, vary(P, s, { amount: 100 })); seen.add(JSON.stringify(v)); assert.deepStrictEqual(v.straight, P.straight); for (const c of CARDS) for (const it of c.items) if (it.kind === "num") assert.ok(v[c.id][it.k] >= it.min && v[c.id][it.k] <= it.max, c.id + "." + it.k); } assert.strictEqual(seen.size, 12);
 });
 
 (async () => {

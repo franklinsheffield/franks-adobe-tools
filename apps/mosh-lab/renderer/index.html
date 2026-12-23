@@ -4,13 +4,18 @@
 <meta charset="utf-8">
 <title>Mosh Lab</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="skin/core.css">
+<script src="skin/core-data.js"></script>
+<script src="skin/core.js"></script>
+<script>LabCore.start({ code: "MO-15", deck: true, icons: {"openBtn": "open", "swapBtn": "flip", "saveBtn": "save", "exportBtn": "send", "reseedBtn": "refresh", "addLayerBtn": "plus", "frameBtn": "save", "playBtn": "play", "startBtn": "start", "prevBtn": "prev", "nextBtn": "next", "origBtn": "compare"} });</script>
 </head>
 <body>
 <header class="top">
   <div class="mark"><span class="screw"></span><span class="code">MO-15</span><span class="word">MOSH LAB</span><span class="screw"></span></div>
   <div class="row file-actions">
-    <button id="openBtn" data-help="Open a video or GIF (MP4, MOV, WebM, MKV, GIF). You can also drop a file on the window.">Open</button>
+    <button id="openBtn" data-help="Open a video or GIF (MP4, MOV, WebM, MKV, GIF), or a saved Mosh Lab project. You can also drop a file on the window.">Open</button>
     <button id="swapBtn" data-help="Second clip for Vector swap: its motion drives this clip's pixels.">Second clip</button>
+    <button id="saveBtn" data-help="Save this mosh as a project you can open again (Cmd+S, or Ctrl+S on Windows). The project points to your video, so keep the video where it is or next to the project.">Save project</button>
     <button id="exportBtn" data-help="Export the moshed video at full size with the settings in the Export card.">Export</button>
   </div>
   <div class="rack-right">
@@ -21,6 +26,7 @@
 
 <main class="main">
   <aside class="side" id="side">
+    <div id="shared"></div>
     <div class="card">
       <h2>Look</h2>
       <select id="look" data-help="A look sets up the mosh layers for you. Cut looks melt after every cut in the clip; whole looks run across the clip."></select>
@@ -28,21 +34,32 @@
       <label class="field" data-help="Seed for the random parts (block errors, tears). Same seed = same render every time."><span>Seed</span><input type="number" id="seed" min="1" max="9999" value="1"></label>
       <div class="row"><button id="reseedBtn" data-help="Pick a new random seed.">New seed</button><button id="addLayerBtn" data-help="Add a mosh layer at the playhead.">Add layer</button></div>
     </div>
+    <div class="card">
+      <h2>Surprise me</h2>
+      <label class="field" data-help="Low stays gentle, high goes far."><span>Wildness</span><input type="range" id="wild" min="5" max="100" value="50"><output id="wildOut">50%</output></label>
+      <div class="row"><button id="surpriseBtn" data-help="New layers picked for you. Undo brings the old ones back.">Surprise me</button><button id="gridNew" data-help="Nine new moshes, moving, to choose from.">9 new</button><button id="gridVary" data-help="Nine versions of the layers you have now, with other settings.">9 like this</button></div>
+    </div>
     <div id="layers"></div>
     <div class="card">
       <h2>Export</h2>
-      <label class="field" data-help="MP4 (H.264 when this computer can encode it), WebM (VP9), animated GIF, or a folder of PNG frames."><span>Format</span>
-        <select id="format"><option value="mp4">MP4</option><option value="webm">WebM</option><option value="gif">GIF</option><option value="png">PNG frames</option></select></label>
+      <label class="field" data-help="MP4 or MOV (H.264 when this computer can encode it), WebM (VP9), animated GIF, or a folder of PNG frames."><span>Format</span>
+        <select id="format"><option value="mp4">MP4</option><option value="mov">MOV</option><option value="webm">WebM</option><option value="gif">GIF</option><option value="png">PNG frames</option></select></label>
       <label class="field" data-help="Output size. Full keeps the source size."><span>Size</span>
-        <select id="size"><option value="0">Full</option><option value="1920">1080p</option><option value="1280">720p</option><option value="854">480p</option></select></label>
+        <select id="size"><option value="0">Full</option><option value="2560">1440p</option><option value="1920">1080p</option><option value="1280">720p</option><option value="854">480p</option></select></label>
       <label class="field" data-help="GIF frame rate. Lower = smaller file."><span>GIF fps</span><input type="range" id="gifFps" min="5" max="30" value="15"><output id="gifFpsOut">15</output></label>
-      <label class="switch" data-help="Carry the original audio into MP4 / WebM."><input type="checkbox" id="audio" checked><span></span>Keep audio</label>
+      <label class="switch" data-help="Carry the original audio into MP4, MOV and WebM."><input type="checkbox" id="audio" checked><span></span>Keep audio</label>
+      <label class="field" data-help="Higher looks cleaner and makes a bigger file. Mosh pictures are hard to compress, so High or Best is worth it."><span>Quality</span>
+        <select id="quality"><option value="medium">Medium</option><option value="high" selected>High</option><option value="best">Best</option></select></label>
+      <div class="field" data-help="The part of the clip that is exported and played. The mosh itself is still worked out from the start, so the part looks the same as in the whole clip."><span>Part</span><output id="rangeOut">Whole clip</output></div>
+      <div class="row"><button id="rangeIn" data-help="Start the part at the playhead (key I).">Start here</button><button id="rangeEndBtn" data-help="End the part at the playhead (key O).">End here</button><button id="rangeAll" data-help="Export the whole clip.">Whole clip</button></div>
+      <div class="row"><button id="frameBtn" data-help="Save the picture at the playhead as a PNG, at the size picked above.">Save this frame</button></div>
     </div>
   </aside>
 
   <section class="stage" id="stage">
     <div class="screen" id="screen">
       <canvas id="view"></canvas>
+      <div class="tiles" id="tiles" hidden></div>
       <div class="drop" id="drop"><div>Drop a video here<br><span>MP4, MOV, WebM, MKV or GIF</span></div></div>
     </div>
     <div class="transport row">
@@ -52,13 +69,15 @@
       <button id="nextBtn" data-help="One frame forward (right arrow).">Frame +</button>
       <button id="origBtn" data-help="Hold to see the original frame.">Hold: original</button>
     </div>
-    <canvas id="timeline" data-help="Timeline: click to move the playhead. Drag a layer bar to move it, drag its ends to trim it. Red ticks are detected cuts."></canvas>
+    <div id="jogBox" data-help="Jog dial: drag round to move frame by frame, one turn is 60 frames. Up and down arrows move 1 frame, Page Up and Page Down 10."></div>
+    <div class="tlbox"><canvas id="timeline" data-help="Timeline: click to move the playhead. Drag a layer bar to move it, drag its ends to trim it. Red ticks are detected cuts. White diamonds are dial keyframes."></canvas></div>
     <div class="meter"><div id="meterFill"></div></div>
   </section>
 </main>
 
 <footer class="bottom">
   <div class="status" id="status">Open or drop a video to start.</div>
+  <button id="cancelSplit" data-help="Stop the song splitter. Nothing you made is lost." hidden>Cancel split</button>
   <div class="frameinfo" id="frameinfo"></div>
 </footer>
 <div class="help" id="help" hidden></div>

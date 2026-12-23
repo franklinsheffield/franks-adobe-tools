@@ -71,7 +71,10 @@ input[type=checkbox] { accent-color: var(--select); width: 16px; height: 16px; }
 .slot .plus { color: var(--soft); font-size: 11px; }
 .slot.drag { border-color: var(--select); }
 
-.lib { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.lib-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.lib-groups button { padding: 4px 2px; }
+.lib { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.lib button { overflow: hidden; text-overflow: ellipsis; }
 .rig-info { font: 11px/1.5 ui-monospace, Menlo, monospace; color: rgba(255, 255, 255, 0.75); }
 .rig-info .ok { color: var(--mint); } .rig-info .warn { color: var(--busy); }
 
