@@ -1,5 +1,5 @@
 "use strict";
-// Lab Studio renderer: Effects mode (Lab tools on any image), Print Lab (Riso / screen-print plates) and
+// Lab Studio renderer: Effects mode (Lab tools on any image), Print Lab (Riso / screen-print plates, shirts, DTF film) and
 // Pixel Lab (photos, artwork and 3D models -> pixel art with game palettes, sprite sheets).
 const { ipcRenderer } = require("electron");
 const path = require("path");
@@ -9,6 +9,7 @@ const Schema = require(path.join(SRC, "schema.js"));
 const Raster = require(path.join(SRC, "raster.js"));
 const Print = require(path.join(SRC, "print.js"));
 const Riso = require(path.join(SRC, "riso.js"));
+const Garment = require(path.join(SRC, "garment.js"));
 const Pixel = require(path.join(SRC, "pixel.js"));
 const Stack = require(path.join(SRC, "stack.js")), Tone = require(path.join(SRC, "tone.js"));
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
@@ -20,7 +21,8 @@ const PREVIEW_MAX = 1100, FULL_MAX = 10000, OUT_DIR = "Lab Studio";
 
 const st = {
   mode: "effects", img: null, fx: [Stack.step("dithers-brew", 0)], cur: 0, fxCache: [], openCards: new Set(),   // fx = the effect stack, cur = the step being edited
-  print: { inks: [], paper: Riso.PAPERS[1], screen: "round", lpi: 45, dpi: 600, widthIn: 0, view: "proof" },
+  print: { inks: [], paper: Riso.PAPERS[1], screen: "round", lpi: 45, dpi: 600, widthIn: 0, view: "proof",
+    on: "paper", garment: Garment.GARMENTS[0], base: { density: 100, angle: null }, choke: 0.5, trap: 0.3, knock: 28 },
   px: { look: 0, P: Pixel.settings(0), source: "image", grid: true, result: null, sheet: null, loaded: null,
     model: null, m3: { directions: 8, camera: "three-quarter", light: 45, toon: 3, clip: -1, frames: 6 }, frames: null, framesKey: "" },
   watchDir: null, last: null
@@ -96,7 +98,7 @@ const whenIdle = () => (running ? new Promise((r) => idle.push(r)) : Promise.res
 function previewNote() {
   if (st.mode === "pixel") return pixelNote();
   const f = st.img.full;
-  return st.mode === "effects" ? fxName() + " (" + f.w + " x " + f.h + ")" : "Print Lab - " + st.print.inks.length + " ink(s), " + printSize().w + " x " + printSize().h + " px at " + st.print.dpi + " DPI";
+  return st.mode === "effects" ? fxName() + " (" + f.w + " x " + f.h + ")" : "Print Lab - " + (st.print.on === "dtf" ? "DTF film, " : (st.print.on === "shirt" ? st.print.garment.name + " shirt, " : "") + st.print.inks.length + " ink(s), ") + printSize().w + " x " + printSize().h + " px at " + st.print.dpi + " DPI";
 }
 
 // ---------- Effects mode ----------
@@ -208,15 +210,27 @@ function printSize() {
   return { w: Math.round(w * k), h: Math.round(w * k * f.h / f.w) };
 }
 function job(scale) {
-  return { inks: st.print.inks.map((k) => Object.assign({}, k)), paper: st.print.paper, screen: st.print.screen, lpi: st.print.lpi, dpi: st.print.dpi, scale };
+  const p = st.print, j = { inks: p.inks.map((k) => Object.assign({}, k)), paper: p.paper, screen: p.screen, lpi: p.lpi, dpi: p.dpi, scale };
+  return p.on === "paper" ? j : Object.assign(j, { on: p.on, garment: p.garment, base: Object.assign({}, p.base), choke: p.choke, trap: p.trap, knock: p.knock });
+}
+// every print job ends up as { plates: [{ name, hex, angle, density, mask }], proofRGB, warnings } (DTF also has colour)
+async function runPrint(src, J, progress) {
+  if (J.on) return Garment.run(src, J, progress);
+  const r = await Print.run(src, J, progress);
+  return Object.assign(r, { plates: J.inks.map((k, i) => Object.assign({}, k, { mask: r.masks[i] })) });
 }
 async function renderPrint() {
   const size = printSize(), prev = Raster.fit(Raster.resize(st.img.prev, Math.min(size.w, st.img.prev.w), Math.round(Math.min(size.w, st.img.prev.w) * size.h / size.w)), PREVIEW_MAX);
-  const J = job(prev.w / size.w), r = await Print.run(prev, J);
+  const J = job(prev.w / size.w), r = await runPrint(prev, J);
   st.last = { print: r, w: prev.w, h: prev.h };
-  showWarnings(Print.check(J));
-  if (st.print.view === "proof") { $("plates").hidden = true; draw(r.proofRGB, prev.w, prev.h); }
+  showWarnings(r.warnings);
+  if (st.print.view === "proof") { $("plates").hidden = true; if (J.on) drawOnShirt(r.proofRGB, prev.w, prev.h, J.garment.hex); else draw(r.proofRGB, prev.w, prev.h); }
   else showPlates(r, prev.w, prev.h);
+}
+function drawOnShirt(rgb, w, h, hex) {   // shirt colour all round, so the edge of the print is easy to judge
+  const m = Math.round(Math.max(w, h) * 0.06), cv = $("view"), g = cv.getContext("2d"); cv.width = w + m * 2; cv.height = h + m * 2;
+  g.fillStyle = hex; g.fillRect(0, 0, cv.width, cv.height);
+  g.putImageData(new ImageData(Raster.rgbToRgba(rgb, w, h), w, h), m, m);
 }
 function showWarnings(list) {
   const ul = $("warnings"); ul.innerHTML = "";
@@ -225,13 +239,18 @@ function showWarnings(list) {
 }
 function showPlates(r, w, h) {
   const box = $("plates"); box.innerHTML = ""; box.hidden = false;
-  r.masks.forEach((m, i) => {
-    const k = st.print.inks[i], f = document.createElement("figure"), cv = document.createElement("canvas");
+  if (r.colour) {   // DTF: the full-colour file, on a checkerboard where the film stays clear
+    const f = document.createElement("figure"), cv = document.createElement("canvas"); cv.className = "clear"; cv.width = w; cv.height = h;
+    cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(r.colour), w, h), 0, 0);
+    const cap = document.createElement("figcaption"); cap.textContent = "Artwork - full colour"; f.append(cv, cap); box.appendChild(f);
+  }
+  r.plates.forEach((k, i) => {
+    const m = k.mask, f = document.createElement("figure"), cv = document.createElement("canvas");
     cv.width = w; cv.height = h;
     const g = new Uint8Array(w * h * 3); for (let p = 0; p < w * h; p++) g[p * 3] = g[p * 3 + 1] = g[p * 3 + 2] = 255 - m[p];
     cv.getContext("2d").putImageData(new ImageData(Raster.rgbToRgba(g, w, h), w, h), 0, 0);
     const cap = document.createElement("figcaption"); cap.innerHTML = "<i></i><span></span>";
-    cap.querySelector("i").style.background = k.hex; cap.querySelector("span").textContent = (i + 1) + ". " + k.name + " - " + k.angle + "°, " + k.density + "%";
+    cap.querySelector("i").style.background = k.hex; cap.querySelector("span").textContent = r.colour ? "White ink plate" : (i + 1) + ". " + k.name + " - " + k.angle + "°, " + k.density + "%";
     f.append(cv, cap); box.appendChild(f);
   });
 }
@@ -252,13 +271,13 @@ function buildInks() {
     ang.title = "Screen angle (degrees)"; den.title = "Ink density (100 = as separated)";
     row.append(sw, sel, ang, den); box.appendChild(row);
   });
-  $("removeInk").disabled = st.print.inks.length <= 1; $("addInk").disabled = st.print.inks.length >= 4;
+  if (st.print.on === "shirt" && $("baseDials").childElementCount) buildGarmentDials();   // the default angle follows the number of inks
+  $("removeInk").disabled = st.print.inks.length <= (st.print.on === "shirt" ? 0 : 1); $("addInk").disabled = st.print.inks.length >= 4;
 }
 function num(v, min, max, on) { const n = document.createElement("input"); n.type = "number"; n.min = min; n.max = max; n.value = v; n.onchange = () => on(Math.max(min, Math.min(max, +n.value || 0))); return n; }
 function buildPrintPanel() {
-  const set = $("inkSet"); set.innerHTML = "";
-  Riso.SETS.forEach((s, i) => { const o = document.createElement("option"); o.value = i; o.textContent = s.name + "  (" + s.inks.length + ")"; set.appendChild(o); });
-  set.onchange = () => { setInks(Riso.SETS[+set.value].inks); schedule(); };
+  buildInkSets();
+  $("inkSet").onchange = () => { setInks(inkSets()[+$("inkSet").value].inks); schedule(); };
   const pap = $("paper"); pap.innerHTML = "";
   Riso.PAPERS.forEach((p, i) => { const o = document.createElement("option"); o.value = i; o.textContent = p.name + "  " + p.hex; pap.appendChild(o); });
   pap.value = 1; pap.onchange = () => { st.print.paper = Riso.PAPERS[+pap.value]; schedule(); };
@@ -267,7 +286,7 @@ function buildPrintPanel() {
   for (const s of eng.SCREENS.filter((x) => Print.DOT_SCREENS.includes(x.id))) { const o = document.createElement("option"); o.value = s.id; o.textContent = s.name; g1.appendChild(o); }
   const g2 = document.createElement("optgroup"); g2.label = "Dithers (no angle, no moiré)";
   for (const id of ["fs", "atk", "jjn", "b4", "b8", "ign"]) { const d = eng.DITHERS.find((x) => x.id === id); if (d) { const o = document.createElement("option"); o.value = id; o.textContent = d.name; g2.appendChild(o); } }
-  scr.append(g1, g2); scr.value = st.print.screen; scr.onchange = () => { st.print.screen = scr.value; schedule(); };
+  scr.append(g1, g2); scr.value = st.print.screen; scr.onchange = () => { st.print.screen = scr.value; $("lpiField").hidden = scr.value === "solid"; schedule(); };
   $("lpi").oninput = () => { st.print.lpi = +$("lpi").value; $("lpiOut").textContent = st.print.lpi; schedule(); };
   $("dpi").onchange = () => { st.print.dpi = +$("dpi").value; schedule(); };
   $("widthIn").onchange = () => { st.print.widthIn = Math.max(0, +$("widthIn").value || 0); schedule(); };
@@ -276,14 +295,72 @@ function buildPrintPanel() {
   document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => {
     st.print.view = b.dataset.view; document.querySelectorAll("[data-view]").forEach((x) => x.classList.toggle("on", x === b)); schedule();
   });
+  buildGarmentPanel();
   setInks(Riso.SETS[0].inks);
+}
+function inkSets() { return st.print.on === "shirt" ? Garment.SETS : Riso.SETS; }
+function buildInkSets() {
+  const set = $("inkSet"); set.innerHTML = ""; set.dataset.sets = String(st.print.on === "shirt");
+  inkSets().forEach((s, i) => { const o = document.createElement("option"); o.value = i; o.textContent = s.name + (s.inks.length ? "  (" + s.inks.length + ")" : ""); set.appendChild(o); });
+}
+function buildGarmentPanel() {
+  const p = st.print, sel = $("garment"); sel.innerHTML = "";
+  Garment.GARMENTS.forEach((g, i) => { const o = document.createElement("option"); o.value = i; o.textContent = g.name; sel.appendChild(o); });
+  const own = document.createElement("option"); own.value = "own"; own.textContent = "Own colour"; sel.appendChild(own);
+  sel.onchange = () => { p.garment = sel.value === "own" ? { name: "Own colour", hex: $("garmentHex").value } : Garment.GARMENTS[+sel.value]; $("garmentHex").value = p.garment.hex.toLowerCase(); schedule(); };
+  $("garmentHex").oninput = () => { sel.value = "own"; p.garment = { name: "Own colour", hex: $("garmentHex").value }; schedule(); };
+  const solid = document.createElement("option"); solid.value = "solid"; solid.id = "solidScreen"; solid.textContent = "Solid (no halftone)"; $("screen").prepend(solid);
+  document.querySelectorAll("[data-on]").forEach((b) => b.onclick = () => { printOn(b.dataset.on); schedule(); });
+  printOn(p.on);
+}
+// Paper / Shirt / DTF film. Each keeps its own inks, screen, LPI, DPI and choke while you switch.
+const PRINT_START = { shirt: { inks: Garment.SETS[0].inks, screen: "round", lpi: 45, dpi: 600, choke: 0.5 }, dtf: { inks: [], screen: "solid", lpi: 25, dpi: 300, choke: 0.3 } };
+const printKept = {};
+function printOn(on) {
+  const p = st.print;
+  if (on !== p.on) {
+    printKept[p.on] = { rows: p.inks, screen: p.screen, lpi: p.lpi, dpi: p.dpi, choke: p.choke, set: $("inkSet").value };
+    const k = printKept[on] || PRINT_START[on]; p.on = on;
+    for (const key of ["screen", "lpi", "dpi", "choke"]) p[key] = k[key];
+    buildInkSets(); if (k.set) $("inkSet").value = k.set;
+    if (k.rows) { p.inks = k.rows; buildInks(); } else setInks(k.inks);
+    $("screen").value = p.screen; $("lpi").value = p.lpi; $("lpiOut").textContent = p.lpi; $("dpi").value = p.dpi;
+  }
+  syncGarment();
+}
+// the shirt / film dials: drag, type an exact value, or double-click the name to reset
+function buildGarmentDials() {
+  const p = st.print, start = PRINT_START[p.on] || PRINT_START.shirt;
+  const add = (box, label, help, obj, key, min, max, step, def) => $(box).append(dial({ label, help, min, max, step, def, get: () => obj[key], set: (v) => { obj[key] = v; schedule(); } }));
+  $("knockDial").innerHTML = $("baseDials").innerHTML = "";
+  add("knockDial", "Knock out", "Darks this close to the shirt colour are left as bare shirt.", p, "knock", 0, 100, 1, 28);
+  if (p.on === "shirt") {
+    add("baseDials", "Strength %", "How much white goes under the inks. 0 = no white plate.", p.base, "density", 0, 150, 1, 100);
+    const auto = Garment.BASE_ANGLE[Math.min(4, p.inks.length)];
+    $("baseDials").append(dial({ label: "Angle \u00b0", help: "Screen angle of the white plate. It follows the number of inks until you change it.", min: 0, max: 180, step: 1, def: auto, get: () => (p.base.angle == null ? auto : p.base.angle), set: (v) => { p.base.angle = v === auto ? null : v; schedule(); } }));
+  }
+  add("baseDials", "Choke pt", "Pulls the white in from the edge so it does not peek out. Plain white areas keep their shape.", p, "choke", 0, 3, 0.1, start.choke);
+  if (p.on === "shirt") add("baseDials", "Trap pt", "Spreads the lighter ink under a darker neighbour so no white gap shows.", p, "trap", 0, 3, 0.1, 0.3);
+}
+// puts the shirt / film side of st.print into the panel: which cards show, shirt colour, underbase
+function syncGarment() {
+  const p = st.print, on = p.on, g = Garment.GARMENTS.findIndex((x) => x.hex === p.garment.hex);
+  if ($("inkSet").dataset.sets !== String(on === "shirt")) buildInkSets();
+  $("garment").value = g < 0 || p.garment.name === "Own colour" ? "own" : g; $("garmentHex").value = p.garment.hex.toLowerCase();
+  buildGarmentDials();
+  document.querySelectorAll("[data-on]").forEach((b) => b.classList.toggle("on", b.dataset.on === on));
+  $("inkCard").hidden = on === "dtf"; $("paperCard").hidden = on !== "paper"; $("garmentCard").hidden = $("baseCard").hidden = on === "paper";
+  $("solidScreen").hidden = $("solidScreen").disabled = on !== "dtf"; $("lpiField").hidden = p.screen === "solid";
+  document.querySelector('[data-view="proof"]').textContent = on === "paper" ? "Overprint proof" : "On the shirt";
+  document.querySelector('[data-view="plates"]').textContent = on === "dtf" ? "Film files" : "Plates";
+  if (st.mode === "print") $("exportBtn").textContent = on === "dtf" ? "Export film" : "Export plates";
 }
 
 // puts st.print back into the panel after an undo or a saved look; every Print control needs a line here
 function syncPrintPanel() {
   const p = st.print; buildInks();
   $("paper").value = Riso.PAPERS.findIndex((x) => x.name === p.paper.name); $("screen").value = p.screen;
-  $("lpi").value = p.lpi; $("lpiOut").textContent = p.lpi; $("dpi").value = p.dpi; $("widthIn").value = p.widthIn;
+  $("lpi").value = p.lpi; $("lpiOut").textContent = p.lpi; $("dpi").value = p.dpi; $("widthIn").value = p.widthIn; syncGarment();
   document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === p.view));
 }
 
@@ -612,7 +689,7 @@ function setMode(m) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
   $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("pixelPanel").hidden = m !== "pixel"; $("proofPanel").hidden = m !== "proof";
   ["openBtn", "exportBtn"].forEach((id) => { $(id).disabled = m === "proof"; });
-  $("exportBtn").textContent = m === "print" ? "Export plates" : "Export";
+  $("exportBtn").textContent = m === "print" ? (st.print.on === "dtf" ? "Export film" : "Export plates") : "Export";
   $("layersBtn").textContent = m === "pixel" ? "Export pack" : "Export layers";
   $("layersBtn").disabled = m === "print" || m === "proof";
   $("plates").hidden = true;
@@ -637,16 +714,20 @@ async function exportEffect(src, file) {
 }
 async function exportPlates(src, dir, base) {
   const size = printSize.call(null), work = Raster.resize(src, size.w, size.h), J = job(1);
-  const r = await Print.run(work, J, (i, n, name) => status("Screening " + name + " (" + (i + 1) + "/" + n + ")...", "busy"));
-  const files = [];
-  for (let i = 0; i < r.masks.length; i++) {
-    const k = J.inks[i], file = String(i + 1).padStart(2, "0") + "-" + slug(k.name) + ".png";
-    const sh = Print.sheet(r.masks[i], work.w, work.h, { dpi: J.dpi, label: (i + 1) + " " + k.name + "  " + k.angle + " DEG" });
+  const r = await runPrint(work, J, (i, n, name) => status("Screening " + name + " (" + (i + 1) + "/" + n + ")...", "busy"));
+  const files = [], write = (file, data) => ipcRenderer.invoke("fs:write", path.join(dir, file), data);
+  if (J.on === "dtf") {   // same size, no margins or marks: a RIP lines the two files up by their corners
+    const m = r.plates[0].mask, g = new Uint8Array(m.length); for (let p = 0; p < m.length; p++) g[p] = 255 - m[p];
+    await write("dtf-artwork.png", Print.png(r.colour, work.w, work.h, 4, J.dpi)); await tick();
+    await write("dtf-white.png", Print.png(g, work.w, work.h, 1, J.dpi)); files.push("dtf-artwork.png", "dtf-white.png");
+  } else for (let i = 0; i < r.plates.length; i++) {
+    const k = r.plates[i], file = String(i + 1).padStart(2, "0") + "-" + slug(k.name) + ".png";
+    const sh = Print.sheet(k.mask, work.w, work.h, { dpi: J.dpi, label: (i + 1) + " " + k.name + "  " + k.angle + " DEG" });
     await ipcRenderer.invoke("fs:write", path.join(dir, file), Print.png(sh.grey, sh.w, sh.h, 1, J.dpi));
     files.push(file); k.file = file; await tick();
   }
   await ipcRenderer.invoke("fs:write", path.join(dir, "proof.png"), Print.png(r.proofRGB, work.w, work.h, 3, J.dpi));
-  await ipcRenderer.invoke("fs:write", path.join(dir, "print-notes.txt"), Print.notes({ w: work.w, h: work.h, dpi: J.dpi, paper: J.paper, screen: J.screen, lpi: J.lpi, inks: J.inks, warnings: r.warnings, base }));
+  await ipcRenderer.invoke("fs:write", path.join(dir, "print-notes.txt"), J.on ? Garment.notes({ w: work.w, h: work.h, job: J, plates: r.plates, warnings: r.warnings }) : Print.notes({ w: work.w, h: work.h, dpi: J.dpi, paper: J.paper, screen: J.screen, lpi: J.lpi, inks: r.plates, warnings: r.warnings, base }));
   return files;
 }
 async function doExport() {
@@ -662,7 +743,7 @@ async function doExport() {
       if (!dir) return;
       const out = path.join(dir, st.img.name + " plates");
       const files = await exportPlates(st.img.full, out, st.img.name);
-      status("Saved " + files.length + " plate(s), proof and notes to " + out, "ok"); ipcRenderer.invoke("shell:show", path.join(out, "proof.png"));
+      status("Saved " + files.length + " print file(s), proof and notes to " + out, "ok"); ipcRenderer.invoke("shell:show", path.join(out, "proof.png"));
     }
   } catch (e) { console.error(e); status("Export failed: " + e.message, "err"); }
 }
@@ -783,7 +864,8 @@ function currentLook(name) {
 function applyLook(e) {
   if (e.tool === "print") {
     const p = Looks.fit(st.print, e.p), inks = (p.inks || []).filter((k) => k && isHex(k.hex) && Number.isFinite(k.angle) && Number.isFinite(k.density)).slice(0, 4);
-    if (inks.length) p.inks = JSON.parse(JSON.stringify(inks)); else delete p.inks;
+    Object.assign(p, Garment.clean(e.p));   // looks from before 2.3 are paper setups
+    if (inks.length || p.on !== "paper") p.inks = JSON.parse(JSON.stringify(inks)); else delete p.inks;
     p.paper = Riso.PAPERS.find((x) => p.paper && x.name === p.paper.name) || st.print.paper;
     delete p.view; delete p.widthIn; Object.assign(st.print, p); syncPrintPanel();
   } else if (e.tool === "pixel") {
@@ -917,7 +999,15 @@ window.__ls = {
       if (o.batchDir) { const n = await doBatch(o.batchDir); return "ok batch " + n + " " + $("status").textContent; }
       return "ok pixel " + $("status").textContent;
     }
-    if (o.mode === "print" || o.mode === "plates") { setMode("print"); if (o.mode === "plates") document.querySelector('[data-view="plates"]').click(); }
+    if (o.mode === "print" || o.mode === "plates") {
+      setMode("print");
+      if (o.print) {   // LS_PRINT='{"on":"shirt","garment":"Navy","inks":["Yellow"],"choke":1,"widthIn":6}'
+        const q = JSON.parse(o.print); if (q.on) document.querySelector('[data-on="' + q.on + '"]').click();
+        if (q.inks) setInks(q.inks);
+        const { on, garment, inks, base, ...rest } = q; Object.assign(st.print, rest, { garment: Garment.GARMENTS.find((g) => g.name === garment) || st.print.garment }); Object.assign(st.print.base, base);
+        syncPrintPanel(); schedule();
+      }
+      if (o.mode === "plates") document.querySelector('[data-view="plates"]').click(); }
     await tick(); await whenIdle();
     if (o.exportDir) {   // also write the real export files (plates or full-size image)
       if (st.mode === "effects") await exportEffect(st.img.full, path.join(o.exportDir, st.img.name + "-" + fxSlug() + ".png"));
