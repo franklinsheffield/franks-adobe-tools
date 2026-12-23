@@ -19,15 +19,16 @@ function renderer() {
   R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1.0; R.outputColorSpace = THREE.SRGBColorSpace; R.setPixelRatio(1);
   return R;
 }
-const ID_VERT = `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const ID_FRAG = `uniform float id; varying vec3 vW; void main() { gl_FragColor = vec4(distance(vW, cameraPosition), id + 10.0, 0.0, 1.0); }`;
-const idMat = (id, side) => new THREE.ShaderMaterial({ vertexShader: ID_VERT, fragmentShader: ID_FRAG, uniforms: { id: { value: id } }, side: side || THREE.FrontSide, fog: false });
+const ID_VERT = `varying vec3 vW; varying vec2 vU; void main() { vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const ID_FRAG = `uniform float id; uniform float cut; uniform sampler2D map; varying vec3 vW; varying vec2 vU; void main() { if (cut > 0.0 && texture2D(map, vU).a < cut) discard; gl_FragColor = vec4(distance(vW, cameraPosition), id + 10.0, 0.0, 1.0); }`;
+const idMat = (id, side, like) => new THREE.ShaderMaterial({ vertexShader: ID_VERT, fragmentShader: ID_FRAG, uniforms: { id: { value: id }, cut: { value: like && like.map ? like.alphaTest : 0 }, map: { value: like && like.alphaTest > 0 ? like.map : null } }, side: side || THREE.FrontSide, fog: false });
 const wait = () => new Promise((r) => setTimeout(r, 0));
 
 // distance + object id per pixel. f = the raw picture (bottom row first): r = distance, g = id + 10 (0 = sky)
 export function passBuffers(r, world, data, camera, W, H) {
   const objs = data.objs.filter((o) => o.type !== "light"), swaps = [];
-  for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side); swaps.push([n, n.material]); n.material = m; const f = n.userData.fur; if (f) { swaps.push([f, f.material]); f.material = idMat(objs.indexOf(o), THREE.DoubleSide); } }
+  for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side, n.material);   // leaves are cut out by their picture
+    swaps.push([n, n.material]); n.material = m; const f = n.userData.fur; if (f) { swaps.push([f, f.material]); f.material = idMat(objs.indexOf(o), THREE.DoubleSide); } }
   const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false; const drops = (world.weather || []).filter((m) => m.visible); drops.forEach((m) => { m.visible = false; });
   const fog = world.scene.fog; world.scene.fog = null;
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: true });

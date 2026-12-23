@@ -180,9 +180,9 @@ export function prepareScene(r, data, world, final, camera) {
   const keep = (m) => { geos.push(m.geometry); mats.push(m.material); return m; };
   const place = (mesh, node) => { node.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale); scene.add(mesh); return mesh; };
   // all pictures share one size in the path tracer: as sharp as the number of them allows (about 1 GB at most)
-  const needsBake = nodes.filter((n) => n.isMesh && (!plainPicture(n) || glows(n)) && (isTerrain(n) || layersOf(n).length || glows(n) || n.material.bumpMap)), pics = needsBake.length * 4 + nodes.filter((n) => n.isMesh && plainPicture(n)).length + 3;
+  const needsBake = nodes.filter((n) => n.isMesh && (!plainPicture(n) || glows(n)) && (isTerrain(n) || layersOf(n).length || glows(n) || n.material.bumpMap)), pics = needsBake.length * 4 + nodes.filter((n) => n.isMesh && plainPicture(n)).length + nodes.filter((n) => n.isMesh && n.material.alphaTest > 0).length * 2 + 3;
   const cap = Math.min(r.capabilities.maxTextureSize, final ? 4096 : 2048); let size = 4096; while (size > 512 && (size > cap || pics * size * size * 4 > 1.1e9)) size /= 2;
-  if (pics === 3) size = Math.min(size, 1024);   // only the small built-in patterns
+  if (!needsBake.length && !nodes.some((n) => n.isMesh && plainPicture(n))) size = Math.min(size, 1024);   // only the small built-in patterns
   let glass = false;
   for (const n of nodes) {
     if (n.isMesh) {
@@ -283,7 +283,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const only = new THREE.Scene(); only.add(world.sky); world.sky.visible = true; r.setRenderTarget(sky); r.render(only, flat); r.setRenderTarget(null);
     prep = prepareScene(r, data, world, final, flat); await breathe();
     const alb = RT(W, H, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), plain = [];   // base colours on their own, for the noise filter
-    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side }); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
+    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side, alphaTest: k.alphaTest }); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
     const bg = prep.scene.background; prep.scene.background = null; r.setRenderTarget(alb); r.render(prep.scene, flat); r.setRenderTarget(null); prep.scene.background = bg; plain.forEach(([m, k]) => { m.material.dispose(); m.material = k; });
     // the lens
     const pc = new PhysicalCamera(45, W / H, 0.1, 2000); placeCamera(pc, cam, W / H); pc.focusDistance = LENS.focusDist(data, cam); pc.fStop = 1; const A = LENS.aperture(data, cam); pc.bokehSize = Math.max(1e-6, A * 1000); pc.apertureBlades = data.fxBokShape === "Hexagon" ? 6 : 0; pc.anamorphicRatio = data.fxBokShape === "Oval" ? 0.5 : 1;

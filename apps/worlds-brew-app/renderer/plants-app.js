@@ -30,9 +30,18 @@ worldHooks.moving.push((sc) => !!PL && sc.objs.some((o) => o.plant && !calm(o) &
 // the live view: big fields skip frames instead of slowing the window down
 worldHooks.tick.push((world, sc) => { if (!PL) return; const now = performance.now(); if (now < (world.windNext || 0)) return; blow(world, sc); const spent = performance.now() - now; world.windNext = now + spent * 3; });
 
+/* ---------- leaves and bark: the pictures of plantskin.js as textures, made once for each kind ---------- */
+const skins = new Map();
+function skin(kind) {
+  if (skins.has(kind)) return skins.get(kind); const SK = load("../engine/plantskin.js"), k = SK.skin(kind); let out = null;
+  if (k) { const tex = (d, colour) => { const t = new THREE.DataTexture(d, k.w, k.h); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
+    out = { map: tex(k.rgba, true), normal: tex(k.normal, false), gain: 1 / new THREE.Color().setRGB(SK.WHITE, 0, 0, THREE.SRGBColorSpace).r }; }
+  skins.set(kind, out); return out;
+}
+
 /* h = { scene(), selected(), add(model, half, material), select(o), commit(), changed(kind), say(text, isError), follow(o, was), time() } */
 export function createPlants(h) {
-  PL = load("../engine/plants.js"); const CT = load("../engine/controls.js"), ED = load("../engine/editor.js"), copy = (x) => JSON.parse(JSON.stringify(x));
+  PL = load("../engine/plants.js"); worldHooks.skin = skin; const CT = load("../engine/controls.js"), ED = load("../engine/editor.js"), copy = (x) => JSON.parse(JSON.stringify(x));
   let work = {}, from = null, stills = 0; const view = { how: "One" }, is = (o) => !!o && o.type === "mesh" && !!o.plant, me = () => (is(h.selected()) ? h.selected() : null);
 
   // the ground under a field, in the field's own directions and size. Nothing grows under water, except reeds near the shore

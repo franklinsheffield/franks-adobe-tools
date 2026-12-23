@@ -3,7 +3,7 @@
 const path = require("path"), assert = require("assert");
 const J = path.join(path.resolve(__dirname, ".."), "plugins/worlds-brew/js");
 module.exports = async function (t) {
-  const PL = require(J + "/plants.js"), S = require(J + "/scene.js");
+  const KINDS_WITH_LEAVES = ["Fern", "Bush", "Oak", "Birch", "Pine", "Palm"], PL = require(J + "/plants.js"), S = require(J + "/scene.js");
   const plant = (s, ground) => { const r = PL.build(s, ground); return S.obj("mesh", 0, r.mid, 0, r.half, "Matte", { mesh: r.model, smooth: false, plant: Object.assign({}, r.settings, { half: r.half }) }); };
   const near = (a, b, e, m) => assert.ok(Math.abs(a - b) < e, (m || "") + ": " + a + " / " + b);
 
@@ -36,6 +36,25 @@ module.exports = async function (t) {
       const turned = Object.assign({}, o, { ry: 90 }), q = PL.swayed(turned, sc, 2); let z = 0, x = 0; for (let i = 0; i < v.length; i += 3) { x += Math.abs(q[i] - v[i]); z += Math.abs(q[i + 2] - v[i + 2]); } assert.ok(z > x, kind + " turned: the wind keeps its own direction");
     }
     const o = plant({ kind: "Fern", sway: 0 }); assert.strictEqual(PL.swayed(o, S.withDefaults({ objs: [o] }), 1), null);
+  });
+  await t("Plants: every corner lies in the leaf, the plain strip or the bark of its picture, and saves with the scene", () => {
+    const SK = require(J + "/plantskin.js"), M = require(J + "/models.js"), cut = SK.PLAIN[0] / SK.W * 255, bark = SK.BARK[0] / SK.W * 255;
+    for (const kind in PL.KINDS) {
+      const m = PL.build({ kind, seed: 4 }).model, pu = m.pu; assert.strictEqual(m.skin, kind); assert.strictEqual(pu.length, m.f.length * 2); const parts = new Set();
+      for (let i = 0; i < pu.length; i += 6) { const p = [0, 2, 4].map((k) => (pu[i + k] >= bark ? "bark" : pu[i + k] >= cut ? "plain" : "leaf")); assert.ok(p[0] === p[1] && p[1] === p[2], kind + ": a triangle across two parts"); parts.add(p[0]); }
+      if (kind !== "Fern") assert.ok(parts.has("bark"), kind + " has bark or blades"); if (KINDS_WITH_LEAVES.includes(kind)) assert.ok(parts.has("leaf"), kind + " has leaves");
+      const b = M.meshFromJSON(JSON.parse(JSON.stringify(M.meshToJSON(m)))); assert.strictEqual(b.skin, kind); assert.deepStrictEqual(b.pu, pu);
+    }
+    assert.strictEqual(M.meshFromJSON(M.meshToJSON(Object.assign({}, PL.build({ kind: "Oak" }).model, { pu: undefined, skin: undefined }))).skin, undefined, "a plant from 0.20 has none");
+  });
+  await t("Plants: the pictures: a leaf with a clear outside, solid bark that closes around the stem, both repeat upwards", () => {
+    const SK = require(J + "/plantskin.js");
+    for (const kind of ["Oak", "Pine", "Palm"]) {
+      const s = SK.skin(kind), at = (x, y, c) => s.rgba[(y * s.w + x) * 4 + c], [a, b] = SK.LEAF; assert.strictEqual(SK.skin(kind), s, "made once"); let clear = 0, full = 0; for (let y = 0; y < s.h; y++) for (let x = a; x < b; x++) at(x, y, 3) > 90 ? full++ : clear++; assert.ok(clear > full * 0.5 && full > 5000, kind + " leaf " + full + " / " + clear);
+      const x0 = Math.round(128 / 255 * s.w), x1 = Math.round(254 / 255 * s.w); let seam = 0, near = 0, top = 0; for (let y = 0; y < s.h; y++) { assert.strictEqual(at(x0 + 9, y, 3), 255); seam += Math.abs(at(x0, y, 1) - at(x1, y, 1)); near += Math.abs(at(x0, y, 1) - at(x0 + 2, y, 1)); } for (let x = x0; x < x1; x++) top += Math.abs(at(x, 0, 1) - at(x, s.h - 1, 1));
+      assert.ok(seam / s.h < near / s.h + 4, kind + " seam " + seam / s.h + " against " + near / s.h); assert.ok(top / (x1 - x0) < 16, kind + " bark repeats upwards: " + top / (x1 - x0));
+    }
+    assert.strictEqual(SK.skin("Cactus"), null);
   });
   await t("Plants: saved scenes keep the plants and their wind", () => {
     const o = plant({ kind: "Bush", count: 3, area: 2, season: "Autumn" }), sc = S.withDefaults({ sky: "Noon", ground: true, objs: [o], cam: { yaw: 0, pitch: 5, dist: 6, fov: 45, tx: 0, ty: 0.6, tz: 0 } }), q = S.fromJSON(S.toJSON(sc)).objs[0]; assert.deepStrictEqual(q.plant, o.plant); assert.deepStrictEqual(q.mesh.sw, o.mesh.sw); assert.deepStrictEqual(q.mesh.v, o.mesh.v);
