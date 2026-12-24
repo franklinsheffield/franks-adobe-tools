@@ -28,7 +28,8 @@ Three free add-ons for Blender 5.1 and newer. GPL-3.0-or-later. They work offlin
 
 ## Known limits
 
-- Tested without a window in Blender 5.1.2, 5.2.6 and 5.3.1 on Linux, rendered with Cycles. Not yet tried in EEVEE, on a Mac or on Windows.
+- Tested without a window: Blender 5.1.2, 5.2.6 and 5.3.1 on Linux (Cycles), and 5.1.2 on an Apple silicon Mac (EEVEE, and Local AI from drawings). The panels have not been clicked through in Blender's own window yet, and nothing has been tried on Windows.
+- Figures from drawings can have colour flaws where the drawings don't show the body: under the arms, the sides, the hands.
 - Print Plates has not been checked on a real press. Do a test print first.
 - The drawn look has its own light and doesn't show cast shadows.
 - Each skeleton needs hips, spine, head and full arms and legs. Animals won't work.

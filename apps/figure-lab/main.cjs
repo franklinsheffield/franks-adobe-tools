@@ -12,6 +12,7 @@ const { pathToFileURL } = require("url");
 // line each: { status }, then { ok: true, out, bones, triangles } or { ok: false, error }. The Blender add-on in blender/ uses this.
 const jobFile = (process.argv.find((a) => a.startsWith("--job=")) || "").slice(6);
 if (jobFile && process.platform === "darwin") app.setActivationPolicy("prohibited"); // no Dock icon, and the focus stays where it is
+if (jobFile) app.setPath("userData", path.join(path.dirname(path.resolve(jobFile)), "figure-lab-data")); // its own data next to the job, so it can run beside an open Figure Lab
 const say = (o) => { if (jobFile) process.stdout.write(JSON.stringify(o) + "\n"); };
 async function runJob() {
   let r;

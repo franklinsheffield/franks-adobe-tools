@@ -11,6 +11,8 @@ Hand-drawn 2D characters to rigged 3D figures, with wireframe motion. Standalone
 - `quality` (`fast` or `best`, for `local`), `clean` (true or false), `hands` (a *Fix hands* style), `name`
 - `out`: the `.glb` to write
 
+Give each job its own folder and delete it afterwards: the app keeps its working data there (`figure-lab-data`), apart from an open Figure Lab.
+
 Progress comes on stdout, one JSON line each: `{"status": ...}`, then `{"ok": true, "out", "bones", "triangles", "missing"}` or `{"ok": false, "error"}`.
 
 ## Version 0.2: the full drawing-to-3D pipeline

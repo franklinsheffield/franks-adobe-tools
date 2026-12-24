@@ -3,6 +3,7 @@
 import json
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,14 @@ class Job:
             elif isinstance(d, dict) and "ok" in d:
                 self.result = d
         return self.result
+
+    def clear(self):
+        """Wait for the program to let go, then delete the job's folder"""
+        try:
+            self.p.wait(10)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+        shutil.rmtree(self.dir, ignore_errors=True)
 
     def stop(self, why="Stopped"):
         if self.p.poll() is None:

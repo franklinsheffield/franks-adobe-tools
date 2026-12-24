@@ -2,7 +2,6 @@
 """Drawing to Character: drawings to a rigged figure, with handles for posing, 100 ready moves and a drawn look."""
 import math
 import os
-import shutil
 import time
 
 import bpy
@@ -218,7 +217,7 @@ class LABCHAR_OT_build(bpy.types.Operator):
             self.report({"INFO"}, f"Character ready: {r.get('triangles', 0):,.0f} triangles, {r.get('bones', 0)} bones")
             return {"FINISHED"}
         finally:
-            shutil.rmtree(done.dir, ignore_errors=True)
+            done.clear()
 
 
 class LABCHAR_OT_stop(bpy.types.Operator):

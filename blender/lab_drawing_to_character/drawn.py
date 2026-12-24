@@ -69,7 +69,7 @@ def group():
     soft = math("ADD", value("soft", 0.02), 0.001)
     edge = value("edge", 0.5)
     lit = step(light, edge, soft)
-    deep = step(light, math("MULTIPLY", edge, 0.55), soft)
+    deep = step(light, math("MULTIPLY", edge, 0.72), soft)
     # halftone dots, at 45 degrees across the picture, biggest where it is darkest
     cam = new("ShaderNodeTexCoord")
     sep = new("ShaderNodeSeparateXYZ")
