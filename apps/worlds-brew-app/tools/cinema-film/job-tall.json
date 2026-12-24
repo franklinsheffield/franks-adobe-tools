@@ -1,3 +1,5 @@
-{ "frames": 120, "from": 0.7, "fps": 24, "w": 1080, "h": 1920, "quality": "final", "samples": 96,
-  "cam": { "yaw": [26, 10], "pitch": [4, 6], "dist": [11.8, 11.4], "ty": [2.5, 2.1] },
-  "lights": [{ "at": [-1.5, 10, -10], "to": [0, 2, -1.5], "color": "#9CC8FF", "power": 60, "more": { "kind": "Area", "lw": 7, "lh": 3, "glow": false } }] }
+{ "frames": 120, "from": 1.15, "fps": 24, "w": 1080, "h": 1920, "quality": "final", "samples": 96,
+  "speed": [[0, 1], [9, 1], [14, 0.3], [80, 0.3], [92, 1]],
+  "cam": { "yaw": [26, 10], "pitch": [4, 6], "dist": [11.8, 11.2], "ty": [2.5, 2.1] },
+  "lights": [{ "at": [-1.5, 10, -10], "to": [0, 2, -1.5], "color": "#9CC8FF", "power": 60, "more": { "kind": "Area", "lw": 7, "lh": 3, "glow": false } },
+    { "at": [-6, 6, 8], "to": [0, 1.5, 0], "color": "#BFD4FF", "power": 14, "more": { "kind": "Area", "lw": 4, "lh": 4, "glow": false } }] }
