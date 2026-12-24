@@ -1,5 +1,5 @@
-// Pixel Scape desktop: the six-step workspace. It arranges what app.js has already built, it adds no scene logic of its own.
-//   top    Scene | Build | Surface | Light | Animate | Render
+// Pixel Scape desktop: the seven-step workspace. It arranges what app.js has already built, it adds no scene logic of its own.
+//   top    Scene | Build | Surface | Light | Animate | Render | Play
 //   left   ready-made things for the step (they run the same commands as Find) and, always, the objects in the scene
 //   right  the step's cards for the selection; every card has one fixed step, so nothing jumps when the selection changes
 //   below  the timeline, opened by the Animate step
@@ -13,7 +13,8 @@ export const STEPS = [
   { id: "Surface", tip: "Finish, picture layers and paint", cards: ["Material", "Surfaces", "Fur", "Paint"], say: "Surface: pick a finish, add layers, paint on top." },
   { id: "Light", tip: "Sky, sun, lamps, weather and water", cards: ["Mood", "Light", "Sky", "Weather", "Water"], say: "Light: pick a mood or a sky, then the sun, lamps, weather and water." },
   { id: "Animate", tip: "Camera moves, object moves, characters, physics and the timeline", cards: ["Motion", "Camera path", "Moves", "Physics", "Music"], say: "Animate: pick a ready-made move, or set keys on the timeline." },
-  { id: "Render", tip: "Camera, picture size, renderer, files and Photoshop", cards: ["Camera", "Picture", "Send it out"], say: "Render: set the lens and the size, then press Render PNG." }
+  { id: "Render", tip: "Camera, picture size, renderer, files and Photoshop", cards: ["Camera", "Picture", "Send it out"], say: "Render: set the lens and the size, then press Render PNG." },
+  { id: "Play", tip: "Walk around in the scene, and make a game of it", cards: ["Role", "Game"], say: "Play: press Play in the Game card, or give things a role." }
 ];
 const TOOL_STEP = { sculpt: "Build", edit: "Build", paint: "Surface", fur: "Surface" };
 const SOURCES = [["Add", "Add"], ["3D library", "Free 3D"], ["My library", "Mine"], ["Scenes", "Scenes"]];

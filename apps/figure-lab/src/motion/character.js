@@ -89,6 +89,7 @@ export function loadCharacter(bytes) {
   if (!parts.length || parts.some((p) => p.skin === undefined || p.pr.attributes.JOINTS_0 === undefined)) throw new Error("this model has no bones; rig it in Figure Lab first");
   if (new Set(parts.map((p) => p.skin)).size > 1) throw new Error("this model has more than one skeleton");
   const skin = json.skins[parts[0].skin], S = readSkeleton(file, skin), ibm = skin.inverseBindMatrices !== undefined ? read(skin.inverseBindMatrices) : null;
+  const nodeOf = []; S.index.forEach((i, node) => { nodeOf[i] = node; });
   const slots = skin.joints.map((n) => S.index.get(n)), inv = skin.joints.map((_, k) => (ibm ? Array.from(ibm.subarray(k * 16, k * 16 + 16)) : mat4.id()));
   const pos = [], nrm = [], ji = [], jw = [];
   for (const { pr } of parts) {
@@ -132,5 +133,12 @@ export function loadCharacter(bytes) {
     if (fitted) for (let i = 0; i < positions.length; i++) positions[i] = (positions[i] - centre[i % 3]) / half;
     return { positions, normals, travel: { x: 0, z: at ? (at.travel * T.scale) / (fitted ? half : 1) : 0, turn: 0 } };
   }
-  return { humanoid, clips, count: n, joints: S.joints, scale: T.scale, target: T, centre, half, poseAt };
+  // the same moment as bones instead of points: every joint's matrix next to its parent, for animation files.
+  // node = its number in the .glb. travel is in the file's own units
+  function bonesAt(strips, seconds) {
+    const at = humanoid ? poseStrips(strips, seconds, find) : null; let W = S.world;
+    if (at) { const { W: R, P } = retarget(T, at.pose); W = S.joints.map((j, i) => { const q = quat.mul(R[i], quat.conj(j.rot)); return mul(mat4.fromTR(v3.sub(P[i], quat.rotate(q, j.pos)), q), S.world[i]); }); }
+    return { bones: nodeOf.map((node, i) => ({ node, m: W[i], parent: S.joints[i].parent >= 0 ? W[S.joints[i].parent] : null })), travel: at ? at.travel * T.scale : 0 };
+  }
+  return { humanoid, clips, count: n, joints: S.joints, scale: T.scale, target: T, centre, half, poseAt, bonesAt };
 }

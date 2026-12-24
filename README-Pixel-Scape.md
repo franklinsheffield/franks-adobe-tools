@@ -119,6 +119,16 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Known limits:** the Water kind is a height surface made for terrain; use Liquid for anything that splashes or pours. Liquid does not push objects. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it and its shadow over the finished picture, so it does not show in reflections or bend through water. Each fire adds up to two lamps. Make permanent leaves out the sea, smoke and dust.
 - **Tests:** `TEST_ONLY=Physics node tests/run.js`, and in the app `npm run test:physics`.
 
+### Games (the Play step)
+
+- **Step 7, Play:** press Play in the Game card and walk around in the scene you built. W A S D or the arrows walk, the mouse looks, Space jumps, Shift runs, V switches between your eyes and from behind, R starts again. A gamepad and touch controls are built in. Esc twice, or "Back to editing", brings you back.
+- **Role card:** what the selected object does: Solid, Walk through, Push, Collect, Goal, Danger, Bounce, Gate (opens when everything is collected), Checkpoint, Message, Player. Anything with movement keys is a moving platform.
+- **Game pieces:** ready-made coins, finish, crates, ball, trampoline, spikes, gate, checkpoint, sign and character, in the Library of the Play step.
+- **Save the game:** one `.html` file that plays in a modern browser, also without internet. A forest scene such as Pine Ridge is about 43 MB; a simple scene about 9 MB.
+- **Export GLB:** the whole scene for three.js, Unity, Godot, Unreal or Blender: shapes, materials, lamps, camera, movement, characters with their bones. Each object's role is in its `extras.pixelScape`.
+- **Known limits:** leaves and branches do not stop the player, only trunks do. Physics results, liquids, smoke and fire are not in the game. Swimming, gamepad and touch controls are written but not tried on real devices yet. Desktop app only.
+- **Code:** `plugins/worlds-brew/js/game.js` (the rules), `glb.js` (the writer); `renderer/game-app.js` (cards, Play, the saved page), `renderer/play/player.js` (the player, bundled to `renderer/vendor/player.js` by `npm run sync`).
+
 ### Studio file formats (USD, FBX, EXR)
 
 - **Save a scene for other 3D apps:** `.usdz` (one file), `.usda` (text plus a pictures folder) or `.fbx` (pictures packed inside). Objects, mountains, materials, layered surfaces (baked to pictures), lamps, camera with its real lens, and movement (one step per frame, when the scene has motion). USD also carries the sky, glass and lacquer. FBX can't, so those stay behind.

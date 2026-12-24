@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Pixel Scape: Play</title>
+<!-- the Play step's own page: the app sends it the scene as a .glb and it plays it with the same code a saved game has inside -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' data: blob:; connect-src 'self' data: blob:">
+<style>html, body { margin: 0; height: 100%; background: #000; } #game { position: fixed !important; inset: 0; }</style></head>
+<body><div id="game"></div>
+<script src="../vendor/player.js"></script>
+<script>
+let game = null;
+addEventListener("message", async (e) => {
+  if (e.source !== parent || !e.data || !e.data.glb) return; if (game) { game.stop(); game = null; }
+  try { game = window.__game = await PixelScapePlay.start(document.getElementById("game"), e.data.glb, Object.assign({ onExit: () => parent.postMessage({ play: "exit" }, "*") }, e.data.opt)); parent.postMessage({ play: "ready" }, "*"); }
+  catch (err) { parent.postMessage({ play: "error", text: err.message || String(err) }, "*"); }
+});
+parent.postMessage({ play: "page" }, "*");
+</script></body></html>

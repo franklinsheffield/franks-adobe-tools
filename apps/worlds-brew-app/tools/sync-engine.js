@@ -51,6 +51,18 @@ function vendorStudioLoaders(check) {
   }
   return true;
 }
+// player.js  what plays a game, in the app and inside every saved one: renderer/play/player.js (with mirror.js) + Three.js (MIT) + Rapier (Apache 2.0).
+// Rebuilt when any of the three changes
+function vendorPlayer(check) {
+  const ver = (n) => JSON.parse(fs.readFileSync(path.join(APP, "node_modules", n, "package.json"), "utf8")).version, src = path.join(APP, "renderer/play/player.js"), out = path.join(APP, "renderer/vendor/player.js"), R = "@dimforge/rapier3d-compat";
+  const mark = require("crypto").createHash("sha256").update([src, path.join(APP, "renderer/mirror.js")].map((f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n")).join("\n")).digest("hex").slice(0, 16), stamp = "// built by tools/sync-engine.js: play/player.js " + mark + " three@" + ver("three") + " " + R + "@" + ver(R);
+  if (fs.existsSync(out) && fs.readFileSync(out, "utf8").startsWith(stamp + "\n")) return false;
+  if (!check) {
+    const lic = [["three.js", "three"], ["Rapier", R]].map(([n, dir]) => n + "\n" + fs.readFileSync(path.join(APP, "node_modules", dir, "LICENSE"), "utf8").trim()).join("\n\n"); fs.mkdirSync(path.dirname(out), { recursive: true });
+    require("esbuild").buildSync({ entryPoints: [src], bundle: true, format: "iife", globalName: "PixelScapePlay", platform: "browser", target: "es2022", minify: true, legalComments: "none", charset: "ascii", outfile: out, define: { "import.meta.url": '""' }, banner: { js: stamp + "\n/*!\n" + lic + "\n*/" } });
+  }
+  return true;
+}
 function sync(check) {
   const stale = [];
   if (!check) fs.mkdirSync(OUT, { recursive: true });
@@ -60,6 +72,7 @@ function sync(check) {
   }
   for (const v of VENDOR) if (vendor(v, check)) stale.push("vendor/" + v.out);
   if (vendorStudioLoaders(check)) stale.push("vendor/studio-loaders.js");
+  if (vendorPlayer(check)) stale.push("vendor/player.js");
   return stale.concat(require("./tokens-css.js").sync(check));   // + renderer/tokens.css from the suite's design tokens
 }
 if (require.main === module) {

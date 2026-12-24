@@ -239,7 +239,7 @@ input.num.wide { width: 70px; }
 #app.ws { grid-template-columns: 244px minmax(400px, 1fr) 330px; }
 #app.ws #top { align-items: center; flex-wrap: wrap; }
 #app.ws #top .rack.slim { flex: 0 0 300px; }
-.wssteps { order: 1; flex: 1 1 480px; max-width: 660px; margin: 6px auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 0 6px; }
+.wssteps { order: 1; flex: 1 1 480px; max-width: 740px; margin: 6px auto; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 0 6px; }
 #app.ws #top .menu { order: 2; flex: none; gap: 4px; }
 #app.ws #top .menu > .btn, #app.ws .wsfile > .btn { min-width: 58px; }
 #app.ws .wsstep { min-height: 32px; width: 100%; font-size: 13px; font-weight: 600; }
@@ -267,3 +267,8 @@ input.num.wide { width: 70px; }
 #app.ws #toolbar .docname { margin-right: auto; }
 #app.ws #pad { gap: 4px; padding: 4px; }   /* both pads side by side in a 1440 px window */
 #app.ws #pad .wbpad { padding-left: 4px; padding-right: 4px; }
+
+/* Play step: the game over the whole window */
+.gameplay { position: fixed; inset: 0; z-index: 70; background: #000; }
+.gameplay iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.gameplay .btn { position: absolute; right: 14px; top: 14px; width: auto; padding: 8px 14px; z-index: 1; color: #fff; background: #0b0f14cc; border: 1px solid #fff6; border-radius: 8px; font: 500 13px system-ui, sans-serif; cursor: pointer; }

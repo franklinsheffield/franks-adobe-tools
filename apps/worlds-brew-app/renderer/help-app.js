@@ -3,13 +3,14 @@
 // Shared texts (help.assist, help.led, swatch, ...) come from engine/kit/help-text.js. A test fails if any control has none.
 const SW = (what) => "Sets the " + what + " to this colour in one click. Type a hex value in the box above for any other colour.";
 const T = {
-  // the six-step workspace (workspace.js)
+  // the seven-step workspace (workspace.js)
   "step.Scene": "Step 1: fill the scene. Add shapes, models and real places from the left, then place and size them (Cmd/Ctrl+1).",
   "step.Build": "Step 2: change the form of things. Edit points and faces, sculpt, shape mountains, write 3D text (Cmd/Ctrl+2).",
   "step.Surface": "Step 3: what things are made of. Finishes, picture layers and paint (Cmd/Ctrl+3).",
   "step.Light": "Step 4: sky, sun, lamps and water (Cmd/Ctrl+4).",
   "step.Animate": "Step 5: everything that moves, with the timeline under the view (Cmd/Ctrl+5).",
   "step.Render": "Step 6: lens, picture size, renderer, and where the result goes (Cmd/Ctrl+6).",
+  "step.Play": "Step 7: walk around in your scene, give things a role, and save it as a game (Cmd/Ctrl+7).",
   "btn:File": "New, open, save as, import a model, Terrain Lab and Photoshop.",
   "btn:Find": "Finds any control, tool, model or scene by name and takes you to it (Cmd/Ctrl+K).",
   "view.pads": "Shows buttons that move the selected object and the camera one step at a time.",
@@ -203,7 +204,7 @@ const T = {
   "out.engine": "GPU draws with the graphics card, like the live view: seconds. Cinema follows real light around the scene, with soft shadows, colour spill, glass and lens blur: minutes, and you watch it clean up. Ray traced is the older processor renderer.",
   "out.quality": "Draft is quick for checking. Final draws at 2x and averages down for smooth edges, with sharper shadows and reflections. In Cinema, Draft is 48 light samples per pixel and Final 400.",
   "btn:Save EXR...": "Renders the camera view as an .exr for After Effects, Nuke or Fusion: linear light, depth in metres, masks and Cryptomatte. GPU or Cinema engine.",
-  "btn:Export scene...": "Saves the whole scene, with materials, lamps, camera and movement, as USD or FBX for Blender, Cinema 4D, Unreal and other 3D apps.",
+  "btn:Export scene...": "Saves the whole scene, with materials, lamps, camera and movement, as GLB for games and the web, or USD or FBX for Blender, Cinema 4D, Unreal and other 3D apps.",
   "btn:Render PNG": "Renders the camera view at the output size, with Depth, Object mask and Sky mask passes. You can save them or send them to Photoshop.",
 
   // inspector
