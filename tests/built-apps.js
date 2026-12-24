@@ -14,7 +14,7 @@ fs.mkdirSync(OUT, { recursive: true });
 
 function photo() {
   const { bricks } = require(path.join(ROOT, "apps/material-lab/tests/art.js")), w = bricks(640, 480), f = at("bricks.png");
-  fs.writeFileSync(f, require(path.join(ROOT, "apps/lab-studio/src/print.js")).png(w.data, w.w, w.h, 4)); return f;
+  fs.writeFileSync(f, require(path.join(ROOT, "apps/material-lab/src/png.js")).encode(w.data, w.w, w.h, 4, 8)); return f;
 }
 const clip = () => path.resolve(process.env.CLIP || path.join(DIR, "tests/clip.mp4"));   // test pattern, tone and pulsing noise
 const files = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).filter((f) => fs.statSync(path.join(d, f)).size) : []);

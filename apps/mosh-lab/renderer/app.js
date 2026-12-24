@@ -631,10 +631,13 @@ async function stateSelftest(file, wait) {
   $("look").value = "crunch"; $("look").onchange(); hist.commit();
   $("myLook").value = [...$("myLook").options].find((x) => x.textContent === "Check look").value; await $("myLook").onchange(); hist.commit();
   ok(JSON.stringify(st.layers) === JSON.stringify(JSON.parse(d)[3]), "saved look gives the same layers");
-  const want = JSON.stringify(st.layers); await wait(); const pic = () => $("view").toDataURL(); seek(st.layers[0].in + 5); const p0 = pic();
+  const want = JSON.stringify(st.layers); await wait(); const pic = () => $("view").getContext("2d").getImageData(0, 0, $("view").width, $("view").height).data, clip = st.proxy.frames;
+  const apart = (a, b) => { if (a.length !== b.length) return "size changed"; let n = 0, top = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { n++; top = Math.max(top, Math.abs(a[i] - b[i])); } return n ? n + " of " + a.length + " values differ, by up to " + top : ""; };
+  seek(st.layers[0].in + 5); const p0 = pic();
   $("seed").value = 77; $("seed").onchange(); await writeProject(file); await wait(); seek(st.layers[0].in + 5); const p1 = pic();
   $("look").value = "clean"; $("look").onchange(); await openAny(file); await wait(); seek(st.layers[0].in + 5);
-  ok(JSON.stringify(st.layers) === want && st.seed === 77 && pic() === p1, "project reopens to the same picture"); ok(p0.length > 100, "picture drawn");
+  ok(JSON.stringify(st.layers) === want && st.seed === 77, "project reopens with the same layers and seed");
+  const off = apart(p1, pic()); ok(!off, "project reopens to the same picture: " + off + "; the clip itself, decoded again: " + (clip.map((f, i) => { const o = apart(f.data, st.proxy.frames[i].data); return o && "frame " + i + " " + o; }).filter(Boolean).slice(0, 6).join(", ") || "same")); ok(p0.some((v) => v && v !== 255), "picture drawn");
   $("myLooks").open = true;
   return "undo, looks and project ok";
 }
