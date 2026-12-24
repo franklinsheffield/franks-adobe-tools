@@ -90,3 +90,12 @@ test("saving, listing, sharing and adding back a soft puppet", async () => {
   const own = tmp(), id = await savePuppet(own, { rig: { ...surprise(9), name: "Biff Two" }, files: { "thumb.png": PNG } }); assert.equal(id, "my-biff-two"); const me = (await listPuppets(own)).find((p) => p.id === id); assert.deepEqual([me.name, me.own, me.soft], ["Biff Two", true, true]); assert.equal((await listPuppets(own)).find((p) => p.id === "oracle").soft, false);
   const back = unpackPuppet(await packPuppet(own, id)), two = await savePuppet(own, back); assert.equal(two, "my-biff-two-2"); const read = (i) => { const d = JSON.parse(readFileSync(path.join(own, i, "puppet.json"))); delete d.rev; return d; }; assert.deepEqual(read(two), read(id)); assert.ok(existsSync(path.join(own, two, "thumb.png"))); await assert.rejects(savePuppet(own, { id: "soft-moxie", rig: surprise(1), files: {} })); assert.ok(Object.keys(COLOURS).every((k) => read(id).colours[k]));
 });
+
+test("every Pixel Scape scene in the place list has its loop, a ground to stand on and two colours", () => {
+  const code = readFileSync(new URL("../src/soft/places.js", import.meta.url), "utf8"), rows = [...code.matchAll(/^  (\w+): \{ name: "([^"]+)", kind: "scape", scene: "(\w+)", colours: \["(#\w{6})", "(#\w{6})"\], front: (\w+)/gm)]; assert.equal(rows.length, 6);
+  for (const [, key, , scene, , , front] of rows) { const file = new URL(`../renderer/scenes/${scene}.webm`, import.meta.url); assert.ok(existsSync(file), key); const b = readFileSync(file); assert.equal(b.readUInt32BE(0), 0x1a45dfa3, key + " is a WebM"); assert.ok(b.length > 100e3 && b.length < 6e6, `${key}: ${b.length} bytes`); assert.ok(code.includes(`function ${front}(`), front); }
+});
+test("the upper fangs hang over the lip and the lower ones stay behind it", () => {
+  const S = head({}).S, T = teeth(S, "fangs"), long = T.filter((t) => t.l > 0.25);
+  assert.ok(long.filter((t) => t.top).length >= 2 && long.some((t) => !t.top)); for (const t of long) assert.ok(t.top ? t.d[2] > 0.1 : t.d[2] < 0, "a fang points the wrong way");
+});

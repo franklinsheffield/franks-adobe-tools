@@ -1,7 +1,7 @@
 {
   "name": "puppet-lab",
   "productName": "Puppet Lab",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Puppet Lab (PU-17): make puppets, creatures and cute characters, perform them live by webcam or microphone in OBS and Cast Spells, or turn a voice recording into a vertical clip",
   "type": "module",
   "main": "main.cjs",

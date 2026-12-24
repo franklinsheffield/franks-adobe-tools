@@ -2,7 +2,7 @@
 
 Make your own puppet, creature or cute character, then use it two ways: perform it live by webcam or voice in OBS and Cast Spells, or drop in a voice recording and save a vertical video.
 
-**0.6** draws every character in **3D or 2D** (an inked cartoon, moved 12 times a second like drawn animation), gives them proper hands and lizard-like scales, and puts clips in six places or in front of your own picture or video. There are three sections: **Puppets** (fur, felt, feathers and scales), **Creatures** (bizarre, with realistic living skin) and **Cute** (smooth toy, plush or ink cartoon). 17 are ready to use or copy. The 11 drawn puppets of 0.3 are still here, and so is turning your own drawing into one. Cast Spells 0.7.0 works the app from its own Host dock.
+**0.7** puts clips in six moving scenes made in **Pixel Scape**: pine ridge, birch lake, storm coast, palm lagoon, winter lanterns and oak meadow. 0.6 draws every character in **3D or 2D** (an inked cartoon, moved 12 times a second like drawn animation), gives them proper hands and lizard-like scales, and has six built places or in front of your own picture or video. There are three sections: **Puppets** (fur, felt, feathers and scales), **Creatures** (bizarre, with realistic living skin) and **Cute** (smooth toy, plush or ink cartoon). 17 are ready to use or copy. The 11 drawn puppets of 0.3 are still here, and so is turning your own drawing into one. Cast Spells 0.7.0 works the app from its own Host dock.
 
 ## Use it
 
@@ -35,7 +35,7 @@ Press **Make a puppet**. The preview talks and turns while you work; drag it to 
 
 Pick a fur and felt puppet and press **Make a clip**. Choose an MP3, M4A or WAV, or record one (3 minutes at most). The app finds the phrases, moves the mouth on the syllables, adds gestures, blinks and camera cuts, and shows it with the sound. Type the words for captions: one line for each phrase fits exactly, anything else is spread over the talking. **Another take** changes the gestures and cuts. **Save video** writes an MP4, 1080 x 1920, 30 frames a second. Frames are worked out one by one, so a slow computer takes longer but gives the same video.
 
-**Place** is what is behind the puppet: Podcast desk, Puppet theatre, Crystal cave, Night swamp, Mad laboratory, Toy room, Cloud land, a plain colour, or **My picture or video**. The places made for the puppet's own section come first. A place brings its two colours along until you pick your own. Your own picture (PNG, JPG, WebP, SVG) or video (MP4, MOV, WebM) is cut to fill the frame; a video runs in step with the clip, starts over when it is shorter, and its sound is not used. **Soft focus** blurs it.
+**Place** is what is behind the puppet: Podcast desk, Puppet theatre, Crystal cave, Night swamp, Mad laboratory, Toy room, Cloud land, six **Pixel Scape scenes** (Pine ridge, Birch lake, Storm coast, Palm lagoon, Winter lanterns, Oak meadow), a plain colour, or **My picture or video**. The places made for the puppet's own section come first. A place brings its two colours along until you pick your own. Your own picture (PNG, JPG, WebP, SVG) or video (MP4, MOV, WebM) is cut to fill the frame; a video runs in step with the clip, starts over when it is shorter, and its sound is not used. **Soft focus** blurs it. For a scene of your own, save an upright video in Pixel Scape and choose it here.
 
 ## Add a drawing
 
@@ -83,6 +83,7 @@ The camera picture and sound are read on this computer and dropped. **Record** i
 | The 2D look: flat colour and ink lines | `src/soft/flat.js` |
 | One clip and the MP4 | `src/soft/film.js`, `src/soft/mp4.js` |
 | Places behind a puppet (add one with a `back`, a `front` and a line in `PLACES`), your own picture or video | `src/soft/places.js`, `src/soft/set.js`, `src/soft/backdrop.js` |
+| The Pixel Scape scenes: 4 second loops, 540 x 960, drawn by the real app with `node scripts/make-scenes.mjs`; the ground in front is in `places.js` | `renderer/scenes/` |
 | The two windows | `renderer/studio.js`, `renderer/clips.js` |
 
 A soft puppet is a design of about 50 values (`puppet-soft/1`) in `puppet.json`, plus a shelf picture. After changing a ready-made one in `design.js`, run `node scripts/make-soft.mjs`. If frames come late, the coat gets thinner by itself, down to an eighth of the strands.
