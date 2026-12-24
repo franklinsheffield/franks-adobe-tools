@@ -75,7 +75,12 @@ const PATTERNS = {
     return [r < 0.35 ? +h : r < 0.65 ? +(h || w) : r < 0.88 ? +(Math.hypot(a, b) < 0.17) : 0, r > 0.55 ? 0 : 1];
   },
   // Proof: a fingerprint
-  whorl: (x, y) => { const d = Math.hypot(x, y * 0.8) + noise(x * 2.5 + 5, y * 2.5 + 5) * 0.16; return [smooth(0.3, 0.8, 0.5 + 0.5 * Math.sin(d * 24)), tall(y)]; }
+  whorl: (x, y) => { const d = Math.hypot(x, y * 0.8) + noise(x * 2.5 + 5, y * 2.5 + 5) * 0.16; return [smooth(0.3, 0.8, 0.5 + 0.5 * Math.sin(d * 24)), tall(y)]; },
+  // Illusion: a checkerboard wound into a spiral
+  swirl: (x, y) => {
+    const r = Math.hypot(x, y), a = Math.atan2(y, x), c = Math.sin(a * 6 + r * 5) * Math.sin(Math.sqrt(r) * 15 - a);
+    return [smooth(-0.08, 0.08, c) * smooth(0.02, 0.14, r), smooth(0.1, 0.95, r)];
+  }
 };
 
 // base64 -> one value 0..15 per pixel
