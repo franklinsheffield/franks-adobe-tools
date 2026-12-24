@@ -8,7 +8,7 @@
 <script src="skin/core-data.js"></script>
 <script src="skin/core.js"></script>
 <script>LabCore.start({ code: "LS-11", icons: {"openBtn": "open", "exportBtn": "send", "layersBtn": "layers", "addStep": "plus", "dupStep": "browse", "resetBtn": "refresh", "compareBtn": "compare", "addInk": "plus", "removeInk": "minus", "pxOpenModel": "build", "pxOpenClip": "open", "pxReset": "refresh", "pxCompare": "compare", "pxLoadPal": "open", "pxSavePal": "send", "proofStart": "record", "proofFinish": "apply", "proofContinue": "play", "proofDiscard": "trash", "proofAiSave": "save", "playBtn": "play", "batchBtn": "folder", "watchBtn": "eye"} });</script>
-<script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }</script>
+<script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../engines/three/" } }</script>
 </head>
 <body>
 <header class="top">
@@ -181,7 +181,8 @@
   <div class="viewbar" id="viewbar"></div>
   <section class="stage" id="stage">
     <canvas id="view"></canvas>
-    <div class="drop" id="drop"><div>Drop an image here<br><span>PNG, JPEG, WebP, GIF or video</span></div></div>
+    <div class="drop" id="drop"><div>Drop an image here<br><span>PNG, JPEG, WebP, TIFF, SVG, GIF or video</span><div class="row start"><button id="dropLast" hidden>Continue</button><button id="dropOpen">Open a file</button><button id="dropSample" title="Webb telescope, Cosmic Cliffs. Picture: NASA, ESA, CSA, STScI">Try a sample</button></div></div></div>
+    <div class="proof-empty" id="proofHint" hidden>Each save shows up here while a record is running.</div>
     <div class="plates" id="plates" hidden></div>
     <div class="plates grid9" id="grid" hidden></div>
   </section>

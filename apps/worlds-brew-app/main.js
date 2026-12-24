@@ -16,6 +16,7 @@ if (CHECK) {
 }
 const QUIET = !!(CHECK || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: the same quiet for checks that drive the app from outside
 if (QUIET && !CHECK && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
+app.commandLine.appendSwitch("enable-unsafe-swiftshader");   // computers without a usable graphics card: Chromium no longer draws 3D in software unless asked
 let win = null;
 let quitting = false;   // Quit (Cmd+Q) was chosen: once the renderer says it may close, the app ends too (macOS would keep it running)
 app.on("before-quit", () => { quitting = true; });
@@ -35,7 +36,7 @@ function createWindow() {
     win.webContents.once("did-finish-load", () => setTimeout(() => win.webContents.executeJavaScript("import('./selftest.js').then((m) => m.run(" + JSON.stringify(CHECK) + "))").then((ok) => end(String(ok)), (err) => end("failed: " + err.message)), 4000));
   }
   // packaged-build check: WB_SELFTEST=<file.png> opens, waits for the UI, saves a screenshot and quits
-  const log = []; if (process.env.WB_SELFTEST) win.webContents.on("console-message", (e, level, message, line, src) => log.push(level + " " + (message || (e && e.message)) + " " + (src || "") + ":" + (line || "")));
+  const log = []; if (process.env.WB_SELFTEST) win.webContents.on("console-message", (e) => log.push(e.level + " " + e.message + " " + e.sourceId + ":" + e.lineNumber));
   if (process.env.WB_SELFTEST) win.webContents.once("did-finish-load", () => setTimeout(async () => {
     let ok = "no";
     try { ok = await win.webContents.executeJavaScript("String(!!window.__wb && window.__wb.st.scene.objs.length)"); } catch (e) { ok = "error " + e.message; }
