@@ -17,7 +17,7 @@ const panel = createToolPanel({
   code: "CRT-06", glow: "#bc71fe", ui3: true, glass: true, help: HELP, version: "3.0",
   autoTone: { on: (s) => !!(s.phase && s.phase.mode !== "off") },
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "phase fx  /  scanlines  /  phosphor  /  tube", panelId: "crtPhaserPanel",
-  presetFile: "presets.json", exportName: "crt-phaser-looks.json",
+  presetFile: "presets.json", sharedLooks: "crt-phaser", exportName: "crt-phaser-looks.json",
   footer: BRAND.NAME + " 3.0  -  " + SUITE,
   reEdit: true,
   Engine, DEFAULTS, PRESETS, merge, clone,

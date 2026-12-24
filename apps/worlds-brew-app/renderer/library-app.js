@@ -26,6 +26,12 @@ export const root = () => ROOT;
 export const dir = (kind) => path.join(ROOT, kind);
 export const fileURL = (p) => pathToFileURL(p).href;
 
+// materials sent from Material Lab (lablink-app.js), shown with the shaders
+let lab = () => [];
+export const setLab = (fn) => { lab = fn; };
+export let refresh = async () => {};
+export const setRefresh = (fn) => { refresh = fn; };
+
 // ---- what is in the library
 const PBR_KEYS = { colour: /(albedo|base_?colou?r|diffuse|diff|_col|colou?r)/i, height: /(height|disp|displacement|bump)/i, normal: /(normal|nrm|_nor)/i, rough: /(rough)/i, metal: /(metal)/i };
 function pbrMaps(folder) {
@@ -36,7 +42,9 @@ function pbrMaps(folder) {
 }
 export function list(kind) {
   if (!ROOT) return [];
-  const d = dir(kind), out = [];
+  const d = dir(kind), out = kind === "Shaders" ? lab() : [], linked = new Set(out.map((it) => it.lab.id));
+  // Material Lab also writes a plain folder, for older versions of this app: show such a material once
+  const twin = (p) => { if (!linked.size) return false; try { const j = JSON.parse(fs.readFileSync(path.join(p, "material.json"), "utf8")); return !!j.lab && linked.has(j.lab.id); } catch (e) { return false; } };
   for (const f of fs.readdirSync(d).sort((a, b) => a.localeCompare(b))) {
     if (f[0] === ".") continue;
     const p = path.join(d, f), st = fs.statSync(p), name = f.replace(/\.[^.]+$/, "");
@@ -44,7 +52,7 @@ export function list(kind) {
     else if (kind === "Terrains" && st.isDirectory() && fs.existsSync(path.join(p, "terrain.json"))) out.push({ kind, type: "geo", name: f, path: p, thumb: fs.existsSync(path.join(p, "thumb.jpg")) ? fileURL(path.join(p, "thumb.jpg")) : null });   // Terrain Lab builds
     else if (kind === "Terrains" && st.isFile() && (IMG.includes(ext(f)) || ext(f) === "wbterrain")) out.push({ kind, type: ext(f) === "wbterrain" ? "terrain" : "heightmap", name, path: p, thumb: ext(f) === "wbterrain" ? null : fileURL(p) });
     else if (kind === "Shaders" && st.isFile() && GLSL.includes(ext(f))) out.push({ kind, type: "glsl", name, path: p, thumb: null });
-    else if (kind === "Shaders" && st.isDirectory()) { const m = pbrMaps(p); if (m.colour || m.height) out.push({ kind, type: "pbr", name: f, path: p, maps: m, thumb: fileURL(m.colour || m.height) }); }
+    else if (kind === "Shaders" && st.isDirectory() && !twin(p)) { const m = pbrMaps(p); if (m.colour || m.height) out.push({ kind, type: "pbr", name: f, path: p, maps: m, thumb: fileURL(m.colour || m.height) }); }
   }
   return out;
 }
@@ -178,6 +186,7 @@ export async function shaderLayers(entry, decode, o) {
   if (m.colour) out.push(SF.layer({ name: entry.name.slice(0, 24) + " colour", img: await picture(m.colour, decode, 1024), wrap, shine: true, rough: +rough.toFixed(2), metal: +metal.toFixed(2) }));
   if (m.height) out.push(SF.layer({ name: entry.name.slice(0, 24) + " relief", img: await picture(m.height, decode, 1024), wrap, blend: "Relief", bump: 1 }));
   else if (m.normal && m.colour) out[0].bump = 0.4;   // no height map: a light relief from the colour
+  if (entry.lab) out.forEach((L) => { const part = L.blend === "Relief" ? "relief" : "colour"; L.lab = Object.assign({ part }, entry.lab, part === "colour" ? { rough: L.rough, metal: L.metal } : null); });
   return out;
 }
 // bake a layer's shader again (another time or size), keeping everything else

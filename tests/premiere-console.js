@@ -55,10 +55,10 @@ module.exports = async function (t) {
   async function load(opts) {
     const dom = new JSDOM(fs.readFileSync(path.join(D, "index.html"), "utf8"), { runScripts: "outside-only", url: "file:///" + D + "/index.html" });
     const w = dom.window, run = (f) => w.eval(fs.readFileSync(path.join(D, "js", f), "utf8"));
-    run("brewmap.js"); run("ppro-map.js");
+    run("brewmap.js"); run("ppro-map.js"); run("looks-folder.js");
     const fake = fakePremiere(Object.assign({ map: w.LAB_PPRO, popupBase: 1 }, opts));
     w.__LAB_PPRO_FAKE__ = fake;
-    for (const f of ["ppro-host.js", "help.js", "convert.js", "main.js"]) run(f);
+    for (const f of ["ppro-host.js", "help.js", "convert.js", "looks-shared.js", "main.js"]) run(f);
     await new Promise((r) => setTimeout(r, 50));
     return { w, fake, $: (id) => w.document.getElementById(id) };
   }

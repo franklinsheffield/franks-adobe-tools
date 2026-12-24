@@ -41,20 +41,15 @@ function skin(kind) {
 
 /* h = { scene(), selected(), add(model, half, material), select(o), commit(), changed(kind), say(text, isError), follow(o, was), time() } */
 export function createPlants(h) {
-  PL = load("../engine/plants.js"); worldHooks.skin = skin; const CT = load("../engine/controls.js"), ED = load("../engine/editor.js"), copy = (x) => JSON.parse(JSON.stringify(x));
+  PL = load("../engine/plants.js"); worldHooks.skin = skin; const copy = (x) => JSON.parse(JSON.stringify(x));
   let work = {}, from = null, stills = 0; const view = { how: "One" }, is = (o) => !!o && o.type === "mesh" && !!o.plant, me = () => (is(h.selected()) ? h.selected() : null);
 
-  // the ground under a field, in the field's own directions and size. Nothing grows under water, except reeds near the shore
-  function ground(o, s, k) {
-    const sc = h.scene(), base = ED.groundY(sc), a = (o.ry || 0) * Math.PI / 180, c = Math.cos(a), d = Math.sin(a), hills = sc.objs.filter((q) => q.type === "terrain"), low = s.kind === "Reeds" ? 0.5 : 0;
-    return (x, z) => { const wx = o.x + (x * c + z * d) * k * (o.sx || 1), wz = o.z + (z * c - x * d) * k * (o.sz || 1); let y = null; for (const q of hills) { const t = CT.terrainY(q, wx, wz); if (t != null && (y == null || t > y)) y = t; } if (y == null) { if (sc.water && !sc.ground) return s.kind === "Reeds" ? base / k : null; y = 0; } return sc.water && y < base - low ? null : y / k; };
-  }
+  const ground = (o, s, k) => PL.groundOf(h.scene(), o, s, k), spot = PL.spotOf;
   function put(o, s, draft) {
     const was = Object.assign({}, o), k = o.s / (o.plant.half || o.s), r = PL.build(draft && s.quality !== "Draft" ? Object.assign({}, s, { quality: "Draft" }) : s, ground(o, s, k));
     o.mesh = r.model; o.s = r.half * k; o.y = +(r.mid * k * (o.sy || 1)).toFixed(3); r.settings.quality = s.quality; o.plant = Object.assign({}, r.settings, { half: r.half, at: spot(o) }); if (o.edit) { delete o.edit; r.notes.push("The point and face edits were taken off, because it grew again."); }
     if (!from || from.o !== o) from = { o, was }; if (r.notes.length && !draft) h.say(r.notes.join(" ")); return r;
   }
-  const spot = (o) => [o.x, o.z, o.ry || 0, +(o.s).toFixed(4)].join();
 
   function dials() { const o = me(); if (!o) return PL.DEFAULTS; if (work.o !== o || work.src !== o.plant) work = { o, src: o.plant, m: copy(PL.settings(o.plant)), sig: JSON.stringify(PL.settings(o.plant)), rough: false }; return work.m; }
   function tune(done) {

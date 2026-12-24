@@ -20,7 +20,7 @@
   "Blend",
   "Output"
  ],
- "controls": "input:160 select:12 button:163 textarea:0",
+ "controls": "input:160 select:12 button:164 textarea:0",
  "previewDefault": "ba98f44d8e73",
  "presets": [
   "Arcade - Arcade Cabinet = ba98f44d8e73",

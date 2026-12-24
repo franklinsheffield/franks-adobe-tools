@@ -241,7 +241,7 @@ function toJSON(scene) {
 const pic = (p) => (p ? { w: p.w, h: p.h, name: p.name, d: b64u8(p.d) } : null);
 // a surface layer in a file. Painted pictures are big and mostly empty, so they travel packed (qoi.js)
 const packed = (p) => (p ? { q: b64u8(QOI.encode(p.d, p.w, p.h)), name: p.name } : null);
-function packLayer(L) { const P = L.paint ? packed : pic, c = Object.assign({}, L, { img: P(L.img), mimg: pic(L.mimg) }); if (L.pbr) c.pbr = packed(L.pbr); if (L.paint) c.rev = 0; return c; }
+function packLayer(L) { const P = L.paint || L.nrm ? packed : pic, c = Object.assign({}, L, { img: P(L.img), mimg: pic(L.mimg) }); if (L.pbr) c.pbr = packed(L.pbr); if (L.paint) c.rev = 0; return c; }
 function unpackLayer(L) { const c = Object.assign({}, L, { img: unpic(L.img), mimg: unpic(L.mimg) }); if (L.pbr) c.pbr = unpic(L.pbr); return c; }
 const unpic = (p) => { if (!p) return null; if (p.q) { const b = typeof atob === "function" ? atob(p.q) : Buffer.from(p.q, "base64").toString("binary"), z = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) z[i] = b.charCodeAt(i); return Object.assign(QOI.decode(z), { name: p.name }); } const raw = typeof atob === "function" ? atob(p.d) : Buffer.from(p.d, "base64").toString("binary"), u = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i); return { w: p.w, h: p.h, name: p.name, d: u }; };
 function b64u8(d) { let s = ""; for (let i = 0; i < d.length; i += 0x8000) s += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000)); return typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64"); }

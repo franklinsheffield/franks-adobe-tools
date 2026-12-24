@@ -9,6 +9,7 @@ import { translucent } from "./translucent.js";
 import { syncFur, dropFur, hideOnSim, swaying } from "./furview.js";
 import { terrainMesh, terrainMaterial, raycastTerrain } from "./terrainlook.js";
 import { Finisher, active, flicker } from "./moodfx.js";
+import { createMirror } from "./mirror.js";
 
 const req = window.require;
 const S = req("../engine/scene.js");
@@ -129,7 +130,11 @@ function customMaterial(o) {
   return mat;
 }
 function material(o) {
-  if (o.type === "terrain") return terrainMaterial(o);
+  if (o.type === "terrain") {   // the ground is painted first, then the surface layers go over it
+    const m = terrainMaterial(o); if (!SF.active(o)) return m;
+    const ground = m.onBeforeCompile, key = m.customProgramCacheKey(); attachLayers(m, o); const over = m.onBeforeCompile, key2 = m.customProgramCacheKey();
+    m.onBeforeCompile = (sh) => { ground(sh); over(sh); }; m.customProgramCacheKey = () => key + "|" + key2; return m;
+  }
   const custom = o.mat === "Custom", m = S.MATS[o.mat] || S.MATS.Matte, vc = o.type === "terrain" || (o.type === "mesh" && o.vc !== false && !!o.mesh.tc);
   const P = { Chrome: [1, 0.06], Gold: [1, 0.2], Glossy: [0, 0.18], Matte: [0, 0.92], Stone: [0, 1], Neon: [0, 0.5], Checker: [0, 0.4] }[o.mat] || [0, 0.8];
   const mat = custom ? customMaterial(o) : new THREE.MeshPhysicalMaterial({ color: vc ? new THREE.Color(1, 1, 1) : col3(hueCol(o, m)), metalness: P[0], roughness: P[1], vertexColors: vc, side: o.type === "mesh" ? THREE.DoubleSide : THREE.FrontSide });
@@ -167,7 +172,7 @@ function disposeMat(m) { if (!m) return; if (m.map) m.map.dispose(); if (m.norma
 
 // what has to change for an object's geometry / material to be rebuilt (anything else is just a transform)
 function texKey(o) { return o.img ? (o.img.name + o.img.w + "x" + o.img.h + "#" + (o.img.__k || (o.img.__k = Math.random().toString(36).slice(2)))) : ""; }
-function lookKey(o) { if (o.type === "terrain") return "terrain"; const textured = o.img || (o.pat && o.pat !== "None"); return [o.plant ? "leaf" : "", skinned(o) ? o.mesh.skin : "", o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
+function lookKey(o) { if (o.type === "terrain") return "terrain|" + layersKey(o); const textured = o.img || (o.pat && o.pat !== "None"); return [o.plant ? "leaf" : "", skinned(o) ? o.mesh.skin : "", o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
 function geoKey(o, scene) {
   if (o.type === "mesh") return o.mesh.id + "|" + o.disp + "|" + o.smooth + "|" + (o.vc !== false) + (skinned(o) ? "|skin" : "");
   return o.type;
@@ -226,7 +231,7 @@ export class World {
     this.ground.rotation.x = -Math.PI / 2; this.ground.receiveShadow = true; this.scene.add(this.ground);
     this.waterGeo = new THREE.PlaneGeometry(240, 240, 160, 160); this.waterGeo.rotateX(-Math.PI / 2); this.waterBase = Float32Array.from(this.waterGeo.getAttribute("position").array);
     this.waterMat = new THREE.MeshPhysicalMaterial({ color: 0x05171f, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.92, envMapIntensity: 1 });
-    this.water = new THREE.Mesh(this.waterGeo, this.waterMat); this.water.receiveShadow = true; this.scene.add(this.water);
+    this.water = new THREE.Mesh(this.waterGeo, this.waterMat); this.water.receiveShadow = true; this.scene.add(this.water); this.mirror = createMirror(this);
     this.skyKey = ""; this.envRT = null; this.waveT = 0; this.old = [];
   }
   // sky, sun, ambient, fog, ground and water from the scene settings
@@ -353,7 +358,7 @@ export class World {
   }
   drop(rec) { const n = rec.node; dropFur(n); this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
   sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); }
-  dispose() { for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
+  dispose() { this.mirror.dispose(); for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
 
 // add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), moving(scene) -> true while the live view
@@ -430,7 +435,8 @@ export class Viewport {
     if (this.selBox.visible && this.sel) { const rec = this.world.nodes.get(this.sel); if (rec) this.selBox.setFromObject(rec.node); }
     if (this.peers) this.drawPeers();
     const r = this.renderer, fx = active(this.data), tools = fx ? [this.selBox, this.ring, this.tcHelper].concat((this.peers || []).map((p) => p.box)).filter((n) => n.visible) : [];
-    tools.forEach((n) => { n.visible = false; }); applyLook(r, this.data); r.render(this.world.scene, this.camera); this.dirty = false;
+    tools.forEach((n) => { n.visible = false; }); applyLook(r, this.data); if (!window.__psWeb) this.world.mirror.update(r, this.camera, w / 2, h / 2);   // drawing the scene twice is too much for a phone
+     r.render(this.world.scene, this.camera); this.dirty = false;
     if (fx) {   // the mood goes over the scene, then the handles and outlines over the mood
       if (!this.fx) { this.fx = new Finisher(r); this.over = new THREE.Scene(); } this.fx.draw(this.world, this.data, this.camera, this.world.waveT, this.hooks.time && this.hooks.time()); tools.forEach((n) => { n.visible = true; });
       if (tools.length) { const auto = r.autoClear; this.over.children = tools; r.autoClear = false; r.render(this.over, this.camera); r.autoClear = auto; this.over.children = []; }

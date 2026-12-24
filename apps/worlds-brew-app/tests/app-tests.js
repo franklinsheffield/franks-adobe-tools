@@ -283,6 +283,19 @@ const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny Geo
 })();
 function done() { console.log(failed ? failed + " failed" : "all passed"); process.exit(failed ? 1 : 0); }
 
+// four square tiles facing the camera, each its own material: relief leaning up, down, right, and right on a mirrored texture; the last one also glows a little
+function skinGLB(edit) {
+  const PNG = require("../engine/kit/png.js"), pic = (r, g, b) => { const d = new Uint8Array(16 * 16 * 4); for (let i = 0; i < d.length; i += 4) d.set([r, g, b, 255], i); return Buffer.from(PNG.encodePNG(d, 16, 16, 4)); };
+  const bin = [], views = [], put = (b) => { const at = bin.reduce((n, x) => n + x.length, 0); bin.push(b, Buffer.alloc((4 - b.length % 4) % 4)); views.push({ buffer: 0, byteOffset: at, byteLength: b.length }); return views.length - 1; }, f32 = (a) => Buffer.from(new Float32Array(a).buffer);
+  const J = { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [] }], materials: [], textures: [], images: [], accessors: [], bufferViews: views }, tex = (b) => { J.images.push({ bufferView: put(b), mimeType: "image/png" }); J.textures.push({ source: J.images.length - 1 }); return { index: J.textures.length - 1 }; }, acc = (b, type, count, componentType, more) => { J.accessors.push(Object.assign({ bufferView: put(b), type, count, componentType }, more)); return J.accessors.length - 1; };
+  const grey = tex(pic(150, 150, 150)), rm = tex(pic(0, 230, 10)), lean = { up: tex(pic(128, 210, 220)), down: tex(pic(128, 46, 220)), right: tex(pic(210, 128, 220)) };
+  [["up", -1, 0], ["down", 0, 0], ["right", -1, -1], ["right", 0, -1, true]].forEach(([k, x, y, flip], i) => {
+    const u = flip ? [1, 0, 0, 1] : [0, 1, 1, 0]; J.materials.push({ pbrMetallicRoughness: { baseColorTexture: grey, metallicRoughnessTexture: rm }, normalTexture: lean[k], emissiveFactor: i === 3 ? [0.02, 0.02, 0.02] : [0, 0, 0] });
+    J.meshes[0].primitives.push({ material: i, attributes: { POSITION: acc(f32([x, y, 0, x + 1, y, 0, x + 1, y + 1, 0, x, y + 1, 0]), "VEC3", 4, 5126, { min: [x, y, 0], max: [x + 1, y + 1, 0] }), TEXCOORD_0: acc(f32([u[0], 1, u[1], 1, u[2], 0, u[3], 0]), "VEC2", 4, 5126) }, indices: acc(Buffer.from(new Uint16Array([0, 1, 2, 0, 2, 3]).buffer), "SCALAR", 6, 5123) });
+  });
+  if (edit) edit(J); const B = Buffer.concat(bin); J.buffers = [{ byteLength: B.length }]; let js = Buffer.from(JSON.stringify(J)); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 32)]); const H = Buffer.alloc(12), c1 = Buffer.alloc(8), c2 = Buffer.alloc(8);
+  H.writeUInt32LE(0x46546C67, 0); H.writeUInt32LE(2, 4); H.writeUInt32LE(28 + js.length + B.length, 8); c1.writeUInt32LE(js.length, 0); c1.writeUInt32LE(0x4E4F534A, 4); c2.writeUInt32LE(B.length, 0); c2.writeUInt32LE(0x004E4942, 4); return Buffer.concat([H, c1, js, c2, B]);
+}
 async function uiTests() {
   if (process.argv.includes("--ui-only")) failed = 0;
   const { _electron: electron } = require("playwright");
@@ -297,8 +310,8 @@ async function uiTests() {
   const centre = () => W(() => { const r = document.getElementById("vp").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
 
   await t("app: window, live viewport, Library, Inspector and render bar are up, with no script errors", async () => {
-    assert.ok(await W(() => !!document.querySelector("#vp") && document.querySelectorAll(".wbtile").length === 9 + 52), "9 shapes + 52 models in the Add card");
-    assert.ok(await W(() => document.querySelectorAll(".wbcell").length === 22), "22 scenes");
+    assert.ok(await W(() => !!document.querySelector("#vp") && document.querySelectorAll(".wbtile:not(.wblibitem):not(.wbkititem)").length === 9 + 52), "9 shapes + 52 models in the Add card");
+    assert.ok(await W(() => document.querySelectorAll(".wbcell").length === 30), "8 showcase scenes and 22 older ones");
     const px = await W(() => { const c = document.getElementById("vp"); window.__wb.vp.draw(); const g = c.getContext("webgl2", { preserveDrawingBuffer: true }); const p = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return Array.from(p); });
     assert.ok(px[0] + px[1] + px[2] > 30, "the GPU view draws something: " + px);
     await win.screenshot({ path: path.join(OUT, "app-start.png") });
@@ -360,6 +373,7 @@ async function uiTests() {
     const y0 = await W(() => window.__wb.st.scene.cam.yaw);
     assert.ok(!(await win.locator("#pad").isVisible()), "the pads wait until asked for");
     await W(() => [...document.querySelectorAll("#toolbar [role=button]")].find((n) => n.textContent === "Nudge pads").click());
+    await W(() => new Promise((q) => requestAnimationFrame(() => setTimeout(q, 0))));   // the view gives up its room for the pads in the next frame
     const covered = await W(() => [...document.querySelectorAll("#pad [role=button]")].filter((n) => { const r = n.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e || !n.contains(e); }).map((n) => n.textContent));
     assert.deepStrictEqual(covered, [], "every pad button is in reach without scrolling"); const press = (l, box) => W(([l, box]) => [...document.querySelectorAll(box + " [role=button]")].filter((n) => n.textContent.includes(l)).slice(0, 1).forEach((n) => { for (const k of ["pointerdown", "pointerup"]) n.dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, pointerId: 1 })); n.click(); }), [l, box || "#pad"]);
     await press(">", ".wbpad:nth-of-type(2)");
@@ -490,6 +504,19 @@ async function uiTests() {
     const after = await px(); assert.ok(Math.abs(after[0] - before[0]) + Math.abs(after[1] - before[1]) + Math.abs(after[2] - before[2]) > 40, "the view shows the layer: " + before + " -> " + after);
     await win.screenshot({ path: path.join(OUT, "app-surfaces.png") });
     await W(() => window.__wb.undo()); assert.ok(!(await W(() => (window.__wb.st.sel.layers || []).length)), "undo takes the layer off");
+  });
+  await t("app: surface layers cover a mountain too: the live view and a GPU render show the material, a new picture replaces it, hiding it brings the ground back", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, SF = window.require("../engine/surface.js"), flat = (r, g, b) => { const d = new Uint8Array(8 * 8 * 4); for (let i = 0; i < d.length; i += 4) { d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; } return { w: 8, h: 8, d }; };
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, clouds: 0, haze: 0, fog: 0, cam: { yaw: 0, pitch: 35, dist: 14, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("terrain", 0, 0, 0, 8, "Stone", { h: 2 })] }));
+      const o = w.st.scene.objs[0]; Object.assign(w.st.out, { engine: "gpu", quality: "draft", w: 160, h: 90 });
+      const mean = (p, W, H) => { const m = [0, 0, 0]; let n = 0; for (let y = H * 0.4 | 0; y < H * 0.6; y++) for (let x = W * 0.4 | 0; x < W * 0.6; x++) { const i = (y * W + x) * 4; for (let k = 0; k < 3; k++) m[k] += p[i + k]; n++; } return m.map((v) => v / n); };
+      const live = () => { w.vp.draw(); const c = document.getElementById("vp"), g = c.getContext("webgl2"), p = new Uint8Array(c.width * c.height * 4); g.readPixels(0, 0, c.width, c.height, g.RGBA, g.UNSIGNED_BYTE, p); return mean(p, c.width, c.height); };
+      const both = async () => { w.changed("val"); const a = live(); await w.renderNow(); const R = w.refs.lastRender; document.getElementById("shot").hidden = true; return [a, mean(R.rgba, R.w, R.h)]; };
+      const cells = () => w.vp.world.nodes.get(o).node.geometry.getAttribute("position").count; w.changed("val"); w.vp.draw(); for (let k = 0; k < 600 && cells() !== 512 * 512; k++) await new Promise((q) => setTimeout(q, 100));   // the mountain sharpens first, so before and after show the same ground
+      const plain = await both(), L = SF.layer({ img: flat(220, 30, 20) }); o.layers = [L]; const red = await both(); L.img = flat(20, 40, 220); const blue = await both(); L.on = false; const off = await both(); w.loadScene(S.loadPreset("Chrome Garden")); return { plain, red, blue, off };
+    });
+    for (const k of [0, 1]) { const at = (k ? "GPU render" : "live view") + " " + JSON.stringify(r); assert.ok(r.red[k][0] > r.red[k][2] * 2, at); assert.ok(r.blue[k][2] > r.blue[k][0] * 2, at); assert.ok(r.off[k].every((v, i) => Math.abs(v - r.plain[k][i]) < 6), at); }
   });
   await t("app: GPU render (Draft and Final) with Depth, Object mask and Sky mask passes; ray tracer still works", async () => {
     for (const [engine, quality] of [["gpu", "draft"], ["gpu", "final"], ["ray", "draft"]]) {
@@ -676,6 +703,20 @@ async function uiTests() {
       w.vp.tc.axis = null; w.vp.hooks.onGizmoDrag(false, o); return { s0, tiny, up, down };
     });
     assert.ok(Math.abs(r.tiny / r.s0 - 1) < 0.02, "1 px is a tiny change: " + JSON.stringify(r)); assert.ok(Math.abs(r.up / r.s0 - 2) < 0.01, "150 px up doubles"); assert.ok(Math.abs(r.down / r.s0 - 0.5) < 0.01, "150 px down halves");
+  });
+  await t("app: a model's whole surface: relief leans the right way (mirrored textures too), roughness, metal, glow and several materials arrive, save and stay when the model is unwrapped for paint", async () => {
+    const glb = skinGLB(); await W(() => { const w = window.__wb; w.loadScene(w.S.withDefaults({ sky: "Noon", ground: false, water: false, clouds: 0, haze: 0, fog: 0, sunAlt: 35, sunAz: 60, cam: { yaw: 0, pitch: 0, dist: 4, fov: 40, tx: 0, ty: 0, tz: 0 }, objs: [] })); });
+    const r = await W(async (b) => {
+      const w = window.__wb, S = w.S, sc = w.st.scene, o = await w.importModelData("Skin.glb", new Uint8Array(b).buffer); Object.assign(o, { x: 0, y: 0, z: 0, s: 1 }); w.select(null); Object.assign(w.st.out, { engine: "gpu", quality: "draft", w: 120, h: 120 });
+      const quads = async () => { w.changed("val"); w.changed("view"); await w.renderNow(); const R = w.refs.lastRender, at = (x, y) => { let s = 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const q = ((y + j) * R.w + x + i) * 4; s += R.rgba[q] + R.rgba[q + 1] + R.rgba[q + 2]; } return s / 243; }; document.getElementById("shot").hidden = true; const a = 45, c = 75; return { up: at(a, a), down: at(c, a), right: at(a, c), mirrored: at(c, c), sun: w.vp.world.sun.position.x }; };
+      const out = { msg: w.refs.status.textContent, layers: o.layers.map((L) => [L.name, L.img.w, !!L.nrm, L.bump, L.glow]), one: null, two: null }; const side = (s) => { for (let az = 0; az < 360; az += 15) { sc.sunAz = az; w.changed("val"); w.vp.draw(); const p = w.vp.world.sun.position.clone().normalize(); if (p.x * s > 0.4 && p.z > 0.4) return; } throw new Error("no sun there"); };   // the sun in front, on this side
+      side(1); out.one = await quads(); side(-1); out.two = await quads();
+      const back = S.fromJSON(JSON.parse(JSON.stringify(S.toJSON(sc)))).objs[0].layers; out.same = back[0].nrm === true && back[0].pbr.d.every((v, i) => v === o.layers[0].pbr.d[i]) && back[0].img.d.every((v, i) => v === o.layers[0].img.d[i]);
+      const P = window.require("../engine/paint.js"), a = await quads(); P.prepare(o, { force: true, size: 512 }); w.commit(); out.before = a; out.after = await quads(); return out;
+    }, Array.from(glb));
+    const j = JSON.stringify(r); assert.ok(/4 materials/.test(r.msg), j); assert.deepStrictEqual(r.layers.map((l) => l[0]), ["Model texture", "Model glow"], j); assert.ok(r.layers[0][2] && r.layers[0][3] === 1 && r.layers[1][4] > 0.5, j); assert.ok(r.same, "saved and opened the same");
+    for (const q of [r.one, r.two, r.after]) { assert.ok(q.up > q.down * 1.1, "leans up = brighter under a high sun: " + j); assert.ok(q.sun > 0 ? q.right > q.mirrored * 1.1 : q.mirrored > q.right * 1.1, "leans to the sun = brighter: " + j); }
+    assert.ok(r.one.sun * r.two.sun < 0, "the sun was on both sides: " + j); for (const k of ["up", "down", "right", "mirrored"]) assert.ok(Math.abs(r.before[k] - r.after[k]) < 12, k + " keeps its look after unwrapping: " + j);
   });
   await t("app: a .glb with a JPEG texture imports with its picture; a folder of several PBR sets imports each set", async () => {
     const r = await W(async () => {
@@ -981,6 +1022,21 @@ async function uiTests() {
       P.fixed(); out.fixed = [!o.plant, wd.moving(w.st.scene)]; w.undo(); const u = w.st.scene.objs.find((q) => q.id === o.id); out.undone = P.is(u); for (let i = 0; i < 5; i++) w.undo(); out.back = [n, w.st.scene.objs.length]; Object.assign(w.st.out, was); return out;
     });
     assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
+  });
+  await t("app 0.23: the Showcase scenes come first, open with a click and survive saving; water mirrors what stands over it; flakes catch lamp light", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, G = await import(new URL("./gpurender.js", location.href)), X = window.require("../engine/showcase.js"), WX = window.require("../engine/weather.js"), out = {}, was = w.vp.paused; w.vp.paused = true;
+      const cells = [...document.querySelectorAll(".wbcell")].filter((c) => c.__pk === "Showcase"), img = await Promise.all(cells.map((c) => c.__img.decode().then(() => c.__img.naturalWidth, () => 0))); out.cells = cells.map((c) => c.__name); out.names = X.NAMES; out.img = Math.min(...img);
+      const c = w.commands().filter((q) => q.group === "Showcase"); out.commands = c.length;
+      out.scenes = X.NAMES.map((n) => { const a = X.make(n), b = S.fromJSON(JSON.parse(JSON.stringify(S.toJSON(a)))), bad = a.objs.filter((o) => ["x", "y", "z", "s"].some((k) => !Number.isFinite(o[k]))).length; return [n, a.objs.length === b.objs.length && b.objs.filter((o) => o.plant).length === a.objs.filter((o) => o.plant).length, bad, a.name]; });
+      const cam = { yaw: 0, pitch: 8, dist: 9, fov: 40, tx: 0, ty: 0.6, tz: 0 }, sea = (e, objs) => S.withDefaults(Object.assign({ sky: "Noon", water: true, ground: false, ripple: 0, clouds: 0, haze: 0, sunAz: 40, sunAlt: 40, cam }, e, { objs })), box = () => S.obj("cube", 0, 1.2, -20, 1.5, "Custom", { pcol: "#FF1008", prough: 1, pglow: 4 });
+      const shot = async (y) => (await G.renderGPU(sea({}, [Object.assign(box(), { y })]), cam, 160, 90, { quality: "draft" })).rgba, sky = (await G.renderGPU(sea({}, []), cam, 160, 90, { quality: "draft" })).rgba, a = await shot(10);   // the box itself is above the picture, only its reflection can be in it
+      let n = 0, over = 0; for (let i = 0; i < a.length; i += 4) if (a[i] - a[i + 2] > sky[i] - sky[i + 2] + 40) { if (i < a.length / 3) over++; else n++; } out.red = [n, over];
+      const dark = S.withDefaults({ sky: "Night", snow: 50, cam, objs: [] }), lit = S.withDefaults({ sky: "Night", snow: 50, cam, objs: [S.light(0, 2, 0, "#FF9A3C", 110, 7)] }); out.flake = [WX.light(dark)[0], WX.light(lit)[0]];
+      w.vp.paused = was; return out;
+    });
+    console.log("   ", JSON.stringify(r)); assert.deepStrictEqual(r.cells, r.names); assert.strictEqual(r.names.length, 8); assert.strictEqual(r.commands, 8); assert.ok(r.img >= 480, "shelf pictures"); r.scenes.forEach(([n, same, bad, name]) => assert.ok(same && !bad && name === n, n));
+    assert.ok(r.red[0] > 60 && r.red[1] === 0, "the box shows in the water only: " + r.red); assert.ok(r.flake[1] > r.flake[0] + 0.2);
   });
   await t("app 0.22: Cinema: light shines through leaves, and the sun in chrome stays a round spot after the noise filter", async () => {
     const r = await W(async () => {

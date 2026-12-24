@@ -36,6 +36,7 @@ Version 1.3 has seven effects, in Lab order, and every one has the After Effects
 - **Looks**: one click adds the effect (if needed) and applies the look.
 - **Controls**: every knob of the effect, live. Double-click a slider to reset it. Controls marked LIVE move over time (band speed, flicker, pulse, dither boil, chrome shimmer, ridge scroll, glitch speed). Long lists (screen, dither, glyph set, palette) are dropdowns.
 - **My looks**: save the current knobs under a name; apply or delete later. Saved looks stay on this computer.
+- **Load shared looks**: brings in looks saved in Photoshop, After Effects, Premiere or a Lab app. Pick files in `Documents/Lab/Looks`. Looks that need more than a live filter are left out.
 - **Motion (1.3)**: the same Motion group as the After Effects Lab effects, on every effect. Turn on *Animate*, then:
   - *Speed* scales all movement, including the effect's own LIVE controls. *Loop* (frames) makes every periodic motion land on whole cycles, so a recording loops cleanly. *Seed* changes the random pattern; *Boil* re-rolls it every 1, 2, 3, 4, 6 or 12 frames.
   - *Drift X / Y* and *Spin* move the effect's pattern (dots, dither grid, scanlines, blocks, streaks) over a still picture.
