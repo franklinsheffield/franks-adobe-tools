@@ -61,19 +61,33 @@
     <!-- Print mode -->
     <section id="printPanel" hidden>
       <div class="card">
+        <h2>Print on</h2>
+        <div class="row"><button data-on="paper" class="on">Paper</button><button data-on="shirt" title="Screen print with a white underbase">Shirt</button><button data-on="dtf" title="Direct-to-film transfer">DTF film</button></div>
+      </div>
+      <div class="card" id="inkCard">
         <h2>Ink set</h2>
         <select id="inkSet"></select>
         <div id="inks"></div>
         <div class="row"><button id="addInk">Add ink</button><button id="removeInk">Remove ink</button></div>
       </div>
-      <div class="card">
+      <div class="card" id="paperCard">
         <h2>Paper</h2>
         <select id="paper"></select>
+      </div>
+      <div class="card" id="garmentCard" hidden>
+        <h2>Shirt colour</h2>
+        <div class="field"><select id="garment"></select><input type="color" id="garmentHex" title="Match your own shirt colour"></div>
+        <div id="knockDial"></div>
+        <p class="hint-line untested">New: not yet tested on real film or fabric. Print a test piece first.</p>
+      </div>
+      <div class="card" id="baseCard" hidden>
+        <h2>White underbase</h2>
+        <div id="baseDials"></div>
       </div>
       <div class="card">
         <h2>Screen</h2>
         <select id="screen"></select>
-        <label class="field">LPI <input type="range" id="lpi" min="10" max="120" value="45"><output id="lpiOut">45</output></label>
+        <label class="field" id="lpiField">LPI <input type="range" id="lpi" min="10" max="120" value="45"><output id="lpiOut">45</output></label>
         <label class="field">DPI <select id="dpi"><option>300</option><option selected>600</option><option>1200</option></select></label>
         <label class="field">Print width (in) <input type="number" id="widthIn" min="0" max="40" step="0.25" value="0"><span class="hint">0 = pixel size</span></label>
       </div>
