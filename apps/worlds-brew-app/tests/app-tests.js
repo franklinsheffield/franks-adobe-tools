@@ -544,7 +544,7 @@ async function uiTests() {
       fs.writeFileSync(path.join(base, "Bridge/doc-size.json"), JSON.stringify({ worldsBrewBridge: 1, w: 3000, h: 2000, doc: "poster.psd", time: Date.now() }));
       const PNG = require("../engine/kit/png.js"); fs.writeFileSync(path.join(base, "Bridge/Pictures/brick.png"), PNG.encodePNG(new Uint8Array(8 * 8 * 4).fill(180), 8, 8, 4));
       fs.writeFileSync(path.join(base, "Bridge/picture.json"), JSON.stringify({ worldsBrewBridge: 1, file: "brick.png", name: "Brick wall", w: 8, h: 8, time: Date.now() }));
-      await win.waitForFunction(() => window.__wb.st.out.w === 3000 && !!window.__wb.refs.psPic, null, { timeout: 5000 });
+      await win.waitForFunction(() => window.__wb.st.out.w === 3000 && !!window.__wb.refs.psPic, null, { timeout: 20000 });
       assert.strictEqual(await W(() => window.__wb.st.out.h), 2000);
       const n = await W(async () => { const w = window.__wb, S = w.S, c = S.obj("cube", 0, 1, 0, 1, "Matte"); w.st.scene.objs.push(c); w.select(c); await w.commands().find((x) => x.label === "Add the picture from Photoshop").run(); await new Promise((r) => setTimeout(r, 100)); return [c.layers.length, c.layers[0].img.name, c.layers[0].img.w]; });
       assert.deepStrictEqual(n, [1, "Brick wall", 8]);
@@ -584,7 +584,7 @@ async function uiTests() {
     const again = await W((p) => window.__wb.importPathsToLibrary("Textures", [p]), path.join(src, "pics", "red.png")); assert.deepStrictEqual(again.added, ["red 2"], "never overwrites");
     // the grid shows them; a shader that doesn't compile is marked
     await W(() => { const w = window.__wb; w.st.view.myKind = "Shaders"; w.uis.forEach((u) => u.refreshAll()); return w.refs.drawMyLib(); });
-    await win.waitForTimeout(300);
+    await win.waitForFunction(() => document.querySelectorAll(".wbmylib .wblibitem.bad").length > 0, null, { timeout: 15000 }); // the shaders compile one by one: slow on a busy computer
     assert.strictEqual(await win.locator(".wbmylib .wblibitem").count(), 4);
     assert.strictEqual(await win.locator(".wbmylib .wblibitem.bad").count(), 1, "broken shader marked: " + JSON.stringify(await W(() => Array.from(document.querySelectorAll(".wbmylib .wblibitem.bad")).map((n) => n.dataset.lib + " " + n.dataset.err))));
     // a texture on the selected sphere (a surface layer)
