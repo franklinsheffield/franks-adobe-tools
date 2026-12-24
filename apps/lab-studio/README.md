@@ -1,4 +1,4 @@
-# Lab Studio 2.3 (LS-11)
+# Lab Studio 2.4 (LS-11)
 
 The Lab effects as a standalone desktop app (Mac + Windows), for artists who work in Affinity, Procreate, Krita or
 Clip Studio and can't run Photoshop plugins. Spec: https://claude.ai/artifact/BXxogwPBuyKRk1oi5tvNHW
@@ -12,6 +12,19 @@ pick a tool and look, tweak the auto-built Settings panel, set Blend and Mix, th
 - **Export layers**: each effect layer as its own PNG.
 - **Batch folder**: every image in a folder, saved to `<folder>/Lab Studio/`.
 - **Watch folder**: point it at the folder your drawing app exports to. Every new export renders straight into `Lab Studio/`.
+
+New in 2.4:
+
+- **Opens more files**: TIFF, SVG, BMP and AVIF as well; on a Mac also HEIC and PSD (the flattened picture). A file that does not
+  open says why.
+- **Transparent artwork stays transparent** in PNG, WebP and TIFF (also batch, watch, sprite sheets and numbered PNGs). Switch
+  Transparent off under Export settings to put it on white. JPEG and video have no transparency.
+- **Continue**: the last picture, its effects and settings are kept while you work; the button on the empty screen brings them back.
+  **Try a sample** opens a picture to play with.
+- **Full-size work runs in the background**: the window keeps responding, and the Export button turns into **Stop export**. Closing the app
+  during an export or a batch asks first.
+- **Batch folder** has a Stop button, keeps `photo.png` and `photo.jpg` apart, and names the files it could not save.
+- An app menu with shortcuts (Open, Open Recent, Export, Undo, the four tabs), and one window instead of a second copy of the app.
 
 New in 2.3:
 
@@ -99,7 +112,11 @@ image, signs the record and saves a `.proof` file. **Save process card** makes a
 the offline Verify page. Details: [plugins/proof-lab/README.md](../../plugins/proof-lab/README.md).
 
 Files: `src/tone.js`, `src/mask.js`, `src/motion.js`, `src/vary.js`, `src/formats.js` (pure JS), `src/clip.js` (WebCodecs through
-Mediabunny), `renderer/dials.js` (dial rows), `renderer/fxplus.js` (these panels).
+Mediabunny), `renderer/dials.js` (dial rows), `renderer/fxplus.js` (these panels),
+`src/files.js` (which files open, names of saved files), `renderer/decode.js` (opening pictures), `renderer/render.js` + `render-worker.js` (full-size
+renders in the background), `renderer/session.js` (Continue), `src/menu.js` (app menu).
+
+The sample picture is the Cosmic Cliffs in the Carina Nebula. Credit: NASA, ESA, CSA, STScI. TIFF files are read with utif2 (MIT).
 
 ## Develop
 
@@ -108,6 +125,7 @@ cd apps/lab-studio
 npm install
 npm start          # syncs engines/ from plugins/*/js and opens the app
 npm test           # every look of every tool, separations, checks, sheets, PNG, Pixel Lab
+node tests/ui-tests.js   # the real app, hidden, used like a person would (needs Playwright; on Linux put xvfb-run -a in front)
 ```
 
 Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/sync-lab-state.js` (repo root).

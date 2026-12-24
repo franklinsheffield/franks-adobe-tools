@@ -1,23 +1,51 @@
 "use strict";
 // Lab Studio (LS-11) desktop app: Electron main process.
 // One window; file dialogs, file reads / writes and folder watching for the renderer go over IPC.
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, dialog, screen, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const { execFile } = require("child_process");
 const { watchFolder } = require("./src/folder-watch.js");
+const Files = require("./src/files.js"), { template } = require("./src/menu.js");
 
-const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
-const IMG_RE = /\.(png|jpe?g|webp)$/i;
+const IMAGES = [{ name: "Images", extensions: Files.pictures(process.platform) }];
 let win = null;
 // a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
 const QUIET = !!(process.env.LS_SELFTEST || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: tests/lab-link-apps.js and shared-looks-apps.js on a computer in use
 if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 if (process.env.LS_USERDATA) app.setPath("userData", process.env.LS_USERDATA);   // checks keep their saved looks apart
 
+// ---------- small things kept between launches: window place, recent files ----------
+const prefsFile = () => path.join(app.getPath("userData"), "window.json");
+let prefs = null;
+function readPrefs() { try { prefs = JSON.parse(fs.readFileSync(prefsFile(), "utf8")); } catch (e) { /* first launch, or damaged */ } if (!prefs || typeof prefs !== "object") prefs = {}; if (!Array.isArray(prefs.recent)) prefs.recent = []; }
+function savePrefs() { try { fs.mkdirSync(app.getPath("userData"), { recursive: true }); fs.writeFileSync(prefsFile(), JSON.stringify(prefs)); } catch (e) { /* not worth stopping for */ } }
+// the last window place, if it is still on a screen that is plugged in
+function lastPlace() {
+  const b = prefs.bounds; if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return {};
+  const on = screen.getAllDisplays().some(({ workArea: a }) => b.x + b.width > a.x + 100 && b.x < a.x + a.width - 100 && b.y >= a.y - 10 && b.y < a.y + a.height - 100);
+  return on ? b : { width: b.width, height: b.height };
+}
+function buildMenu() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template({
+    mac: process.platform === "darwin", name: app.name, dev: !app.isPackaged, recent: prefs.recent,
+    send: (id) => { if (win) win.webContents.send("menu", id); }, openRecent: openFile, clearRecent: () => { prefs.recent = []; savePrefs(); buildMenu(); }
+  })));
+}
+// a file from the Dock, "Open with", the command line or the recent list
+let waiting = null, up = false;
+function openFile(file) { if (win && up) { if (!QUIET) { if (win.isMinimized()) win.restore(); win.focus(); } win.webContents.send("open:file", file); } else { waiting = file; if (!win && app.isReady()) createWindow(); } }
+const fileArg = (argv) => argv.slice(1).find((a) => !a.startsWith("-") && [].concat(Files.pictures(process.platform), Files.CLIPS, Files.MODELS).includes(Files.ext(a)) && fs.existsSync(a));
+ipcMain.handle("app:up", () => { up = true; const f = waiting; waiting = null; return f; });
+ipcMain.handle("app:recent", (e, file) => { prefs.recent = [file].concat(prefs.recent.filter((f) => f !== file)).slice(0, 10); savePrefs(); buildMenu(); });
+let working = "";   // what would be lost by closing now, set by the window
+ipcMain.handle("app:working", (e, what) => { working = what || ""; });
+
 function createWindow() {
+  up = false;
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 1000, minHeight: 640, backgroundColor: "#000000", title: "Lab Studio", show: false,
-    webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
+    width: 1440, height: 900, ...lastPlace(), minWidth: 1000, minHeight: 640, backgroundColor: "#000000", title: "Lab Studio", show: false,
+    webPreferences: { nodeIntegration: true, nodeIntegrationInWorker: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
   if (!QUIET) win.once("ready-to-show", () => win.show());
@@ -35,7 +63,15 @@ function createWindow() {
     fs.writeFileSync(process.env.LS_SELFTEST + ".txt", "ui " + ok + "\n" + log.join("\n") + "\n");
     app.quit();
   });
-  win.on("closed", () => { win = null; });
+  win.on("close", (e) => {
+    if (!QUIET) { prefs.bounds = win.getNormalBounds(); savePrefs(); }
+    if (working && !QUIET && dialog.showMessageBoxSync(win, { type: "warning", message: working + " is still running.", detail: "If you close Lab Studio now, it stops before it is finished.", buttons: ["Keep working", "Close anyway"], defaultId: 0, cancelId: 0 }) === 0) e.preventDefault();
+  });
+  win.on("closed", () => { win = null; working = ""; });
+  // a crash of the page would leave an empty window: load it again, the work is kept in session.json
+  win.webContents.on("render-process-gone", (e, d) => { if (!QUIET && win && d.reason !== "clean-exit") { up = false; win.reload(); } });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
 }
 
 ipcMain.handle("dlg:open", async (e, o) => {
@@ -51,8 +87,16 @@ ipcMain.handle("dlg:save", async (e, o) => {
   return r.canceled ? null : r.filePath;
 });
 ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
+// HEIC and PSD: macOS reads them itself. The PNG goes through a temporary folder that is removed again.
+ipcMain.handle("mac:toPng", async (e, file) => {
+  const dir = fs.mkdtempSync(path.join(app.getPath("temp"), "lab-studio-")), out = path.join(dir, "picture.png");
+  try {
+    await new Promise((ok, no) => execFile("/usr/bin/sips", ["-s", "format", "png", file, "--out", out], (err) => (err || !fs.existsSync(out) ? no(new Error("macOS could not read this file.")) : ok())));
+    return fs.readFileSync(out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
 ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
-ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => IMG_RE.test(f) && !f.startsWith(".")).sort().map((f) => path.join(dir, f)));
+ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => Files.isPicture(f) && !f.startsWith(".")).sort().map((f) => path.join(dir, f)));
 ipcMain.handle("app:documents", () => process.env.LAB_DOCS || process.env.LS_USERDATA || app.getPath("documents"));   // checks never write to the real Documents
 ipcMain.handle("app:version", () => app.getVersion());
 ipcMain.handle("shell:show", (e, p) => { if (!QUIET) shell.showItemInFolder(p); return true; });
@@ -61,7 +105,7 @@ ipcMain.handle("shell:show", (e, p) => { if (!QUIET) shell.showItemInFolder(p); 
 let watcher = null;
 ipcMain.handle("watch:start", (e, dir, skip) => {
   if (watcher) watcher.close();
-  watcher = watchFolder(dir, { settle: 700, accept: (n) => IMG_RE.test(n) && !n.startsWith(".") && !(skip && n.startsWith(skip)), onFile: (f) => { if (win) win.webContents.send("watch:file", f); } });
+  watcher = watchFolder(dir, { settle: 700, accept: (n) => Files.isPicture(n) && !n.startsWith(".") && !(skip && n.startsWith(skip)), onFile: (f) => { if (win) win.webContents.send("watch:file", f); } });
   return true;
 });
 ipcMain.handle("watch:stop", () => { if (watcher) watcher.close(); watcher = null; return true; });
@@ -87,5 +131,12 @@ ipcMain.handle("proof:verifyWindow", () => {
   return true;
 });
 
-app.whenReady().then(createWindow);
-app.on("window-all-closed", () => app.quit());
+// one copy at a time: a second launch hands its file to the first. Checks run beside an app that is open.
+const first = QUIET || process.env.LS_USERDATA || app.requestSingleInstanceLock();
+if (!first) app.quit();
+else {
+  app.on("open-file", (e, file) => { e.preventDefault(); openFile(file); });
+  app.on("second-instance", (e, argv) => { const f = fileArg(argv); if (f) openFile(f); else if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.whenReady().then(() => { readPrefs(); if (process.platform !== "darwin") waiting = fileArg(process.argv) || waiting; buildMenu(); createWindow(); });
+  app.on("window-all-closed", () => app.quit());
+}
