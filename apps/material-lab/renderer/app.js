@@ -426,6 +426,7 @@ async function maxSelftest(dir) {
   const row = (t) => [...$("cards").querySelectorAll("label.field")].find((l) => l.firstChild.textContent === t), box = row("Hue").querySelector(".exact");
   box.value = "999"; box.onchange(); ok(st.P.colour.hue === 180 && row("Hue").querySelector("[type=range]").value === "180", "typed value stops at the end of the dial"); row("Hue").firstChild.ondblclick(); ok(st.P.colour.hue === 0, "double-click goes back");
   await whenIdle(); const was = JSON.stringify(st.P); await variations(); ok($("varyGrid").querySelectorAll("figure").length === 10, "ten pictures"); $("varyGrid").querySelectorAll("figure")[4].click(); await whenIdle(); ok(JSON.stringify(st.P) !== was && $("varyGrid").hidden, "variation used");
+  useP(JSON.parse(was)); await whenIdle();   // variations are random: some have nothing in the low areas, and an empty map is left out of the export
   hist.commit();
   Object.assign(st.P.emit, { mode: "Low areas" }); Object.assign(st.P.cut, { mode: "Dark areas" }); st.P.wear.amount = 40; st.size = 256;
   for (const [id, T] of Object.entries(Targets.TARGETS)) { st.target = id; const sub = await exportTo(dir); const n = require("fs").readdirSync(sub).filter((f) => /\.(png|glb)$/.test(f)).length, want = T.model ? 1 : T.custom ? st.custom.length : T.files.length; ok(n === want, id + ": " + n + " files, expected " + want); }

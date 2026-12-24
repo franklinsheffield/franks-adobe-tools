@@ -1,7 +1,7 @@
 {
   "name": "mosh-lab",
   "productName": "Mosh Lab",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Mosh Lab (MO-15): datamosh and glitch video, standalone",
   "main": "main.js",
   "private": true,
@@ -17,8 +17,8 @@
     "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
-    "electron": "38.2.0",
-    "electron-builder": "26.0.12"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.1"
   },
   "build": {
     "appId": "com.franks.moshlab.app",

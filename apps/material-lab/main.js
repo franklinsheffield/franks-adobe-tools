@@ -6,6 +6,8 @@ const fs = require("fs");
 
 const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
 const IMG_RE = /\.(png|jpe?g|webp)$/i;
+// without a usable graphics card, 3D is drawn in software (Chromium stopped doing that by itself; this window only ever loads our own pages)
+app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 let win = null;
 const Depth = require("./src/depth.js");
 // a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
@@ -24,7 +26,7 @@ function createWindow() {
   // [ML_EXPORT=dir] [ML_TARGET=unreal] [ML_SET='{"source":{"mix":60}}'] [ML_DOCS=dir (stands in for Documents, for the Pixel Scape send)] saves a screenshot and quits
   if (process.env.ML_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
-    win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
+    win.webContents.on("console-message", (e) => log.push(e.level + " " + e.message));
     let ok = "no";
     try {
       ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({ image: process.env.ML_IMAGE || "", view: process.env.ML_VIEW || "maps", look: process.env.ML_LOOK || "", exportDir: process.env.ML_EXPORT || "", target: process.env.ML_TARGET || "", docs: process.env.ML_DOCS || "", batchDir: process.env.ML_BATCH || "", state: process.env.ML_STATE || "", max: process.env.ML_MAX || "", set: process.env.ML_SET ? JSON.parse(process.env.ML_SET) : null }) + ")");

@@ -30,6 +30,11 @@ npm start
 npm test        # engine tests (writes tests/out/engine-sheet.png) + app checks
 ```
 
+Runs on Electron 45. It needs macOS 13 or later, or 64-bit Windows 10 or later.
+
+Check the real app, from source or as a built copy, with no window: `node tests/built-apps.js mosh` from the repository root
+(put `xvfb-run -a` in front on Linux; `APP=<path to the built program>` tests a built copy. Do that after every packaging change).
+
 Headless check (container): `ML_SELFTEST=out.png ML_VIDEO=clip.mp4 [ML_LOOK=datastorm] [ML_SWAP=other.mp4]
 [ML_EXPORT=out.mp4 ML_FORMAT=mp4|webm|gif|png] [ML_FRAME=n] xvfb-run -a npx electron . --no-sandbox` opens the clip,
 renders, optionally exports, saves a screenshot and quits (log in `out.png.txt`).
