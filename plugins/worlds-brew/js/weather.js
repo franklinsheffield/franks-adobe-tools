@@ -13,7 +13,7 @@
 //
 //   drops(scene, cam, t)                         where every drop is, for the live view
 //   paint(rgba, W, H, scene, cam, t, depth)      draws the weather over a finished picture; `depth` hides drops behind things
-const { camBasis, skyAt } = require("./scene.js");
+const { camBasis, skyOf } = require("./scene.js");
 
 const D2R = Math.PI / 180, WRAP_FADE = 0.8, NEAR = 0.05;   // NEAR: fraction of the smallest box, closer drops are left out
 // REACH: the drops have a size of their own, in scene units, so a zoom or a dolly moves past them and never makes them jump
@@ -44,7 +44,7 @@ function wind(scene) { const wa = (scene.wind == null ? 30 : scene.wind) * D2R; 
 // drops take the light of the sky, bright by day and dim at night, and of the lamps in the scene: without those, flakes in front of
 // lamplit snow would be black specks. 0..1 as shown on screen
 function light(scene) {
-  const sky = skyAt(scene), lamp = [0, 0, 0];
+  const sky = skyOf(scene), lamp = [0, 0, 0];
   for (const o of scene.objs || []) if (o.type === "light" && !o.hide) { const n = parseInt(String(o.col || "#FFE2B0").slice(1), 16) || 0, k = Math.min(0.6, (o.pow == null ? 100 : o.pow) / 200); [n >> 16, (n >> 8) & 255, n & 255].forEach((v, j) => { lamp[j] = Math.max(lamp[j], (0.35 + 0.65 * v / 255) * k); }); }
   return [0, 1, 2].map((j) => Math.min(1, Math.pow(sky.hor[j] * 0.45 + sky.amb[j] * 0.7 + sky.sun[j] * 0.12, 1 / 1.6) + lamp[j]));
 }

@@ -300,7 +300,8 @@ async function uiTests() {
   if (process.argv.includes("--ui-only")) failed = 0;
   const { _electron: electron } = require("playwright");
   fs.mkdirSync(OUT, { recursive: true });
-  const args = [APP, "--no-sandbox"].concat(process.platform === "linux" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []);
+  // software 3D needs up to a minute to build the ray tracer's program, and Chromium would take that for a hang
+  const args = [APP, "--no-sandbox"].concat(process.platform === "linux" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-watchdog"] : []);
   const app = await electron.launch({ executablePath: require(path.join(APP, "node_modules/electron")), args });
   const win = await app.firstWindow(), errors = [];
   win.on("pageerror", (e) => errors.push(e.message)); win.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -1023,6 +1024,22 @@ async function uiTests() {
     });
     assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
   });
+  await t("app 0.24: a ball on the ground touches its own shadow, and a surface in full sun stays clean", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, G = await import("./gpurender.js"), was = w.vp.paused; w.vp.paused = true;
+      const shot = async (sun, cam) => { const sc = S.withDefaults({ sky: "Noon", ground: true, water: false, haze: 0, clouds: 0, cloud3d: 0, name: "Ball", sunAlt: 38, sunAz: sun, cam: { yaw: 0, pitch: 4, dist: 7, fov: 30, tx: 0, ty: 0.7, tz: 0, ...cam }, objs: [S.obj("sphere", 0, 1, 0, 1, "Matte")] }); const x = await G.renderGPU(sc, sc.cam, 200, 200, { quality: "draft" }, {}); return (px, py) => { const i = (py * 200 + px) * 4; return x.rgba[i] + x.rgba[i + 1] + x.rgba[i + 2]; }; };
+      try {
+        // the sun behind the ball: straight below it the ground goes from the ball right into the shadow
+        const back = await shot(180), front = await shot(0), far = await shot(0, { dist: 60, fov: 3.6 }), foot = []; for (let y = 90; y < 199; y++) foot.push(back(100, y));
+        const grain = (at) => { let worst = 0; for (let y = 70; y < 100; y++) for (let x = 85; x < 115; x++) worst = Math.max(worst, Math.abs(at(x, y) - at(x + 1, y))); return worst; };
+        return { foot, lit: back(8, 190), front: grain(front), far: grain(far), sunny: front(100, 80), shady: back(100, 80) };
+      } finally { w.vp.paused = was; }
+    });
+    const dark = r.foot.findIndex((v, i) => i > 20 && v < r.lit * 0.75), end = r.foot.findIndex((v, i) => i > dark && v > r.lit * 0.9);
+    // without the fix five rows of sunlit ground lie between the ball and its shadow
+    const ring = r.foot.slice(30, end).filter((v) => v > r.lit * 0.93).length;
+    if (dark < 30 || end - dark < 20 || ring || r.front > 6 || r.far > 6 || r.sunny < r.shady * 1.3) throw new Error(JSON.stringify({ dark, end, ring, ...r }));
+  });
   await t("app 0.23: the Showcase scenes come first, open with a click and survive saving; water mirrors what stands over it; flakes catch lamp light", async () => {
     const r = await W(async () => {
       const w = window.__wb, S = w.S, G = await import(new URL("./gpurender.js", location.href)), X = window.require("../engine/showcase.js"), WX = window.require("../engine/weather.js"), out = {}, was = w.vp.paused; w.vp.paused = true;
@@ -1164,6 +1181,22 @@ async function uiTests() {
     });
     assert.deepStrictEqual(r.added, [true, true, "Moves", []]); assert.ok(r.plays); assert.deepStrictEqual(r.posed, [true, true, true]); assert.ok(r.spot, "stays on the spot"); assert.deepStrictEqual(r.two, [["walk", 0, 0], ["wave", 2, 0.3]]);
     assert.deepStrictEqual(r.dial, [0.5, 1]); assert.strictEqual(r.mirror, "wave:mirrored"); assert.strictEqual(r.undone, "wave"); assert.ok(Math.abs(r.dragged - 3) < 0.05, "bar dragged to " + r.dragged); assert.deepStrictEqual(r.saved, [true, true, 2]); assert.deepStrictEqual(r.ray, [true, true, true]); assert.ok(r.stills, "renders follow the playhead"); assert.deepStrictEqual(r.rest, [true, 0]);
+  });
+  await t("app 0.23: creatures, particles and footprints: find the bones, moves, a limb by hand, joints, fire from an effect button, steps in the ground, undo, saving, stills and Cinema's paint", async () => {
+    const m = require("../../../tests/creature.js").beast(), r = await W(async (data) => {
+      const w = window.__wb, S = w.S, C = w.beasts, out = {}, was = w.vp.paused, M = window.require("../engine/models.js"), PT = window.require("../engine/particles.js"), press = (k) => { const n = [...document.querySelectorAll("#insp .btn")].find((b) => (b.getAttribute("data-help") || "btn:" + b.textContent.trim()) === k); if (!n) throw new Error("no button " + k); n.click(); }, miss = () => w.uis.flatMap((u) => u.help.missing().map((q) => q.key)); w.vp.paused = true;
+      w.loadScene(Object.assign(S.loadPreset("Chrome Garden"), { ground: true, water: false, objs: [], cam: { yaw: 40, pitch: 12, dist: 7, fov: 40, tx: 0, ty: 0.8, tz: 0.8 }, motion: null })); const o = S.obj("mesh", 0, 0.9, 0, 1, "Clay", { mesh: M.finishMesh("Beast", data.v, data.f, null, null) }); w.st.scene.objs.push(o); w.select(o); w.commit(); w.changed("scene");
+      const me = () => w.st.sel, node = () => w.vp.world.nodes.get(me()).node, show = () => w.vp.world.sync(w.st.scene, null); press("btn:Find the bones"); out.found = [me().rig.creature.limbs.filter((q) => q.role === "leg").length, w.vp.world.bones && w.vp.world.bones.visible, miss()]; w.undo(); out.undone = !me().rig; w.redo();
+      press("move.creature:walk"); w.mot.stop(); w.mot.seek(1.5); out.walks = node().position.z - me().z > 0.05; const h0 = w.hist.i, z0 = me().rig.creature.limbs[0].pts[1][2]; w.st.cr.dial.joint = 2; w.st.cr.dial.z += 0.1; w.changed("drag"); C.tune(true); w.commit(); w.changed("val"); out.joint = [Math.abs(me().rig.creature.limbs[0].pts[1][2] - z0 - 0.1) < 1e-3, w.hist.i - h0];
+      const n = me().rig.creature.limbs.length; C.start("tail"); C.placing.pts.push([0, 0, -0.4], [0, 0.05, -0.7], [0, 0.1, -0.94]); C.done(); out.placed = [me().rig.creature.limbs.length - n, C.limb().role, !C.placing]; C.remove(); out.removed = me().rig.creature.limbs.length - n;
+      press("btn:Leave footprints"); show(); const P = () => w.vp.world.prints && w.vp.world.prints.get(me().id), seen = () => P().geometry.drawRange.count; w.mot.seek(0.02); show(); const few = seen(); w.mot.seek(2.5); show(); out.prints = [few > 0, seen() > few, miss()]; w.st.steps.depth = 2; w.changed("drag"); w.commit(); w.changed("val"); out.depth = me().steps.depth;
+      press("bit.Campfire"); show(); out.fire = [me().emit.kind, w.vp.world.bits.has(me().id), w.vp.world.bits.size > 0]; w.st.em.count = 33; w.changed("drag"); w.commit(); w.changed("val"); out.count = me().emit.count;
+      const q = S.fromJSON(S.toJSON(w.st.scene)).objs[0]; out.saved = [q.rig.creature.limbs.length === n, q.emit.count, q.steps.depth]; const pic = new Uint8Array(160 * 90 * 4).fill(9); PT.paint(pic, 160, 90, w.st.scene, w.st.scene.cam, 2.5, null, null); out.painted = pic.some((x) => x !== 9);
+      w.st.out.w = 320; w.st.out.h = 180; const shot = async () => { await w.renderNow(); return Array.from(new Uint8Array(w.refs.lastPng)).join(); }, a = await shot(); w.mot.seek(1.2); out.stills = a !== (await shot());
+      press("btn:Remove particles"); press("btn:Remove footprints"); press("btn:Remove bones"); show(); out.rest = [!me().emit, !me().steps, !me().rig, w.vp.world.prints.size, w.vp.world.bits.size, node().position.z === me().z]; w.vp.paused = was; w.mot.show(false); w.loadScene(S.loadPreset("Chrome Garden")); return out;
+    }, { v: Array.from(m.v), f: Array.from(m.f) });
+    assert.deepStrictEqual(r.found, [4, true, []]); assert.ok(r.undone && r.walks && r.stills && r.painted, JSON.stringify(r)); assert.deepStrictEqual(r.joint, [true, 1]); assert.deepStrictEqual(r.placed, [1, "tail", true]); assert.strictEqual(r.removed, 0); assert.deepStrictEqual(r.prints, [true, true, []]); assert.strictEqual(r.depth, 2);
+    assert.deepStrictEqual(r.fire, ["Campfire", true, true]); assert.strictEqual(r.count, 33); assert.deepStrictEqual(r.saved, [true, 33, 2]); assert.deepStrictEqual(r.rest, [true, true, true, 0, 0, true]);
   });
   await t("app: no script errors during the session", () => { assert.deepStrictEqual(errors, []); });
   await t("app: Quit with unsaved changes asks first; Don't Save ends the app (macOS used to keep it running)", async () => {

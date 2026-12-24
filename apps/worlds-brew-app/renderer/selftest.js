@@ -62,6 +62,13 @@ export async function run(dir) {
     const PH = window.require("../engine/physics.js");
     w.loadScene(scene({ cloud3d: 0 }, [S.obj("cube", -1.6, 0.8, 0, 0.8, "Stone", { sim: PH.look("break", "Explode", null) }), S.obj("sphere", 1.8, 2, 0, 0.3, "Matte", { sim: PH.look("liquid", "Milk", null) })])); orbit(2); return film("film-physics");
   });
+  // a closed model to put bones in: { v, f } in creature.json, laid into the folder beforehand
+  await step("film, a creature that walks, burns and leaves prints", async () => {
+    const f = path.join(dir, "creature.json"); if (!fs.existsSync(f)) return { skipped: "no creature.json" };
+    const M = window.require("../engine/models.js"), d = JSON.parse(fs.readFileSync(f, "utf8")), press = (k) => [...document.querySelectorAll("#insp .btn")].find((b) => (b.getAttribute("data-help") || "btn:" + b.textContent.trim()) === k).click();
+    w.loadScene(scene({ cloud3d: 0, cam: { yaw: 40, pitch: 10, dist: 7, fov: 40, tx: 0, ty: 0.8, tz: 0.8 } }, [S.obj("mesh", 0, 0.9, 0, 1, "Clay", { mesh: M.finishMesh("Creature", d.v, d.f, null, null) })])); w.select(st.scene.objs[0]); w.changed("scene");
+    for (const k of ["btn:Find the bones", "move.creature:walk", "btn:Leave footprints", "bit.Campfire"]) press(k); w.mot.stop(); w.MO.ensure(st.scene).dur = 2; return film("film-creature");
+  });
   await step("picture to 3D", async () => {
     const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 512, 512); g.lineWidth = 26; g.strokeStyle = "#101018"; g.fillStyle = "#c02840"; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, d = i % 2 ? 95 : 215; g.lineTo(256 + d * Math.cos(a), 256 + d * Math.sin(a)); } g.closePath(); g.fill(); g.stroke();
     const png = await (await new Promise((ok) => c.toBlob(ok))).arrayBuffer(); w.loadScene(scene({}, [])); await w.pics.add("Star.png", png, null, { x: -1.6, z: 0 }); const lines = st.sel.mesh.tris; await w.pics.add("Star.png", png, null, { x: 1.6, z: 0 }); st.pic.mode = "Shaded depth"; w.pics.tune(); w.commit(); w.changed("val");
