@@ -55,7 +55,7 @@ const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photos
 const desktop = window.require;   // a name of its own, so web/build.js leaves the file out of the browser build
 const SHOW = WEB ? null : desktop("../engine/showcase.js");   // the cinematic ready-made scenes
 const WX = req("../engine/weather.js");   // rain and snow
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.26.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.27.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, cloud3d: 1, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -958,7 +958,7 @@ function buildInspector(ui) {
   const weatherCard = WEB ? null : card("Weather", [
     el("div", { class: "row wrap" }, Object.entries(WX.LOOKS).map(([k, o]) => btn(k, () => wx(o, k)))),
     el("div", { class: "row wrap" }, [sliderRow("Rain", "scene.rain", 0, 100, 1, "%"), sliderRow("Snow", "scene.snow", 0, 100, 1, "%"), sliderRow("Wind force", "scene.wxWind", 0, 100, 1, "%")]),
-    el("div", { class: "row wrap" }, [sliderRow("Wind", "scene.wind", 0, 359, 1, " deg"), sliderRow("Wet ground", "scene.wet", 0, 100, 1, "%")])
+    el("div", { class: "row wrap" }, [sliderRow("Wind", "scene.wind", 0, 359, 1, " deg"), sliderRow("Wet ground", "scene.wet", 0, 100, 1, "%"), sliderRow("Settled snow", "scene.snowOn", 0, 100, 1, "%")])
   ]);
   const blurOn = () => !!st.scene.camDof, sharpLine = el("div", { class: "wbsize" });
   bind(() => { const r = LENS.sharpRange(st.scene, st.scene.cam), m = (v) => (v === Infinity ? "the horizon" : v.toFixed(v < 10 ? 2 : 0) + " m"); sharpLine.textContent = "Sharp from " + m(r.near) + " to " + m(r.far); });

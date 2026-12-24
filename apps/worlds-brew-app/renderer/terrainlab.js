@@ -217,7 +217,7 @@ export function createTerrainLab(ctx) {
       const q = (y * pic.w + x) * 4; if (pic.d[q + 3]) continue;
       const i = Math.min(n - 2, Math.floor(x / pic.w * (n - 1))), j = Math.min(n - 2, Math.floor(y / pic.h * (n - 1))), p = j * n + i, v = (h[p] - min) / span;
       const sh = Math.max(0.35, Math.min(1.25, 0.85 + ((h[p] - h[p + 1]) + (h[p] - h[p + n])) / step * 0.6));
-      const c = tint(v, h[p]); pic.d[q] = c[0] * sh; pic.d[q + 1] = c[1] * sh; pic.d[q + 2] = c[2] * sh; pic.d[q + 3] = 255;
+      const c = tint(v, h[p]); for (let k = 0; k < 3; k++) pic.d[q + k] = Math.min(255, c[k] * sh); pic.d[q + 3] = 255;   // bytes start again at 0 above 255: a sunny snow top would turn black
     }
   }
 

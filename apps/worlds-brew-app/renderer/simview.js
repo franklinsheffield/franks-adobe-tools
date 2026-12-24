@@ -8,6 +8,7 @@
 //   smoke and fire  a box of cells drawn by stepping through it, lit by the sun and the sky
 // Without a result everything goes back to how it was. Flames are also lamps, and smoke throws a shadow. Cinema can't trace smoke, so overSmoke() lays it over the picture.
 import * as THREE from "three";
+import { bare } from "./lying.js";
 import { World, placeCamera, applyLook } from "./view3d.js";
 
 const PH = window.require("../engine/physics.js"), S = window.require("../engine/scene.js");
@@ -38,7 +39,7 @@ function runningWater(rec, o, r) {
   attr(g, "position", w.P, 3, true); const P = w.P, M = g.getAttribute("normal").array, C = g.getAttribute("color").array, base = hex(s.wcol, "#1E5A66"), h = P[3] - P[0];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = j * N + i, a = i ? q - 1 : q, b = i < N - 1 ? q + 1 : q, c = j ? q - N : q, d = j < N - 1 ? q + N : q, x = -(P[b * 3 + 1] - P[a * 3 + 1]) / ((b - a) * h), z = -(P[d * 3 + 1] - P[c * 3 + 1]) / ((d - c) / N * h), l = Math.hypot(x, 1, z), f = w.foam[q] * s.foam / 55; M[q * 3] = x / l; M[q * 3 + 1] = 1 / l; M[q * 3 + 2] = z / l; C[q * 3] = base.r + (0.9 - base.r) * Math.min(1, f); C[q * 3 + 1] = base.g + (0.94 - base.g) * Math.min(1, f); C[q * 3 + 2] = base.b + (0.96 - base.b) * Math.min(1, f); }
   g.getAttribute("normal").needsUpdate = g.getAttribute("color").needsUpdate = true; g.computeBoundingSphere(); g.computeBoundingBox();
-  if (!m.mat) { m.mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.06, metalness: 0, ior: 1.33, transparent: true, side: THREE.DoubleSide }); m.mat.userData.simWater = true; } if (n.material !== m.mat) { m.mat0 = n.material; n.material = m.mat; } m.mat.opacity = 1 - s.clear / 100 * 0.62;
+  if (!m.mat) { m.mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.06, metalness: 0, ior: 1.33, transparent: true, side: THREE.DoubleSide }); m.mat.userData.simWater = true; bare(m.mat); } if (n.material !== m.mat) { m.mat0 = n.material; n.material = m.mat; } m.mat.opacity = 1 - s.clear / 100 * 0.62;
   m.reuse = r; n.position.set(0, 0, 0); n.rotation.set(0, 0, 0); n.scale.set(1, 1, 1);
 }
 
@@ -48,7 +49,7 @@ function liquidSkin(rec, o, r) {
   if (n.geometry !== g) { if (!m.own) m.own = n.geometry; n.geometry = g; }
   q.I.fill(0, q.m); g.setDrawRange(0, q.m); g.index.needsUpdate = g.getAttribute("position").needsUpdate = g.getAttribute("normal").needsUpdate = true;
   let r2 = 0; const c = [0, 0, 0], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < q.n * 3; i++) { const e = i % 3, v = q.P[i]; if (v < lo[e]) lo[e] = v; if (v > hi[e]) hi[e] = v; } if (q.n) for (let e = 0; e < 3; e++) { c[e] = (lo[e] + hi[e]) / 2; r2 += (hi[e] - c[e]) ** 2; } g.boundingBox = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...c), Math.sqrt(r2));
-  if (!m.mat) { m.mat = new THREE.MeshPhysicalMaterial(); m.mat.userData.simLiquid = true; } if (n.material !== m.mat) { m.mat0 = n.material; n.material = m.mat; }
+  if (!m.mat) { m.mat = new THREE.MeshPhysicalMaterial(); m.mat.userData.simLiquid = true; bare(m.mat); } if (n.material !== m.mat) { m.mat0 = n.material; n.material = m.mat; }
   const k = s.clear / 100, col = hex(s.wcol, "#BFE6EE"), M = m.mat; M.transmission = k; M.color.copy(col).lerp(new THREE.Color(1, 1, 1), k); M.roughness = s.rough / 100; M.ior = 1.33; M.thickness = k ? Math.min(0.5, s.area * 0.08) : 0; M.attenuationColor.copy(col); M.attenuationDistance = k ? s.area * 0.12 : Infinity; M.specularIntensity = 1; M.clearcoat = k > 0.5 ? 0 : 0.6; M.clearcoatRoughness = 0.05; n.castShadow = k < 0.5;
   m.reuse = r; n.position.set(0, 0, 0); n.rotation.set(0, 0, 0); n.scale.set(1, 1, 1);
 }
