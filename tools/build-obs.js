@@ -36,6 +36,26 @@ function withMotion(body, name) {
     .replace(/image\.Sample\(textureSampler,\s*/g, "lab_img(");
 }
 
+// The dock reads looks saved in the other Labs with the same code that made its built-in looks, so those files go in as they are:
+// window.LabSaved = { parse, fromSaved(tool, p), files: { "crt-phaser": "scanline", ... } }
+function savedLooks() {
+  const files = ["shared/looks-shared.js", "shared/imgmath.js", "shared/ascii.js", "plugins/dithers-brew/js/palettes.js", ...Object.values(P.SAVED), "obs/src/motion.js", "obs/src/tools-wave2.js", "obs/src/params.js"];
+  const byFile = {}; for (const [tool, f] of Object.entries(P.SAVED)) byFile[f.startsWith("ports/") ? "halo-3" : f.split("/")[1]] = tool;
+  const mods = files.map((f) => JSON.stringify(f) + ": function (module, exports, require) {\n" + fs.readFileSync(path.join(ROOT, f), "utf8") + "\n}").join(",\n");
+  return `window.LabSaved = (function () {
+  const MODS = {\n${mods}\n};
+  const plain = (f) => f.replace(/^(\\.\\.?\\/)+/, "").replace(/^core\\//, "shared/"), done = {}, __dirname = "";
+  const pathMod = { join: (a, b) => plain(b), resolve: (a, b) => plain(b) };
+  function load(f) {
+    if (f === "path") return pathMod;
+    f = plain(f); if (!MODS[f]) f = Object.keys(MODS).find((k) => k.endsWith("/" + f)); if (!f) throw new Error("not in the dock");
+    if (!done[f]) { const m = done[f] = { exports: {} }; MODS[f](m, m.exports, load); }
+    return done[f].exports;
+  }
+  return { parse: (s, tool) => load("shared/looks-shared.js").parse(s, tool), fromSaved: (tool, p) => load("obs/src/params.js").fromSaved(tool, p, ""), files: ${JSON.stringify(byFile)} };
+})(); /* LabSaved */`;
+}
+
 function build() {
   const out = {};
   const shaders = {};
@@ -50,11 +70,12 @@ function build() {
   for (const [k, T] of Object.entries(P.TOOLS)) data.ICONS[k] = icon(T.icon || { scanline: "crt-phaser.png", halo: "mobglow.png" }[k]);
   const css = fs.readFileSync(path.join(ROOT, "ae/console/css/console.css"), "utf8") + "\n" + fs.readFileSync(path.join(SRC, "dock.css"), "utf8");
   const js = ["obsws.js", "motion.js", "dock.js"].map((f) => fs.readFileSync(path.join(SRC, f), "utf8")).join("\n");
+  const js2 = savedLooks() + "\n" + js;
   let html = fs.readFileSync(path.join(SRC, "dock.html"), "utf8");
   const put = (mark, s) => { const i = html.indexOf(mark); if (i < 0) throw new Error("missing " + mark); html = html.slice(0, i) + s + html.slice(i + mark.length); };
   put("/*@CSS@*/", css);
   put("/*@DATA@*/", "window.LAB = " + JSON.stringify(data).replace(/<\//g, "<\\/") + ";");
-  put("/*@JS@*/", js.replace(/<\//g, "<\\/"));
+  put("/*@JS@*/", js2.replace(/<\//g, "<\\/"));
   out[path.join(OBS, "lab-console.html")] = html;
   return out;
 }

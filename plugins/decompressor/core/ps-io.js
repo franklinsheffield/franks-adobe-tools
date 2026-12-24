@@ -18,7 +18,8 @@ const fsys = storage.localFileSystem;
 const CFG = {
   appName: "Lab",                  // history step + modal command name
   presetFile: "presets.json",        // in the plugin's private data folder
-  exportName: "presets.json"         // default file name for Export all
+  exportName: "presets.json",        // default file name for Export all
+  sharedLooks: ""                    // the tool's file in the shared looks folder; "" = this panel has no shared looks
 };
 function configure(o) { Object.assign(CFG, o || {}); }
 
@@ -277,8 +278,30 @@ async function pickColor(hex, title) {
 
 function toHex(c) { return "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase(); }
 
-// ---- user presets (stored in the plugin's data folder) ------------------
+// ---- user presets: the plugin's data folder, or the folder shared with the other Labs once it is connected
+const Looks = require("./looks-shared.js"), LOOKS_KEEP = "looks-folder.json";
+const looksFolder = require("./looks-folder.js").createLooksFolder({ fsys, looks: Looks, load: async () => { const k = await loadData(LOOKS_KEEP); return (k && k.token) || null; }, save: (token) => saveData(LOOKS_KEEP, { token }) });
+let looksBefore = [], looksTried = false;
+const named = (list) => list.map((e) => (e.tool ? e : Object.assign({ tool: CFG.sharedLooks }, e)));
+async function readShared() { const list = await looksFolder.read(CFG.sharedLooks); looksBefore = list; return list.slice(); }
+// asks for the folder, brings this panel's own looks along; false when the picker was cancelled, else how many it added
+async function connectLooks() {
+  const own = named(await loadOwnPresets()); if (!(await looksFolder.connect())) return false;
+  try { const r = Looks.join(await looksFolder.read(CFG.sharedLooks), own, "Photoshop"); if (r.added) await looksFolder.write(CFG.sharedLooks, r.list); return r.added; } catch (e) { await looksFolder.stop(); throw e; }
+}
+// the panel keeps a copy of the shared looks
+async function disconnectLooks() { let list = []; try { list = await readShared(); } catch (e) { list = looksBefore; } await looksFolder.stop(); if (list.length) await saveOwnPresets(Looks.join(await loadOwnPresets().then(named), list, "shared").list); }
+const looksShared = () => looksFolder.on, canShareLooks = () => !!CFG.sharedLooks;
 async function loadUserPresets() {
+  if (CFG.sharedLooks && !looksTried) { looksTried = true; await looksFolder.start(); }
+  return looksFolder.on ? readShared() : loadOwnPresets();
+}
+async function saveUserPresets(list) {
+  if (!looksFolder.on) return saveOwnPresets(list);
+  const after = named(list), now = Looks.change(await looksFolder.read(CFG.sharedLooks), looksBefore, after);   // what others saved meanwhile stays
+  await looksFolder.write(CFG.sharedLooks, now); looksBefore = now;
+}
+async function loadOwnPresets() {
   try {
     const folder = await fsys.getDataFolder();
     const f = await folder.getEntry(CFG.presetFile);
@@ -286,7 +309,7 @@ async function loadUserPresets() {
     return Array.isArray(parsed) ? parsed : [];
   } catch (e) { return []; }
 }
-async function saveUserPresets(list) {
+async function saveOwnPresets(list) {
   const folder = await fsys.getDataFolder();
   const f = await folder.createFile(CFG.presetFile, { overwrite: true });
   await f.write(JSON.stringify(list));
@@ -364,5 +387,5 @@ async function savePaletteFile(name, data) {
 module.exports = {
   getFgBg, addSwatches, openPaletteFile, savePaletteFile,
   findPrevBrew, configure, loadData, saveData, activeLayer, hideLayer, swapToSource, get APP_NAME() { return CFG.appName; }, activeDoc, docInfo, collectTargets, readSource, writeResult, getPixels,
-  loadUserPresets, saveUserPresets, exportPresets, importPresets, pickColor
+  loadUserPresets, saveUserPresets, connectLooks, disconnectLooks, looksShared, canShareLooks, exportPresets, importPresets, pickColor
 };

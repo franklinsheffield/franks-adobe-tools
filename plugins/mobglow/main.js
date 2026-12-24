@@ -67,7 +67,7 @@ const panel = createToolPanel({
   code: "MG-04", glow: "#ff2fd6", ui3: true, glass: true, help: HELP, version: "4.0",
   autoTone: { on: false },
   appName: GROUP, title: GROUP, storeKey: BRAND.LEGACY, sub: "glow, neon, shine, glitch and chromatic light", panelId: "mobglowPanel",
-  presetFile: "presets.json", exportName: "mobglow-looks.json",
+  presetFile: "presets.json", sharedLooks: "mobglow", exportName: "mobglow-looks.json",
   applyLabel: "Render", split: true,
   footer: GROUP + " 4.0  -  " + SUITE,
   Engine, DEFAULTS, PRESETS, merge, clone,

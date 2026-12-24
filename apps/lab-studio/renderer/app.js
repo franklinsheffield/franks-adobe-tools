@@ -875,13 +875,15 @@ function applyLook(e) {
   } else { st.fx[st.cur] = Object.assign(Stack.loadStep(e), { on: cur().on }); showStep(); }
   schedule();
 }
+// a look this app can use, with its tool named, or null
+function readLook(e) {
+  if (e.steps) return Stack.loadStack(e).length ? e : null;
+  if (e.tool !== "print" && e.tool !== "pixel") e.tool = Stack.toolOf(e);
+  return e.tool ? e : null;
+}
 function readLooks(text) {
   let odd = 0; const out = [];
-  for (const e of Looks.parse(text)) {
-    if (!e.steps && e.tool !== "print" && e.tool !== "pixel") { e.tool = Stack.toolOf(e); if (!e.tool) continue; if (Stack.lossy(e)) odd++; }
-    if (e.steps && !Stack.loadStack(e).length) continue;
-    out.push(e);
-  }
+  for (const e of Looks.parse(text)) { if (!readLook(e)) continue; if (!e.steps && kindOf(e) === "effects" && Stack.lossy(e)) odd++; out.push(e); }
   return { looks: out, note: odd ? odd + " used the Colour Deck or switched-off cards, which only the Photoshop panels have, so they may look different here." : "" };
 }
 // one file per tool, in the Photoshop panels' own format, so a look can go back into Photoshop too
@@ -891,8 +893,11 @@ async function writeLooks(list, dir) {
   for (const [f, l] of files) await ipcRenderer.invoke("fs:write", path.join(dir, f + "-looks.json"), JSON.stringify(l, null, 2));
   return files.size;
 }
-const ready = ipcRenderer.invoke("app:userData").then((dir) => {
+// Documents/Lab/Looks: the Photoshop, After Effects and Premiere panels use the same files
+const LOOK_FILES = Object.assign({ stacks: undefined, "print-lab": "print", "pixel-lab": "pixel" }, Object.fromEntries(Tools.TOOLS.map((t) => [t.id, t.id])));
+const ready = Promise.all([ipcRenderer.invoke("app:userData"), ipcRenderer.invoke("app:documents")]).then(([dir, docs]) => {
   looks = StateUI.mountLooks({
+    shared: { dir: path.join(docs, "Lab", "Looks"), app: "Lab Studio", files: LOOK_FILES, fileOf: (e) => (e.steps ? "stacks" : e.tool === "print" || e.tool === "pixel" ? e.tool + "-lab" : e.tool), check: readLook },
     parent: $("shared"), file: path.join(dir, "my-looks.json"), status, show: (e) => kindOf(e) === st.mode, current: currentLook, apply: applyLook,
     group: (e) => (e.steps ? "Stacks" : kindOf(e) === "effects" ? Tools.tool(e.tool).name : ""),
     async doExport(list) { const d = await ipcRenderer.invoke("dlg:dir", { title: "Export looks: choose a folder" }); if (!d) return ""; const out = path.join(d, "Lab Studio looks"), n = await writeLooks(list, out); ipcRenderer.invoke("shell:show", out); return "Saved " + list.length + " look(s) in " + n + " file(s) to " + out; },

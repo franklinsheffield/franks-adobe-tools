@@ -54,7 +54,7 @@ ipcMain.handle("dlg:dir", async (e, o) => {
 });
 ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
 ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
-ipcMain.handle("app:documents", () => process.env.LAB_DOCS || app.getPath("documents"));
+ipcMain.handle("app:documents", () => process.env.LAB_DOCS || process.env.ML_USERDATA || app.getPath("documents"));   // checks never write to the real Documents
 ipcMain.handle("app:userData", () => app.getPath("userData"));
 ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
 

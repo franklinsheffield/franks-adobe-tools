@@ -605,9 +605,10 @@ hist = StateUI.mountHistory({
   set(s) { closeTiles(); Object.assign(st, s); st.sel = Math.min(st.sel, st.layers.length - 1); syncPanel(); rerender(); }
 });
 const LOOK_FILE = [{ name: "Looks", extensions: ["json"] }];
-const ready = ipcRenderer.invoke("app:userData").then((dir) => {
+const ready = Promise.all([ipcRenderer.invoke("app:userData"), ipcRenderer.invoke("app:documents")]).then(([dir, docs]) => {
   looks = StateUI.mountLooks({
     parent: $("shared"), file: path.join(dir, "my-looks.json"), status,
+    shared: { dir: path.join(docs, "Lab", "Looks"), app: "Mosh Lab", files: { "mosh-lab": "mosh" }, fileOf: () => "mosh-lab", check: (e) => (Project.isLook(e) ? e : null) },
     current(name) { if (!st.proxy) throw new Error("open a video first"); return Project.saveLook(name, st, frames()); },
     apply(e) {
       if (!st.proxy) return status("Open a video first, then pick the look.", "err");

@@ -367,13 +367,15 @@ function readLook(p) {
   for (const c of CARDS) if (c.id !== "straight") readCard(c, p && p[c.id], P[c.id]);   // framing belongs to the photo
   return P;
 }
+const isMaterial = (e) => !!e.p && (!e.tool || e.tool === "material") && CARDS.some((c) => e.p[c.id]);
 const LOOK_FILE = [{ name: "Looks", extensions: ["json"] }];
-const ready = ipcRenderer.invoke("app:userData").then((dir) => StateUI.mountLooks({
+const ready = Promise.all([ipcRenderer.invoke("app:userData"), ipcRenderer.invoke("app:documents")]).then(([dir, docs]) => StateUI.mountLooks({
   parent: $("shared"), file: path.join(dir, "my-looks.json"), status,
+  shared: { dir: path.join(docs, "Lab", "Looks"), app: "Material Lab", files: { "material-lab": "material" }, fileOf: () => "material-lab", check: (e) => (isMaterial(e) ? e : null) },
   current: (name) => ({ name, tool: "material", p: JSON.parse(JSON.stringify(st.P)) }),
   apply(e) { st.P = Object.assign(readLook(e.p), { look: e.name, straight: st.P.straight }); st.look = Math.max(0, M.LOOKS.findIndex(([n]) => n === e.p.look)); $("look").value = st.look; buildCards(); schedule(); },
   async doExport(list) { const f = await ipcRenderer.invoke("dlg:save", { title: "Export looks", name: "material-lab-looks.json", filters: LOOK_FILE }); if (!f) return ""; await ipcRenderer.invoke("fs:write", f, JSON.stringify(list, null, 1)); return "Saved " + list.length + " look(s) to " + path.basename(f); },
-  async doImport() { const f = await ipcRenderer.invoke("dlg:open", { title: "Import looks", filters: LOOK_FILE }); return f ? { looks: StateUI.Looks.parse(new TextDecoder().decode(await ipcRenderer.invoke("fs:read", f[0]))).filter((e) => e.p && (!e.tool || e.tool === "material") && CARDS.some((c) => e.p[c.id])) } : null; }
+  async doImport() { const f = await ipcRenderer.invoke("dlg:open", { title: "Import looks", filters: LOOK_FILE }); return f ? { looks: StateUI.Looks.parse(new TextDecoder().decode(await ipcRenderer.invoke("fs:read", f[0]))).filter(isMaterial) } : null; }
 }));
 // 2.1 check in the real app (ML_STATE=1): undo / redo and My looks
 async function stateSelftest() {
