@@ -161,7 +161,13 @@ def put_on(objects, S):
             o.data.materials.append(bpy.data.materials.new("Paint"))
         for slot in o.material_slots:
             m = slot.material
-            if not m or m.name == INK or m.node_tree and m.node_tree.nodes.get(GROUP):
+            if not m or m.name == INK:
+                continue
+            old = m.node_tree and m.node_tree.nodes.get(GROUP)
+            if old:  # already drawn: only take over a colour that was changed since
+                c = colour_of(m.node_tree)
+                if isinstance(c, tuple):
+                    old.inputs[0].default_value = c
                 continue
             m.use_nodes = True
             t = m.node_tree
@@ -218,7 +224,7 @@ def aim(tree, light):
             d = n.inputs[i].driver_add("default_value").driver
             v = d.variables.new()
             v.targets[0].id = light
-            v.targets[0].data_path = f"matrix_world[{i}][2]"
+            v.targets[0].data_path = f"matrix_world[2][{i}]"  # drivers count columns first
             d.expression = v.name
         else:
             n.inputs[i].default_value = Vector((-0.45, -0.6, 0.66)).normalized()[i]

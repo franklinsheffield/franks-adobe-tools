@@ -208,6 +208,20 @@ def figure_checks(arm, who):
     S.style = "DOTS"
     say("a setting changes the picture at once", bpy.data.node_groups[drawn.GROUP].nodes["dots"].outputs[0].default_value == 1)
     S.style = "THREE"
+    sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
+    s.collection.objects.link(sun)
+    S.light = sun
+    sun.rotation_euler = (.8, .1, -1)
+    bpy.context.view_layer.update()
+    got = Vector([i.default_value for i in bpy.data.node_groups[drawn.GROUP].evaluated_get(bpy.context.evaluated_depsgraph_get()).nodes["sun"].inputs])
+    say("the drawn light follows the lamp", (got - sun.matrix_world.to_3x3().col[2]).length < 1e-4, got)
+    S.light = None
+    bpy.data.objects.remove(sun)
+    paint = next((sl.material for o in mesh for sl in o.material_slots if sl.material and sl.material.name == "Suit" and not sl.material.node_tree.nodes[drawn.GROUP].inputs[0].links), None)
+    if paint:
+        paint.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.1, .2, .3, 1)
+        bpy.ops.lab_character.drawn()
+        say("refreshing takes over a new colour", abs(paint.node_tree.nodes[drawn.GROUP].inputs[0].default_value[2] - .3) < 1e-6)
     bpy.ops.lab_character.drawn(remove=True)
     now = {sl.material.name: drawn.output_of(sl.material.node_tree).inputs[0].links[0].from_node.name for o in mesh for sl in o.material_slots}
     say("and comes off without a trace", now == mats and not drawn.on(mesh) and [len(o.material_slots) for o in mesh] == slots, now)
