@@ -9,8 +9,8 @@ These parts keep their own licences.
   Licence: https://www.mozilla.org/MPL/2.0/
 - **gifenc** (Matt DesLauriers): writes GIFs. MIT, text below.
 - **ONNX Runtime Web** (Microsoft Corporation): runs the song splitter. MIT, text below.
-- **HT-Demucs v4** (Meta Platforms) as an ONNX file by StemSplitio: the song splitter's model. MIT. Not inside the app: it downloads on first use from
-  huggingface.co/StemSplitio/htdemucs-onnx .
+- **HT-Demucs v4** (Meta Platforms) as an ONNX file by StemSplitio: the song splitter's model. The code is MIT, but its author says the
+  weights are for research only. Private copies download it on first use. **Copies for sale have the song splitter turned off.**
 - **Zen Dots** (Yoshimichi Ohira) and **Saira** (Omnibus-Type): the panel fonts. SIL Open Font License 1.1: `renderer/skin/OFL-ZenDots.txt`, `OFL-Saira.txt`.
 
 ## The MIT licence, for the parts marked MIT

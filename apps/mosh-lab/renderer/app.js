@@ -242,7 +242,7 @@ function strengthBox(L) {
   box.querySelector("[data-k=fout]").onclick = () => set(others((q) => q[0] < L.out - sec || q[0] > L.out).concat([[Math.max(L.in, L.out - sec), 1], [L.out, 0]]));
   box.querySelector("[data-k=clear]").onclick = () => set([]);
   const part = box.querySelector("[data-k=part]");
-  for (const [id, f] of Object.entries(Mosh.FOLLOW)) part.add(new Option(f.name, id, false, id === (L.follow || "all")));
+  for (const [id, f] of Object.entries(Mosh.FOLLOW)) if (id === "all" || Stems.SPLITTER) part.add(new Option(f.name, id, false, id === (L.follow || "all")));
   const drive = box.querySelector("[data-k=drive]"), fx = Mosh.EFFECTS[L.fx]; drive.add(new Option("Strength", "strength"));
   for (const k of Object.keys(fx.defaults)) if (Ctl.CONTROLS[k].kind === "num" && !Ctl.CONTROLS[k].still) drive.add(new Option((fx.labels && fx.labels[k]) || Ctl.CONTROLS[k].label, k));
   drive.value = L.drive || "strength"; drive.onchange = () => { L.drive = drive.value; if (hist) hist.touch(); };
@@ -252,7 +252,7 @@ function strengthBox(L) {
   return box;
 }
 async function follow(L) {
-  const id = L.follow || "all", f = Mosh.FOLLOW[id], bytes = st.bytes; if (!bytes) return;
+  const id = (Stems.SPLITTER && L.follow) || "all", f = Mosh.FOLLOW[id], bytes = st.bytes; if (!bytes) return;
   let level;
   if (id === "all") {
     if (!st.levels) { status("Listening to the clip's sound...", "busy"); const lv = await Video.audioLevels(bytes, st.info); if (st.bytes !== bytes) return; st.levels = lv; }

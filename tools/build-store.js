@@ -77,6 +77,10 @@ function build(pemText, out) {
 }
 function keyApps(pemText) {
   const pem = checkPem(pemText);
+  // Mosh Lab's song splitter uses a model that is for research only: off in what is sold.
+  const st = path.join(ROOT, "apps", "mosh-lab", "src", "stems.js"), t = fs.readFileSync(st, "utf8");
+  if (!t.includes("const SPLITTER = true;")) throw new Error("stems.js: SPLITTER switch not found");
+  fs.writeFileSync(st, t.replace("const SPLITTER = true;", "const SPLITTER = false;"));
   return APPS.map((a) => { const f = path.join(ROOT, "apps", a, "src", "licence", "licence.js"); fs.writeFileSync(f, withKey(fs.readFileSync(f, "utf8"), pem)); return path.relative(ROOT, f); });
 }
 
