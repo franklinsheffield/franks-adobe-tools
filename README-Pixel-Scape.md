@@ -13,6 +13,12 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.27.0: snow that settles**
+
+- **Settled snow** (Weather card): snow lies on the ground, mountains, plants and objects, on everything that faces up. Patches first, then a closed cover. The live view, GPU pictures and Cinema all show it, and it can be keyed over time. Flurry, Snowfall and Blizzard set it for you. Water stays clear. Files for Blender, Lab Studio and games leave it out for now.
+- **Winter Lantern** has snow on its trees and lanterns, and the table in **Glass Orchard** fills the bottom of the picture.
+- **Terrain Lab:** sunny tops in height colours no longer turn black.
+
 **0.26.0: metals look right while you work**
 
 - **Gold, chrome and lacquer** show the ground and the water while you edit and in Draft pictures, as they do in a Final picture. They used to mirror only the sky, so gold looked yellow until it was rendered.

@@ -1,5 +1,6 @@
 // Pixel Scape footprints in the live view and the GPU engine: engine/footsteps.js finds the steps, this draws the marks and hands the dust to the particles.
 import * as THREE from "three";
+import { bare } from "./lying.js";
 import { worldHooks } from "./view3d.js";
 import { bodyOf, filmTime, filmMotion } from "./char-app.js";
 
@@ -36,7 +37,7 @@ function sync(world, sc) {
     if (!m || m.userData.key !== key) {
       if (m) drop(world, m); const got = FS.drape(S, gather(F.list, S), sc.ground ? 0 : null), patches = got.filter(Boolean); heights.set(o.id, new Map(got.map((q, i) => [i, q ? q.y : null])));
       const look = skin(patches.length ? FS.shapeOf(o, patches[0].step) : "Boot"); m = new THREE.Mesh(geometry(o, patches), new THREE.MeshStandardMaterial({ map: look.map, normalMap: look.normalMap, normalScale: new THREE.Vector2(1, 1).multiplyScalar(e.depth), color: e.col, roughness: 0.96, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
-      m.receiveShadow = true; m.raycast = () => {}; m.renderOrder = 1; m.frustumCulled = false; m.userData = { key, times: patches.map((q) => q.step.t) }; world.prints.set(o.id, m); world.scene.add(m);
+      bare(m.material); m.receiveShadow = true; m.raycast = () => {}; m.renderOrder = 1; m.frustumCulled = false; m.userData = { key, times: patches.map((q) => q.step.t) }; world.prints.set(o.id, m); world.scene.add(m);
     }
     used.add(o.id); m.geometry.setDrawRange(0, m.userData.times.filter((x) => x <= t).length * FS.NU * FS.NV * 6); m.visible = e.depth > 0 && m.geometry.drawRange.count > 0;
   }

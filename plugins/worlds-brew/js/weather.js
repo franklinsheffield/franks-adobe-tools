@@ -111,7 +111,7 @@ function paint(rgba, W, H, scene, cam, t, depth) {
 }
 // ready-made weather for the buttons
 const LOOKS = {
-  Drizzle: { rain: 25, snow: 0, wxWind: 10, wet: 35 }, Rain: { rain: 60, snow: 0, wxWind: 30, wet: 70 }, Downpour: { rain: 100, snow: 0, wxWind: 75, wet: 100 },
-  Flurry: { rain: 0, snow: 20, wxWind: 20, wet: 0 }, Snowfall: { rain: 0, snow: 60, wxWind: 25, wet: 0 }, Blizzard: { rain: 0, snow: 100, wxWind: 100, wet: 0 }, Clear: { rain: 0, snow: 0, wxWind: 30, wet: 0 }
+  Drizzle: { rain: 25, snow: 0, wxWind: 10, wet: 35, snowOn: 0 }, Rain: { rain: 60, snow: 0, wxWind: 30, wet: 70, snowOn: 0 }, Downpour: { rain: 100, snow: 0, wxWind: 75, wet: 100, snowOn: 0 },
+  Flurry: { rain: 0, snow: 20, wxWind: 20, wet: 0, snowOn: 25 }, Snowfall: { rain: 0, snow: 60, wxWind: 25, wet: 0, snowOn: 60 }, Blizzard: { rain: 0, snow: 100, wxWind: 100, wet: 0, snowOn: 100 }, Clear: { rain: 0, snow: 0, wxWind: 30, wet: 0, snowOn: 0 }
 };
 module.exports = { active, amount, drops, paint, wind, light, seeds, LAYERS, LOOKS, REACH, NEAR, FALL, WIDTH, SHUTTER };

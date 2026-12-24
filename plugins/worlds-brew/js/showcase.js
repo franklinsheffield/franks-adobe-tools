@@ -53,7 +53,7 @@ const SCENES = {
     sc.cam = look([-3.4, 1.7, 9.5], [0, 1.9, 0], 40); return Object.assign(sc, { sunCol: "#FFC890", sunAz: 60, sunAlt: 19, sunPow: 170, clouds: 34, cloud3d: 1, haze: 6, fxContrast: 14, fxSat: 8 });
   },
   "Winter Lantern": () => {
-    const sc = start({ snow: 55, wxWind: 12, clouds: 40 }, [hill(0, 0, 18, 1.4, 5, { rough: 0.3, tlook: "Arctic", snow: 0 }), hill(-6, -40, 30, 15, 33, { tlook: "Arctic", snow: 10 })]);
+    const sc = start({ snow: 55, snowOn: 70, wxWind: 12, clouds: 40 }, [hill(0, 0, 18, 1.4, 5, { rough: 0.3, tlook: "Arctic", snow: 0 }), hill(-6, -40, 30, 15, 33, { tlook: "Arctic", snow: 10 })]);
     sc.cam = look([0.5, 2.3, 11], [0, 2.6, -4], 44);
     for (const [x, z, k] of [[-5, -1, 0.9], [-7.5, -5, 1], [5.6, -2, 0.95], [8.5, -6, 1.05], [1.5, -9, 0.9]]) plant(sc, "Pine", x, z, { size: k });
     for (const [x, z] of [[-1.9, 2.6], [2.1, 0.2], [-1.3, -3.6]]) { const y = above(sc, x, z, 0)[1]; lantern(sc, x, y, z); }
@@ -65,7 +65,7 @@ const SCENES = {
     return Object.assign(sc, { sunAz: 40, sunAlt: 33, haze: 5, sunPow: 140, fxContrast: 14, fxSat: 14, fxWarm: 8 });
   },
   "Glass Orchard": () => {
-    const sc = start({ clouds: 38, camDof: true, camF: 4, camLook: "Punchy" }, [thing("cube", 0, -0.02, 0, 6, "Car paint", { pcol: "#0B0D12", prough: 0.05, pmet: 0.1, sy: 0.025, sz: 0.75 }), hill(-16, -44, 26, 11, 33, { snow: 60 }), hill(26, -48, 26, 9, 12, { snow: 60 })]); const list = [["Glass", 0, 0, 1], ["Emerald", 2.3, 0.6, 0.7], ["Gummy", -2.1, 0.9, 0.75], ["Car paint", 1.2, 2.2, 0.45], ["Jade", -0.9, 2.4, 0.4], ["Copper", -3.6, -0.8, 0.9], ["Porcelain", 3.7, -1.2, 0.95], ["Milk", 0.3, -2.8, 0.8], ["Velvet", -1.9, -2.6, 0.7]];
+    const sc = start({ clouds: 38, camDof: true, camF: 4, camLook: "Punchy" }, [thing("cube", 0, -0.02, 1, 6, "Car paint", { pcol: "#0B0D12", prough: 0.05, pmet: 0.1, sy: 0.025, sz: 0.917 }), hill(-16, -44, 26, 11, 33, { snow: 60 }), hill(26, -48, 26, 9, 12, { snow: 60 })]); const list = [["Glass", 0, 0, 1], ["Emerald", 2.3, 0.6, 0.7], ["Gummy", -2.1, 0.9, 0.75], ["Car paint", 1.2, 2.2, 0.45], ["Jade", -0.9, 2.4, 0.4], ["Copper", -3.6, -0.8, 0.9], ["Porcelain", 3.7, -1.2, 0.95], ["Milk", 0.3, -2.8, 0.8], ["Velvet", -1.9, -2.6, 0.7]];
     for (const [f, x, z, r] of list) sc.objs.push(thing("sphere", x, r + 0.13, z, r, f)); sc.cam = look([0.6, 2.2, 9], [0, 0.8, 0], 32); return Object.assign(sc, { sunAz: 115, sunAlt: 28, haze: 6, sunPow: 140, fxContrast: 8 });
   },
 };

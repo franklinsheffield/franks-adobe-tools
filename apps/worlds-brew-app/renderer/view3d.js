@@ -10,6 +10,7 @@ import { syncFur, dropFur, hideOnSim, swaying } from "./furview.js";
 import { terrainMesh, terrainMaterial, raycastTerrain } from "./terrainlook.js";
 import { Finisher, active, flicker } from "./moodfx.js";
 import { createMirror } from "./mirror.js";
+import { settles, lying, bare } from "./lying.js";
 
 const req = window.require;
 const S = req("../engine/scene.js");
@@ -221,7 +222,7 @@ export const shiny = (m) => !!(m && m.isMeshStandardMaterial && (m.metalness > 0
 export class World {
   constructor(terrain) {
     this.terrain = terrain || "live"; this.pending = [];
-    this.scene = new THREE.Scene();
+    this.scene = new THREE.Scene(); this.lie = 0; settles(this.scene, () => this.lie);
     this.nodes = new Map();          // engine object -> { node, key }
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true;
     const sc = this.sun.shadow; sc.mapSize.set(2048, 2048); sc.bias = -0.0004; sc.normalBias = 0.03; sc.camera.near = 0.5; sc.camera.far = 220;
@@ -234,7 +235,7 @@ export class World {
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }));
     this.ground.rotation.x = -Math.PI / 2; this.ground.receiveShadow = true; this.scene.add(this.ground);
     this.waterGeo = new THREE.PlaneGeometry(240, 240, 160, 160); this.waterGeo.rotateX(-Math.PI / 2); this.waterBase = Float32Array.from(this.waterGeo.getAttribute("position").array);
-    this.waterMat = new THREE.MeshPhysicalMaterial({ color: 0x05171f, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.92, envMapIntensity: 1 });
+    this.waterMat = new THREE.MeshPhysicalMaterial({ color: 0x05171f, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.92, envMapIntensity: 1 }); bare(this.waterMat);
     this.water = new THREE.Mesh(this.waterGeo, this.waterMat); this.water.receiveShadow = true; this.scene.add(this.water); this.mirror = createMirror(this);
     this.skyKey = ""; this.envRT = null; this.waveT = 0; this.old = [];
   }
@@ -361,7 +362,7 @@ export class World {
     u.pl = u.bulb = null;
   }
   drop(rec) { const n = rec.node; dropFur(n); this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
-  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); this.nearShadows(); this.metalEnv(sc, renderer); }
+  sync(sc, renderer) { this.lie = lying(sc); this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); this.nearShadows(); this.metalEnv(sc, renderer); }
   // Metals and lacquer mirror the lit ground and water as well as the sky, so gold looks the same while you work as in a Final picture
   // (which mirrors the objects too, see gpurender.js: ownMirror). With the sky alone the lower half of everything shiny was blue
   metalEnv(sc, renderer) {

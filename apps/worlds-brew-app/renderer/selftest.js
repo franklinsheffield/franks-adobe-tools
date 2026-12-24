@@ -8,8 +8,9 @@ export async function run(dir) {
   const env = window.process.env, K = +env.WB_SELFTEST_SCALE || 1, only = env.WB_SELFTEST_ONLY, px = (n) => Math.max(2, Math.round(n * K / 2) * 2);
   const step = async (name, fn) => {
     if (only && !only.split("|").some((q) => name.includes(q))) return;
-    const t = performance.now(), r = { name }; try { Object.assign(r, await fn()); } catch (err) { r.error = String((err && err.stack) || err); out.ok = false; }
-    r.seconds = +((performance.now() - t) / 1000).toFixed(1); out.steps.push(r); save();
+    const t = performance.now(), r = { name }, bad = [], say = console.error; console.error = (...m) => { if (/shader error|program not valid/i.test(String(m[0]))) bad.push(m.join(" ").slice(0, 600)); say.apply(console, m); };   // a shader that fails only leaves something out of the picture
+    try { Object.assign(r, await fn()); if (bad.length) throw new Error("drawing went wrong " + bad.length + " times: " + bad[0]); } catch (err) { r.error = String((err && err.stack) || err); out.ok = false; }
+    console.error = say; r.seconds = +((performance.now() - t) / 1000).toFixed(1); out.steps.push(r); save();
   };
   const scene = (e, objs) => S.withDefaults(Object.assign({ sky: "Noon", ground: true, water: false, haze: 12, clouds: 50, cloud3d: 1, sunAz: 200, sunAlt: 38, name: "Check", cam: { yaw: 20, pitch: 2, dist: 9, fov: 50, tx: 0, ty: 1.6, tz: 0 } }, e, { objs }));
   const things = () => [S.obj("sphere", -2.2, 1, 0, 1, "Chrome"), S.obj("cube", 0.2, 0.8, 0.6, 0.8, "Gold"), S.obj("sphere", 2.4, 1, 0, 1, "Matte"), S.obj("terrain", 0, 0, -9, 6, "Stone")];
@@ -47,6 +48,8 @@ export async function run(dir) {
   };
   const orbit = (secs) => { w.mot.camMove("Orbit"); w.mot.stop(); w.MO.ensure(st.scene).dur = secs; };
   const grove = () => { w.loadScene(scene({ sunAlt: 38, sunAz: 40, cloud3d: 0, cam: { yaw: 0, pitch: 1, dist: 5.5, fov: 42, tx: 0, ty: 1.7, tz: 0 } }, [])); for (const [k, x, z] of [["Oak", -1.9, 0], ["Birch", 1.6, 0.4], ["Pine", 4.6, -4], ["Fern", 0.2, 0.7], ["Bush", 0, -3], ["Palm", -7, -9]]) { w.plants.add(k); Object.assign(st.sel, { x, z }); } w.changed("val"); };
+  await step("GPU final, settled snow", async () => { w.loadScene(scene({ snowOn: 60 }, things())); return picture("gpu-settled", "gpu", "final", HD); });
+  await step("Cinema draft, settled snow", async () => { w.loadScene(scene({ snowOn: 60 }, things())); return picture("cinema-settled", "cinema", "draft", [1280, 720]); });
   await step("GPU final, plants up close", async () => { grove(); return picture("gpu-close", "gpu", "final", HD); });
   await step("Cinema draft, plants up close", async () => { grove(); return picture("cinema-close", "cinema", "draft", [1280, 720]); });
   const { SHOW } = w;
