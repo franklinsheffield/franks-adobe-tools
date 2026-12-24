@@ -80,16 +80,30 @@ function createLibrary(ui, o) {
     } catch (e) { o.setStatus("Import failed: " + e.message, true); }
   });
 
+  // one folder of looks for Photoshop, After Effects, Premiere and the Lab apps (Documents/Lab/Looks)
+  const shareBtn = el("button", { class: "btn small", text: "Share looks" });
+  const sharing = () => !!(o.io.looksShared && o.io.looksShared());
+  shareBtn.addEventListener("click", async () => {
+    try {
+      if (sharing()) { await o.io.disconnectLooks(); await load(); o.setStatus("Sharing is off. This panel kept a copy of the looks."); return; }
+      const n = await o.io.connectLooks(); if (n === false) return;
+      await load(); o.setStatus("Looks are now shared through Documents/Lab/Looks" + (n ? ", with " + n + " of yours added." : "."));
+    } catch (e) { o.setStatus("Could not share looks: " + e.message, true); }
+  });
+
   const card = ui.card("Library", [
     ui.row("Preset", presetSel),
     ui.row("Mine", userSel, delBtn),
     ui.row("", nameIn, saveBtn),
-    el("div", { class: "row" }, [expBtn, impBtn])
+    el("div", { class: "row" }, [expBtn, impBtn].concat(o.io.canShareLooks && o.io.canShareLooks() ? [shareBtn] : []))
   ]);
+  card.addEventListener("mouseenter", () => { if (sharing()) load(); });   // looks saved in another Lab
 
   async function load() {
-    try { userPresets = await o.io.loadUserPresets(); } catch (e) { /* no saved looks yet */ }
-    refill();
+    let list = null;
+    try { list = await o.io.loadUserPresets(); } catch (e) { if (sharing()) o.setStatus(e.message, true); /* else no saved looks yet */ }
+    shareBtn.textContent = sharing() ? "Stop sharing" : "Share looks";
+    if (list && JSON.stringify(list) !== JSON.stringify(userPresets)) { userPresets = list; const nm = nameIn.value; refill(); nameIn.value = nm; }
   }
 
   refill();

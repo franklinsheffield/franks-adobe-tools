@@ -62,7 +62,7 @@ const SETS = A3 && require("./core/ascii.js").ASCII_SETS.map((s) => ({ v: s.id, 
 panel = createToolPanel({
   code: "AL-11", glow: "#c8ff2e", ui3: true, glass: true, help: HELP, version: "1.0",
   appName: APP, title: APP, storeKey: APP, sub: "any font  /  phrase as image  /  colour per glyph", panelId: "asciiLabPanel",
-  presetFile: "presets.json", exportName: "ascii-lab-looks.json",
+  presetFile: "presets.json", sharedLooks: "ascii-lab", exportName: "ascii-lab-looks.json",
   footer: APP + " 1.0  -  " + SUITE,
   colour: false, viewDefaultBg: "black",
   autoTone: { on: true },

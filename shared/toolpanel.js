@@ -58,7 +58,7 @@ function createToolPanel(cfg) {
   const DEFAULTS = hasBlend ? Object.assign({ blend: clone(Blend.DEFAULT) }, cfg.DEFAULTS) : cfg.DEFAULTS;
   cfg = Object.assign({ brand: "console" }, cfg);
   if (cfg.brand === "none") cfg.brand = undefined;
-  PS.configure({ appName: cfg.appName, presetFile: cfg.presetFile || "presets.json", exportName: cfg.exportName || "looks.json" });
+  PS.configure({ appName: cfg.appName, presetFile: cfg.presetFile || "presets.json", exportName: cfg.exportName || "looks.json", sharedLooks: cfg.sharedLooks || "" });
 
   let state = PRESETS[0] ? merge(DEFAULTS, PRESETS[0].p) : clone(DEFAULTS);   // start on the first preset so its name matches
   // ---- Auto Tone (3.0 upgrade 1): cfg.autoTone = { on: bool | (state) => bool } turns the shared

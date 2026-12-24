@@ -490,4 +490,4 @@ function buildLooks2(root, defaults) {
   return out;
 }
 
-module.exports = { TOOLS2, GEN, buildLooks2, fitStops, gradVals, GRAD, SEL, F, COL };
+module.exports = { TOOLS2, GEN, FROM_PS, SOURCES, buildLooks2, fitStops, gradVals, GRAD, SEL, F, COL };

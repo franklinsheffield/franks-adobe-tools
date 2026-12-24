@@ -65,7 +65,7 @@ panel = createToolPanel({
   code: "CT-02", glow: "#00e5ff", ui3: true, glass: true, help: HELP, version: "3.0",
   autoTone: { on: true },
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "liquid chrome  /  retro chrome  /  3D  /  glow", panelId: "chrometonePanel",
-  presetFile: "presets.json", exportName: "chrometone-looks.json",
+  presetFile: "presets.json", sharedLooks: "chrometone", exportName: "chrometone-looks.json",
   footer: BRAND.NAME + " 3.0  -  " + SUITE,
   Engine, DEFAULTS, PRESETS, merge, clone,
   prepareSource,

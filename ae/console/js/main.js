@@ -32,6 +32,7 @@
     "mineDel": "Deletes the chosen saved look.",
     "exportBtn": "Saves your looks to a file for Photoshop or your team.",
     "importBtn": "Loads looks from a file (Photoshop look files work too).",
+    "shareBtn": "Uses one set of saved looks in Premiere, After Effects, Photoshop and the Lab apps. Pick your Documents folder once; the looks go into Documents/Lab/Looks.",
     "help.assist": "HELP on: hints after 0.6 s and full help after 5 s when you rest the pointer on a control. Off: no bubbles."
   };
   function el(tag, attrs, kids) {
@@ -217,14 +218,54 @@
   function snapIds(t) { return Object.keys(t.params).map(Number).filter((id) => id !== t.look && id !== t.lookB); }
 
   // ------------------------------------------------------------ my looks (file shared by every project on this computer)
-  let mine = [];
+  // Documents/Lab/Looks, one file per effect, shared with Photoshop and the Lab apps. Halo keeps a file of its own: Photoshop's Glow 4.0 has other dials.
+  const SL = window.LabLooks, fileOf = (id) => (id === "mobglow" ? "halo-3" : id), FILES = B.tools.map((t) => fileOf(t.id)).join(",");
+  let mine = [], before = null;   // before = the shared looks as last read; null = this panel keeps its own file
+  async function readShared() {
+    const r = await host("brew_sharedRead", FILES); if (!r.ok || !r.on) return null;
+    const list = []; for (const t of B.tools) { const s = (r.files || {})[fileOf(t.id)]; if (s) try { list.push(...SL.parse(s, t.id)); } catch (e) { throw new Error(fileOf(t.id) + ".json in Documents/Lab/Looks can't be read. Fix it or move it away."); } }
+    return list;
+  }
+  async function writeShared(now, next) {   // only the files that change
+    for (const t of B.tools) {
+      const of = (l) => SL.write(l.filter((e) => e.tool === t.id)), s = of(next); if (s === of(now)) continue;
+      const r = await host("brew_sharedWrite", fileOf(t.id), s); if (!r.ok) throw new Error(r.error);
+    }
+  }
   async function loadMine() {
+    await loadOwn();
+    try {
+      let list = await readShared();
+      if (list && !remembered("joined")) { const j = SL.join(list, mine.map((m) => Object.assign({ tool: tool.id }, m)), W.app === "PR" ? "Premiere" : "After Effects"); await writeShared(list, j.list); list = j.list; remember("joined", "1"); }
+      before = list; if (list) mine = list.slice();
+    } catch (e) { before = null; status("Your looks stay in this panel for now: " + e.message, "err"); }
+    refillMine(); shareButton();
+  }
+  function remembered(k) { try { return localStorage.getItem("brewconsole." + k); } catch (e) { return null; } }
+  function remember(k, v) { try { if (v) localStorage.setItem("brewconsole." + k, v); else localStorage.removeItem("brewconsole." + k); } catch (e) { /* no storage */ } }
+  // After Effects reads the folder by itself; Premiere has to be shown it once
+  function shareButton() { if (!HOST || !HOST.canShare) return; $("shareRow").style.display = ""; $("shareBtn").textContent = before ? "STOP SHARING" : "SHARE LOOKS"; }
+  $("shareBtn").addEventListener("click", async () => {
+    if (before) { const keep = mine.slice(); await host("brew_sharedStop"); remember("joined"); before = null; mine = keep; await storeMine(); shareButton(); return status("Sharing is off. This panel kept a copy of the looks."); }
+    const r = await run("Choosing the folder", host("brew_sharedConnect")); if (!r.ok) return; if (r.cancelled) return status("");
+    await loadMine(); if (before) status("Looks are now shared through Documents/Lab/Looks.");
+  });
+  $("mine").addEventListener("mouseenter", async () => {   // looks saved in another Lab
+    if (!before) return;
+    try { const list = await readShared(); if (!list || JSON.stringify(list) === JSON.stringify(mine)) return; const was = $("mine").value; before = list; mine = list.slice(); refillMine(); $("mine").value = forTool().some((m) => m.name === was) ? was : ""; } catch (e) { status(e.message, "err"); }
+  });
+  async function loadOwn() {
     const r = await host("brew_loadSaved");
     try { mine = r.ok ? JSON.parse(r.text) : []; } catch (e) { mine = []; }
     if (!Array.isArray(mine)) mine = [];
-    refillMine();
   }
-  async function storeMine() { const r = await host("brew_storeSaved", JSON.stringify(mine, null, 1)); if (!r.ok) status(r.error, "err"); }
+  async function storeMine() {
+    if (before) {
+      try { const now = await readShared(), next = SL.change(now || [], before, mine); await writeShared(now || [], next); before = next; mine = next.slice(); return true; } catch (e) { status(e.message, "err"); mine = before.slice(); return false; }
+    }
+    const r = await host("brew_storeSaved", JSON.stringify(mine, null, 1)); if (!r.ok) status(r.error, "err");
+    return r.ok;
+  }
   function forTool() { return mine.filter((m) => (m.tool || tool.id) === tool.id); }
   function refillMine() {
     const sel = $("mine"); sel.innerHTML = "";
@@ -239,7 +280,7 @@
     if (!r.ok) return;
     mine = mine.filter((m) => !(m.name === name && (m.tool || tool.id) === tool.id));
     mine.push({ name, tool: tool.id, p: aeToPS(tool, r.values), ae: r.values });
-    await storeMine(); refillMine(); $("mine").value = name;
+    const kept = await storeMine(); refillMine(); if (!kept) return; $("mine").value = name;
     status(`Saved "${name}" from ${r.layer}.`);
   });
   $("mineApply").addEventListener("click", async () => {
@@ -252,7 +293,7 @@
   $("mineDel").addEventListener("click", async () => {
     const name = $("mine").value; if (!name) return status("Choose a saved look to delete.", "err");
     mine = mine.filter((m) => !(m.name === name && (m.tool || tool.id) === tool.id));
-    await storeMine(); refillMine(); status(`Deleted "${name}".`);
+    const kept = await storeMine(); refillMine(); if (kept) status(`Deleted "${name}"` + (before ? ", in every Lab that shares your looks." : "."));
   });
   $("exportBtn").addEventListener("click", async () => {
     const list = forTool();
@@ -274,7 +315,7 @@
       mine = mine.filter((m) => !(m.name === it.name && (m.tool || t) === t));
       mine.push({ name: it.name, tool: t, p: it.p, ae: it.tool && it.ae ? it.ae : undefined }); n++;
     }
-    await storeMine(); refillMine();
+    const kept = await storeMine(); refillMine(); if (!kept) return;
     status(n ? `Imported ${n} look${n === 1 ? "" : "s"} into ${shortName(tool)}.` : "No looks found in that file.", n ? "" : "err");
   });
 

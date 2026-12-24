@@ -23,7 +23,7 @@ copyDir(path.join(AE, "css"), path.join(OUT, "css"));
 copyDir(path.join(AE, "icons"), path.join(OUT, "icons"));
 copyDir(path.join(AE, "thumbs"), path.join(OUT, "thumbs"));
 fs.mkdirSync(path.join(OUT, "js"), { recursive: true });
-for (const f of ["brewmap.js", "help.js", "convert.js", "main.js"]) fs.copyFileSync(path.join(AE, "js", f), path.join(OUT, "js", f));
+for (const f of ["brewmap.js", "help.js", "convert.js", "looks-shared.js", "main.js"]) fs.copyFileSync(path.join(AE, "js", f), path.join(OUT, "js", f));
 // UXP parts (manifest, adapter, flex-grid CSS) on top
 copyDir(UX, OUT);
 let html = fs.readFileSync(path.join(AE, "index.html"), "utf8");

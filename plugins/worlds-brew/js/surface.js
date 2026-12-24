@@ -3,6 +3,8 @@
 // like Photoshop layers: how the picture wraps (box, cylinder, sphere, top-down or the model's own UVs), tiles,
 // offset, rotation, opacity, blend mode, a mask (height, slope or a mask bitmap), relief (bump), shine and glow.
 // A painted layer (paint.js) also carries L.pbr: height (red + alpha), roughness (green) and metal (blue) for every dot.
+// A model's own surface (modelskin.js, L.nrm) keeps the lean of its relief there instead of a height: the GPU view, films and
+// Cinema show it; the ray tracer takes its colour, roughness and metal.
 // This file is the reference maths used by the CPU ray tracer; the app's GPU view runs the same steps in GLSL
 // (apps/worlds-brew-app/renderer/surfaces.js), so the two agree.
 
@@ -105,7 +107,7 @@ function shade(o, F, lp, ln, wny, uv, base, t, dur) {
     else if (L.mask === "Bitmap" && L.mimg) { const was = now; now = STILL; k *= lum(wrapSample(L, L.mimg, q, ln, uv, m)); now = was; }   // the mask stays where it is
     if (L.inv && L.mask !== "None") k = (L.opacity == null ? 100 : L.opacity) / 100 * gain * c[3] - k;
     if (L.pbr) wrapSample(L, L.pbr, q, ln, uv, p4);
-    if (L.pbr && L.bump) h += ((p4[0] * 65280 + p4[3] * 255) / 32768 - 1) * L.bump * (L.opacity == null ? 100 : L.opacity) / 100 * gain;   // painted height counts where there is no colour too
+    if (L.pbr && L.bump && !L.nrm) h += ((p4[0] * 65280 + p4[3] * 255) / 32768 - 1) * L.bump * (L.opacity == null ? 100 : L.opacity) / 100 * gain;   // painted height counts where there is no colour too
     if (k <= 0.001) continue;
     base.r += (blendCh(L.blend, base.r, c[0]) - base.r) * k; base.g += (blendCh(L.blend, base.g, c[1]) - base.g) * k; base.b += (blendCh(L.blend, base.b, c[2]) - base.b) * k;
     if (L.pbr) { base.rough += (p4[1] - base.rough) * k; base.metal += (p4[2] - base.metal) * k; }

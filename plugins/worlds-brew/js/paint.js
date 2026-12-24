@@ -51,8 +51,12 @@ function prepare(o, opt) {
 }
 // redraw a layer's pictures from one set of texture coordinates to another on the same triangles
 function moveLayer(L, mesh, old, map) {
+  // relief kept as a lean (modelskin.js) points along the texture: turn it by as much as each triangle's texture turned
+  const nw = mesh.uv; let was = -1, J = null; const turn = (t, c) => {
+    if (t !== was) { was = t; const o = t * 6, a = old[o + 2] - old[o], b = old[o + 3] - old[o + 1], e = old[o + 4] - old[o], f = old[o + 5] - old[o + 1], A = nw[o + 2] - nw[o], B = nw[o + 3] - nw[o + 1], E = nw[o + 4] - nw[o], F = nw[o + 5] - nw[o + 1], D = a * f - b * e; J = Math.abs(D) > 1e-14 ? [(A * f - E * b) / D, (E * a - A * e) / D, (B * f - F * b) / D, (F * a - B * e) / D] : null; }
+    const x = (c[0] * 255 - 128) / 127, y = (c[3] * 255 - 128) / 127, l = Math.hypot(x, y); if (!J || l < 0.004) return; const X = J[0] * x + J[1] * y, Y = J[2] * x + J[3] * y, k = l / (Math.hypot(X, Y) || 1); c[0] = Math.max(0, Math.min(1, (X * k * 127 + 128) / 255)); c[3] = Math.max(0, Math.min(1, (Y * k * 127 + 128) / 255)); };
   const N = map.size, t4 = [0, 0, 0, 0], out = Object.assign({}, L, { tile: 1, ox: 0, oy: 0, rot: 0 });
-  for (const k of ["img", "mimg", "pbr"]) { if (!L[k]) continue; const d = new Uint8Array(N * N * 4); eachDot(mesh, map, (q, t, b0, b1, b2) => { const o = t * 6, p = SF.place(L, old[o] * b0 + old[o + 2] * b1 + old[o + 4] * b2, old[o + 1] * b0 + old[o + 3] * b1 + old[o + 5] * b2); SF.sample(L[k], p[0], p[1], t4); for (let j = 0; j < 4; j++) d[q * 4 + j] = Math.round(t4[j] * 255); }); out[k] = { w: N, h: N, d, name: L[k].name }; }
+  for (const k of ["img", "mimg", "pbr"]) { if (!L[k]) continue; const d = new Uint8Array(N * N * 4); eachDot(mesh, map, (q, t, b0, b1, b2) => { const o = t * 6, p = SF.place(L, old[o] * b0 + old[o + 2] * b1 + old[o + 4] * b2, old[o + 1] * b0 + old[o + 3] * b1 + old[o + 5] * b2); SF.sample(L[k], p[0], p[1], t4); if (k === "pbr" && L.nrm) turn(t, t4); for (let j = 0; j < 4; j++) d[q * 4 + j] = Math.round(t4[j] * 255); }); out[k] = { w: N, h: N, d, name: L[k].name }; }
   if (L.paint) out.rev = 0; return out;
 }
 // every dot of a texel map with its place on its triangle: fn(dot, triangle, weights of the three corners)

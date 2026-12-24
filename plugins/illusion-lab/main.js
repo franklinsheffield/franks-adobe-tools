@@ -18,7 +18,7 @@ async function prepareSource(doc, r, phase) { if (usesDepth(st())) await DS.prep
 panel = createToolPanel({
   code: "IL-18", glow: "#ffa3d7", ui3: true, glass: true, help: HELP, version: "1.0",
   appName: APP, title: APP, storeKey: APP, sub: "op art  /  false motion  /  hidden 3D", panelId: "illusionLabPanel",
-  presetFile: "presets.json", exportName: "illusion-lab-looks.json",
+  presetFile: "presets.json", sharedLooks: "illusion-lab", exportName: "illusion-lab-looks.json",
   footer: APP + " 1.0  -  " + SUITE,
   colour: false,
   Engine, DEFAULTS, PRESETS, merge, clone, prepareSource,
