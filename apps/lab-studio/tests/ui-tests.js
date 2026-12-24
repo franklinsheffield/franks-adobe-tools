@@ -73,6 +73,18 @@ fs.writeFileSync(at("mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBo
     assert.deepStrictEqual(await p.evaluate(() => ["batchBtn", "watchBtn", "moshBtn"].map((i) => document.getElementById(i).disabled).concat(document.getElementById("view").hidden)), [true, true, true, true]);
     assert.match(await text(), /Not recording/); await open(at("flat.tif")); assert.strictEqual(await p.evaluate(() => window.__ls.st.mode), "print"); await mode("effects");
   });
+  await t("Play, then Stop: the frame you stopped on is the one shown and exported", async () => {
+    await open(at("flat.tif")); await p.evaluate(async () => { const L = window.__ls; document.getElementById("mixRow").querySelector(".wave").click(); await L.whenIdle(); L.st.motion = { secs: 1, fps: 12 }; L.plus.buildTime(); L.st.out.format = "png"; });
+    const r = await p.evaluate(async () => {
+      const L = window.__ls, $ = (i) => document.getElementById(i), shot = () => $("view").toDataURL(); const first = shot();
+      await L.plus.toggle(); while (+$("pos").value < 4) await new Promise((r) => requestAnimationFrame(r)); L.plus.stop(); await L.whenIdle();
+      const pos = +$("pos").value, now = shot(); $("pos").value = pos; $("pos").dispatchEvent(new Event("input")); await L.whenIdle(); return { pos, kept: L.st.pos === pos, same: shot() === now, moved: now !== first };
+    });
+    assert.ok(r.pos >= 4 && r.kept && r.same && r.moved, JSON.stringify(r)); await p.evaluate(async () => { document.getElementById("mixRow").querySelector(".wave").click(); await window.__ls.whenIdle(); });
+  });
+  await t("a 3D model opens and turns into eight views", async () => {
+    await open(path.join(ROOT, "..", "worlds-brew-app", "characters", "pip.glb")); assert.match(await text(), /ok\|Pixel Lab.*8 frame/); await shot("6-model"); await mode("effects");
+  });
   await t("watch: files that land together are all rendered", async () => {
     await p.evaluate((d) => window.__ls.toggleWatch(d), at("watch")); for (const n of ["one", "two", "three"]) fs.copyFileSync(at("disc.png"), at("watch", n + ".png"));
     await until(() => fs.existsSync(at("watch", "Lab Studio")) && fs.readdirSync(at("watch", "Lab Studio")).length === 3, "three renders"); await p.evaluate(() => window.__ls.toggleWatch());

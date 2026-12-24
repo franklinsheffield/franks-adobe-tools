@@ -112,7 +112,9 @@ function createPlus(c) {
   // ---------- motion, clips and playback ----------
   let play = null, run = 0, films = null;   // play = the running preview loop, films = its ready frames (dropped on any change)
   function changed() { stop(); films = null; }
-  function stop() { run++; if (play) { cancelAnimationFrame(play.raf); play = null; } $("playBtn").textContent = "Play"; }
+  // stopping keeps the frame that was on screen and renders it properly, so an export of it matches what you saw
+  function halt() { run++; $("playBtn").textContent = "Play"; const at = play ? play.at : -1; if (play) cancelAnimationFrame(play.raf); play = null; return at; }
+  function stop() { const at = halt(); if (at >= 0) setPos(at); }
   async function setPos(i) { st.pos = Math.max(0, Math.min(total() - 1, i)); showPos(); schedule("position"); }
   function showPos() { $("pos").max = total() - 1; $("pos").value = st.pos; $("posOut").textContent = (st.pos + 1) + " / " + total(); }
   // the picture for st.pos, when a clip is open (called by the render loop)
@@ -136,8 +138,8 @@ function createPlus(c) {
         if (still) { while (i < n) if (!(await add(still))) return; } else for await (const f of st.clip.src.each(0, n, PLAY_MAX)) if (!(await add(f))) return;
         films = got;
       }
-      const cv = $("view"), p = (play = { raf: 0 }), t0 = performance.now(), rate = fps(); cv.width = films[0].width; cv.height = films[0].height;
-      const show = () => { const i = Math.floor((performance.now() - t0) / 1000 * rate) % films.length; cv.getContext("2d").drawImage(films[i], 0, 0); $("pos").value = i; $("posOut").textContent = (i + 1) + " / " + total(); p.raf = requestAnimationFrame(show); }; show(); zoom();
+      const cv = $("view"), p = (play = { raf: 0, at: 0 }), t0 = performance.now(), rate = fps(); cv.width = films[0].width; cv.height = films[0].height;
+      const show = () => { const i = Math.floor((performance.now() - t0) / 1000 * rate) % films.length; p.at = i; cv.getContext("2d").drawImage(films[i], 0, 0); $("pos").value = i; $("posOut").textContent = (i + 1) + " / " + total(); p.raf = requestAnimationFrame(show); }; show(); zoom();
       status("Playing a small preview" + (n < total() ? " of the first " + n + " frames" : "") + ". Export renders every frame at full quality.", "ok");
     } catch (e) { console.error(e); stop(); status("Preview failed: " + e.message, "err"); }
   }
@@ -159,8 +161,9 @@ function createPlus(c) {
   }
   // called by app.js whenever another picture or clip is opened
   function opened(clip) {
+    halt();
     if (st.clip && st.clip !== clip) st.clip.src.close();
-    st.clip = clip || null; if (!clip) st.pos = 0; st.out.from = 0; st.out.to = st.out.span = total(); changed(); closeGrid();
+    st.clip = clip || null; st.pos = 0; st.out.from = 0; st.out.to = st.out.span = total(); changed(); closeGrid();
     if (clip && !isMoving(st.out.format)) st.out.format = "mp4"; if (!animated() && isMoving(st.out.format)) st.out.format = "png";
     buildTime();
   }
