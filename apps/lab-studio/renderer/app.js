@@ -193,8 +193,14 @@ function control(it) {
   const s = cur(), start = Schema.get(s.base || Tools.settingsFor(s.tool, s.look), it.path);
   return dial(Object.assign({}, it, {
     help: it.label + (it.kind === "number" ? ", from " + it.min + " to " + it.max + "." : "."), def: start == null ? undefined : start,
-    get: () => Schema.get(s.P, it.path), set: (v) => { Schema.set(s.P, it.path, v); schedule(); }, anim: plus && plus.animOf(s, it.path.join("."))
+    get: () => Schema.get(s.P, it.path), set: (v) => { Schema.set(s.P, it.path, v); schedule(); if (it.kind === "choice" || it.kind === "bool") refit(it.label); }, anim: plus && plus.animOf(s, it.path.join("."))
   }));
+}
+// tools that hide the settings their chosen style ignores (state.js shows): show the right ones after a pick
+function refit(label) {
+  if (!Tools.load(cur().tool).state.shows) return;
+  buildSettings();
+  const same = Array.from($("settings").querySelectorAll("[aria-label]")).find((e) => e.getAttribute("aria-label") === label); if (same) same.focus();
 }
 
 // ---------- Print mode ----------
