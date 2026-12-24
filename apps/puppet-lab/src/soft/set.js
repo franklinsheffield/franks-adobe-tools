@@ -1,0 +1,21 @@
+// A small podcast corner for clips: what stands behind the puppet (drawn once and blurred, like a real lens would) and what stands in front.
+import * as THREE from "/renderer/vendor/three/three.module.min.js";
+export const std = (color, roughness = 0.7, extra = {}) => new THREE.MeshPhysicalMaterial({ color, roughness, ...extra }), shadow = (o) => { o.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return o; };
+export const add = (g, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+export function wood(a, b, seed = 3) { const c = document.createElement("canvas"); c.width = 1024; c.height = 256; const g = c.getContext("2d"); g.fillStyle = a; g.fillRect(0, 0, 1024, 256); let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 260; i++) { g.strokeStyle = b; g.globalAlpha = 0.05 + r() * 0.16; g.lineWidth = 0.6 + r() * 2.4; const y = r() * 256; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= 1024; x += 64) g.lineTo(x, y + Math.sin(x * 0.006 + i) * 5 + r() * 2); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.userData.grain = true; return t; }
+
+export function backWall({ a = "#b45cff", b = "#baff29" } = {}) {
+  const g = new THREE.Group(), glow = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) }); add(g, new THREE.PlaneGeometry(40, 30), std("#2b2036", 0.95), 0, 2, -9);
+  for (let i = -9; i <= 9; i++) add(g, new THREE.BoxGeometry(0.42, 16, 0.4), std("#6b4630", 0.65, { map: wood("#7a5237", "#2c1a10", i + 20) }), i * 0.78, 2, -8.6);
+  const ring = add(g, new THREE.TorusGeometry(2.7, 0.075, 16, 100), glow(a, 1.7), 0, 1.6, -7.9), bar = add(g, new THREE.CapsuleGeometry(0.07, 3.2, 8, 16), glow(b, 1.5), 4.1, 0.4, -7.7); bar.rotation.z = -0.5; const bar2 = add(g, new THREE.CapsuleGeometry(0.07, 2.2, 8, 16), glow(b, 1.5), -4.1, 2.8, -7.7); bar2.rotation.z = -0.5; void ring;
+  const shelf = std("#8a5c3c", 0.6); add(g, new THREE.BoxGeometry(4, 0.16, 1), shelf, -4.2, -0.6, -7.6); const books = ["#e85d75", "#f2b84b", "#4bb3c4", "#7a3fd0", "#a6e81e", "#f07b3f"]; for (let i = 0; i < 8; i++) { const h = 0.9 + ((i * 37) % 10) / 18; add(g, new THREE.BoxGeometry(0.2 + (i % 3) * 0.06, h, 0.6), std(books[i % 6], 0.8), -5.6 + i * 0.31, -0.52 + h / 2, -7.5); } add(g, new THREE.SphereGeometry(0.42, 24, 16), glow("#ffb45e", 1.7), -2.75, -0.1, -7.4);
+  const p1 = new THREE.PointLight(a, 60, 14); p1.position.set(0, 1.6, -6.5); const p2 = new THREE.PointLight(b, 30, 10); p2.position.set(4, 0.5, -6.6); const p3 = new THREE.PointLight("#ffc27a", 24, 8); p3.position.set(-2.7, 0.2, -6.4); g.add(p1, p2, p3); return g;
+}
+export function desk({ b = "#baff29" } = {}) {
+  const g = new THREE.Group(), top = add(g, new THREE.BoxGeometry(14, 0.35, 3), std("#8a5a3a", 0.42, { map: wood("#9a673f", "#3a2110", 9), clearcoat: 0.35, clearcoatRoughness: 0.3 }), 0, -3.12, 2.6); void top;
+  add(g, new THREE.BoxGeometry(14, 5, 2.6), std("#3a2620", 0.7), 0, -5.8, 2.6);
+  // the microphone on its arm, off to one side so it never hides the mouth
+  const dark = std("#1a1a20", 0.38, { clearcoat: 0.5 }), mic = new THREE.Group(); add(mic, new THREE.CapsuleGeometry(0.3, 0.36, 12, 32), std("#22222a", 1, { sheen: 0.6 }), 0, 0.42, 0); add(mic, new THREE.CylinderGeometry(0.235, 0.22, 0.95, 40), dark, 0, -0.42, 0); const r = add(mic, new THREE.TorusGeometry(0.245, 0.025, 12, 48), new THREE.MeshStandardMaterial({ color: b, emissive: b, emissiveIntensity: 0.55 }), 0, 0.02, 0); r.rotation.x = Math.PI / 2; mic.position.set(-1.5, -1.62, 2.55); mic.rotation.set(-0.5, 0.55, -0.62); g.add(mic);
+  const rod = (p, q, k) => { const A = new THREE.Vector3(...p), C = new THREE.Vector3(...q), m = add(g, new THREE.CylinderGeometry(k, k, A.distanceTo(C), 20), dark); m.position.copy(A).add(C).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), C.clone().sub(A).normalize()); }; rod([-1.85, -2.05, 2.7], [-3.4, -1.2, 2.4], 0.05); rod([-3.4, -1.2, 2.4], [-3.0, -3.0, 2.2], 0.055); add(g, new THREE.SphereGeometry(0.1, 20, 14), dark, -3.4, -1.2, 2.4);
+  return shadow(g);
+}

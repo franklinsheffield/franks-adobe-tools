@@ -47,6 +47,11 @@ const ICONS = {
 
 // marks and buttons of the full-window apps (shared/core-skin)
 const APP_ICONS = {
+  puppet: { d: '<path d="M6 4.500h12M12 3v3M7 4.500L5.500 13M12 6v4.500M17 4.500l1.500 8.500M4.500 15.500c4-5.500 11-5.500 15 0-4 5.500-11 5.500-15 0z"/>', b: [12, 15.500, 2] },
+  webcam: { d: '<circle cx="12" cy="10" r="6.500"/><path d="M8 20h8M12 16.500V20"/>', b: [12, 10, 2.4] },
+  voice: { d: '<rect x="9" y="3.500" width="6" height="10.500" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v2.500"/>', b: [12, 7, 1.8] },
+  centre: { d: '<circle cx="12" cy="12" r="6.500"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>', b: [12, 12, 2] },
+  halt: { d: '<rect x="5.500" y="5.500" width="13" height="13" rx="3.500"/>', b: [12, 12, 2] },
   studio: { d: '<circle cx="9.500" cy="12" r="6"/><circle cx="14.500" cy="12" r="6"/>', b: [12, 12, 2] },
   mosh: { d: '<path d="M3 7h9M16.500 7H21M6 11h12M3 15h5M11 15h10M8 19h8"/>', b: [14.2, 7, 1.7] },
   material: { d: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 14v7"/>', b: [12, 12, 2] },

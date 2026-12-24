@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Puppet Lab</title><link rel="stylesheet" href="/renderer/app.css">
+<link rel="stylesheet" href="/renderer/skin/core.css">
+<script src="/renderer/skin/core-data.js"></script>
+<script src="/renderer/skin/core.js"></script>
+<script>LabCore.start({ code: "PU-17", icons: {"camBtn": "webcam", "voiceBtn": "voice", "videoBtn": "play", "neutral": "centre", "stop": "halt", "copy": "link", "new": "puppet", "clipBtn": "record", "stSurprise": "shuffle", "stPicture": "folder", "stUndo": "undo", "stRedo": "redo", "stSave": "save", "stCancel": "prev", "clFile": "folder", "clRecord": "voice", "clPlay": "play", "clTake": "shuffle", "clSave": "save", "clClose": "prev", "add": "layers", "edit": "sections", "share": "send", "remove": "trash", "mkPick": "folder", "mkAgain": "folder", "mkSave": "save", "mkCancel": "undo"} });</script>
+</head>
+<body>
+<header class="top">
+  <div class="mark"><span class="screw"></span><span class="code">PU-17</span><span class="word">Puppet Lab</span><span class="screw"></span></div>
+  <div class="rack-right">
+    <label class="switch" data-help="Assistance: hover help on every control. Turn off to hide all help bubbles."><input type="checkbox" id="assist" checked><span></span>Assistance</label>
+    <span class="led" id="led"></span><span class="ledtxt" id="ledtxt">READY</span>
+  </div>
+</header>
+<main class="main">
+  <aside class="side">
+    <div class="card">
+      <h2>Puppet</h2>
+      <div class="puppets" id="puppets" role="group" aria-label="Pick a puppet"></div>
+      <div class="row"><button id="new" class="go" data-help="Make a fur and felt puppet: shape, coat, eyes, nose, hair, clothes and colours, or start from a picture.">Make a puppet</button></div>
+      <div class="row"><button id="add" data-help="Turn a Photoshop file, PNG layers, one picture or a friend's .puppet file into a puppet. You can also drop the files on this window.">Add a drawing</button><button id="clipBtn" data-help="Drop in a voice recording and save a vertical video of this fur and felt puppet saying it.">Make a clip</button></div>
+      <div class="row"><button id="edit" data-help="Change a puppet you made. On a ready-made fur and felt puppet this starts a copy of your own.">Edit</button><button id="share" data-help="Save this puppet as one file. Anyone with Puppet Lab can add it.">Share</button><button id="remove" data-help="Move a puppet you added to the Trash.">Remove</button></div>
+    </div>
+    <div class="card">
+      <h2>Perform with</h2>
+      <div class="row" id="sources">
+        <button id="camBtn" data-src="camera" data-help="Your webcam moves the head, eye, brow and mouth. The picture stays on this computer.">Camera</button>
+        <button id="voiceBtn" data-src="voice" data-help="Microphone only: your voice moves the mouth, and the character looks around and blinks by itself.">Voice</button>
+        <button id="videoBtn" data-src="video" data-help="Perform from a recorded video of a face.">Video</button>
+      </div>
+      <label class="field" data-help="Which camera to use."><span>Camera</span><select id="cam"><option value="">Default</option></select></label>
+      <label class="field" data-help="which microphone Voice uses."><span>Microphone</span><select id="mic"><option value="">Default</option></select></label>
+      <div class="row"><button id="neutral" data-help="Look at the camera with a relaxed face, then press. That becomes the character's resting pose.">Set neutral</button><button id="stop" data-help="Turn the camera or microphone off. The character keeps idling.">Stop</button></div>
+      <input type="file" id="file" accept="video/*" hidden>
+    </div>
+    <div class="card">
+      <h2>Movement</h2>
+      <label class="field" data-help="How far the character's head follows yours."><span>Head</span><input type="range" id="gHead" min="0" max="200" value="100"><output>100%</output></label>
+      <label class="field" data-help="How wide the mouth opens when you talk."><span>Mouth</span><input type="range" id="gMouth" min="0" max="200" value="100"><output>100%</output></label>
+      <label class="field" data-help="Raise it if your blinks are missed, lower it if the eye droops."><span>Blink</span><input type="range" id="gBlink" min="50" max="150" value="100"><output>100%</output></label>
+      <label class="switch" data-help="On: the character moves like your mirror image. Off: it turns the way you turn."><input type="checkbox" id="mirror" checked><span></span>Mirror</label>
+    </div>
+    <div class="card">
+      <h2>Expressions</h2>
+      <div class="row" id="faces"></div>
+    </div>
+    <div class="card">
+      <h2>Show in OBS or Cast Spells</h2>
+      <p>In Cast Spells: open <b>Docks &gt; Host</b> and press <b>Add host</b>.</p>
+      <p>In OBS: add a <b>Browser</b> source, paste this address, set the size to 1080 x 1010. The background is already transparent.</p>
+      <div class="url" id="url"></div>
+      <div class="row"><button id="copy" class="go" data-help="Copy the browser source address.">Copy address</button></div>
+      <p class="dim" id="viewers">Not open anywhere yet</p>
+    </div>
+  </aside>
+  <section class="stage">
+    <div class="screen" id="screen"><canvas id="view"></canvas><canvas id="view3d" hidden></canvas><video id="cam-view" muted playsinline></video></div>
+  </section>
+  <section class="maker" id="maker" hidden role="dialog" aria-label="Add a drawing">
+    <div class="mk-side">
+      <div class="card"><h2>Your puppet</h2>
+        <label class="field"><span>Name</span><input type="text" id="mkName" maxlength="40" value="My puppet"></label>
+        <div class="row"><button id="mkAgain" data-help="Start again from other files.">Other files</button><button id="mkCancel" data-help="Close without saving.">Cancel</button></div>
+        <div class="row"><button id="mkSave" class="go">Save puppet</button></div>
+        <p class="mk-msg" id="mkMsg" role="status"></p>
+        <label class="switch" id="mkBgRow" hidden><input type="checkbox" id="mkBg" checked><span></span>Remove plain background</label>
+      </div>
+      <div class="card mk-need"><h2>Fit</h2>
+        <p>Drag the rings on the drawing. Arrow keys work too.</p>
+        <label class="field"><span>Head width</span><input type="range" id="mkHeadW" min="20" max="420"><output></output></label>
+        <label class="field"><span>Head height</span><input type="range" id="mkHeadH" min="20" max="420"><output></output></label>
+        <label class="field"><span>Eye width</span><input type="range" id="mkEyeW" min="4" max="160"><output></output></label>
+        <label class="field"><span>Eye height</span><input type="range" id="mkEyeH" min="4" max="160"><output></output></label>
+        <label class="field"><span>Mouth width</span><input type="range" id="mkMouthW" min="4" max="160"><output></output></label>
+      </div>
+      <div class="card mk-need" id="mkLayersCard"><h2>Layers</h2><p>Say what each one is. Names like "eye white" or "mouth open" are recognised.</p><div id="mkLayers"></div></div>
+    </div>
+    <div class="screen mk-pane" id="mkPane"><canvas id="mkSetup"></canvas>
+      <button class="mk-dot" data-p="head" aria-label="Middle of the head">Head</button><button class="mk-dot" data-p="eyeL" aria-label="Left eye">Eye</button><button class="mk-dot" data-p="eyeR" aria-label="Right eye">Eye</button><button class="mk-dot" data-p="mouth" aria-label="Mouth">Mouth</button>
+      <div class="mk-drop" id="mkDrop"><b>Drop your drawing here</b>
+        <p><b>Best:</b> a Photoshop file with separate layers for head, body, eyes and mouth.</p><p><b>Also works:</b> several PNG layers, or one picture of a character facing you. The app draws the eyelids and the open mouth.</p><p><b>From a friend:</b> a .puppet file.</p>
+        <button id="mkPick" class="go">Choose files</button></div>
+    </div>
+    <div class="screen mk-live"><canvas id="mkView"></canvas><span class="mk-tag">Live preview</span></div>
+    <input type="file" id="mkFiles" accept=".psd,.psb,.png,.webp,.jpg,.jpeg,.puppet" multiple hidden>
+  </section>
+  <section class="maker studio" id="studio" hidden role="dialog" aria-label="Make a puppet">
+    <div class="mk-side">
+      <div class="card"><h2>Your puppet</h2>
+        <label class="field"><span>Name</span><input type="text" id="stName" maxlength="40"></label>
+        <div class="st-kinds" id="stKinds" role="group" aria-label="What to make"></div>
+        <div class="row"><button id="stSurprise" data-help="A new one every press, from the section you are in.">Surprise me</button><button id="stPicture" data-help="Use a logo or a photo: the puppet takes its colours and wears it on a shirt. You can also drop the picture here.">From a picture</button></div>
+        <div class="row"><button id="stUndo">Undo</button><button id="stRedo">Redo</button></div>
+        <div class="row"><button id="stCancel">Cancel</button><button id="stSave" class="go">Save puppet</button></div>
+        <p class="mk-msg" id="stMsg" role="status"></p>
+      </div>
+      <div id="stCards"></div>
+    </div>
+    <div class="screen"><canvas id="stView"></canvas><span class="mk-tag">Drag to turn the head</span></div>
+    <input type="file" id="stFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+  </section>
+  <section class="maker clip" id="clip" hidden role="dialog" aria-label="Make a clip">
+    <div class="mk-side">
+      <div class="card"><h2>Voice</h2>
+        <div class="row"><button id="clFile" class="go" data-help="MP3, M4A or WAV, up to 3 minutes. You can also drop the file here.">Choose recording</button><button id="clRecord" data-help="Record with your microphone.">Record</button></div>
+        <p class="mk-msg" id="clMsg" role="status"></p><progress id="clBar" max="1" value="0" hidden></progress>
+      </div>
+      <div class="card"><h2>Captions</h2><textarea id="clText" rows="6" maxlength="6000" placeholder="Type what is said. One line for each phrase fits best." aria-label="Captions"></textarea></div>
+      <div class="card"><h2>Scene</h2>
+        <label class="field"><span>Place</span><select id="clSet"><option value="podcast">Podcast desk</option><option value="colour">Plain colour</option></select></label>
+        <div class="row" id="clOwnRow" hidden><button id="clOwn" data-help="A PNG, JPG, WebP or SVG picture, or an MP4, MOV or WebM video. The video's own sound is not used.">Choose background</button></div>
+        <label class="field" id="clBlurRow" hidden><span>Soft focus</span><input type="range" id="clBlur" min="0" max="1" step="0.05" value="0.2" style="--p: 20%"></label>
+        <label class="field st-colour" id="clMainRow"><span>Main colour</span><input type="color" id="clColour" value="#b45cff"></label>
+        <label class="field st-colour"><span>Second colour</span><input type="color" id="clAccent" value="#baff29"></label>
+        <div class="row"><button id="clTake" data-help="The same words with other gestures and camera cuts.">Another take</button></div>
+      </div>
+      <div class="card"><h2>Video</h2><p>Vertical, 1080 x 1920, for phones.</p>
+        <div class="row"><button id="clClose">Back</button><button id="clSave" class="go">Save video</button></div>
+      </div>
+    </div>
+    <div class="screen clip-pane"><div class="phone"><canvas id="clView" width="360" height="640"></canvas><p id="clEmpty">Choose a voice recording.<br>Your puppet does the talking.</p></div>
+      <div class="clip-bar"><button id="clPlay">Play</button><input type="range" id="clAt" min="0" max="1" step="0.01" value="0" aria-label="Position"><output id="clTime">0:00 / 0:00</output></div></div>
+    <input type="file" id="clOwnPick" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml,video/mp4,video/quicktime,video/webm" hidden>
+    <input type="file" id="clPick" accept="audio/*,video/mp4,video/quicktime,video/webm" hidden>
+  </section>
+</main>
+<footer class="bottom"><span class="status" id="status">Pick Camera or Voice to start.</span><span class="frameinfo" id="info"></span></footer>
+<div class="help" id="help" hidden></div>
+<script type="module" src="/renderer/app.js"></script>
+</body>
+</html>

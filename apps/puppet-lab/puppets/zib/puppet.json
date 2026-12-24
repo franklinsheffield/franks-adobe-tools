@@ -1,0 +1,229 @@
+{
+ "format": "puppet-lab/1",
+ "credit": "Puppet Lab",
+ "frame": [-30, -30, 460, 430],
+ "cell": 7,
+ "floor": 400,
+ "lens": 560,
+ "shift": [14, 8],
+ "limits": {
+  "yaw": 30,
+  "pitch": 15,
+  "roll": 12
+ },
+ "eyes": [
+  {
+   "side": "L"
+  },
+  {
+   "side": "R"
+  }
+ ],
+ "name": "Zib",
+ "head": {
+  "x": 200,
+  "y": 152,
+  "r": [
+   [30, 34],
+   [74, 40],
+   [92, 68],
+   [120, 82],
+   [152, 86],
+   [190, 70],
+   [234, 26]
+  ]
+ },
+ "neck": [226, 268],
+ "pivot": [200, 246],
+ "mouth": {
+  "x": 200,
+  "y": 198,
+  "w": 36,
+  "smile": 5
+ },
+ "springs": [
+  {
+   "id": "feelers",
+   "x": 200,
+   "y": 84,
+   "dir": [0, -1],
+   "len": 60,
+   "stiff": 90,
+   "damp": 3.4,
+   "drag": 0.0016,
+   "max": 0.5
+  }
+ ],
+ "layers": [
+  {
+   "id": "pack",
+   "file": "pack.png",
+   "box": [108, 254, 184, 118],
+   "follow": 0
+  },
+  {
+   "id": "body",
+   "file": "body.png",
+   "box": [74, 258, 252, 148],
+   "follow": 0
+  },
+  {
+   "id": "scope-glass",
+   "file": "scope-glass.png",
+   "box": [189, 327, 50, 40],
+   "follow": 0,
+   "maskOnly": true
+  },
+  {
+   "id": "scope",
+   "file": "scope.png",
+   "box": [172, 337, 80, 20],
+   "follow": 0,
+   "clip": "scope-glass",
+   "glow": [0.6, 1.2],
+   "moves": {
+    "part": "float",
+    "x": 7,
+    "y": 0,
+    "rate": 3.4
+   }
+  },
+  {
+   "id": "helmet-back",
+   "file": "helmet-back.png",
+   "box": [70, 28, 260, 260],
+   "follow": 0
+  },
+  {
+   "id": "feelers",
+   "file": "feelers.png",
+   "box": [134, 34, 132, 63],
+   "depth": 0,
+   "bulge": 10,
+   "spring": "feelers",
+   "cell": 5
+  },
+  {
+   "id": "feeler-light",
+   "file": "feeler-light.png",
+   "box": [116, 16, 168, 62],
+   "depth": 0,
+   "bulge": 10,
+   "spring": "feelers",
+   "cell": 5,
+   "glow": [0.1, 1]
+  },
+  {
+   "id": "neck",
+   "file": "neck.png",
+   "box": [168, 214, 64, 66],
+   "depth": -8,
+   "bulge": 0
+  },
+  {
+   "id": "head",
+   "file": "head.png",
+   "box": [112, 70, 176, 168],
+   "depth": 0,
+   "bulge": 42
+  },
+  {
+   "id": "eye-l",
+   "file": "eye-l.png",
+   "box": [125, 114, 62, 76],
+   "depth": 32,
+   "bulge": 12,
+   "moves": {
+    "part": "eye",
+    "eye": 0,
+    "cy": 152,
+    "x": 5,
+    "y": 4
+   }
+  },
+  {
+   "id": "eye-r",
+   "file": "eye-r.png",
+   "box": [213, 114, 62, 76],
+   "depth": 32,
+   "bulge": 12,
+   "moves": {
+    "part": "eye",
+    "eye": 1,
+    "cy": 152,
+    "x": 5,
+    "y": 4
+   }
+  },
+  {
+   "id": "brow-l",
+   "file": "brow-l.png",
+   "box": [133, 100, 46, 17],
+   "depth": 38,
+   "bulge": 10,
+   "moves": {
+    "part": "brow",
+    "eye": 0,
+    "y": 7
+   }
+  },
+  {
+   "id": "brow-r",
+   "file": "brow-r.png",
+   "box": [221, 100, 46, 17],
+   "depth": 38,
+   "bulge": 10,
+   "moves": {
+    "part": "brow",
+    "eye": 1,
+    "y": 7
+   }
+  },
+  {
+   "id": "nose",
+   "file": "nose.png",
+   "box": [192, 180, 16, 8],
+   "depth": 40,
+   "bulge": 10
+  },
+  {
+   "id": "cheeks",
+   "file": "cheeks.png",
+   "box": [141, 184, 118, 24],
+   "depth": 30,
+   "bulge": 10
+  },
+  {
+   "id": "mouth",
+   "file": "mouth.png",
+   "box": [180, 193, 40, 32],
+   "depth": 34,
+   "bulge": 10,
+   "moves": {
+    "part": "mouth"
+   }
+  },
+  {
+   "id": "mouth-line",
+   "file": "mouth-line.png",
+   "box": [179, 194, 42, 12],
+   "depth": 34,
+   "bulge": 10,
+   "moves": {
+    "part": "mouthLine"
+   }
+  },
+  {
+   "id": "helmet",
+   "file": "helmet.png",
+   "box": [68, 26, 264, 264],
+   "follow": 0
+  },
+  {
+   "id": "ring",
+   "file": "ring.png",
+   "box": [98, 258, 204, 48],
+   "follow": 0
+  }
+ ]
+}
