@@ -93,6 +93,8 @@ const TEXT = {
   "btn:Delete": "Deletes the saved look picked in the list above. Built-in looks can't be deleted.",
   "btn:Export all": "Writes all your saved looks to a file you can share with the team.",
   "btn:Import": "Loads looks from a file a teammate exported.",
+  "btn:Share looks": "Uses one set of saved looks in Photoshop, After Effects, Premiere and the Lab apps. Pick your Documents folder once; the looks go into Documents/Lab/Looks.",
+  "btn:Stop sharing": "Goes back to looks kept in this panel alone. It keeps a copy of the shared ones.",
   // ---- Colour section 3.0
   "card:Colour": "Recolours the result on its own layer: tone map, palette, gradient map, print inks or a plain colour grade. Shared by every Lab plugin.",
   "card:Colour grade": "Hue, saturation, lightness, temperature and tint for the whole image, plus tint wheels for shadows, mids and highlights and up to 4 colour swaps. Runs before the colour mode.",

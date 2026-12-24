@@ -421,6 +421,24 @@
     for (const m of list) { const o = el("option", null, m.name); o.value = m.name; sel.appendChild(o); }
   }
 
+  // looks saved in the other Labs: the files in Documents/Lab/Looks. A browser dock can't open that folder by itself, so they are picked.
+  async function loadShared(files) {
+    const SL = window.LabSaved, list = mine(); let n = 0, skipped = 0; const bad = [];
+    for (const f of files) {
+      const from = f.name.replace(/( \(\d+\))?\.json$/i, "");
+      let looks; try { looks = SL.parse(await f.text(), from); } catch (e) { bad.push(f.name); continue; }
+      for (const e of looks) {
+        const tool = SL.files[from === "halo-3" ? from : e.tool === "mobglow" ? "" : e.tool]; let v = null;   // Glow 4.0 looks don't fit this dock's Halo Lab
+        if (tool && e.p) try { v = SL.fromSaved(tool, e.p); } catch (err) { v = null; }
+        if (!v) { skipped++; continue; }
+        const at = list.findIndex((m) => m.tool === tool && m.name === e.name), m = { tool, name: e.name, v }; if (at >= 0) list[at] = m; else list.push(m); n++;
+      }
+    }
+    if (n) { store.set("mylooks", list); renderMine(); }
+    status((n ? "Loaded " + n + " look" + (n === 1 ? "" : "s") : "No looks for this dock in " + (files.length === 1 ? "that file" : "those files")) + (skipped ? ", left out " + skipped + " that only work in the other apps" : "") + (bad.length ? ". Could not read " + bad.join(", ") : ""), !n);
+    return n;
+  }
+
   // ---------- wire up ----------
   function wire() {
     $("ver").textContent = "v" + LAB.VERSION;
@@ -463,6 +481,8 @@
       list.push({ tool: S.tool, name, v: Object.assign({}, S.values[S.tool]) });
       store.set("mylooks", list); $("saveName").value = ""; renderMine(); $("mine").value = name; status("Saved " + name);
     };
+    $("mineLoad").onclick = () => $("mineFiles").click();
+    $("mineFiles").onchange = async () => { const f = [...$("mineFiles").files]; $("mineFiles").value = ""; if (f.length) await loadShared(f); };
     $("mineApply").onclick = () => { const m = mine().find((x) => x.tool === S.tool && x.name === $("mine").value); if (m) applyLook(S.tool, m); };
     $("mineDel").onclick = () => { const n = $("mine").value; if (!n) return; store.set("mylooks", mine().filter((m) => !(m.tool === S.tool && m.name === n))); renderMine(); status("Deleted " + n); };
 

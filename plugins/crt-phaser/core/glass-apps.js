@@ -15,6 +15,7 @@ const APPS = {
   "PB-09": { name: "Paint Lab", lead: "#6c96ff", second: "#ffb400", pattern: "strokes", icon: "paint" },
   "WB-10": { name: "Pixel Scape", lead: "#5effc8", second: "#ff6a3d", pattern: "terrain", icon: "pixelscape" },
   "AL-11": { name: "ASCII Lab", lead: "#c8ff2e", second: "#ff4f9a", pattern: "marks", icon: "ascii" },
-  "PF-13": { name: "Proof Lab", lead: "#ff7eb6", second: "#4dffa6", pattern: "whorl", icon: "proof" }
+  "PF-13": { name: "Proof Lab", lead: "#ff7eb6", second: "#4dffa6", pattern: "whorl", icon: "proof" },
+  "IL-18": { name: "Illusion Lab", lead: "#ffa3d7", second: "#5cc8ff", pattern: "swirl", icon: "illusion" }
 };
 module.exports = { APPS };

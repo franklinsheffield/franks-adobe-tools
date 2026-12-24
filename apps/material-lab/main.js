@@ -1,14 +1,15 @@
 "use strict";
 // Material Lab (ML-14) desktop app: Electron main process. File dialogs, reads / writes and paths go over IPC.
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, net, utilityProcess } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
 const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
 const IMG_RE = /\.(png|jpe?g|webp)$/i;
 let win = null;
+const Depth = require("./src/depth.js");
 // a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
-const QUIET = !!process.env.ML_SELFTEST;
+const QUIET = !!(process.env.ML_SELFTEST || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: tests/lab-link-apps.js and shared-looks-apps.js on a computer in use
 if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 if (process.env.ML_USERDATA) app.setPath("userData", process.env.ML_USERDATA);   // checks keep their saved looks apart
 
@@ -53,8 +54,31 @@ ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
 ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
 ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => IMG_RE.test(f) && !f.startsWith(".")).sort().map((f) => path.join(dir, f)));
 ipcMain.handle("app:userData", () => app.getPath("userData"));
-ipcMain.handle("app:documents", () => app.getPath("documents"));
-ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
+ipcMain.handle("app:documents", () => process.env.LAB_DOCS || process.env.ML_USERDATA || app.getPath("documents"));   // checks never write to the real Documents
+ipcMain.handle("app:version", () => app.getVersion());
+ipcMain.handle("shell:show", (e, p) => { if (!QUIET) shell.showItemInFolder(p); return true; });
+
+// AI depth: weights download once into the app's own data folder; the model runs in a separate process (src/depth-host.js)
+let host = null, jobs = new Map(), nextJob = 1, installing = null;
+function depthHost() {
+  if (host) return host;
+  const child = host = utilityProcess.fork(path.join(__dirname, "src", "depth-host.js"), [], { serviceName: "Material Lab AI depth" });
+  child.on("message", ({ id, out, error }) => { const j = jobs.get(id); jobs.delete(id); if (j) error ? j.reject(new Error(error)) : j.resolve(out); });
+  child.on("exit", () => { host = null; for (const j of jobs.values()) j.reject(new Error("AI depth stopped unexpectedly")); jobs.clear(); });
+  return child;
+}
+ipcMain.handle("depth:run", async (e, input) => {
+  const dir = process.env.ML_MODELS || path.join(app.getPath("userData"), "models");
+  let last = -1;
+  installing = installing || Depth.ensureModel(dir, (p) => { const now = Math.floor(p * 100); if (now !== last && !e.sender.isDestroyed()) { last = now; e.sender.send("depth:progress", p); } }, (url, o) => net.fetch(url, o)).finally(() => { installing = null; });
+  const model = await installing;
+  return new Promise((resolve, reject) => {
+    const id = nextJob++, child = depthHost();
+    const watchdog = setTimeout(() => child.kill(), 180000);   // the exit handler then reports it; the app never waits forever
+    const done = (fn) => (v) => { clearTimeout(watchdog); fn(v); };
+    jobs.set(id, { resolve: done(resolve), reject: done(reject) }); child.postMessage({ id, job: { model, ...input } });
+  });
+});
 
 app.whenReady().then(createWindow);
 app.on("window-all-closed", () => app.quit());

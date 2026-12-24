@@ -111,7 +111,8 @@ body.dragging .drop { display: grid; border-color: var(--select); box-shadow: in
 
 /* 2.2: exact values, view row, variations, custom packing */
 :root { color-scheme: dark; }
-.top, .bottom { grid-template-columns: 340px 1fr; }
+.top { grid-template-columns: 340px 1fr; }
+.bottom { grid-template-columns: 460px 1fr; }
 .main { grid-template-columns: 340px 1fr; }
 #view { max-width: calc(100vw - 380px); max-height: calc(100vh - 200px); }
 .field input.exact[type=text] { flex: 0 0 52px; width: 52px; min-height: 22px; padding: 1px 4px; text-align: right; font: 11px ui-monospace, Menlo, monospace; }

@@ -5,7 +5,7 @@ const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
-const GLASS = ["ascii-lab", "chrometone", "crt-phaser", "decompressor", "depthtone", "mobglow", "paint-brew"];   // built by toolpanel.js
+const GLASS = ["ascii-lab", "chrometone", "crt-phaser", "decompressor", "depthtone", "illusion-lab", "mobglow", "paint-brew"];   // built by toolpanel.js
 
 module.exports = async function (t) {
   const { loadPanel } = require("./harness.js");

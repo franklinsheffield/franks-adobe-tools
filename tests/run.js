@@ -349,6 +349,7 @@ async function t(name, fn) {
   await require("./upgrades3.js")(t);
   await require("./ascii3.js")(t);
   await require("./ascii-lab.js")(t);
+  await require("./illusion-lab.js")(t);
   await require("./premiere-console.js")(t);
   await require("./ae-uxp-console.js")(t);
   await require("./obs.js")(t);
@@ -363,6 +364,8 @@ async function t(name, fn) {
   await require("./proof-lab.js")(t);
   await require("./lab-licence.js")(t);
   await require("./lab-state.js")(t);
+  await require("./lab-link.js")(t);
+  await require("./shared-looks.js")(t);
   await require("./products.js")(t);
 
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");

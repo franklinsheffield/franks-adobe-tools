@@ -20,7 +20,7 @@ const Colour = require("./core/colour.js");
 const Blend = require("./core/blend.js");
 const { createColourDeck, applyDeckPreview, addDeckLayer, recolourInks } = require("./core/colourdeck.js");
 
-PS.configure({ appName: BRAND.NAME, presetFile: "presets.json", exportName: "franks-brew-presets.json" });
+PS.configure({ appName: BRAND.NAME, presetFile: "presets.json", sharedLooks: "dithers-brew", exportName: "franks-brew-presets.json" });
 
 if (!DEFAULTS.blend) DEFAULTS.blend = clone(Blend.DEFAULT);   // Blending (all plugins), saved with the look
 let state = normAscii(clone(DEFAULTS));

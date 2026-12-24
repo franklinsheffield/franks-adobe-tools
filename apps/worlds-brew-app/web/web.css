@@ -212,3 +212,12 @@ body.ps-phone .ps-music-bar { bottom: calc(66px + env(safe-area-inset-bottom)); 
 .ps-music-credits[hidden] { display: none; }
 .ps-music-credits ul { margin: 6px 0 0; padding-left: 16px; }
 body.ps-phone .ps-music-credits { bottom: calc(106px + env(safe-area-inset-bottom)); }
+
+/* the family's curved glass (renderer/glass.css) on the web-only parts */
+body.ps-phone #app.arcade.glass :is(#lib, #insp, #bar), body.ps-phone #app.arcade.glass #top .menu.ps-open, body.ps-phone #app.arcade.glass #pad { background: #0a0c13; border-color: var(--lead-line); }
+body.ps-phone #app.arcade.glass :is(#lib, #insp, #bar) { border-radius: 18px 18px 0 0; }
+body.ps-phone #ps-tabs svg.ps-tab-ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#ps-tabs .ps-tab-ic circle { fill: var(--glow2); stroke: none; }
+.ps-mode, .ps-make-btn, .ps-room-row button, .ps-room-item button, .ps-web-ask-row button { border-radius: 16px; background: var(--gface), #0a0c13; border-color: var(--lead-line); color: #ffffff; }
+.ps-make, .ps-web-ask-box { border-radius: 20px; background: #0a0c13; border-color: var(--second-line); }
+.ps-chip { border-radius: 11px; } .ps-room-lib { border-radius: 12px; } .ps-peer-tag { border-radius: 8px; }

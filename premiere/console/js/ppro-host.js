@@ -285,6 +285,15 @@
       return ok({ text: await f.read() });
     },
     async brew_storeSaved(text) { const f = await looksFile(true); await f.write(text); return ok(); },
+    // the shared looks folder (Documents/Lab/Looks), once it has been picked
+    async brew_sharedRead(names) {
+      const F = sharedFolder(); if (!F.on && !(await F.start())) return ok({ on: false });
+      const files = {}; for (const n of names.split(",")) { const l = await F.read(n); if (l.length) files[n] = JSON.stringify(l); }
+      return ok({ on: true, files });
+    },
+    async brew_sharedWrite(name, text) { await sharedFolder().write(name, JSON.parse(text)); return ok(); },
+    async brew_sharedConnect() { return ok({ cancelled: !(await sharedFolder().connect()) }); },
+    async brew_sharedStop() { await sharedFolder().stop(); return ok(); },
     async brew_exportLooks(text, name) {
       const fs = uxp.storage.localFileSystem;
       const f = await fs.getFileForSaving(name, { types: ["json"] });
@@ -303,7 +312,16 @@
     try { return await dir.getEntry("saved-looks.json"); } catch (e) { return create ? dir.createFile("saved-looks.json", { overwrite: true }) : null; }
   }
 
+  let folder = null;
+  function sharedFolder() {
+    const fsys = uxp.storage.localFileSystem, KEEP = "looks-folder.json";
+    return folder || (folder = window.LabLooksFolder.createLooksFolder({ fsys, looks: window.LabLooks,
+      load: async () => { try { return JSON.parse(await (await (await fsys.getDataFolder()).getEntry(KEEP)).read()).token; } catch (e) { return null; } },
+      save: async (token) => { await (await (await fsys.getDataFolder()).createFile(KEEP, { overwrite: true })).write(JSON.stringify({ token })); } }));
+  }
+
   window.LabHost = {
+    canShare: true,
     words: { app: "PR", comp: "SEQUENCE", layer: "clip", openComp: "Open a sequence and select clips", start: "Select clips in the timeline, then click a look." },
     noAudio: true,
     call(fn, args) {

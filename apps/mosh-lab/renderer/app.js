@@ -9,6 +9,7 @@ const Project = require(path.join(SRC, "project.js"));
 const Ctl = require(path.join(SRC, "controls.js")), Vary = require(path.join(SRC, "vary.js"));
 const Stems = require(path.join(SRC, "stems.js"));
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
+const Link = require(path.join(__dirname, "link.js"));
 const fs = require("fs");
 
 const $ = (id) => document.getElementById(id);
@@ -105,7 +106,7 @@ async function writeProject(file) {
 async function openProject(file) {
   try {
     const p = Project.loadProject(new TextDecoder().decode(await ipcRenderer.invoke("fs:read", file)));
-    const find = async (c, what) => Project.findClip(c, file, fs.existsSync) || (status(what + " has moved: " + path.basename(c.path) + ". Show me where it is.", "err"), ipcRenderer.invoke("dlg:open", { title: "Find " + path.basename(c.path) }));
+    const find = async (c, what) => Link.current(c.path) || Project.findClip(c, file, fs.existsSync) || (status(what + " has moved: " + path.basename(c.path) + ". Show me where it is.", "err"), ipcRenderer.invoke("dlg:open", { title: "Find " + path.basename(c.path) }));
     const clip = await find(p.clip, "The video"); if (!clip) return status("Project not opened: its video was not found.", "err");
     st.swap = st.swapBytes = st.swapFile = null; st.swapName = "";
     if (!(await openFile(clip, p))) return;
@@ -604,9 +605,10 @@ hist = StateUI.mountHistory({
   set(s) { closeTiles(); Object.assign(st, s); st.sel = Math.min(st.sel, st.layers.length - 1); syncPanel(); rerender(); }
 });
 const LOOK_FILE = [{ name: "Looks", extensions: ["json"] }];
-const ready = ipcRenderer.invoke("app:userData").then((dir) => {
+const ready = Promise.all([ipcRenderer.invoke("app:userData"), ipcRenderer.invoke("app:documents")]).then(([dir, docs]) => {
   looks = StateUI.mountLooks({
     parent: $("shared"), file: path.join(dir, "my-looks.json"), status,
+    shared: { dir: path.join(docs, "Lab", "Looks"), app: "Mosh Lab", files: { "mosh-lab": "mosh" }, fileOf: () => "mosh-lab", check: (e) => (Project.isLook(e) ? e : null) },
     current(name) { if (!st.proxy) throw new Error("open a video first"); return Project.saveLook(name, st, frames()); },
     apply(e) {
       if (!st.proxy) return status("Open a video first, then pick the look.", "err");
@@ -658,8 +660,11 @@ async function maxSelftest(dir, wait) {
   return res;
 }
 
+const link = Link.createLink({ st, status, frames, busy: () => !!splitting || $("exportBtn").disabled, openFile, openSwap, seek });   // films from the other Labs
+
 // ---------- self-test hook (ML_SELFTEST, see main.js) ----------
 window.__ml = {
+  link, st, frames, openAny, writeProject,
   st,
   async selftest(o) {
     const res0 = {};

@@ -174,8 +174,30 @@ function skyEquirect(r, world, w) {
 }
 const rgba = (c) => { const d = new Float32Array(c.count * 4); for (let i = 0; i < c.count; i++) { d[i * 4] = c.getX(i); d[i * 4 + 1] = c.getY(i); d[i * 4 + 2] = c.getZ(i); d[i * 4 + 3] = 1; } return new THREE.BufferAttribute(d, 4); };
 const glows = (n) => !!(n.material.userData && n.material.userData.trUpdate);
-// leaves let light through (leafy in view3d.js does that for the graphics card); the path tracer has no thin leaves, so theirs are lighter instead. Not the bark
-const shine = (col, uv) => { for (let i = 0; i < col.count; i++) if (uv.getX(i) < 0.45) { const c = [col.getX(i), col.getY(i), col.getZ(i)], k = Math.min(1.7, 0.9 / Math.max(...c, 0.01)); if (k > 1) col.setXYZ(i, c[0] * k, c[1] * k, c[2] * k); } };
+// small changes to the path tracer's program, which has no settings for them
+const rewrite = (material) => { let f = material.fragmentShader; return [(find, put) => { if (f.split(find).length !== 2) throw new Error("The path tracer has changed: no place for " + find); f = f.replace(find, () => put); }, () => { material.fragmentShader = f; material.needsUpdate = true; }]; };
+// Leaves let light through, as leafy() in view3d.js does for the graphics card. The path tracer has no thin leaves, so its program gets
+// them here: half the rays that meet a leaf carry on from its other side, a little yellower. Twice the weight makes up for the choice.
+// The plant colours are made for the even light of the graphics card; inside a crown it is really much darker, so leaves are lighter here.
+// A leaf is the left part of a plant's picture (plantskin.js), cut at LEAF_CUT: no other material is cut at that value
+const LEAF_CUT = 0.07;
+export function thinLeaves(material) {
+  const [swap, done] = rewrite(material);
+  swap("int getSurfaceRecord(", "float leafHit = 0.0;\n\tint getSurfaceRecord(");
+  swap("surf.volumeParticle = false;", "surf.volumeParticle = false; leafHit = abs( material.alphaTest - " + LEAF_CUT.toFixed(2) + " ) < 0.001 && uv.x < 0.45 ? 1.0 : 0.0;");
+  swap("scatterRec = bsdfSample( - ray.direction, surf );", `vec3 seen = - ray.direction;
+						if ( leafHit > 0.5 ) {
+							state.throughputColor *= 2.0; surf.color = min( surf.color * vec3( 0.95, 1.05, 1.1 ) * ( 1.15 + 1.1 * exp( - 12.0 * surf.color.g ) ), vec3( 0.8 ) );
+							if ( rand( 17 ) < 0.5 ) {
+								seen = reflect( seen, surf.normal ); surf.normal = - surf.normal; surf.faceNormal = - surf.faceNormal; surf.clearcoatNormal = - surf.clearcoatNormal;
+								surf.color *= vec3( 0.75, 1.0, 0.35 ); surf.specularIntensity = 0.0;
+								surf.normalBasis = getBasisFromNormal( surf.normal ); surf.normalInvBasis = inverse( surf.normalBasis ); surf.clearcoatBasis = surf.normalBasis; surf.clearcoatInvBasis = surf.normalInvBasis;
+							}
+						}
+						scatterRec = bsdfSample( seen, surf );`);
+  swap("directLightContribution( - ray.direction, surf, state, hitPoint )", "directLightContribution( seen, surf, state, hitPoint )");
+  done();
+}
 export function prepareScene(r, data, world, final, camera) {
   const scene = new THREE.Scene(), rts = [], geos = [], mats = [], lamps = [], nodes = [...world.nodes.values()].map((x) => x.node), P3 = (v) => v.clone();
   world.scene.updateMatrixWorld(true);
@@ -192,7 +214,7 @@ export function prepareScene(r, data, world, final, camera) {
       if (L) place(keep(pictureMesh(n, L)), n);
       else if (isTerrain(n)) { const b = bakeTerrain(r, n, data, size); keep(b.mesh); rts.push(b.rt); place(b.mesh, n); }
       else if (needsBake.includes(n)) { const b = bake(r, n, size, null, camera && glows(n) ? { world, camera } : null); keep(b.mesh); rts.push(b.rt); scene.add(b.mesh); }
-      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; if (m.alphaTest > 0) m.alphaTest = 0.07;   /* the faint rim of plantskin.js: fuller needles */ mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
+      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; if (m.alphaTest > 0) m.alphaTest = LEAF_CUT;   /* the faint rim of plantskin.js: fuller needles */ mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
       const fur = cinemaFur(n, world, data); if (fur) scene.add(keep(fur));
       if (n.material.transmission > 0) glass = true;
       continue;
@@ -219,9 +241,9 @@ export function prepareScene(r, data, world, final, camera) {
   }
   // The path tracer joins every shape into one and drops colours stored as three numbers (they come out black, and see-through things
   // vanish: that is what happened to fur). Four numbers survive, so such shapes go in as a copy
-  scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); const q = rgba(c); if (m.material.alphaTest > 0) shine(q, m.geometry.getAttribute("uv")); m.geometry.setAttribute("color", q); geos.push(m.geometry); } });
+  scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); m.geometry.setAttribute("color", rgba(c)); geos.push(m.geometry); } });
   const env = skyEquirect(r, world, glass && final ? 4096 : 2048); scene.environment = env; scene.environmentIntensity = SKY_LIGHT * (data.ambPow == null ? 100 : data.ambPow) / 100; scene.background = glass ? env : null;
-  return { scene, lamps, glass, size, dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
+  return { scene, lamps, glass, size, leaves: mats.some((m) => m.alphaTest === LEAF_CUT), dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
 }
 const SKY_LIGHT = 1;
 
@@ -247,12 +269,13 @@ void main() { vec4 g = texture2D(guide, vUv), m = texture2D(msk, vUv); float e =
   float top = 0.0, second = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec3 q = full(vUv + vec2(x, y) * px); float l = max(q.r, max(q.g, q.b)); if (l > top) { second = top; top = l; } else second = max(second, l); }
   float me = max(c.r, max(c.g, c.b)); if (me > second * 1.25 + 0.02) c *= (second * 1.25 + 0.02) / me;   // a lone bright dot is a stray sample, not a detail
   gl_FragColor = vec4(c / k, e); }`;
+// top: a sun in chrome is thousands of times brighter than the metal beside it, and even a trace of it there shows as a grid of dots
 const DENOISE = `varying vec2 vUv; uniform sampler2D src; uniform sampler2D guide; uniform sampler2D nrm; uniform sampler2D msk; uniform vec2 px; uniform float stepW; uniform float sig;
 float L(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-void main() { vec4 c0 = texture2D(src, vUv), g0 = texture2D(guide, vUv); vec3 n0 = texture2D(nrm, vUv).xyz * 2.0 - 1.0; float l0 = L(c0.rgb), W = 0.0; vec2 m0 = texture2D(msk, vUv).rg; float sharp = m0.r, line = m0.r * m0.g; vec3 S = vec3(0.0);   // an outline in focus holds two objects (needles before the sky): it only mixes with the outline right beside it
-  float mean = 0.0, mw = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 c = texture2D(src, vUv + vec2(x, y) * px * stepW); float w = abs(c.a - c0.a) < 0.25 && sharp * abs(texture2D(msk, vUv + vec2(x, y) * px * stepW).g - m0.g) < 0.5 ? 1.0 : 0.0; mean += L(c.rgb) * w; mw += w; } mean /= mw;
+void main() { vec4 c0 = texture2D(src, vUv), g0 = texture2D(guide, vUv); vec3 n0 = texture2D(nrm, vUv).xyz * 2.0 - 1.0; float l0 = L(c0.rgb), W = 0.0; vec2 m0 = texture2D(msk, vUv).rg; float sharp = m0.r, line = m0.r * m0.g, top = sharp < 0.5 ? 1e9 : stepW < 1.5 ? 3.0 * l0 + 0.6 : 1.6 * l0 + 0.2; vec3 S = vec3(0.0);   // an outline in focus holds two objects (needles before the sky): it only mixes with the outline right beside it
+  float mean = 0.0, mw = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 c = texture2D(src, vUv + vec2(x, y) * px * stepW); float w = abs(c.a - c0.a) < 0.25 && sharp * abs(texture2D(msk, vUv + vec2(x, y) * px * stepW).g - m0.g) < 0.5 ? 1.0 : 0.0; mean += min(L(c.rgb), top) * w; mw += w; } mean /= mw;
   for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 uv = vUv + vec2(x, y) * px * stepW; vec4 c = texture2D(src, uv), g = texture2D(guide, uv); if (abs(c.a - c0.a) > 0.25 || sharp * abs(texture2D(msk, uv).g - m0.g) > 0.5) continue; vec3 n = texture2D(nrm, uv).xyz * 2.0 - 1.0;
-    float k = exp(-float(x * x + y * y) * 0.35), l = L(c.rgb), d = abs(l - mix(l0, mean, 0.5 - 0.4 * line)) / (0.5 * (l + mean) + 0.03) / (sig * mix(2.5, 1.0 - 0.5 * line, sharp));
+    float l = L(c.rgb); if (l > top) continue; float k = exp(-float(x * x + y * y) * 0.35), d = abs(l - mix(l0, mean, 0.5 - 0.4 * line)) / (0.5 * (l + mean) + 0.03) / (sig * mix(2.5, 1.0 - 0.5 * line, sharp));
     float same = g.g < 1.0 && g0.g < 1.0 ? 1.0 : (abs(g.g - g0.g) < 0.5 ? 1.0 : 0.0) * exp(-abs(g.r - g0.r) / (0.02 * g0.r + 0.01) * 0.5 / stepW) * pow(max(dot(n, n0), 0.0), 16.0);
     k *= exp(-d * d) * mix(1.0, same, sharp) + 1e-5 * float(x == 0 && y == 0); S += c.rgb * k; W += k; }
   gl_FragColor = vec4(line > 0.5 && stepW > 1.5 ? c0.rgb : S / W, c0.a); }`;
@@ -291,7 +314,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const bg = prep.scene.background; prep.scene.background = null; r.setRenderTarget(alb); r.render(prep.scene, flat); r.setRenderTarget(null); prep.scene.background = bg; plain.forEach(([m, k]) => { m.material.dispose(); m.material = k; });
     // the lens
     const pc = new PhysicalCamera(45, W / H, 0.1, 2000); placeCamera(pc, cam, W / H); pc.focusDistance = LENS.focusDist(data, cam); pc.fStop = 1; const A = LENS.aperture(data, cam); pc.bokehSize = Math.max(1e-6, A * 1000); pc.apertureBlades = data.fxBokShape === "Hexagon" ? 6 : 0; pc.anamorphicRatio = data.fxBokShape === "Oval" ? 0.5 : 1;
-    pt = new WebGLPathTracer(r); pt.renderToCanvas = false; pt.renderDelay = 0; pt.minSamples = 0; pt.rasterizeScene = false; pt.dynamicLowRes = false; pt.bounces = final ? 7 : 4; pt.transmissiveBounces = 10; pt.filterGlossyFactor = 0.5; pt.textureSize.set(prep.size, prep.size); pt.multipleImportanceSampling = true;
+    pt = new WebGLPathTracer(r); if (prep.leaves) thinLeaves(pt._pathTracer.material); pt.renderToCanvas = false; pt.renderDelay = 0; pt.minSamples = 0; pt.rasterizeScene = false; pt.dynamicLowRes = false; pt.bounces = final ? 7 : 4; pt.transmissiveBounces = 10; pt.filterGlossyFactor = 0.5; pt.textureSize.set(prep.size, prep.size); pt.multipleImportanceSampling = true;
     const tiles = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(W * H / 400000)))); pt.tiles.set(tiles, tiles);
     say("Building the light tree..."); await breathe(); pt.setScene(prep.scene, pc);
     // the finishing passes
