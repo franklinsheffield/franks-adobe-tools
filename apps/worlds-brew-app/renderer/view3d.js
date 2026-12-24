@@ -370,7 +370,9 @@ export class World {
     const key = Object.keys(sc).filter((k) => typeof sc[k] !== "object").map((k) => k + sc[k]).join("|");
     if (key !== this.metalKey || !mine) {
       const keep = new Set([this.sun, this.sun.target, this.hemi, this.sky, this.ground, this.water]), hid = this.scene.children.filter((n) => n.visible && !keep.has(n)), was = this.metalRT; hid.forEach((n) => { n.visible = false; }); this.mirror.off();
-      try { this.metalRT = this.pm.fromScene(this.scene, 0, 0.1, 1200, { position: new THREE.Vector3(0, (sc.water ? sc.waterLvl || 0 : 0) + 1.5, 0) }); this.metalKey = key; } finally { hid.forEach((n) => { n.visible = true; }); }
+      // only what is in the picture is placed anew: the move handles may still hold an object that was just deleted
+      const auto = this.scene.matrixWorldAutoUpdate; this.scene.matrixWorldAutoUpdate = false; keep.forEach((n) => { if (n) n.updateMatrixWorld(); });
+      try { this.metalRT = this.pm.fromScene(this.scene, 0, 0.1, 1200, { position: new THREE.Vector3(0, (sc.water ? sc.waterLvl || 0 : 0) + 1.5, 0) }); this.metalKey = key; } finally { this.scene.matrixWorldAutoUpdate = auto; hid.forEach((n) => { n.visible = true; }); }
       if (was) { for (const m of all) if (m.envMap === was.texture) m.envMap = this.metalRT.texture; was.dispose(); }
     }
     for (const m of all) if (m.envMap !== this.metalRT.texture) { const first = !m.envMap; m.envMap = this.metalRT.texture; if (first) m.needsUpdate = true; }

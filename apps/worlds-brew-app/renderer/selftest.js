@@ -25,6 +25,12 @@ export async function run(dir) {
     const r = { view: [w.vp.canvas.width, w.vp.canvas.height] }; w.vp.paused = true;
     try { for (const [k, c] of [["flat clouds", 0], ["deep clouds", 1]]) { w.loadScene(scene({ cloud3d: c }, things())); speed(3); r[k] = { moving: speed(40), resting: speed(10, true) }; } } finally { w.vp.paused = false; } return r;
   });
+  // metals mirror the ground too, so their mirror picture is drawn again on every frame the sun moves: what that costs
+  await step("live view speed with a moving sun, ms a frame", async () => {
+    const r = {}, sun = (n) => { const px = new Uint8Array(4), t = performance.now(); for (let i = 0; i < n; i++) { st.scene.sunAlt = 20 + i * 0.5; w.changed("scene"); w.vp.draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - t) / n).toFixed(2); };
+    w.vp.paused = true; try { for (const mat of ["Matte", "Gold"]) { w.loadScene(scene({ cloud3d: 0 }, things().map((o) => (o.kind === "terrain" ? o : Object.assign(o, { mat }))))); sun(3); r[mat] = sun(30); } } finally { w.vp.paused = false; } return r;
+  });
+  await step("GPU draft, day", async () => { w.loadScene(scene({}, things())); return picture("gpu-day-draft", "gpu", "draft", HD); });
   await step("GPU final, day", async () => { w.loadScene(scene({}, things())); return picture("gpu-day", "gpu", "final", HD); });
   await step("GPU final, sunset", async () => { w.loadScene(scene({ sunAlt: 4 }, things())); return picture("gpu-sunset", "gpu", "final", HD); });
   await step("GPU final, fur", async () => { w.loadScene(scene({}, things())); w.select(st.scene.objs[2]); w.fur.useLook("Shaggy"); return picture("gpu-fur", "gpu", "final", HD); });
