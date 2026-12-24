@@ -34,10 +34,10 @@ function mountHistory(o) {
   return h;
 }
 
-// o: { parent, file, status(msg, kind), show(entry), group(entry), current(name) -> entry or [entries], apply(entry),
+// o: { parent, file, shared: { dir, app, files, fileOf, check } (looks.js, optional), status(msg, kind), show(entry), group(entry), current(name) -> entry or [entries], apply(entry),
 //      doExport(list), doImport() -> entries or null }
 function mountLooks(o) {
-  const store = Looks.createStore(o.file), card = document.createElement("details"); card.className = "card"; card.id = "myLooks";
+  const store = o.shared ? Looks.createShared(Object.assign({ own: o.file }, o.shared)) : Looks.createStore(o.file), card = document.createElement("details"); card.className = "card"; card.id = "myLooks";
   const h = document.createElement("summary"); h.title = h.dataset.help = "Save the settings you have now and use them again later. Click to open or fold.";
   card.open = localStorage.getItem("lab-state:looks-open") === "1";   // folded to start, so the controls stay near the top
   card.ontoggle = () => localStorage.setItem("lab-state:looks-open", card.open ? "1" : "0");
@@ -75,7 +75,7 @@ function mountLooks(o) {
   del.onclick = guard("Could not delete", () => {
     const e = picked(); if (!e) return;
     if (!armed) { del.textContent = "Sure?"; armed = setTimeout(disarm, 3000); return; }
-    store.remove(e); refresh(); o.status("Deleted look: " + e.name, "ok");
+    store.remove(e); refresh(); o.status("Deleted look: " + e.name + (store.shared ? ", in every Lab that shares your looks." : ""), "ok");
   });
   exp.onclick = guard("Export failed", async () => { const msg = await o.doExport(store.list); if (msg) o.status(msg, "ok"); });
   imp.onclick = guard("Import failed", async () => {
@@ -85,8 +85,10 @@ function mountLooks(o) {
     o.status("Imported " + r.looks.length + " look(s)" + (again ? ", " + again + " replaced one of the same name" : "") + "." + (r.note ? " " + r.note : ""), "ok");
   });
   let warn = ""; try { warn = store.load(); } catch (e) { warn = "Could not read your saved looks: " + e.message; }
-  if (warn) setTimeout(() => o.status(warn, "err"), 0);
+  if (warn) setTimeout(() => o.status(warn, /^\d+ saved/.test(warn) ? "ok" : "err"), 0);
   refresh();
+  // looks saved in another Lab turn up by themselves; the name stays picked
+  if (store.poll) { const look = () => { const e = picked(); if (!store.poll()) return; refresh(e && store.list.find((x) => Looks.same(x, e))); }; addEventListener("focus", look); setInterval(look, 2000).unref?.(); }
   return { refresh: () => refresh(picked()), store, card };
 }
 module.exports = { mountHistory, mountLooks, Looks };

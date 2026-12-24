@@ -51,6 +51,8 @@ Every model gets Figure Lab's own auto rig (16 bones for a full figure).
 - Puppet mode: drag joints (arms and legs use 2-bone IK, Shift twists), auto-keys on the timeline.
 - Record take, onion-skin ghosts, keyframe easing.
 
+**Send to Pixel Scape.** The character with its bones and clips goes into the open scene. Change the drawing, send again, and it updates in place (`shared/lab-link/README.md`).
+
 **Export.** GLB (skinned, textured, with clips, validated by the Khronos glTF validator) and VRM 1.0 (humanoid map, T-pose).
 
 ## Run and build

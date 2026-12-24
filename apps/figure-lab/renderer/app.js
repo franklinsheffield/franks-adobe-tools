@@ -19,6 +19,7 @@ import { fixHands, addFingerBones, fingerWeights, fixFace } from "../src/fix.js"
 
 const req = window.require;
 const { ipcRenderer } = req ? req("electron") : { ipcRenderer: null };
+const LAB = req ? req("../src/link/lab-link.cjs") : null; // hands characters to Pixel Scape (shared/lab-link)
 const $ = (id) => document.getElementById(id);
 const W = PAGE.w, H = PAGE.h;
 const PALETTE = ["#f2d0a4", "#5aa9d6", "#2c3e57", "#ff7ac8", "#5effc8", "#ffd23f", "#ff7a6b", "#101418", "#ffffff", "#9b7bff", "#7a5230", "#3fae5a", "#c94b4b", "#e9e3d6", "#8fd8ff"];
@@ -305,7 +306,7 @@ async function build() {
     const rigParts = parts.length ? parts : frontParts();
     const rig = rigParts.length ? buildRig(rigParts, mesh.frame, mesh.info) : null;
     const skin = rig ? skinWeights(mesh, rig) : null;
-    fig = { mesh, rig, skin, texture, engine: B.engine }; cleanStack = []; builtMesh = null;
+    fig = { mesh, rig, skin, texture, engine: B.engine, from: drawn() }; cleanStack = []; builtMesh = null;
     vp.setFigure(fig); vp.applyPose(pose = emptyPose());
     const tris = mesh.idx.length / 3;
     st.textContent = `Built: ${tris.toLocaleString()} triangles, ${rig ? rig.joints.length + " bones" : "no rig"}.`;
@@ -492,6 +493,27 @@ async function exportModel(vrm, outPath) {
     return p;
   } catch (e) { msg(e.message, true); }
 }
+// what a figure was built from, to notice a drawing or build setting changed after it
+const drawn = () => JSON.stringify([doc.build, doc.views]);
+// Send to Pixel Scape. The document keeps the item's id, so sending it again updates the same character there.
+let sending = false;
+async function sendPixelScape(docs) {
+  if (sending) return; sending = true; $("psBtn").disabled = true;
+  try {
+    let note = "";
+    if (fig && fig.from !== drawn()) { if (fig.cleaned) note = " The drawing changed after Clean: press Build 3D to use the change."; else fig = null; }
+    if (!fig && !(await build())) { msg("Not sent. " + $("buildStatus").textContent, true); return; }
+    if (!fig.rig) { msg("Nothing to rig: draw parts in the Front view.", true); return; }
+    const glb = writeGLB(fig.mesh, fig.rig, fig.skin, { name: doc.name, texture: await canvasPNG(fig.texture), clips: doc.clips, vrm: null, boneNames: "figure" });
+    const id = (doc.lab && doc.lab.id) || LAB.newId(), was = doc.lab; doc.lab = { id };
+    const r = await LAB.send({
+      docs: docs || (await ipcRenderer.invoke("app:documents")), id, kind: "character", name: doc.name, from: { app: "figure-lab", version: await ipcRenderer.invoke("app:version") },
+      files: [{ role: "model", name: safeName() + ".glb", data: glb }, { role: "source", name: safeName() + ".figlab", data: serialize() }],
+      meta: { triangles: fig.mesh.idx.length / 3, bones: fig.rig.joints.length, clips: doc.clips.map((c) => c.name) }
+    }, "pixel-scape").catch((e) => { doc.lab = was; throw e; });
+    msg(r.text + note); return r.card;
+  } catch (e) { msg("Not sent: " + e.message, true); } finally { sending = false; $("psBtn").disabled = false; }
+}
 const safeName = () => (doc.name || "figure").replace(/[^\w\- ]+/g, "").trim() || "figure";
 function serialize() {
   return JSON.stringify({ app: "Figure Lab", version: 1, doc: { ...doc, views: Object.fromEntries(Object.entries(doc.views).map(([k, V]) => [k, { ...V, parts: V.parts.map((p) => ({ ...p })) }])) } });
@@ -578,7 +600,7 @@ $("recBtn").onclick = () => {
 };
 $("newBtn").onclick = () => { load(blankDoc()); filePath = null; setTab("draw"); };
 $("openBtn").onclick = open; $("saveBtn").onclick = save;
-$("glbBtn").onclick = () => exportModel(false); $("vrmBtn").onclick = () => exportModel(true);
+$("glbBtn").onclick = () => exportModel(false); $("vrmBtn").onclick = () => exportModel(true); $("psBtn").onclick = () => sendPixelScape();
 addEventListener("keydown", (e) => {
   if (e.target.matches("input,select,textarea")) return;
   if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); (e.shiftKey ? $("redoBtn") : $("undoBtn")).click(); }
@@ -772,6 +794,7 @@ window.__fl = {
       if (JSON.stringify(pose.rot) === before || !clip() || !clip().keys.length) return "puppet failed";
     }
     if (o.export) { const g = await exportModel(false, o.export + "/figure.glb"); const v = await exportModel(true, o.export + "/figure.vrm"); if (!g || !v) return "export failed: " + $("msg").textContent; }
+    if (o.docs && !(await sendPixelScape(o.docs))) return "send failed: " + $("msg").textContent;
     await new Promise((r) => setTimeout(r, 300));
     return "ok " + (o.check ? "[" + [...$("checks").children].map((li) => li.textContent).join(" | ") + "] " : "") + (fig ? fig.mesh.idx.length / 3 + " tris, " + (fig.rig ? fig.rig.joints.length : 0) + " bones" : "draw");
   }

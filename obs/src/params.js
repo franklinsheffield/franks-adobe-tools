@@ -146,6 +146,20 @@ const W2 = require("./tools-wave2.js");
 Object.assign(TOOLS, W2.TOOLS2);
 for (const k of Object.keys(TOOLS).sort((a, b) => TOOLS[a].code.split("-")[1] - TOOLS[b].code.split("-")[1])) { const T = TOOLS[k]; delete TOOLS[k]; TOOLS[k] = T; }
 const GEN = W2.GEN;
+// A look saved in Photoshop, After Effects, Premiere or a Lab app -> this filter's values, inside each control's range.
+// null when it needs something the live filter doesn't have.
+const SAVED = Object.assign({ scanline: "plugins/crt-phaser/js/state.js", halo: "ports/halo-3/state.js" }, W2.SOURCES), FROM = Object.assign({ scanline: scanlineFromPS, halo: haloFromPS }, W2.FROM_PS);
+function fromSaved(tool, p, root) {
+  const st = require(require("path").join(root, SAVED[tool])), P = st.merge(st.DEFAULTS, p), v = Object.assign(defaults(tool), FROM[tool](P));
+  if (tool === "scanline" && P.phase && P.phase.mode && P.phase.mode !== "off") return null;
+  if (tool === "ascii" && (P.source === "phrase" || P.ascii.algo === "poem")) return null;
+  for (const c of TOOLS[tool].params) {
+    const x = v[c.key];
+    if (c.type === "float") v[c.key] = Number.isFinite(+x) ? Math.max(c.min, Math.min(c.max, +x)) : c.def;
+    else if (c.type === "int" ? !c.options.some(([k]) => k === x) : !/^#[0-9A-F]{6}$/i.test(x)) v[c.key] = c.def;
+  }
+  return v;
+}
 function buildAllLooks(root) { return Object.assign(buildLooks(root), W2.buildLooks2(root, defaults)); }
 
-if (typeof module !== "undefined") module.exports = { TOOLS, GEN, MOTION: M.MOTION, defaults, buildLooks: buildAllLooks, uniformBlock, hexToRgba, scanlineFromPS, haloFromPS };
+if (typeof module !== "undefined") module.exports = { TOOLS, GEN, MOTION: M.MOTION, defaults, buildLooks: buildAllLooks, uniformBlock, hexToRgba, scanlineFromPS, haloFromPS, fromSaved, SAVED };
