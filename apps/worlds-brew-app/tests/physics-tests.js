@@ -53,14 +53,15 @@ let failed = 0; const t = async (name, fn) => { try { await fn(); console.log("o
     });
     assert.ok(r.burning >= 1 && r.burning <= 2, "lamps: " + r.burning); assert.strictEqual(r.out, 0); assert.strictEqual(r.objs, 2); assert.strictEqual(r.clouds, 1); assert.ok(r.wet); assert.ok(r.drawn > 100, "pixels: " + r.drawn); assert.strictEqual(r.back, 0);
   });
-  await t("physics app: Cinema: a ball inside clear water is lit nearly as well as in the open", async () => {
+  await t("physics app: Cinema: a lamp shines through three sheets of clear water, and bright ground has no black dots", async () => {
     const r = await W(async () => {
-      const { X, S, scene, look } = window.P, C = await import(new URL("./cinema.js", document.baseURI).href), sc = scene([S.obj("cube", 0, 0.7, 0, 0.7, "Matte", { sim: look("liquid", "Water block", { area: 3, tall: 2, detail: 24, push: 0 }) }), S.obj("sphere", 0, 0.45, 0, 0.4, "Matte"), S.obj("light", 0.6, 1.6, 2.6, 0.25, "Matte", { col: "#FFFFFF", pow: 100, range: 12 })], 0.1, { sky: "Night", cam: { yaw: 0, pitch: 10, dist: 4, fov: 40, tx: 0, ty: 0.5, tz: 0 } }), res = await X.bakeScene(sc, null, {});
-      const middle = async (s) => { const q = await C.renderCinema(s, s.cam, 64, 36, { quality: "draft", samples: 6 }); let v = 0; for (let y = 16; y < 21; y++) for (let x = 29; x < 35; x++) v += q.rgba[(y * 64 + x) * 4 + 1]; return Math.round(v / 30); };
-      X.setTime(res, 0); const wet = await middle(sc); X.setTime(null); const dry = await middle(Object.assign({}, sc, { objs: sc.objs.slice(1) }));
+      const { X, S, scene, look } = window.P, C = await import(new URL("./cinema.js", document.baseURI).href), sheet = (z) => S.obj("cube", 0, 0.75, z, 0.7, "Matte", { sx: 1.2, sz: 0.2, sim: look("liquid", "Water block", { area: 2.4, tall: 1.8, detail: 24, push: 0 }) });
+      const sc = scene([S.obj("sphere", 0, 0.6, -1, 0.6, "Matte"), S.obj("light", 0, 0.8, 3, 0.25, "Matte", { col: "#FFFFFF", pow: 200, range: 14 }), sheet(0), sheet(0.8), sheet(1.6)], 0.1, { sky: "Night", ambPow: 10, cam: { yaw: 0, pitch: 55, dist: 4, fov: 40, tx: 0, ty: 0.6, tz: -1 } }), res = await X.bakeScene(sc, null, {});
+      const look2 = async (s) => { const q = await C.renderCinema(s, s.cam, 96, 54, { quality: "draft", samples: 12 }); let v = 0, n = 0; q.ids.forEach((id, i) => { if (id === 0) { v += q.rgba[i * 4 + 1]; n++; } }); let dots = 0; for (let y = 1; y < 53; y++) for (let x = 1; x < 95; x++) { const g = (dx, dy) => q.rgba[((y + dy) * 96 + x + dx) * 4 + 1], near = []; for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) if (dx || dy) near.push(g(dx, dy)); near.sort((c, d) => c - d); if (g(0, 0) < near[2] * 0.4) dots++; } return { ball: Math.round(v / n), n, dots }; };
+      X.setTime(res, 0); const wet = await look2(sc); X.setTime(null); const dry = await look2(Object.assign({}, sc, { objs: sc.objs.slice(0, 2) }));
       let changed = false; try { C.clearLiquid({ fragmentShader: "void main() {}" }); } catch (e) { changed = /path tracer has changed/.test(e.message); } return { wet, dry, changed };
     });
-    console.log("   ", JSON.stringify(r)); assert.ok(r.dry > 40, "lit: " + r.dry); assert.ok(r.wet > r.dry * 0.6, "in water: " + r.wet + ", in the open: " + r.dry); assert.ok(r.changed);
+    console.log("   ", JSON.stringify(r)); assert.ok(r.dry.ball > 30, "lit"); assert.ok(r.wet.ball > r.dry.ball * 0.6, "through water"); assert.ok(r.dry.dots < 5, "black dots on lit ground: " + r.dry.dots); assert.ok(r.changed);
   });
   await t("physics app: no script errors", () => assert.deepStrictEqual(errors, []));
   await app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}); if (failed) console.log("\n" + failed + " failed"); process.exit(failed ? 1 : 0);
