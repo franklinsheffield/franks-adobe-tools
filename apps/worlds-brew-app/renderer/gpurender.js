@@ -25,11 +25,12 @@ const idMat = (id, side, like) => new THREE.ShaderMaterial({ vertexShader: ID_VE
 const wait = () => new Promise((r) => setTimeout(r, 0));
 
 // distance + object id per pixel. f = the raw picture (bottom row first): r = distance, g = id + 10 (0 = sky)
+const airy = (world) => [...(world.weather || []), ...(world.bits ? world.bits.values() : []), ...(world.prints ? world.prints.values() : []), ...(world.bones ? [world.bones] : [])];   // rain, snow, particles, footprints and the bones drawn over a creature: no part of the depth and mask passes
 export function passBuffers(r, world, data, camera, W, H) {
   const objs = data.objs.filter((o) => o.type !== "light"), swaps = [];
   for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side, n.material);   // leaves are cut out by their picture
     swaps.push([n, n.material]); n.material = m; const f = n.userData.fur; if (f) { swaps.push([f, f.material]); f.material = idMat(objs.indexOf(o), THREE.DoubleSide); } }
-  const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false; const drops = (world.weather || []).filter((m) => m.visible); drops.forEach((m) => { m.visible = false; });
+  const keep = [world.water.material, world.ground.material]; world.water.material = idMat(-3, THREE.DoubleSide); world.ground.material = idMat(-4); world.sky.visible = false; const drops = airy(world).filter((m) => m.visible); drops.forEach((m) => { m.visible = false; });
   const fog = world.scene.fog; world.scene.fog = null;
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: true });
   r.setSize(W, H, false); r.setClearColor(0x000000, 0); r.setRenderTarget(rt); r.clear(); r.render(world.scene, camera); r.setRenderTarget(null);
@@ -56,7 +57,7 @@ export function openGPU(W, H, opt) {
   const reflect = (data, cam) => {
     const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) { metals.push(m); if (rec.node.visible) hide.push(rec.node); } }
     if (!metals.length) return;
-    for (const m of world.weather || []) if (m.visible) hide.push(m);   // rain and snow right beside this camera would cover its whole view
+    for (const m of airy(world)) if (m.visible) hide.push(m);   // rain, snow and particles right beside this camera would cover its whole view
     if (!crt) { crt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }); cc = new THREE.CubeCamera(0.1, 1200, crt); pm = new THREE.PMREMGenerator(r); }
     cc.position.set(cam.tx, Math.max(cam.ty, (data.waterLvl || 0) + 0.3), cam.tz); hide.forEach((n) => { n.visible = false; });
     world.mirror.off(); world.scene.add(cc); cc.update(r, world.scene); world.scene.remove(cc); hide.forEach((n) => { n.visible = true; });

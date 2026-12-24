@@ -62,4 +62,16 @@ function rgbToRgba(rgb, w, h) {
   for (let i = 0, n = w * h; i < n; i++) { out[i * 4] = rgb[i * 3]; out[i * 4 + 1] = rgb[i * 3 + 1]; out[i * 4 + 2] = rgb[i * 3 + 2]; out[i * 4 + 3] = 255; }
   return out;
 }
-module.exports = { fit, resize, mix, rgbToRgba };
+// does the picture have see-through parts?
+function clear(img) { const d = img.data; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true; return false; }
+// a result made on white, with the transparency of `img` put back. Half-clear edges lose the white that was mixed in.
+function cutOut(rgb, img) {
+  const n = img.w * img.h, out = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const a = img.data[i * 4 + 3]; if (!a) continue;
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = a === 255 ? rgb[i * 3 + c] : 255 - (255 - rgb[i * 3 + c]) * 255 / a;
+    out[i * 4 + 3] = a;
+  }
+  return out;
+}
+module.exports = { fit, resize, mix, rgbToRgba, clear, cutOut };

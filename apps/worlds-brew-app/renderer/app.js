@@ -20,6 +20,9 @@ import { createFur, furCard, furBrush, FUR_HELP } from "./furpanel.js";
 import { createMood, moodCard, MOOD_HELP } from "./mood-app.js";
 import { createMusic, musicCard, isMusic, MUSIC_HELP } from "./music-app.js";
 import { createPlants, plantsCard, PLANTS_HELP } from "./plants-app.js";
+import { createCreatures, creatureCard, CREATURE_HELP } from "./creature-app.js";
+import { createFootsteps, footstepsCard, FOOTSTEPS_HELP } from "./footsteps-app.js";
+import { createParticles, particlesCard, PARTICLES_HELP } from "./particles-app.js";
 import { createGame, gameCards, GAME_HELP, PIECES } from "./game-app.js";
 import { createBlender } from "./blender-app.js";
 import { createLabLink } from "./lablink-app.js";
@@ -38,7 +41,7 @@ const CT = req("../engine/controls.js");
 const PNG = req("../engine/kit/png.js");
 const { createUI, el, clear } = req("../engine/kit/ui.js");
 const { pressGlow } = req("../engine/kit/layout.js");
-const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, PICTURE_HELP, MOVES_HELP, MOOD_HELP, FUR_HELP, PLANTS_HELP, GAME_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
+const HELP = Object.assign(req("./help-app.js"), SCULPT_HELP, MODEL_HELP, PHYSICS_HELP, TEXT_HELP, PICTURE_HELP, MOVES_HELP, MOOD_HELP, FUR_HELP, PLANTS_HELP, CREATURE_HELP, PARTICLES_HELP, FOOTSTEPS_HELP, GAME_HELP);   // hover help text for the app's own controls (shared texts come from engine/kit/help-text.js)
 const SC = req("./scaletools.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js"), MOOD_LIST = req("../engine/mood.js").MOODS;
@@ -52,7 +55,7 @@ const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photos
 const desktop = window.require;   // a name of its own, so web/build.js leaves the file out of the browser build
 const SHOW = WEB ? null : desktop("../engine/showcase.js");   // the cinematic ready-made scenes
 const WX = req("../engine/weather.js");   // rain and snow
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.23.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.24.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, cloud3d: 1, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -71,6 +74,7 @@ let lablink = null;   // work from and to the other Labs (lablink-app.js); null 
 let blender = null;   // the Blender bridge (blender-app.js); null in the web build
 let plants = null;   // plants and their wind (plants-app.js); null in the web build
 let txt = null, pics = null;   // 3D text and logos (text-app.js), pictures to 3D (picture-app.js); null in the web build
+let beasts = null, bits = null, prints = null;   // creature rigs, particle effects and footprints (creature-app.js, particles-app.js, footsteps-app.js); null in the web build
 let chars = null;   // characters and their moves (char-app.js); null in the web build
 let phys = null;  // physics on the timeline (physics-app.js); null in the web build
 let music = null;   // the film's track (music-app.js); null in the web build
@@ -115,7 +119,7 @@ let TP = null;   // painting on models (texpaint.js)
 let fur = null;   // the fur brush (furpanel.js)
 let uis = [], play = null, space = null;   // play: the Play step, space: the seven-step workspace (desktop only, workspace.js)
 function changed(kind) {
-  if (kind === "drag") { mood.tune(); medit.tune(); if (txt) txt.tune(false); if (plants) plants.tune(false); if (chars) chars.tune(); if (phys) phys.tune(); }
+  if (kind === "drag") { mood.tune(); medit.tune(); if (txt) txt.tune(false); if (plants) plants.tune(false); if (beasts) { beasts.tune(false); bits.tune(); prints.tune(); } if (chars) chars.tune(); if (phys) phys.tune(); }
   if (kind !== "drag" && kind !== "view") uis.forEach((u) => u.refreshAll());
   else if (refs.insp) refs.insp.refreshAll();
   refreshObjList();
@@ -134,7 +138,7 @@ function select(o) { if (o && o !== NONE && net.canSelect && !net.canSelect(o)) 
   if (cpath) cpath.clear();
   st.sel = o || NONE; lastStretch = hasSel() ? { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 } : null; changed("sel"); netCall("sel"); }
 function edited() { // a committed Inspector edit
-  mood.tune(); medit.tune(); if (pics) pics.tune(); if (txt) txt.tune(true); if (plants) plants.tune(true); if (chars) chars.tune(); if (phys) phys.tune();
+  mood.tune(); medit.tune(); if (pics) pics.tune(); if (txt) txt.tune(true); if (plants) plants.tune(true); if (beasts) { beasts.tune(true); bits.tune(); prints.tune(); } if (chars) chars.tune(); if (phys) phys.tune();
   if (hasSel() && st.view.lockScale && lastStretch && SC.applyLock(st.sel, lastStretch)) { /* spread W / H / D */ }
   if (hasSel()) lastStretch = { sx: st.sel.sx || 1, sy: st.sel.sy || 1, sz: st.sel.sz || 1 };
   if (hasLay() && st.lay.shader && (st.lay.shader.bt !== st.lay.shader.t || st.lay.shader.bs !== st.lay.shader.size)) { try { LIB.rebake(st.lay); } catch (err) { setStatus(String(err.message || err), true); } }   // shader Time / Detail changed: bake again
@@ -1037,7 +1041,7 @@ function buildInspector(ui) {
     only(el("div", { class: "lbl3", text: "SAVE THIS STACK" }), () => canLayer() && hasLay()),
     only(el("div", { class: "row wrap" }, [presetName, btn("Save preset", () => saveLayerPreset(presetName.value))]), () => canLayer() && hasLay())
   ]);
-  const all = [objCard, scaleCard, ...(plants ? [plantsCard(ui, { el, btn, live: plants, selected: () => (hasSel() ? st.sel : null) })] : []), matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC, picC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, moodCard(ui, { el, btn, live: mood, scene: () => st.scene, mot }), ...(music ? [musicCard(ui, { el, btn, live: music, lamp: mood.lamp })] : []), waterCard, skyCard, ...(weatherCard ? [weatherCard] : []), camCard, ...(mot ? [mot.card(ui), ...(cpath ? [cpath.card(ui, btn)] : []), movesCard(ui, { el, btn, live: chars, view: st.view }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : []), ...(play ? gameCards(ui, { el, btn, live: play, commit, exportGLB: () => exportScene(null, "glb") }) : [])];
+  const all = [objCard, scaleCard, ...(plants ? [plantsCard(ui, { el, btn, live: plants, selected: () => (hasSel() ? st.sel : null) })] : []), matCard, surfCard, furCard(ui, { el, btn, live: fur, selected: () => (hasSel() ? st.sel : null) }), TP.card, meshCard, ...(textC ? [textC, picC] : []), shapeCard, ...(modelC ? [modelC] : []), sculptC, lightCard, moodCard(ui, { el, btn, live: mood, scene: () => st.scene, mot }), ...(music ? [musicCard(ui, { el, btn, live: music, lamp: mood.lamp })] : []), waterCard, skyCard, ...(weatherCard ? [weatherCard] : []), camCard, ...(mot ? [mot.card(ui), ...(cpath ? [cpath.card(ui, btn)] : []), movesCard(ui, { el, btn, live: chars, view: st.view }), footstepsCard(ui, { el, btn, live: prints }), creatureCard(ui, { el, btn, live: beasts }), particlesCard(ui, { el, btn, live: bits }), physicsCard(ui, { el, btn, live: phys, selected: () => (hasSel() ? st.sel : null) })] : []), ...(play ? gameCards(ui, { el, btn, live: play, commit, exportGLB: () => exportScene(null, "glb") }) : [])];
   if (!WEB) { refs.cards = all; return; }   // arranged by workspace.js
   refs.tabs = ui.tabs(all, { title: "Inspector" });
   box.appendChild(refs.tabs); const film = box.querySelector(".mfilm"); if (film) film.addEventListener("click", () => renderFilm());
@@ -1116,6 +1120,7 @@ function commands() {
   Object.keys(S.SKIES).forEach((k) => add("Sky", k, () => { sc().sky = k; edited(); }));
   MOOD_LIST.concat(mood.mine).forEach((m) => add("Mood", m.name, () => mood.use(m))); if (sc().moodName) add("Mood", "No mood", () => mood.none());
   if (plants) Object.keys(plants.PL.KINDS).forEach((k) => { add("Plants", k, () => { plants.add(k); showTab("Plants"); }); add("Plants", k + " field", () => { plants.add(k, true); showTab("Plants"); }); });
+  if (bits) Object.keys(bits.PT.KINDS).forEach((k) => add("Particles", k, () => { bits.press(k); showTab("Particles"); }));
   if (!WEB) Object.entries(WX.LOOKS).forEach(([k, o]) => add("Weather", k + " weather", () => { Object.assign(sc(), o); edited(); }));
   Object.keys(WATER_LOOKS).forEach((k) => add("Water", k + " water", () => { Object.assign(sc(), WATER_LOOKS[k]); sc().water = true; edited(); }));
   add("Water", sc().water ? "Remove water" : "Add water", () => { sc().water = !sc().water; edited(); });
@@ -1153,6 +1158,7 @@ function onKey(e) {
   const t = e.target && e.target.tagName; if (/INPUT|SELECT|TEXTAREA/.test(t || "")) return;
   if (uis.some((u) => u.brand && u.brand.selectedDial) && /Arrow/.test(e.key)) return;   // a selected knob takes the arrows
   if (e.metaKey || e.ctrlKey) return;   // menu shortcuts
+  if (beasts && !rendering && beasts.onKey(e)) { e.preventDefault(); return; }
   if (cpath && !rendering && cpath.onKey(e)) { e.preventDefault(); return; }
   if (mot && !rendering && document.getElementById("shot").hidden && mot.onKey(e)) { e.preventDefault(); return; }
   const key = String(e.key || ""), k = key.toLowerCase(), big = e.shiftKey ? "big" : st.view.step, sc = st.scene;
@@ -1250,7 +1256,11 @@ if (!WEB) mot = createMotion({ st, vp, mount: document.getElementById("motion"),
   sync: () => { vp.sync(st.scene, hasSel() ? st.sel : null, st.view.gizmo); if (refs.axes) refs.axes.update(); }, refresh: () => uis.forEach((u) => u.refreshAll()), ready: () => (phys ? phys.ready() : true) });
 if (mot) { cpath = createCamPath({ st, vp, canvas, mot, shown: () => !space || space.step === "Animate", select, changed, say: setStatus }); Object.assign(HELP, CAMPATH_HELP); }
 if (mot) { phys = createPhysics({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, busy: () => rendering, refresh: () => uis.forEach((u) => u.refreshAll()) }); st.sim = phys.sim;
-  chars = createChars({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, select, importFile: (n, b) => importModelData(n, b), openFile: () => importModel() }); Object.assign(HELP, chars.help); Object.defineProperty(st, "strip", { get: () => chars.dials() }); mot.onStrip = chars.pickStrip; }
+  chars = createChars({ mot, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, select, importFile: (n, b) => importModelData(n, b), openFile: () => importModel() }); Object.assign(HELP, chars.help); Object.defineProperty(st, "strip", { get: () => chars.dials() }); mot.onStrip = chars.pickStrip;
+  beasts = createCreatures({ vp, canvas, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, chars, time: () => mot.time });
+  st.cr = { get role() { return beasts.view.role; }, set role(v) { beasts.view.role = v; }, get show() { return beasts.bones.on; }, set show(v) { beasts.bones.on = v; vp.dirty = true; }, get dial() { return beasts.dials(); } };
+  bits = createParticles({ scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), select, commit, changed, say: setStatus, addLamp: () => { const c = st.scene.cam, o = S.obj("light", +c.tx.toFixed(2), +Math.max(0.3, (st.scene.waterLvl || 0) + 0.3).toFixed(2), +c.tz.toFixed(2), 0.12); st.scene.objs.push(o); return o; } }); Object.defineProperty(st, "em", { get: () => bits.dials() });
+  prints = createFootsteps({ scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, chars }); Object.defineProperty(st, "steps", { get: () => prints.dials() }); }
 mood = createMood({ scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), select, commit, changed, say: setStatus, ipc: ipcRenderer, vp, root: () => LIB.root(), playing: () => !!(mot && mot.playing), busy: () => rendering, time: () => (mot ? mot.time : 0), mot, decode: decodeImage }); st.lamp = mood.dials;
 if (mot) { mot.moodNamed = mood.named; music = createMusic({ scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), commit, changed, say: setStatus, ipc: ipcRenderer, mot, root: () => LIB.root(), busy: () => rendering }); st.music = music.dials; Object.assign(HELP, MUSIC_HELP); }
 if (!WEB) { play = createGame({ S, CT, scene: () => st.scene, selected: () => (hasSel() ? st.sel : null), select, commit, changed, say: setStatus, busy: () => rendering, show: showTab, job: studioJob, name: () => fileBase(), sample: async () => { await chars.sample(); return hasSel() ? st.sel : null; },
@@ -1301,10 +1311,10 @@ ipcRenderer.invoke("app:info").then((info) => {   // the Photoshop bridge folder
   if (!WEB) BR.setRoot(window.__wbBridgeRoot || info.docs);
   try { LIB.setRoot(window.__wbLibDocs || info.docs); refs.drawMyLib(); mood.scan(); } catch (err) { console.error(err); }
   if (!WEB) { blender = createBlender({ root: () => BR.root(), scene: () => st.scene, out: () => st.out, name: () => fileBase(), busy: () => rendering || sculpt.active || medit.active || !!drag, job: studioJob, importModel: (n, b) => importModelData(n, b, null, true), select, commit, changed, say: setStatus, reveal: (f) => ipcRenderer.invoke("app:reveal", f),
-    detach: (o) => { ["text", "edit", "plant", "rig", "sim", "sculpt"].forEach((k) => { delete o[k]; }); Object.keys(o).forEach((k) => { if (k[0] === "_") delete o[k]; }); o.sculpt = null; } }); refs.blenderWatch = blender.watch(); }
+    detach: (o) => { ["text", "edit", "plant", "rig", "emit", "steps", "sim", "sculpt"].forEach((k) => { delete o[k]; }); Object.keys(o).forEach((k) => { if (k[0] === "_") delete o[k]; }); o.sculpt = null; } }); refs.blenderWatch = blender.watch(); }
   if (!WEB) { LIB.setRefresh(async () => { if (st.view.myKind === "Shaders") await refs.drawMyLib(); }); lablink = createLabLink({ docs: window.__wbLibDocs || info.docs, version: VERSION, scene: () => st.scene, busy: () => rendering || sculpt.active || medit.active || !!drag || !!gz, decode: decodeImage, LIB, importModel: (n, b) => importModelData(n, b, null, true), select, commit, changed, say: setStatus }); LIB.refresh(); }
   if (!WEB) refs.bridgeWatch = BR.watch({ docSize: applyDocSize, picture: (p) => { refs.psPic = p; uis.forEach((u) => u.refreshAll()); setStatus("Photoshop sent a picture: " + p.name + " (Surfaces card)"); } });
 }).catch((err) => console.error(err));
 
 // for the automated tests
-window.__wb = { SHOW, get space() { return space; }, get play() { return play; }, get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get pics() { return pics; }, get plants() { return plants; }, get blender() { return blender; }, get lablink() { return lablink; }, get chars() { return chars; }, get phys() { return phys; }, get music() { return music; }, mood, MO, get mot() { return mot; }, get cpath() { return cpath; }, CP: req("../engine/campath.js"), renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };
+window.__wb = { SHOW, get space() { return space; }, get play() { return play; }, get fur() { return fur; }, sculpt, medit, get txt() { return txt; }, get pics() { return pics; }, get plants() { return plants; }, get blender() { return blender; }, get lablink() { return lablink; }, get chars() { return chars; }, get beasts() { return beasts; }, get bits() { return bits; }, get prints() { return prints; }, get phys() { return phys; }, get music() { return music; }, mood, MO, get mot() { return mot; }, get cpath() { return cpath; }, CP: req("../engine/campath.js"), renderFilm, exportScene, saveEXR, importStudioFile, TL: () => TL, TP: () => TP, HELP, newScene, importModel, decodeImage, addKitModel, KIT, addTerrain, addGeoFromFolder, openTerrainLab, importModelData, LIB, applyLibItem, importPathsToLibrary, rebakeShader, uis, sweepAll, BR, sendToPhotoshop, refs, pal, commands, st, vp, S, ED, CT, PK, SC, addThing, select, changed, commit, undo, redo, loadScene, renderNow, save, openScene, snap, hist, net, resetHistory, setStatus, get homeCam() { return homeCam; }, get filePath() { return filePath; }, set filePath(p) { filePath = p; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, NONE };

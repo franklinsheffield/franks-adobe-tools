@@ -11,8 +11,8 @@ export const STEPS = [
   { id: "Scene", tip: "Fill the scene and put things in place", cards: ["Object", "Scale", "Plants", "Mesh"], say: "Scene: add things from the left, then place and size them on the right." },
   { id: "Build", tip: "Change the form of things: edit, sculpt, 3D text, pictures, mountains", cards: ["Model", "Sculpt", "Shape", "Text", "Picture to 3D"], say: "Build: change the form of the selected object." },
   { id: "Surface", tip: "Finish, picture layers and paint", cards: ["Material", "Surfaces", "Fur", "Paint"], say: "Surface: pick a finish, add layers, paint on top." },
-  { id: "Light", tip: "Sky, sun, lamps, weather and water", cards: ["Mood", "Light", "Sky", "Weather", "Water"], say: "Light: pick a mood or a sky, then the sun, lamps, weather and water." },
-  { id: "Animate", tip: "Camera moves, object moves, characters, physics and the timeline", cards: ["Motion", "Camera path", "Moves", "Physics", "Music"], say: "Animate: pick a ready-made move, or set keys on the timeline." },
+  { id: "Light", tip: "Sky, sun, lamps, weather, water, fire and smoke", cards: ["Mood", "Light", "Sky", "Weather", "Water", "Particles"], say: "Light: pick a mood or a sky, then the sun, lamps, weather and water." },
+  { id: "Animate", tip: "Camera moves, object moves, characters, creatures, physics and the timeline", cards: ["Motion", "Camera path", "Moves", "Footprints", "Creature", "Physics", "Music"], say: "Animate: pick a ready-made move, or set keys on the timeline." },
   { id: "Render", tip: "Camera, picture size, renderer, files and Photoshop", cards: ["Camera", "Picture", "Send it out"], say: "Render: set the lens and the size, then press Render PNG." },
   { id: "Play", tip: "Walk around in the scene, and make a game of it", cards: ["Role", "Game"], say: "Play: press Play in the Game card, or give things a role." }
 ];

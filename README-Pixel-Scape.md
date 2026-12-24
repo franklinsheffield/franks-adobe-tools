@@ -13,6 +13,15 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.24.0: creatures, particles and grounded shadows**
+
+- **Creatures:** the Creature card finds the bones of any closed model (animals, monsters, robots), or you click the joints yourself. About 20 moves play on the timeline: walk, strike, roar, fly and more. Weight sets how late tails, necks and wings swing.
+- **Particles:** embers, sparks, ash, dust, magic, campfire, fire breath, lava fountain, rubble and more, on any object. Fire can come out of a creature's mouth.
+- **Footprints:** characters and creatures press marks into the ground and kick up dust. (Cinema draws the particles, not the footprints.)
+- **Shadows touch their objects:** the bright ring on the ground between a ball and its shadow is gone.
+- **Simulated water** no longer shoots off and freezes in mid-air when stones seal off a pocket. Work out saved water again to get this.
+- **New app base:** Electron 45 with current security fixes. On a Mac the app now needs macOS 13 or later.
+
 **0.23.0: Showcase scenes and water that mirrors**
 
 - **Showcase:** eight cinematic ready-made scenes open first on the Scenes shelf: Pine Ridge, Birch Lake, Storm Coast, Palm Lagoon, Dune Sculpture, Winter Lantern, Meadow Oak and Glass Orchard. Every part can be selected and changed. The older scenes are still there under Classic, Fantasy and Alien. Desktop only.
