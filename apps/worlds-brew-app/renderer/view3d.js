@@ -358,7 +358,7 @@ export class World {
   }
   drop(rec) { const n = rec.node; dropFur(n); this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
   sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); }
-  dispose() { this.mirror.dispose(); for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
+  dispose() { this.scene.traverse((l) => { if (l.isLight && l.shadow) l.shadow.dispose(); }); this.mirror.dispose(); for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
 
 // add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), moving(scene) -> true while the live view
