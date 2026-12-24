@@ -198,6 +198,14 @@ export function thinLeaves(material) {
   swap("directLightContribution( - ray.direction, surf, state, hitPoint )", "directLightContribution( seen, surf, state, hitPoint )");
   done();
 }
+// Clear liquid lets the rays that look for a lamp straight through, but every skin on the way still counted as one of the few bounces, so
+// things inside a splash went black. Here such a skin counts as a step through glass, of which there are plenty
+export function clearLiquid(material) {
+  const [swap, done] = rewrite(material);
+  swap("if ( ! material.castShadow && isShadowRay ) {", "if ( ! material.castShadow && isShadowRay ) { i -= sign( transmissiveTraversals ); transmissiveTraversals -= sign( transmissiveTraversals );");
+  swap("if ( ! material.castShadow && state.isShadowRay ) {", "if ( ! material.castShadow && state.isShadowRay ) { i -= sign( state.transmissiveTraversals ); state.transmissiveTraversals -= sign( state.transmissiveTraversals );");
+  done();
+}
 export function prepareScene(r, data, world, final, camera) {
   const scene = new THREE.Scene(), rts = [], geos = [], mats = [], lamps = [], nodes = [...world.nodes.values()].map((x) => x.node), P3 = (v) => v.clone();
   world.scene.updateMatrixWorld(true);
@@ -207,14 +215,18 @@ export function prepareScene(r, data, world, final, camera) {
   const needsBake = nodes.filter((n) => n.isMesh && (!plainPicture(n) || glows(n)) && (isTerrain(n) || layersOf(n).length || glows(n) || n.material.bumpMap)), pics = needsBake.length * 4 + nodes.filter((n) => n.isMesh && plainPicture(n)).length + nodes.filter((n) => n.isMesh && n.material.alphaTest > 0).length * 2 + 3;
   const cap = Math.min(r.capabilities.maxTextureSize, final ? 4096 : 2048); let size = 4096; while (size > 512 && (size > cap || pics * size * size * 4 > 1.1e9)) size /= 2;
   if (!needsBake.length && !nodes.some((n) => n.isMesh && plainPicture(n))) size = Math.min(size, 1024);   // only the small built-in patterns
-  let glass = false;
+  let glass = false, liquid = false;
   for (const n of nodes) {
     if (n.isMesh) {
       const L = glows(n) ? null : plainPicture(n);
       if (L) place(keep(pictureMesh(n, L)), n);
       else if (isTerrain(n)) { const b = bakeTerrain(r, n, data, size); keep(b.mesh); rts.push(b.rt); place(b.mesh, n); }
       else if (needsBake.includes(n)) { const b = bake(r, n, size, null, camera && glows(n) ? { world, camera } : null); keep(b.mesh); rts.push(b.rt); scene.add(b.mesh); }
-      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; if (m.alphaTest > 0) m.alphaTest = LEAF_CUT;   /* the faint rim of plantskin.js: fuller needles */ mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
+      else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; if (m.alphaTest > 0) m.alphaTest = LEAF_CUT;   /* the faint rim of plantskin.js: fuller needles */
+        // simulated liquid that is clear: the live view tints it as if it were half a metre thick, here light really crosses all of it. Lamps shine
+        // through it (rays that aim at a lamp can't bend, so the ground under water came out black)
+        if (n.material.userData.simLiquid && m.transmission > 0.5) { m.attenuationDistance *= 4; m.castShadow = false; liquid = true; }
+        mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
       const fur = cinemaFur(n, world, data); if (fur) scene.add(keep(fur));
       if (n.material.transmission > 0) glass = true;
       continue;
@@ -243,7 +255,7 @@ export function prepareScene(r, data, world, final, camera) {
   // vanish: that is what happened to fur). Four numbers survive, so such shapes go in as a copy
   scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); m.geometry.setAttribute("color", rgba(c)); geos.push(m.geometry); } });
   const env = skyEquirect(r, world, glass && final ? 4096 : 2048); scene.environment = env; scene.environmentIntensity = SKY_LIGHT * (data.ambPow == null ? 100 : data.ambPow) / 100; scene.background = glass ? env : null;
-  return { scene, lamps, glass, size, leaves: mats.some((m) => m.alphaTest === LEAF_CUT), dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
+  return { scene, lamps, glass, liquid, size, leaves: mats.some((m) => m.alphaTest === LEAF_CUT), dispose() { rts.forEach((t) => t.dispose()); geos.forEach((g) => g.dispose()); mats.forEach((m) => { if (m.normalMap && m.normalMap.source === (ripT && ripT.source)) m.normalMap.dispose(); m.dispose(); }); env.dispose(); } };
 }
 const SKY_LIGHT = 1;
 
@@ -314,7 +326,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const bg = prep.scene.background; prep.scene.background = null; r.setRenderTarget(alb); r.render(prep.scene, flat); r.setRenderTarget(null); prep.scene.background = bg; plain.forEach(([m, k]) => { m.material.dispose(); m.material = k; });
     // the lens
     const pc = new PhysicalCamera(45, W / H, 0.1, 2000); placeCamera(pc, cam, W / H); pc.focusDistance = LENS.focusDist(data, cam); pc.fStop = 1; const A = LENS.aperture(data, cam); pc.bokehSize = Math.max(1e-6, A * 1000); pc.apertureBlades = data.fxBokShape === "Hexagon" ? 6 : 0; pc.anamorphicRatio = data.fxBokShape === "Oval" ? 0.5 : 1;
-    pt = new WebGLPathTracer(r); if (prep.leaves) thinLeaves(pt._pathTracer.material); pt.renderToCanvas = false; pt.renderDelay = 0; pt.minSamples = 0; pt.rasterizeScene = false; pt.dynamicLowRes = false; pt.bounces = final ? 7 : 4; pt.transmissiveBounces = 10; pt.filterGlossyFactor = 0.5; pt.textureSize.set(prep.size, prep.size); pt.multipleImportanceSampling = true;
+    pt = new WebGLPathTracer(r); if (prep.leaves) thinLeaves(pt._pathTracer.material); if (prep.liquid) clearLiquid(pt._pathTracer.material); pt.renderToCanvas = false; pt.renderDelay = 0; pt.minSamples = 0; pt.rasterizeScene = false; pt.dynamicLowRes = false; pt.bounces = final ? 7 : 4; pt.transmissiveBounces = prep.liquid ? 30 : 10; /* a splash is many skins behind each other */ pt.filterGlossyFactor = 0.5; pt.textureSize.set(prep.size, prep.size); pt.multipleImportanceSampling = true;
     const tiles = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(W * H / 400000)))); pt.tiles.set(tiles, tiles);
     say("Building the light tree..."); await breathe(); pt.setScene(prep.scene, pc);
     // the finishing passes

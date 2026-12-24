@@ -4,8 +4,12 @@ export async function run(dir) {
   const X = await import("./simview.js"), C = await import("./cinema.js"), PH = window.require("../engine/physics.js"), note = (o) => fs.appendFileSync(path.join(dir, "progress.txt"), JSON.stringify(o) + "\n");
   w.vp.paused = true; w.vp.draw = () => {};
   const gl = w.vp.renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info"); note({ card: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "?" });
-  const sc = S.withDefaults(window.require(path.join(dir, "scene.js"))(S, X, PH)); let t = performance.now();
-  Object.assign(sc, J.scene || {}); const res = await X.bakeScene(sc, null, {}); note({ baked: Math.round(performance.now() - t), warnings: res.warnings });
+  // the worked-out movement is kept next to the job, so a new start or a new look doesn't wait for it again
+  const V8 = window.require("v8"), kept = path.join(dir, "bake.bin"); let t = performance.now(), sc, res;
+  if (fs.existsSync(kept)) ({ sc, res } = V8.deserialize(fs.readFileSync(kept)));
+  else { sc = S.withDefaults(window.require(path.join(dir, "scene.js"))(S, X, PH)); res = await X.bakeScene(sc, null, {}); fs.writeFileSync(kept, V8.serialize({ sc, res })); }
+  note({ baked: Math.round(performance.now() - t), warnings: res.warnings }); Object.assign(sc, J.scene || {});
+  for (const l of J.lights || []) sc.objs.push(window.require("../engine/lens.js").aimLight(S.light(...l.at, l.color, l.power, l.range || 40, l.more), ...l.to));
   const N = J.frames, out = path.join(dir, "frames"); fs.mkdirSync(out, { recursive: true });
   for (const i of J.list || [...Array(N).keys()]) {
     const f = path.join(out, String(i).padStart(4, "0") + ".png"); if (fs.existsSync(f)) continue;
