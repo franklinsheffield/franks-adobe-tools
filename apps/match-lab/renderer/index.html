@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Match Lab</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="skin/core.css">
+<script src="skin/core-data.js"></script>
+<script src="skin/core.js"></script>
+<script>LabCore.start({ code: "MA-19", deck: true, icons: {"openBtn": "plus", "openSetBtn": "folder", "saveBtn": "save", "exportBtn": "send", "heroBtn": "crown", "clipReset": "refresh", "allBtn": "layers", "oneBtn": "send", "lutBtn": "save", "sheetBtn": "tiles", "viewWipe": "compare", "viewAfter": "eye", "viewHero": "flip", "viewSheet": "tiles", "playBtn": "play", "playAllBtn": "next", "startBtn": "start", "prevBtn": "minus", "nextBtn": "plus", "origBtn": "compare"} });</script>
+</head>
+<body>
+<header class="top">
+  <div class="mark"><span class="screw"></span><span class="code">MA-19</span><span class="word">MATCH LAB</span><span class="screw"></span></div>
+  <div class="row file-actions">
+    <button id="openBtn" data-help="Add video clips (MP4, MOV, WebM, MKV). Pick several at once, or drop them on the window. They are put in name order.">Add clips</button>
+    <button id="openSetBtn" data-help="Open a saved Match Lab set. This replaces the clips you have now.">Open set</button>
+    <button id="saveBtn" data-help="Save the clip order, hero and dials as a set you can open again (Cmd+S, or Ctrl+S on Windows). The set points to your clips, so keep them where they are or next to the set.">Save set</button>
+    <button id="exportBtn" data-help="Export every clip in order, with the settings in the Export card. Your own files are never changed.">Export all</button>
+  </div>
+  <div class="rack-right">
+    <label class="switch" data-help="Assistance: hover help on every control. Turn off to hide all help bubbles."><input type="checkbox" id="assist" checked><span></span>Assistance</label>
+    <span class="led" id="led"></span><span class="ledtxt" id="ledtxt">READY</span>
+  </div>
+</header>
+
+<main class="main">
+  <aside class="side" id="side">
+    <div id="shared"></div>
+    <div class="card">
+      <h2>Hero</h2>
+      <div class="says" id="heroSays" data-help="The hero frame is the look every other clip is matched to.">Add clips, then pick the frame that looks right.</div>
+      <div class="row"><button id="heroBtn" data-help="Match every other clip to the frame you are looking at now.">Use this frame as hero</button></div>
+    </div>
+    <div class="card" id="clipCard">
+      <h2><span id="clipName">This clip</span></h2>
+      <div class="says" id="clipSays" data-help="Colour gap: how far this clip's colours are from the hero's, before and after. 0 is the same. Clips that show different things never reach 0.">No clip yet.</div>
+      <div id="dials"></div>
+      <div class="row"><button id="clipReset" data-help="Put this clip's dials back to where they started.">Reset clip</button><button id="allBtn" data-help="Copy this clip's dials to every clip in the set.">Use on all</button></div>
+      <div class="row"><button id="upBtn" data-help="Move this clip one place earlier.">Earlier</button><button id="downBtn" data-help="Move this clip one place later.">Later</button><button id="removeBtn" data-help="Take this clip out of the set. The file itself stays where it is.">Remove</button></div>
+    </div>
+    <div class="card">
+      <h2>Whole set</h2>
+      <div id="setDials"></div>
+    </div>
+    <div class="card">
+      <h2>Export</h2>
+      <label class="field" data-help="Size of the exported clips. Original keeps each clip's own size."><span>Size</span>
+        <select id="size"><option value="0">Original</option><option value="3840">4K</option><option value="1920">1080p</option><option value="1280">720p</option></select></label>
+      <label class="field" data-help="Higher looks cleaner and makes a bigger file. Grain needs High or Best."><span>Quality</span>
+        <select id="quality"><option value="medium">Medium</option><option value="high" selected>High</option><option value="best">Best</option></select></label>
+      <label class="switch" data-help="Keep each clip's own sound."><input type="checkbox" id="audio" checked><span></span>Keep sound</label>
+      <label class="switch" data-help="Also write a .cube LUT per clip for Premiere, Resolve or Final Cut. A LUT holds the colour match only: steadying, sharpness and grain are in the video."><input type="checkbox" id="luts" checked><span></span>LUT for every clip</label>
+      <label class="switch" data-help="Also write a picture of all clips, before and after."><input type="checkbox" id="sheet" checked><span></span>Contact sheet picture</label>
+      <div class="row"><button id="oneBtn" data-help="Export only the clip you are looking at.">This clip</button><button id="lutBtn" data-help="Save a .cube LUT for the clip you are looking at.">Save LUT</button><button id="sheetBtn" data-help="Save the contact sheet as a PNG.">Save sheet</button></div>
+    </div>
+  </aside>
+
+  <section class="stage" id="stage">
+    <div class="screen" id="screen">
+      <canvas id="view"></canvas>
+      <div class="wipe" id="wipe" data-help="Drag to compare: the original is on the left, the match on the right." hidden><i></i></div>
+      <span class="tag left" id="tagL" hidden></span><span class="tag right" id="tagR" hidden></span>
+      <div class="tiles" id="tiles" hidden></div>
+      <div class="views row" id="views">
+        <button id="viewWipe" data-help="Before on the left, after on the right. Drag the line. (Key 1)">Wipe</button>
+        <button id="viewAfter" data-help="Only the matched picture. (Key 2)">After</button>
+        <button id="viewHero" data-help="The hero frame next to this clip. (Key 3)">Next to hero</button>
+        <button id="viewSheet" data-help="Contact sheet: start, middle and end of every clip, before and after. (Key 4)">Contact sheet</button>
+      </div>
+      <div class="drop" id="drop"><div>Drop your clips here<br><span>MP4, MOV, WebM or MKV, all the shots that should look alike</span></div></div>
+    </div>
+    <div class="transport row">
+      <button id="playBtn" data-help="Play / pause this clip (space).">Play</button>
+      <button id="playAllBtn" data-help="Play every clip in order, to see if the set holds together.">Play set</button>
+      <button id="startBtn" data-help="Go to the first frame (Home).">Start</button>
+      <button id="prevBtn" data-help="One frame back (left arrow).">Frame</button>
+      <button id="nextBtn" data-help="One frame forward (right arrow).">Frame</button>
+      <button id="origBtn" data-help="Hold to see the original.">Before</button>
+    </div>
+    <div id="jogBox" data-help="Jog dial: drag round to move frame by frame, one turn is 60 frames. Up and down arrows move 1 frame, Page Up and Page Down 10."></div>
+    <div class="strip" id="strip"></div>
+    <div class="meter"><div id="meterFill"></div></div>
+  </section>
+</main>
+
+<footer class="bottom">
+  <div class="status" id="status">Add or drop clips to start.</div>
+  <button id="cancelBtn" data-help="Stop the export. Clips that are already done stay." hidden>Stop export</button>
+  <div class="frameinfo" id="frameinfo"></div>
+</footer>
+<div class="help" id="help" hidden></div>
+
+<script>require(require("path").join(__dirname, "app.js"));</script>
+</body>
+</html>

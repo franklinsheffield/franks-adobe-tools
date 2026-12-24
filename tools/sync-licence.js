@@ -8,6 +8,7 @@ const TARGETS = [
   ["apps/lab-studio/src/licence", ["licence.js", "licence-ui.js", "nacl-fast.js"]],
   ["apps/material-lab/src/licence", ["licence.js", "licence-ui.js", "nacl-fast.js"]],
   ["apps/mosh-lab/src/licence", ["licence.js", "licence-ui.js", "nacl-fast.js"]],
+  ["apps/match-lab/src/licence", ["licence.js", "licence-ui.js", "nacl-fast.js"]],
   ["plugins/proof-lab/js", ["licence.js"]]   // the panel has its own UI and already carries nacl-fast.js
 ];
 function sync(check) {
