@@ -1,0 +1,6 @@
+/* Illusion Lab overrides on top of core/panel.css. */
+.gradbar { height: 16px; border-radius: 3px; margin-bottom: 6px; }
+.stops .row { margin-bottom: 4px; }
+/* Plugin neon (pastel pink): title text and every glow use this colour. */
+:root { --glow: #ffa3d7; --glowbg: #2c1522; --glow2: #5cc8ff;
+  --lead-line: rgba(255, 163, 215, 0.55); --lead-haze: rgba(255, 163, 215, 0.22); --second-line: rgba(92, 200, 255, 0.5); --second-haze: rgba(92, 200, 255, 0.16); }
