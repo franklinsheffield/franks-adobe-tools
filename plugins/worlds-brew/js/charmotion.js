@@ -689,7 +689,21 @@ function loadCharacter(bytes) {
     if (fitted) for (let i = 0; i < positions.length; i++) positions[i] = (positions[i] - centre[i % 3]) / half;
     return { positions, normals, travel: { x: 0, z: at ? (at.travel * T.scale) / (fitted ? half : 1) : 0, turn: 0 } };
   }
-  return { humanoid, clips, count: n, joints: S.joints, scale: T.scale, target: T, centre, half, poseAt };
+  // the feet alone, without moving the skin: { feet: [{ at, dir, long, wide }], travel }. at is the middle of the sole and dir points to the
+  // toes, in the same units as poseAt. For footprints, which need many moments of a film.
+  let soles = null;
+  function feetAt(strips, seconds) {
+    if (!humanoid) return { feet: [], travel: { x: 0, z: 0, turn: 0 } };
+    if (!soles) soles = ["left", "right"].map((side) => {
+      const foot = T.at[side + "Foot"], toes = T.at[side + "Toes"], a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
+      for (let v = 0; v < n; v++) { let w = 0; for (let k = 0; k < 4; k++) if (worldJ[v * 4 + k] === foot || (toes !== undefined && worldJ[v * 4 + k] === toes)) w += W[v * 4 + k]; if (w > 0.6) for (let k = 0; k < 3; k++) { a[k] = Math.min(a[k], rest[v * 3 + k]); b[k] = Math.max(b[k], rest[v * 3 + k]); } }
+      const j = S.joints[foot]; if (!(b[0] > a[0])) { a[0] = j.pos[0] - 0.05 * T.scale; b[0] = j.pos[0] + 0.05 * T.scale; a[1] = 0; a[2] = j.pos[2] - 0.08 * T.scale; b[2] = j.pos[2] + 0.18 * T.scale; }
+      return { foot, off: v3.sub([(a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2], j.pos), long: (b[2] - a[2]) / half, wide: (b[0] - a[0]) / half };
+    });
+    const at = poseStrips(strips, seconds, find), r = at && retarget(T, at.pose);
+    return { feet: soles.map((q) => { const j = S.joints[q.foot], turn = r ? quat.mul(r.W[q.foot], quat.conj(j.rot)) : [0, 0, 0, 1], p = v3.add(r ? r.P[q.foot] : j.pos, quat.rotate(turn, q.off)); return { at: p.map((x, k) => (x - centre[k]) / half), dir: quat.rotate(turn, [0, 0, 1]), long: q.long, wide: q.wide }; }), travel: { x: 0, z: at ? (at.travel * T.scale) / half : 0, turn: 0 } };
+  }
+  return { humanoid, clips, count: n, joints: S.joints, scale: T.scale, target: T, centre, half, poseAt, feetAt };
 }
 return { roleOfBone, openGLB, matrixTurn, readSkeleton, loadCharacter };
 })();
