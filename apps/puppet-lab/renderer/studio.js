@@ -1,5 +1,5 @@
 // The puppet maker: pick a shape, a coat, a face, clothes and colours and watch the puppet change while it talks to you.
-import { SHAPES, COATS, NOSES, HAIR, LIDS, EXTRAS, DIALS, COLOURS, READY, KINDS, FIRST, LOOKS, PUPILS, TEETH, EARS, GLANCES, SMILES, checkDesign, palette, wear, surprise } from "/src/soft/design.js";
+import { SHAPES, COATS, NOSES, HAIR, LIDS, EXTRAS, DIALS, COLOURS, READY, KINDS, STYLES, FIRST, LOOKS, PUPILS, TEETH, EARS, GLANCES, SMILES, checkDesign, palette, wear, surprise } from "/src/soft/design.js";
 import { cleanName } from "/src/puppetfile.js";
 import { Animator } from "/src/animator.js";
 import { RIG } from "/src/soft/pose.js";
@@ -12,6 +12,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1), names = (keys) => Object.fro
  * A part can end with { in: "creature" } when only some sections have it. */
 const CR = { in: "creature" }, CU = { in: "cute" }, NC = { in: "puppet creature" }, LISTS = { coat: "coats", noseKind: "noses", hair: "hair" }; // LISTS: these choices differ per section, see KINDS
 const CARDS = [
+  ["Drawn in", "", ["pick", "style", STYLES]],
   ["Head", "", ["pick", "shape", names(Object.keys(SHAPES))], ["dial", "size"], ["dial", "chub", CU], ["dial", "snout", CR], ["dial", "mouth", NC], ["dial", "smile", NC], ["dial", "jaw", NC]],
   ["Skin and coat", "", ["pick", "coat", COATS], ["dial", "length", { not: ["skin", "toy", "cartoon"] }], ["dial", "shine", NC], ["dial", "rough", CR], ["dial", "wet", CR], ["dial", "blotch", CR], ["colour", "fur"], ["colour", "tip"]],
   ["Ears", "cute", ["pick", "ears", EARS], ["colour", "hair"]],
@@ -57,7 +58,7 @@ export function createStudio(o) {
   const make = { pick, dial, colour, extras, shirt }; const only = (node, list, not) => { if (list || not) paint.push(() => { node.hidden = list ? !list.split(" ").includes(S.d.kind) : not.includes(S.d.coat); }); return node; };
   $("stCards").append(...CARDS.map(([t, list, ...parts]) => only(el("div", { className: "card" }, el("h2", { textContent: t }), ...parts.map(([kind, ...a]) => only(make[kind](...a), a.at(-1)?.in, a.at(-1)?.not))), list)));
   // the three sections; each one remembers what you were making in it
-  $("stKinds").append(...Object.entries(KINDS).map(([k, x]) => { const b = toggle(x.name, () => S.d.kind === k, () => { if (S.d.kind === k) return; S.memo[S.d.kind] = S.d; const d = S.memo[k] || READY[FIRST[k]]; $("stName").value = d.name; set(d); msg(""); }); b.dataset.kind = k; return b; }));
+  $("stKinds").append(...Object.entries(KINDS).map(([k, x]) => { const b = toggle(x.name, () => S.d.kind === k, () => { if (S.d.kind === k) return; S.memo[S.d.kind] = S.d; const d = S.memo[k] || { ...READY[FIRST[k]], style: S.d.style }; $("stName").value = d.name; set(d); msg(""); }); b.dataset.kind = k; return b; }));
   const fill = () => { for (const f of paint) f(); $("stUndo").disabled = !S.past.length; $("stRedo").disabled = !S.next.length; };
 
   // a picture or a logo: its colours dress the puppet, its outline picks the head, and it can go on the shirt
@@ -76,7 +77,7 @@ export function createStudio(o) {
   const bounds = (c) => { const { width: w, height: h } = c, d = c.getContext("2d").getImageData(0, 0, w, h).data; let a = w, b = h, x2 = 0, y2 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { a = Math.min(a, x); b = Math.min(b, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); } return x2 >= a ? [a, b, x2 - a + 1, y2 - b + 1] : [0, 0, w, h]; };
   $("stFile").onchange = () => { const f = $("stFile").files[0]; $("stFile").value = ""; if (f) takePicture(f, asked); };
   $("stPicture").onclick = () => { asked = "look"; $("stFile").click(); };
-  let seed = (Date.now() % 100000) + 1; $("stSurprise").onclick = () => { const d = surprise(seed++, S.d.kind); $("stName").value = d.name; set({ ...d, picture: "" }); msg(""); };
+  let seed = (Date.now() % 100000) + 1; $("stSurprise").onclick = () => { const d = surprise(seed++, S.d.kind); $("stName").value = d.name; set({ ...d, style: S.d.style, picture: "" }); msg(""); };
   $("stUndo").onclick = () => step(S.past, S.next); $("stRedo").onclick = () => step(S.next, S.past);
   $("stView").addEventListener("pointerdown", (e) => { const c = $("stView"), X = e.clientX; c.setPointerCapture(e.pointerId); held = { yaw: 0, pitch: 0, roll: 0 }; c.onpointermove = (v) => { held.yaw = Math.max(-60, Math.min(60, (v.clientX - X) / 3)); }; c.onpointerup = c.onpointercancel = () => { held = null; c.onpointermove = null; }; });
 
@@ -86,7 +87,7 @@ export function createStudio(o) {
   }
   function close() { box.hidden = true; document.body.classList.remove("making"); clearTimeout(full); held = null; back?.focus?.(); }
   /** The picture on the shelf: straight at you, mouth a little open. */
-  const thumb = async () => { const { Stage } = await import("/src/soft/stage.js"), { makeSoft } = await import("/src/soft/view.js"), { toPose } = await import("/src/soft/pose.js"), c = el("canvas"), st = new Stage(c, { preserve: true, shadow: 1024 }), p = await makeSoft(S.d, Math.min(0.5, view.density)); st.size(440, 420, 1); st.look([0, -0.35, 0], 9.6); st.scene.add(p.group); const a = new Animator(RIG); a.nextBlink = 9; let F; for (let i = 0; i < 30; i++) F = a.step(0.03, { ...NEUTRAL, yaw: 10, jaw: 0.35 }); p.pose(toPose(F)); st.draw(); const t = el("canvas", { width: 220, height: 210 }), g = t.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, 220, 210); const b = await new Promise((r) => t.toBlob(r, "image/png")); p.dispose(); st.renderer.dispose(); st.renderer.forceContextLoss(); return new Uint8Array(await b.arrayBuffer()); };
+  const thumb = async () => { const { Stage } = await import("/src/soft/stage.js"), { makeSoft } = await import("/src/soft/view.js"), { toPose } = await import("/src/soft/pose.js"), c = el("canvas"), st = new Stage(c, { preserve: true, shadow: 1024 }), p = await makeSoft(S.d, Math.min(0.5, view.density)); st.flat(p.flat); st.size(440, 420, 1); st.look([0, -0.35, 0], 9.6); st.scene.add(p.group); const a = new Animator(RIG); a.nextBlink = 9; let F; for (let i = 0; i < 30; i++) F = a.step(0.03, { ...NEUTRAL, yaw: 10, jaw: 0.35 }); p.pose(toPose(F)); st.draw(); const t = el("canvas", { width: 220, height: 210 }), g = t.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, 220, 210); const b = await new Promise((r) => t.toBlob(r, "image/png")); p.dispose(); st.renderer.dispose(); st.renderer.forceContextLoss(); return new Uint8Array(await b.arrayBuffer()); };
   async function save() {
     if (busy || !S.ready) return; busy = true; $("stSave").disabled = true; msg("Saving...");
     try { S.d.name = cleanName($("stName").value) || "My puppet"; const r = await o.lab?.savePuppet({ id: S.id, rig: S.d, files: { "thumb.png": await thumb() } }); if (!r || r.error) throw new Error(r?.error || "Puppets can only be saved in the app."); close(); await o.saved(r.ok); } catch (e) { msg(e.message, true); } finally { busy = false; $("stSave").disabled = false; }

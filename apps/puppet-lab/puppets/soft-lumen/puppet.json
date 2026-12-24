@@ -1,6 +1,7 @@
 {
  "format": "puppet-soft/1",
  "kind": "creature",
+ "style": "3d",
  "name": "Lumen",
  "shape": "round",
  "coat": "skin",

@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { SHAPES, COATS, HAIR, NOSES, EXTRAS, DIALS, COLOURS, READY, KINDS, FIRST, checkDesign, plan, palette, wear, surprise, toHsl, toRgb } from "../src/soft/design.js";
+import { SHAPES, COATS, HAIR, NOSES, EXTRAS, DIALS, COLOURS, READY, KINDS, STYLES, FIRST, checkDesign, plan, palette, wear, surprise, toHsl, toRgb } from "../src/soft/design.js";
 import { head, body, arm, BONES } from "../src/soft/shape.js";
-import { spread, lay, FORMS } from "../src/soft/plates.js";
+import { spread, ranks, lay, FORMS } from "../src/soft/plates.js";
 import { carveHead, carveBody, teeth, tentacle, EYES } from "../src/soft/creature.js";
+import { cover, isBackdrop } from "../src/soft/backdrop.js";
 import { Acting } from "../src/soft/act.js";
 import { phrases, direct, shot, captions } from "../src/soft/direct.js";
 import { toPose, RIG } from "../src/soft/pose.js";
@@ -48,6 +49,19 @@ test("three sections: each has its own coats and extras, Surprise me stays insid
 test("feathers and scales: spread evenly, never on top of each other, tied to the bones", () => {
   const H = head(plan(READY["soft-rex"]).head), at = spread(H.skin, (p) => (p[2] < 0 ? 0 : 0.12)); assert.ok(at.length > 200, String(at.length)); assert.ok(at.every((e) => e.p[2] > -0.2)); for (let i = 0; i < 80; i++) for (let j = i + 1; j < at.length; j++) assert.ok(Math.hypot(...at[i].p.map((v, k) => v - at[j].p[k])) > 0.119 || at[i].n.reduce((s, v, k) => s + v * at[j].n[k], 0) <= 0);
   for (const form of Object.keys(FORMS)) { const g = lay(H.skin, at, { form, flow: () => [0, -1, 0], colour: () => [1, 0, 0] }); assert.equal(g.count, at.length); assert.ok(g.pos.every(Number.isFinite) && g.nor.every(Number.isFinite), form); assert.ok(g.idx.every((i) => i < g.pos.length / 3)); for (let i = 0; i < g.sw.length; i += 4) assert.ok(Math.abs(g.sw[i] + g.sw[i + 1] - 1) < 1e-4); } assert.deepEqual(spread(H.skin, () => 0), []);
+});
+test("2D or 3D: any design takes either, older ones are 3D, and nothing else changes", () => {
+  assert.deepEqual(Object.keys(STYLES), ["3d", "2d"]); const old = { ...READY["soft-moxie"] }; delete old.style; assert.equal(checkDesign(old).style, "3d"); assert.equal(checkDesign({ ...old, style: "constructor" }).style, "3d");
+  for (const d of Object.values(READY)) { const a = checkDesign({ ...d, style: "3d" }), b = checkDesign({ ...d, style: "2d" }), [p, q] = [plan(a), plan(b)]; assert.equal(q.style, "2d"); assert.deepEqual({ ...p, style: 0 }, { ...q, style: 0 }); }
+});
+test("a hand has four fingers and a thumb", () => {
+  for (const side of [-1, 1]) { const a = arm(side, { thick: 0.3, shoulder: [side, 0, 0], elbow: [side * 1.8, -1, 0.3], hand: [side * 1.3, -0.6, 1.3], palm: [-0.3 * side, 0.2, 1], finger: 0.175 }); assert.equal(a.tips.length, 5); for (const [i, t] of a.tips.entries()) for (const o of a.tips.slice(i + 1)) assert.ok(Math.hypot(...t.p.map((v, k) => v - o.p[k])) > 0.175, "fingertips stay apart"); }
+});
+test("scales in rows: every one sits on the skin, and every second row is shifted", () => {
+  const T = body({ w: 1.05, belly: 0.4, neck: 0.62, top: -0.6 }, { cols: 64, rows: 60 }), R = ranks(T, 64, 60, 0.125, {}); assert.ok(R.length > 1000); const g = lay(T, R, { form: "snake", flow: () => [0, -1, 0], colour: () => [1, 1, 1] }); for (const v of [...g.pos, ...g.nor]) assert.ok(Number.isFinite(v)); assert.ok(R.every((e) => Math.abs(e.w[0] + e.w[1] + e.w[2] - 1) < 1e-6 && e.w.every((k) => k > -1e-6)));
+});
+test("your own background fills the frame whatever its shape", () => {
+  for (const [w, h] of [[1920, 1080], [1080, 1920], [500, 500], [3000, 400]]) { const [x, y, W, H] = cover(w, h, 1080, 1920); assert.ok(x <= 1e-6 && y <= 1e-6 && x + W >= 1080 - 1e-6 && y + H >= 1920 - 1e-6); assert.ok(Math.abs(W / H - w / h) < 1e-9); } assert.ok(isBackdrop({ type: "video/quicktime" })); assert.ok(!isBackdrop({ type: "text/html" }));
 });
 test("creatures: carving the skin and every kind of teeth keep the numbers whole", () => {
   for (const id of ["soft-grub", "soft-viper", "soft-lumen", "soft-nox"]) { const P = plan(READY[id]), H = head(P.head, { cols: 60, rows: 90 }), before = H.skin.v.slice(), r = carveHead(H.skin, { cols: 60, rows: 90, w: P.head.w, h: P.head.h, eyes: [{ p: [0.4, 0.6, 0.8], r: 0.3 }], nose: { p: [0, 0.1, 1], n: [0, 0, 1] }, rough: 1 }); assert.ok(H.skin.v.every(Number.isFinite) && H.skin.n.every(Number.isFinite) && r.shade.every((v) => v >= 0 && v <= 1), id); let far = 0; for (let i = 0; i < before.length; i++) far = Math.max(far, Math.abs(before[i] - H.skin.v[i])); assert.ok(far > 0.03 && far < 0.5, id + far); for (const k of ["small", "fangs", "needles", "flat"]) { const t = teeth(H.S, k); assert.ok(t.length >= 20 && t.every((q) => [...q.p, ...q.d, q.l, q.r].every(Number.isFinite)), k); } assert.deepEqual(teeth(H.S, "none"), []); }

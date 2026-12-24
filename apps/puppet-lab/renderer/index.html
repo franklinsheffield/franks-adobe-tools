@@ -110,7 +110,9 @@
       <div class="card"><h2>Captions</h2><textarea id="clText" rows="6" maxlength="6000" placeholder="Type what is said. One line for each phrase fits best." aria-label="Captions"></textarea></div>
       <div class="card"><h2>Scene</h2>
         <label class="field"><span>Place</span><select id="clSet"><option value="podcast">Podcast desk</option><option value="colour">Plain colour</option></select></label>
-        <label class="field st-colour"><span>Main colour</span><input type="color" id="clColour" value="#b45cff"></label>
+        <div class="row" id="clOwnRow" hidden><button id="clOwn" data-help="A PNG, JPG, WebP or SVG picture, or an MP4, MOV or WebM video. The video's own sound is not used.">Choose background</button></div>
+        <label class="field" id="clBlurRow" hidden><span>Soft focus</span><input type="range" id="clBlur" min="0" max="1" step="0.05" value="0.2" style="--p: 20%"></label>
+        <label class="field st-colour" id="clMainRow"><span>Main colour</span><input type="color" id="clColour" value="#b45cff"></label>
         <label class="field st-colour"><span>Second colour</span><input type="color" id="clAccent" value="#baff29"></label>
         <div class="row"><button id="clTake" data-help="The same words with other gestures and camera cuts.">Another take</button></div>
       </div>
@@ -120,6 +122,7 @@
     </div>
     <div class="screen clip-pane"><div class="phone"><canvas id="clView" width="360" height="640"></canvas><p id="clEmpty">Choose a voice recording.<br>Your puppet does the talking.</p></div>
       <div class="clip-bar"><button id="clPlay">Play</button><input type="range" id="clAt" min="0" max="1" step="0.01" value="0" aria-label="Position"><output id="clTime">0:00 / 0:00</output></div></div>
+    <input type="file" id="clOwnPick" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml,video/mp4,video/quicktime,video/webm" hidden>
     <input type="file" id="clPick" accept="audio/*,video/mp4,video/quicktime,video/webm" hidden>
   </section>
 </main>

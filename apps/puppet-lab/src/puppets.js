@@ -6,7 +6,7 @@ import { checkRig, ID, FILE, MAX_PNG, MAX_TOTAL, slug } from "./puppetfile.js";
 import { checkDesign } from "./soft/design.js";
 
 export const READY = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "puppets");
-export const SOFT = ["soft-moxie", "soft-gus", "soft-dot", "soft-ollie", "soft-kiki", "soft-rex", "soft-grub", "soft-viper", "soft-lumen", "soft-nox", "soft-mochi", "soft-axi", "soft-shroom", "soft-ribbit"];
+export const SOFT = ["soft-moxie", "soft-gus", "soft-dot", "soft-ollie", "soft-kiki", "soft-rex", "soft-grub", "soft-viper", "soft-lumen", "soft-nox", "soft-mochi", "soft-axi", "soft-shroom", "soft-ribbit", "soft-doodle", "soft-fizz", "soft-biscuit"];
 export const ORDER = [...SOFT, "oracle", "alchemist", "observatory", "parlour", "scriptorium", "neon", "bolt", "boo", "hoot", "jack", "zib"];
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), isPng = (b) => b.length > 45 && b.length <= MAX_PNG && b.subarray(0, 8).equals(PNG) && b.readUInt32BE(16) <= 4096 && b.readUInt32BE(20) <= 4096;
 const there = (p) => access(p).then(() => true, () => false);

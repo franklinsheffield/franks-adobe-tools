@@ -1,6 +1,7 @@
 {
  "format": "puppet-soft/1",
  "kind": "puppet",
+ "style": "3d",
  "name": "Moxie",
  "shape": "round",
  "coat": "shaggy",

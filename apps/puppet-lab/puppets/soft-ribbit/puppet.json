@@ -1,6 +1,7 @@
 {
  "format": "puppet-soft/1",
  "kind": "cute",
+ "style": "3d",
  "name": "Ribbit",
  "shape": "wide",
  "coat": "cartoon",

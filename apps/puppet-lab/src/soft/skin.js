@@ -1,6 +1,8 @@
 // Surfaces that are not cloth: living skin with pores and creases, scales, feathers, wet eyes, teeth and toy plastic.
 import * as THREE from "/renderer/vendor/three/three.module.min.js";
 const C = (c) => new THREE.Color(c);
+/** How tentacles and gills writhe: weights in sway, the wind and the beat in wind. */
+export const SWAY = "{ float k = sway.x * sway.x, a = wind.w * 1.5 + sway.y * 6.28 - sway.x * 2.6; transformed += k * (wind.xyz * 1.6 + writhe * vec3(sin(a), .35 * cos(a * .8), cos(a * 1.13))); }";
 
 const NOISE = `
 varying vec3 homeP; varying vec3 homeX, homeY, homeZ;
@@ -19,7 +21,7 @@ export function skinMaterial(colour, { size = 9, bump = 0.02, wet = 0.5, second 
   const m = new THREE.MeshPhysicalMaterial({ color: C(colour), vertexColors: vertex, roughness: 0.62 - wet * 0.25, clearcoat: 0.12 + wet * 0.75, clearcoatRoughness: 0.42 - wet * 0.28, envMapIntensity: 0.75, side });
   const U = { sk: { value: new THREE.Vector4(size, bump, blotch, glow) }, sk2: { value: C(second || colour) }, blood: { value: C(blood) }, ...(sway || {}) };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 homeP, homeX, homeY, homeZ;${sway ? "\nattribute vec2 sway; uniform vec4 wind; uniform float writhe;" : ""}`).replace("#include <begin_vertex>", `#include <begin_vertex>\nhomeP = position; { mat3 M = normalMatrix;\n#ifdef USE_SKINNING\nM = M * mat3(skinMatrix);\n#endif\nhomeX = M[0]; homeY = M[1]; homeZ = M[2]; }${sway ? "\n{ float k = sway.x * sway.x, a = wind.w * 1.5 + sway.y * 6.28 - sway.x * 2.6; transformed += k * (wind.xyz * 1.6 + writhe * vec3(sin(a), .35 * cos(a * .8), cos(a * 1.13))); }" : ""}`);
+    Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 homeP, homeX, homeY, homeZ;${sway ? "\nattribute vec2 sway; uniform vec4 wind; uniform float writhe;" : ""}`).replace("#include <begin_vertex>", `#include <begin_vertex>\nhomeP = position; { mat3 M = normalMatrix;\n#ifdef USE_SKINNING\nM = M * mat3(skinMatrix);\n#endif\nhomeX = M[0]; homeY = M[1]; homeZ = M[2]; }${sway ? "\n" + SWAY + "" : ""}`);
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 sk; uniform vec3 sk2, blood;" + NOISE)
       .replace("#include <color_fragment>", "#include <color_fragment>\nvec4 skg = skinH(homeP, sk.x); float skh = skg.w, skb = smoothstep(.46, .62, sF(homeP * 2.3 + 11.)); diffuseColor.rgb = mix(diffuseColor.rgb, sk2, skb * sk.z); diffuseColor.rgb *= mix(.42, 1.12, smoothstep(.15, .95, skh)) * (.86 + .28 * sN(homeP * 26.));")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * (.75 + .6 * sF(homeP * 6.)), .08, 1.);")
@@ -27,13 +29,13 @@ export function skinMaterial(colour, { size = 9, bump = 0.02, wet = 0.5, second 
       .replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal = normalize(mix(nonPerturbedNormal, normal, .4));\n#endif")
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoatRoughness = min(1., sqrt(material.clearcoatRoughness * material.clearcoatRoughness + skA * .6));\n#endif")
       .replace("#include <opaque_fragment>", "{ float rimK = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.6); outgoingLight += (diffuseColor.rgb * .6 + blood * .4) * rimK * sk.w * .5; }\n#include <opaque_fragment>"); };
-  m.customProgramCacheKey = () => "skin" + (sway ? "w" : ""); return m;
+  m.customProgramCacheKey = () => "skin" + (sway ? "w" : ""); m.userData.hide = true; if (sway) m.userData.sway = sway; return m;
 }
 /** Scales and feathers move with the same wind as the fur. */
 export function plateMaterial(kind, wind, { shine = 0.5 } = {}) {
   const f = kind === "feather", m = new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: f ? 0.5 : 0.9, ...(f ? { roughness: 0.62, sheen: 0.5, sheenRoughness: 0.4, map: featherMap(), alphaTest: 0.35, alphaToCoverage: true, iridescence: shine * 0.35, iridescenceIOR: 1.5 } : { roughness: 0.52 - shine * 0.25, clearcoat: 0.2 + shine * 0.7, clearcoatRoughness: 0.28, iridescence: shine * 0.45, iridescenceIOR: 1.6 }) });
   m.onBeforeCompile = (sh) => { sh.uniforms.wind = wind; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 sway; uniform vec4 wind;").replace("#include <begin_vertex>", `vec3 transformed = position; { float k = sway.x * sway.x * ${f ? "1.0" : "0.0"}; transformed += (wind.xyz * .6 + .007 * vec3(sin(wind.w * 2.1 + sway.y * 6.28), 0., cos(wind.w * 1.7 + sway.y * 6.28))) * k; }`); if (f) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;"); };
-  m.customProgramCacheKey = () => "plate" + kind; return m;
+  m.customProgramCacheKey = () => "plate" + kind; m.userData.hide = true; return m;
 }
 
 const paper = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return [c, c.getContext("2d")]; }, dice = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;

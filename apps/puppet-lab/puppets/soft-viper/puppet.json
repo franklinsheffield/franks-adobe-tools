@@ -1,6 +1,7 @@
 {
  "format": "puppet-soft/1",
  "kind": "creature",
+ "style": "3d",
  "name": "Vex",
  "shape": "bean",
  "coat": "scales",

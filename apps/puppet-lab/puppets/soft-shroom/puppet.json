@@ -1,6 +1,7 @@
 {
  "format": "puppet-soft/1",
  "kind": "cute",
+ "style": "3d",
  "name": "Button",
  "shape": "round",
  "coat": "toy",

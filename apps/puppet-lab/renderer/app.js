@@ -128,7 +128,7 @@ const saved = async (id) => { await refresh(); if (await choose(id, true)) say(`
 const studio = createStudio({ lab: window.lab, livePose, saved }), clips = createClips({ lab: window.lab, design: () => puppet.rig, stopLive: () => { if (S.src) stop(); }, say });
 const maker = createMaker({
   lab: window.lab, livePose, saved,
-  dropped: (files) => { if (clips.isOpen()) clips.take(files[0], files[0].name); else if (studio.isOpen()) studio.takePicture(files[0]); else return false; return true; },
+  dropped: (files) => { if (clips.isOpen()) { if (files[0].type.startsWith("image/")) clips.behind(files[0]); else clips.take(files[0], files[0].name); } else if (studio.isOpen()) studio.takePicture(files[0]); else return false; return true; },
   findFace: async (picture) => (await loadFace()).points(picture),
 });
 $("new").onclick = () => studio.open(isSoft(puppet?.rig) ? { ...puppet.rig, picture: "" } : undefined); $("add").onclick = () => maker.open(); $("clipBtn").onclick = () => clips.open();
