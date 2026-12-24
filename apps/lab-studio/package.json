@@ -21,7 +21,7 @@
     "appId": "com.franks.labstudio.app",
     "productName": "Lab Studio",
     "files": [
-      "main.js",
+      "main.js", "THIRD-PARTY.md",
       "renderer/**",
       "src/**",
       "engines/**",

@@ -1,5 +1,5 @@
-// Lab licence client (Labs 2.0): one file shared by Lab Studio, Material Lab, Mosh Lab (Electron renderers)
-// and the Proof Lab Photoshop panel (UXP). Pure JS: Ed25519 via TweetNaCl (pass it in), fetch for the store.
+// Lab licence client: one file shared by Lab Studio, Material Lab, Mosh Lab (Electron renderers), Proof Lab
+// and the nine Photoshop panels the store sells (UXP). Pure JS: Ed25519 via TweetNaCl (pass it in), fetch for the store.
 // Canonical copy: shared/lab-licence/licence.js. Copies: tools/sync-licence.js (a test keeps them identical).
 //
 // Keys come from the Lab Store: "LAB2-" + base64url(JSON {v:1, o: order, a: [apps], t}) + "." + base64url(signature).
@@ -15,10 +15,15 @@
   // ---- filled in when the store goes live (GET https://shop.stratnavmarketing.com/api/licence/public-key) ----
   const PUBLIC_KEY_PEM = "";
   const STORE_URL = "https://shop.stratnavmarketing.com";
-  const POLICY = { mode: "trial-watermark", trialDays: 14, recheckDays: 30 };   // mode: trial-watermark | watermark | lock | reminder
+  // One free week with everything on (Frank 2026-12-24), then a one-time purchase. No card, no account, nothing renews.
+  // mode: trial-watermark (exports are marked after the trial) | trial-lock (applying stops after the trial) | watermark | lock | reminder
+  const POLICY = { mode: "trial-watermark", trialDays: 7, recheckDays: 30 };
   const PREFIX = "LAB2-";
   const DAY = 86400000;
-  const NAMES = { pixel: "Pixel Lab", material: "Material Lab", mosh: "Mosh Lab", proof: "Proof Lab" };
+  const NAMES = { pixel: "Pixel Lab", material: "Material Lab", mosh: "Mosh Lab", proof: "Proof Lab",
+    dithers: "Dithers Lab", chroma: "Chroma Lab", depth: "Depth Lab", glow: "Glow", scanline: "Scanline Lab",
+    decompressor: "Decompressor Lab", ascii: "ASCII Lab", paint: "Paint Lab", batch: "Batch Mock Lab" };
+  const PAGES = { glow: "glow", batch: "batch-mock-lab" };   // store page = /p/<id>-lab, except these
 
   // ---- small helpers that work in Node, Electron and UXP alike ----
   const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -52,6 +57,17 @@
     } catch (e) { return null; }
   }
 
+  // One id per computer, the same in every Lab (apps and Photoshop panels), so a bundle key uses one of its three
+  // places per computer. Made from the home folder and memory size, hashed: the store never sees either.
+  function deviceFrom(os, nacl) {
+    try {
+      const home = String(os.homedir() || "").replace(/[\\/]+$/, ""), gb = Math.round(Number(os.totalmem()) / 1073741824);
+      if (!home || !gb) return "";
+      const h = nacl.hash(ascii(unescape(encodeURIComponent("lab-device|" + home + "|" + gb))));
+      return Array.from(h.subarray(0, 32), (b) => b.toString(16).padStart(2, "0")).join("");
+    } catch (e) { return ""; }
+  }
+
   // create({ app, also?: [other app ids whose keys also open this app], nacl, storage: { get() -> obj|null, set(obj) }, device: "stable id", fetch?, now?, pem?, url?, policy? })
   function create(o) {
     const app = o.app, accepts = [o.app].concat(o.also || []), nacl = o.nacl, now = o.now || (() => Date.now()), pem = o.pem === undefined ? PUBLIC_KEY_PEM : o.pem;
@@ -68,13 +84,14 @@
       const p = payload();
       if (p && !s.revoked) return { on, status: "licensed", licensed: true, daysLeft: null, limited: false, watermark: false, locked: false, banner: false, order: p.o, apps: p.a.slice(), activated: !!s.activated, text: name + " is licensed" + (s.activated ? "." : " (will activate online next time you are connected).") };
       const left = Math.max(0, Math.ceil((s.firstRun + policy.trialDays * DAY - now()) / DAY));
-      const trial = policy.mode === "trial-watermark" && left > 0;
+      const timed = /^trial-/.test(policy.mode), stops = /lock$/.test(policy.mode);
+      const trial = timed && left > 0;
       const limited = !trial && policy.mode !== "reminder";
-      return { on, status: trial ? "trial" : "expired", licensed: false, daysLeft: policy.mode === "trial-watermark" ? left : null, limited,
-        watermark: limited && policy.mode !== "lock", locked: limited && policy.mode === "lock", banner: true,
+      return { on, status: trial ? "trial" : "expired", licensed: false, daysLeft: timed ? left : null, limited, watermark: limited && !stops, locked: limited && stops, banner: true,
         text: s.revoked === "devices" ? "This key is already active on 3 computers. Remove it from one (Licence > Remove) or buy another key."
           : s.revoked ? "This licence was turned off (order refunded or disputed). Enter another key or buy one at " + url.replace(/^https?:\/\//, "") + "."
-          : trial ? left + " day" + (left === 1 ? "" : "s") + " left in your " + name + " trial. Exports are not marked until it ends."
+          : trial ? left + " day" + (left === 1 ? "" : "s") + " left in your free " + name + " trial. Everything is on. No card needed, and nothing is charged when it ends."
+          : policy.mode === "trial-lock" ? "Your free " + name + " week has ended. Enter a licence key to keep applying looks. The preview still works, and your documents are not changed."
           : "Unlicensed: " + (policy.mode === "lock" ? name + " needs a licence key." : policy.mode === "reminder" ? "please buy a licence." : "exports carry a small 'Lab trial' mark.") };
     }
     async function call(action) {
@@ -116,8 +133,8 @@
       save();
       return state();
     }
-    return { state, enter, remove, refresh, app, storeUrl: url, buyUrl: url + "/#labs" };
+    return { state, enter, remove, refresh, app, storeUrl: url, buyUrl: url + "/p/" + (PAGES[app] || app + "-lab") };
   }
 
-  return { create, parseKey, rawKey, PUBLIC_KEY_PEM, STORE_URL, POLICY, NAMES, PREFIX };
+  return { create, parseKey, rawKey, deviceFrom, PUBLIC_KEY_PEM, STORE_URL, POLICY, NAMES, PREFIX };
 });

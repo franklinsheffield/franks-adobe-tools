@@ -9,7 +9,8 @@ const TARGETS = [
   ["apps/material-lab/src/licence", ["licence.js", "licence-ui.js", "nacl-fast.js"]],
   ["apps/mosh-lab/src/licence", ["licence.js", "licence-ui.js", "nacl-fast.js"]],
   ["plugins/proof-lab/js", ["licence.js"]]   // the panel has its own UI and already carries nacl-fast.js
-];
+].concat(["ascii-lab", "batch-mock-brew", "chrometone", "crt-phaser", "decompressor", "depthtone", "dithers-brew", "mobglow", "paint-brew"]
+  .map((p) => ["plugins/" + p + "/licence", ["licence.js", "gate.js", "nacl-fast.js"]]));
 function sync(check) {
   const stale = [];
   for (const [dir, files] of TARGETS) {

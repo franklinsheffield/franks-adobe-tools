@@ -91,6 +91,12 @@
       "domains": [
         "https://shop.stratnavmarketing.com"
       ]
+    },
+    "launchProcess": {
+      "schemes": [
+        "https"
+      ],
+      "extensions": []
     }
   }
 }
