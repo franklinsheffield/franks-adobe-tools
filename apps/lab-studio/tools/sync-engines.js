@@ -9,6 +9,7 @@ const fs = require("fs"), path = require("path");
 const APP = path.resolve(__dirname, ".."), REPO = path.resolve(APP, "../.."), OUT = path.join(APP, "engines");
 const TOOLS = ["dithers-brew", "chrometone", "depthtone", "mobglow", "crt-phaser", "decompressor", "paint-brew", "ascii-lab", "illusion-lab", "proof-lab"];
 const CORE = ["imgmath.js", "depth.js", "modal.js", "png.js", "pixfont.js", "ascii.js", "ascii3.js", "blend.js"];
+const THREE_ADDONS = ["loaders/GLTFLoader.js", "utils/BufferGeometryUtils.js", "libs/meshopt_decoder.module.js", "environments/RoomEnvironment.js"];
 const HOST_ONLY = /^(ps-|paintps|picker)/;   // these call Photoshop
 function files() {
   const list = [];
@@ -19,6 +20,10 @@ function files() {
   for (const f of CORE) list.push([path.join(REPO, "shared", f), path.join(OUT, "core", f)]);
   // Proof mode opens the same one-file Verify page the Photoshop download ships
   list.push([path.join(REPO, "plugins/proof-lab/verify/proof-lab-verify.html"), path.join(OUT, "proof-lab", "proof-lab-verify.html")]);
+  // three.js add-ons for 3D models: electron-builder leaves every folder named "examples" out of node_modules, so a built app needs its own copy
+  const jsm = path.join(APP, "node_modules", "three", "examples", "jsm");
+  if (fs.existsSync(jsm)) for (const f of THREE_ADDONS) list.push([path.join(jsm, f), path.join(OUT, "three", f)]);
+  else console.warn("three is not installed (npm ci): 3D models are left out");
   return list;
 }
 function sync(check) {

@@ -135,7 +135,7 @@ const T = {
 
   // library
   "card:Scenes": "Ready-made scenes. Click one to load it (you are asked first if the current scene has unsaved changes).",
-  "view.libPack": "Which scene pack to show: Classic, Fantasy or Alien.",
+  "view.libPack": "Which scenes to show: Showcase (cinematic, desktop only), Classic, Fantasy or Alien.",
   "lib.scene": "A ready-made scene. Click to load it in place of the current one.",
   "card:Add": "Shapes and models to add. Drag one into the view to drop it where you let go, or click it to add it in front of the camera.",
   "view.addPack": "Which set to show: plain shapes, Fantasy models or Alien models.",

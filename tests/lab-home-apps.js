@@ -3,17 +3,18 @@
 // Lab Studio's Home in the real apps: a character from Figure Lab and a material from Material Lab show up, go into a project with a film, open
 // again where they were made, and the project moves to a second computer (a second Documents folder), where its Mosh Lab project still finds the film.
 //   xvfb-run -a -s "-screen 0 1600x1000x24" node tests/lab-home-apps.js [folder for pictures]     needs npm ci in the four apps, npm run sync in Lab Studio, and ffmpeg
+//   APP=<path to the program> tests a built Lab Studio instead of the source
 const assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path"), { execFileSync } = require("child_process");
 const ROOT = path.resolve(__dirname, ".."), tmp = (n) => fs.mkdtempSync(path.join(os.tmpdir(), "lab-home-" + n + "-")), OUT = process.argv[2] || tmp("pics"), { _electron } = require("playwright");
 const ONE = tmp("one"), TWO = tmp("two"), STICK = tmp("stick"), L = require("../shared/lab-link/lab-link.js"), P = require("../shared/lab-link/lab-projects.js"), PNG = require("../shared/png.js");
 const GL = process.platform === "linux" ? ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [];
 const HIDE = process.platform === "darwin" && !process.env.LAB_SHOW ? { LAB_HIDDEN: "1" } : {};   // on a Mac nothing shows and nothing takes the keyboard
 let failed = 0; const step = async (name, fn) => { try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.stack || e)); } };
-async function open(dir, hook, docs) {
-  const A = path.join(ROOT, "apps", dir), user = tmp("user"), app = await _electron.launch({ executablePath: require(path.join(A, "node_modules/electron")), args: [A, "--user-data-dir=" + user, ...GL], env: Object.assign({}, process.env, { LAB_DOCS: docs, LAB_NO_LAUNCH: "1", ...HIDE, LS_USERDATA: user, ML_USERDATA: user }) });
+async function open(dir, hook, docs, user = tmp("user")) {
+  const A = path.join(ROOT, "apps", dir), built = dir === "lab-studio" && process.env.APP, app = await _electron.launch({ executablePath: built || require(path.join(A, "node_modules/electron")), args: [...(built ? [] : [A]), "--user-data-dir=" + user, ...GL], env: Object.assign({}, process.env, { LAB_DOCS: docs, LAB_NO_LAUNCH: "1", ...HIDE, LS_USERDATA: user, ML_USERDATA: user }) });
   const win = await app.firstWindow(), errors = []; win.on("pageerror", (e) => errors.push(e.message)); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900)); await win.waitForFunction((h) => !!window[h], hook, { timeout: 60000 }); await win.waitForTimeout(500);
   const until = (fn, a, ms) => win.waitForFunction(fn, a, { timeout: ms || 60000 });
-  return { win, errors, until, run: (fn, a) => win.evaluate(fn, a), says: (s, id) => until(([i, x]) => document.getElementById(i).textContent.includes(x), [id || "status", s]), press: (label, box) => win.locator((box || "#homePanel") + " button", { hasText: new RegExp("^" + label + "$") }).first().click(),
+  return { win, errors, user, until, run: (fn, a) => win.evaluate(fn, a), says: (s, id) => until(([i, x]) => document.getElementById(i).textContent.includes(x), [id || "status", s]), press: (label, box) => win.locator((box || "#homePanel") + " button", { hasText: new RegExp("^" + label + "$") }).first().click(),
     pic: async (n) => fs.writeFileSync(path.join(OUT, n + ".png"), Buffer.from(await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined, { stayHidden: true })).toPNG().toString("base64")), "base64")), close: () => app.evaluate(({ app }) => app.exit(0)).catch(() => {}) };
 }
 const names = () => [...document.querySelectorAll("#home .work b")].map((b) => b.textContent);
@@ -52,8 +53,9 @@ const names = () => [...document.querySelectorAll("#home .work b")].map((b) => b
     await ls.press("Night delivery1"); await ls.run((d) => window.__ls.home.saveOut(d), STICK); await ls.says("with 2 items"); const dir = path.join(STICK, "Night-delivery Lab project"); assert.ok(fs.existsSync(path.join(dir, "project.json")));
     fs.renameSync(path.join(ONE, "Lab"), path.join(ONE, "gone"));   // the first computer's files can't be reached from the second
     const two = await open("lab-studio", "__ls", TWO); await two.win.click('[data-mode="home"]'); await two.run((d) => window.__ls.home.bringIn(d), dir); await two.says("Brought in Night delivery: 2 new."); assert.deepStrictEqual(await two.run(names), ["Courier walk"]); await two.pic("3-second-computer");
-    await two.win.dblclick("#home .work"); await two.until(() => window.__ls.st.mode === "effects" && !!window.__ls.st.clip); assert.deepStrictEqual(two.errors, []); await two.close();
-    const again = await open("lab-studio", "__ls", TWO); await again.until(() => window.__ls.st.mode === "home"); await again.close();   // with work in it, Lab Studio starts here
+    await two.win.dblclick("#home .work"); await two.until(() => window.__ls.st.mode === "effects" && !!window.__ls.st.clip); assert.deepStrictEqual(two.errors, []); for (let i = 0; i < 50 && !fs.existsSync(path.join(two.user, "session.json")); i++) await two.win.waitForTimeout(100); await two.close();
+    const again = await open("lab-studio", "__ls", TWO, two.user); await again.until(() => window.__ls.st.mode === "home"); await again.pic("4-where-you-left-off");   // with work in it, Lab Studio starts here
+    await again.press("Continue .*"); await again.until(() => window.__ls.st.mode === "effects" && !!window.__ls.st.clip); assert.deepStrictEqual(again.errors, []); await again.close();
     const m2 = await open("mosh-lab", "__ml", TWO); await m2.run((f) => window.__ml.openAny(f), file); await m2.says("Opened project"); assert.ok((await m2.run(() => window.__ml.st.file)).startsWith(TWO)); await m2.close();
   });
   await step("no script errors in any window", async () => assert.deepStrictEqual([ls.errors, fl.errors, ml.errors], [[], [], []]));

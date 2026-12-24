@@ -41,8 +41,13 @@ const wrap = (v, lo, size) => v - Math.floor((v - lo) / size) * size;
 
 // which way the wind blows and how hard
 function wind(scene) { const wa = (scene.wind == null ? 30 : scene.wind) * D2R; return { x: Math.cos(wa), z: Math.sin(wa), push: (scene.wxWind == null ? 30 : scene.wxWind) / 100 }; }
-// drops take the light of the sky: bright by day, dim at night. 0..1 as shown on screen
-function light(scene) { const sky = skyAt(scene); return [0, 1, 2].map((j) => Math.min(1, Math.pow(sky.hor[j] * 0.45 + sky.amb[j] * 0.7 + sky.sun[j] * 0.12, 1 / 1.6))); }
+// drops take the light of the sky, bright by day and dim at night, and of the lamps in the scene: without those, flakes in front of
+// lamplit snow would be black specks. 0..1 as shown on screen
+function light(scene) {
+  const sky = skyAt(scene), lamp = [0, 0, 0];
+  for (const o of scene.objs || []) if (o.type === "light" && !o.hide) { const n = parseInt(String(o.col || "#FFE2B0").slice(1), 16) || 0, k = Math.min(0.6, (o.pow == null ? 100 : o.pow) / 200); [n >> 16, (n >> 8) & 255, n & 255].forEach((v, j) => { lamp[j] = Math.max(lamp[j], (0.35 + 0.65 * v / 255) * k); }); }
+  return [0, 1, 2].map((j) => Math.min(1, Math.pow(sky.hor[j] * 0.45 + sky.amb[j] * 0.7 + sky.sun[j] * 0.12, 1 / 1.6) + lamp[j]));
+}
 
 /* Every drop of both kinds: a list of { kind, n, width, pos, fade }.
    pos: 6 numbers a drop (the drop, then where it was a moment ago), width: in scene units, fade: 0..1 towards the edge of the box. */

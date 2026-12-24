@@ -15,7 +15,8 @@ function ago(iso) {
   return s < 129600 ? Math.round(s / 3600) + " h ago" : s < 1209600 ? Math.round(s / 86400) + " days ago" : new Date(iso).toLocaleDateString();
 }
 
-// c: { status, open(card) film or picture into Effects, start() when there is work to show at launch, selfTest }
+// c: { status, open(card) film or picture into Effects, start() when there is work to show at launch,
+//      last() the button that goes on with the last piece or null, selfTest }
 function createHome(c) {
   const { status } = c; let docs = null, lib = new Map(), projects = [], pid = null, kind = "", sel = null, on = false, timer = null, seen = "", busy = false, sure = false;
   const project = () => projects.find((p) => p.id === pid) || null;
@@ -92,7 +93,8 @@ function createHome(c) {
     if (process.platform !== "darwin") return []; const g = el("div", "labs");
     for (const id of Object.keys(LAB.APPS)) if (id !== "lab-studio") g.append(button(LAB.APPS[id].name, "Open " + LAB.APPS[id].name + ".", () => LAB.open(id).then((ok) => { if (!ok) status(LAB.APPS[id].name + " is not installed on this Mac.", "err"); }))); return [card("Your Labs", g)];
   }
-  function buildSide() { $("homePanel").replaceChildren(...itemCard(), ...projectsCard(), ...labsCard()); }
+  function lastCard() { const b = c.last && c.last(); return b ? [card("Where you left off", row(button(b.textContent, b.title, () => b.click(), "long")))] : []; }
+  function buildSide() { $("homePanel").replaceChildren(...lastCard(), ...itemCard(), ...projectsCard(), ...labsCard()); }
   const draw = () => { buildWall(); buildSide(); };
 
   const step = (what) => (i, n, name) => status(what + " " + i + " of " + n + ": " + name, "busy");
