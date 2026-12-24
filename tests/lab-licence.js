@@ -122,7 +122,7 @@ module.exports = async function (t) {
     const g = require("../plugins/mobglow/licence/gate.js").create("batch", { pem, device: "d", open: (u) => { opened.push(u); }, storage: { get: () => store.v, set: (v) => (store.v = v) }, fetch: async () => ({ json: async () => ({ ok: true, activated: true }) }) });
     const [card] = g.cards({ el, card: (title, kids) => el("section", { title }, kids) });
     assert.ok(/7 days left/.test(card.textContent)); assert.strictEqual(g.refs.remove.style.display, "none");
-    card.querySelectorAll("button")[1].click(); assert.deepStrictEqual(opened, ["https://shop.stratnavmarketing.com/p/batch-mock-lab"]);
+    card.querySelectorAll("button")[1].click(); assert.deepStrictEqual(opened, ["https://getlabstore.com/p/batch-mock-lab"]);
     g.refs.key.value = "LAB2-x.y"; await g.activate(); assert.ok(/not a valid Lab key/.test(g.refs.text.textContent));
     g.refs.key.value = issue({ v: 1, o: "cs_1", a: ["batch"], t: 1 }); await g.activate();
     assert.ok(/Thank you/.test(g.refs.text.textContent)); assert.strictEqual(g.refs.remove.style.display, "");
@@ -177,7 +177,7 @@ module.exports = async function (t) {
       const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "lab-stage-"));
       try {
         const man = B.stage(p, dir, B.checkPem(pem)); ids.add(man.id);
-        assert.ok(/^com\.stratnavmarketing\.lab\.[a-z]+$/.test(man.id), man.id); assert.ok(!/chrometone|mobglow|depthtone|crtphaser/.test(man.id));
+        assert.ok(/^com\.getlabstore\.[a-z]+$/.test(man.id), man.id); assert.ok(!/chrometone|mobglow|depthtone|crtphaser/.test(man.id));
         assert.ok(!fs.existsSync(path.join(dir, "legacy")) && fs.existsSync(path.join(dir, "main.js")), p);
         const lic = path.join(dir, p === "proof-lab" ? "js" : "licence", "licence.js"); assert.strictEqual(require(lic).PUBLIC_KEY_PEM.trim(), pem.trim());
         const all = require("child_process").spawnSync("grep", ["-rlE", "Trinitron|Game Boy|Commodore|Nokia|Chrometone|Mobglow|Frank", dir]).stdout.toString(); assert.strictEqual(all, "", p);

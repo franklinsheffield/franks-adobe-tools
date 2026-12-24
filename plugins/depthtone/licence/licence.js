@@ -12,9 +12,9 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  // ---- filled in when the store goes live (GET https://shop.stratnavmarketing.com/api/licence/public-key) ----
+  // ---- filled in when the store goes live (GET https://getlabstore.com/api/licence/public-key) ----
   const PUBLIC_KEY_PEM = "";
-  const STORE_URL = "https://shop.stratnavmarketing.com";
+  const STORE_URL = "https://getlabstore.com";
   // One free week with everything on (Frank 2026-12-24), then a one-time purchase. No card, no account, nothing renews.
   // mode: trial-watermark (exports are marked after the trial) | trial-lock (applying stops after the trial) | watermark | lock | reminder
   const POLICY = { mode: "trial-watermark", trialDays: 7, recheckDays: 30 };

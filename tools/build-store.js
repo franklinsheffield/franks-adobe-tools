@@ -55,7 +55,7 @@ function stage(plugin, dir, pem) {
   fs.writeFileSync(lic, withKey(fs.readFileSync(lic, "utf8"), pem));
   words(dir);
   const mf = path.join(dir, "manifest.json"), man = JSON.parse(fs.readFileSync(mf, "utf8"));
-  man.id = "com.stratnavmarketing.lab." + slug.replace(/-lab$/, "").replace(/-/g, "");
+  man.id = "com.getlabstore." + slug.replace(/-lab$/, "").replace(/-/g, "");
   fs.writeFileSync(mf, JSON.stringify(man, null, 2) + "\n");
   return man;
 }
