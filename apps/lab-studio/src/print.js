@@ -38,7 +38,9 @@ function solve(target, P, A, k) {
   return k;
 }
 const G = 33;
+let lastLUT = { key: "", lut: null };   // the same inks and paper are asked for again and again (previews, batch, shirts)
 function buildLUT(inks, paper) {
+  const key = inks.join("|") + "/" + paper; if (lastLUT.key === key) return lastLUT.lut;
   const A = absorb(inks, paper), P = paper.map(toLin), n = inks.length, lut = new Float32Array(G * G * G * n);
   const k = new Array(n).fill(0);
   for (let r = 0; r < G; r++) for (let g = 0; g < G; g++) for (let b = 0; b < G; b++) {
@@ -46,7 +48,7 @@ function buildLUT(inks, paper) {
     solve(t, P, A, k);   // warm start from the neighbour
     const o = ((r * G + g) * G + b) * n; for (let i = 0; i < n; i++) lut[o + i] = k[i];
   }
-  return lut;
+  lastLUT = { key, lut }; return lut;
 }
 // src RGBA -> coverage planes (Uint8, 255 = full ink). density[i] scales ink i (100 = as solved)
 function separate(src, inkHex, paperHex, density) {
@@ -102,9 +104,9 @@ function check(o) {
   if (dot) {
     const cell = o.dpi / o.lpi;
     if (cell < 4) warn.push("LPI " + o.lpi + " at " + o.dpi + " DPI leaves " + cell.toFixed(1) + " pixels per dot: too few to hold tones. Raise DPI or lower LPI.");
-    if (o.lpi > 85) warn.push("Screens finer than about 85 LPI often fill in on Riso drums. Test-print first.");
+    if (o.lpi > 85 && !o.shirt) warn.push("Screens finer than about 85 LPI often fill in on Riso drums. Test-print first.");
   }
-  if (o.inks.length > 4) warn.push("More than 4 inks: most Riso machines print 1-2 drums per pass.");
+  if (o.inks.length > 4 && !o.shirt) warn.push("More than 4 inks: most Riso machines print 1-2 drums per pass.");
   return warn;
 }
 // one greyscale sheet per plate: margin, corner registration marks, ink name + angle along the bottom

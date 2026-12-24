@@ -29,16 +29,17 @@ const CARDS = [
     { k: "vary", kind: "num", label: "Patchy tone", min: 0, max: 100, unit: "%", help: "Adds soft lighter and darker patches, so large walls look less flat." },
     { k: "aoBake", kind: "num", label: "Shade the cracks", min: 0, max: 100, unit: "%", help: "Darkens cracks and corners in the colour map itself. Leave at 0 when your app uses the AO map." },
     { k: "seed", kind: "num", label: "Pattern", min: 1, max: 99, help: "A different random pattern. Try a few numbers." }] },
-  { id: "height", title: "Height", note: "Height is guessed from brightness. If gaps or mortar look raised on the sphere, turn on Invert.", items: [
+  { id: "height", title: "Height", note: "Brightness is a quick guess: if gaps or mortar look raised on the sphere, turn on Invert, or try AI depth.", items: [
+    { k: "from", kind: "choice", label: "Height from", options: ["Brightness", "AI depth"], help: "Brightness: light = high. AI depth: a model on this computer works out the real shapes, and brightness adds the fine detail. Your photo is never uploaded. The first use downloads the model once (50 MB)." },
     { k: "fine", kind: "num", label: "Fine detail", min: 0, max: 100, help: "Grain, pores and tiny cracks." },
     { k: "medium", kind: "num", label: "Medium detail", min: 0, max: 100, help: "Pebbles, weave, wood grain, mortar." },
-    { k: "large", kind: "num", label: "Large shapes", min: 0, max: 100, help: "Whole bricks, stones and tiles." },
+    { k: "large", kind: "num", label: "Large shapes", min: 0, max: 100, help: "Whole bricks, stones and tiles. With AI depth, this is how much of the model's shape is used." },
     { k: "contrast", kind: "num", label: "Contrast", min: -100, max: 100, help: "How deep the lows and high the highs are." },
     { k: "soften", kind: "num", label: "Soften", min: 0, max: 100, help: "Smooths the height map to remove photo noise." },
     { k: "low", kind: "num", label: "Low cut", min: 0, max: 99, help: "Everything lower than this becomes the bottom." },
     { k: "high", kind: "num", label: "High cut", min: 1, max: 100, help: "Everything higher than this becomes the top. Good for flat brick and tile faces." },
     { k: "mid", kind: "num", label: "Middle", min: -100, max: 100, help: "Moves the middle heights down or up without touching the top and bottom." },
-    { k: "invert", kind: "bool", label: "Invert (dark = high)", help: "Use when the raised parts of your photo are darker than the gaps." }] },
+    { k: "invert", kind: "bool", label: "Invert (dark = high)", help: "Use when the raised parts of your photo are darker than the gaps. AI depth works this out on its own; there, Invert only flips the fine and medium detail." }] },
   { id: "normal", title: "Normal", items: [
     { k: "strength", kind: "num", label: "Strength", min: 0, max: 200, unit: "%", help: "How strong the bumps look under light." },
     { k: "grain", kind: "num", label: "Fine grain", min: 0, max: 100, help: "Adds a very fine bump the photo is too soft to show. Only in the normal map." },

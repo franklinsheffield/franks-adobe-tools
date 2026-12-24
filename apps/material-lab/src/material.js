@@ -185,9 +185,51 @@ function pickMask(X, rgb, height, w, h, cut) {
 }
 
 // ---------- maps ----------
-function heightMap(albedo, w, h, H, wrap) {
+// AI depth (see depth.js) resampled to the map size as a grey image, so it can go through the same tiling steps as the photo
+function depthImage(depth, w, h) {
+  const out = new Float32Array(w * h * 3), dw = depth.w, dh = depth.h, d = depth.data;
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(dh - 1, Math.max(0, (y + 0.5) * dh / h - 0.5)), ay = Math.floor(fy), by = Math.min(dh - 1, ay + 1), ty = fy - ay;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(dw - 1, Math.max(0, (x + 0.5) * dw / w - 0.5)), ax = Math.floor(fx), bx = Math.min(dw - 1, ax + 1), tx = fx - ax, i = (y * w + x) * 3;
+      out[i] = out[i + 1] = out[i + 2] = (d[ay * dw + ax] * (1 - tx) + d[ay * dw + bx] * tx) * (1 - ty) + (d[by * dw + ax] * (1 - tx) + d[by * dw + bx] * tx) * ty;
+    }
+  }
+  return { w, h, rgb: out };
+}
+const unit = (f) => { const m = mean(f); let v = 0; for (let i = 0; i < f.length; i++) v += (f[i] - m) ** 2; const k = 1 / (Math.sqrt(v / f.length) || 1); return f.map((x) => (x - m) * k); };
+// The model also "sees" a big smooth bowl or slope on a flat surface photo, far larger than the real relief. Taking the wide
+// average away at three sizes leaves the stones, bricks and cracks. (Measured on scans: match with the true height 0.01 -> 0.2.)
+function depthRelief(D, w, h) {
+  const s = Math.max(w, h) / 512, out = new Float32Array(w * h);
+  for (const r of [12, 24, 48]) { const low = blur(D, w, h, r * s, false), u = unit(D.map((v, i) => v - low[i])); for (let i = 0; i < out.length; i++) out[i] += u[i]; }
+  return unit(out);
+}
+// Are the light parts of this photo its high parts (1) or its low parts (-1)? The depth map tells us, so light mortar no longer
+// comes out raised. Always worked out at one small size, so the preview and a 4K export can never disagree.
+function detailSign(src, square, depth) {
+  const { w, h, rgb } = prepare(src, 256, square), n = w * h, L = luma(rgb, n), D = channel(depthImage(depth, w, h).rgb, n, 0);
+  const low = blur(L, w, h, 5, false), wide = blur(D, w, h, 6, false); let a = 0, b = 0, c = 0;
+  for (let i = 0; i < n; i++) { const p = L[i] - low[i], q = D[i] - wide[i]; a += p * q; b += p * p; c += q * q; }
+  return a / Math.sqrt(b * c || 1) < -0.05 ? -1 : 1;
+}
+// With AI depth the model gives the shapes (Large shapes) and the photo's brightness adds the fine and medium detail it is too coarse to see
+function depthHeight(L, b1, b2, depth, w, h, H, wrap) {
+  const n = w * h, s = Math.max(w, h) / 512, f = H.fine / 100, m = H.medium / 100, l = H.large / 100, sign = depth.sign * (H.invert ? -1 : 1);
+  const relief = depth.map, detail = new Float32Array(n), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) detail[i] = f * (L[i] - b1[i]) * 2 + m * (b1[i] - b2[i]) * 1.5;
+  const u = unit(detail), k = sign * 0.6 * Math.min(1, f + m);
+  for (let i = 0; i < n; i++) out[i] = l * relief[i] + k * u[i];
+  normalise(out);
+  const c = Math.pow(2, H.contrast / 50);
+  for (let i = 0; i < n; i++) out[i] = clamp01(0.5 + (out[i] - 0.5) * c);
+  return H.soften > 0 ? blur(out, w, h, H.soften / 10 * s, wrap) : out;
+}
+function heightMap(albedo, w, h, H, wrap, depth) {
   const n = w * h, L = luma(albedo, n), s = Math.max(w, h) / 512;
-  const b1 = blur(L, w, h, 2 * s, wrap), b2 = blur(L, w, h, 10 * s, wrap), b3 = blur(L, w, h, 48 * s, wrap), b4 = blur(L, w, h, Math.max(w, h) / 4, wrap);
+  const b1 = blur(L, w, h, 2 * s, wrap), b2 = blur(L, w, h, 10 * s, wrap);
+  if (depth) return depthHeight(L, b1, b2, depth, w, h, H, wrap);
+  const b3 = blur(L, w, h, 48 * s, wrap), b4 = blur(L, w, h, Math.max(w, h) / 4, wrap);
   const f = H.fine / 100, m = H.medium / 100, l = H.large / 100, out = new Float32Array(n);
   for (let i = 0; i < n; i++) out[i] = f * (L[i] - b1[i]) * 2 + m * (b1[i] - b2[i]) * 1.5 + l * (b2[i] - b3[i]) + (H.flat ? 0 : 0.3 * (b3[i] - b4[i]));
   normalise(out);
@@ -253,7 +295,7 @@ function defaults() {
     straight: Straighten.defaults(),
     source: { square: true, tile: 30, delight: 60, glare: 30, even: 0, mix: 0, seed: 1, bright: 0, sat: 0 },
     colour: { hue: 0, warmth: 0, contrast: 0, tint: "#C08040", tintAmount: 0, vary: 0, aoBake: 0, seed: 1 },
-    height: { fine: 40, medium: 70, large: 60, contrast: 0, soften: 0, invert: false, flat: false, low: 0, high: 100, mid: 0 },
+    height: { from: "Brightness", fine: 40, medium: 70, large: 60, contrast: 0, soften: 0, invert: false, flat: false, low: 0, high: 100, mid: 0 },
     normal: { strength: 60, grain: 0, flipX: false, directx: false },
     rough: { level: 75, contrast: 40, fromHeight: 30, vary: 0, low: 0, high: 100, invert: false },
     metal: { mode: "Off", level: 100, threshold: 50 },
@@ -287,8 +329,11 @@ function lookSettings(i) {
 }
 
 // ---------- the whole pipeline ----------
-function make(src, given, size) {
+// depth: { w, h, data } from depth.js for the same crop; only needed (and only used) when P.height.from is "AI depth"
+const usesDepth = (P) => P.height.from === "AI depth";
+function make(src, given, size, depth) {
   const P = Object.assign(defaults(), given), S = P.source, wrap = S.tile > 0;
+  if (usesDepth(P) && !depth) throw new Error("AI depth is not ready for this photo");
   let img = prepare(src, size || 512, S.square);
   img = delight(img, S.delight, wrap);
   img = highlights(img, S.glare || 0, wrap);
@@ -297,7 +342,16 @@ function make(src, given, size) {
   if (wrap) img = breakRepeats(img, S.mix || 0, S.seed || 1, true);
   img = colour(img, S.bright, S.sat);
   const { w, h } = img, G = P.colour, n = w * h;
-  let height = heightMap(img.rgb, w, h, P.height, wrap);
+  let D = null;
+  if (usesDepth(P)) {   // same tiling and repeat mask as the photo, so relief and colour stay lined up
+    // the relief comes out first: tiling the raw depth would fold the model's big false slope into a visible line
+    const relief = depthRelief(channel(depthImage(depth, w, h).rgb, w * h, 0), w, h);
+    const grey = new Float32Array(w * h * 3); for (let i = 0; i < w * h; i++) grey[i * 3] = grey[i * 3 + 1] = grey[i * 3 + 2] = relief[i];
+    D = tileable({ w, h, rgb: grey }, S.tile);
+    if (wrap) D = breakRepeats(D, S.mix || 0, S.seed || 1, true);
+    D = { map: channel(D.rgb, w * h, 0), sign: detailSign(src, S.square, depth) };
+  }
+  let height = heightMap(img.rgb, w, h, P.height, wrap, D);
   height = levels(height, P.height.low || 0, P.height.high == null ? 100 : P.height.high, P.height.mid || 0, 0, 100);
   const m = { w, h, albedo: img.rgb, height, rough: roughnessMap(img.rgb, height, w, h, P.rough), metal: metallicMap(img.rgb, w, h, P.metal) };
   const emit = pickMask(P.emit, img.rgb, height, w, h, false), cut = pickMask(P.cut, img.rgb, height, w, h, true);
@@ -331,4 +385,4 @@ function toRGBA(f, ch, n) {
   return out;
 }
 
-module.exports = { make, prepare, blur, delight, tileable, colour, heightMap, normalMap, roughnessMap, metallicMap, aoMap, curvatureMap, highlights, evenColour, breakRepeats, grade, levels, seamScore, defaults, lookSettings, LOOKS, MAPS, toRGBA, clamp01, lum };
+module.exports = { make, usesDepth, normalise, prepare, blur, delight, tileable, colour, heightMap, normalMap, roughnessMap, metallicMap, aoMap, curvatureMap, highlights, evenColour, breakRepeats, grade, levels, seamScore, defaults, lookSettings, LOOKS, MAPS, toRGBA, clamp01, lum };
