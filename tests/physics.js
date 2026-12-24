@@ -83,6 +83,16 @@ module.exports = async function (t) {
     const L = require(J + "/simliquid.js"), s = P.clean("liquid", sim("liquid", "Water", { rate: 40, area: 2, tall: 2, detail: 32, walls: true })), l = L.liquid(S.obj("sphere", 0, 1.6, 0, 0.12, "Matte"), s, [], { fps: 30, gravity: 9.81, floor: 0 }); for (let i = 0; i < 30; i++) l.step(); near(typeof l.litres === "function" ? l.litres() : l.litres, 40, 4, "litres after a second");
   });
 
+  await t("Physics: small pockets of water sealed in by solid things don't upset the open water", async () => {
+    // open water in one half, solid in the other with small hollows sliding along: nowhere for the water in them to go
+    const L = require(J + "/simliquid.js"), s = P.clean("liquid", sim("liquid", "Water block", { area: 2, tall: 1.6, detail: 24, start: 0, push: 0 })), h = 2 / 24; let c = [0, 0, 0], top = 0;
+    const hollow = (v, e, half) => { const q = (v - e) / (6 * h); return half - Math.abs(q - Math.round(q)) * 6 * h; };
+    const body = { r: 3, pos: [0, 0, 0], setPose(p) { c = p; }, hit: (x, y, z) => Math.max(-x, Math.min(hollow(x, c[0], h * 1.15), hollow(y, c[1], h * 0.55), hollow(z, c[2], h * 0.55))) };
+    const l = L.liquid(S.obj("cube", 0, 0.8, 0, 0.7, "Matte"), s, [{ body, at: (t) => [[t * 0.74, t * 0.3, t * 0.46], [0, 0, 0, 1]] }], { fps: 30, gravity: 9.81, floor: 0 });
+    for (let i = 0; i < 24; i++) { l.step(); const f = l.frame(); for (let k = 0; k < f.n * 3; k++) top = Math.max(top, Math.abs(f.V[k]) / 100); }
+    assert.ok(top > 1 && top < 30, "fastest water " + top + " m/s");
+  });
+
   await t("Physics: solid things fall through an object that is a liquid", async () => {
     const w = S.obj("cube", 0, 0.5, 0, 0.5, "Matte", { sim: sim("liquid", "Water block", { detail: 24, area: 2, tall: 1.5, start: 9 }) }), b = S.obj("sphere", 0, 3, 0, 0.2, "Matte", { sim: sim("solid", "Crate") }), r = await bake(scene([w, b], 1.5)); near(P.objectAt(r, b.id, 1.5).pose[1], 0.2, 0.05, "ball on the ground");
   });
