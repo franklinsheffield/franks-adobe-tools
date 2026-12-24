@@ -57,3 +57,4 @@ module.exports = async function (t) {
     const o = walker(), L = FS.steps(o, c, film(o, "walk")), first = L.find((p) => p.hit > 0), at = (s) => FS.dust(o, L, s, () => 0).length; assert.strictEqual(at(-0.5), 0); assert.ok(at(first.t + 0.1) >= 1); assert.strictEqual(at(99), 0); o.steps = FS.make({ dust: 0 }); assert.strictEqual(at(first.t + 0.1), 0);
   });
 };
+module.exports.beast = beast;   // the app test uses the same model

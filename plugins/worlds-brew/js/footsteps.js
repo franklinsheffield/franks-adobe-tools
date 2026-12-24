@@ -88,7 +88,7 @@ function drape(prints, surfaces, floor) {
 }
 
 // loose dust is paler than the soil it comes from
-const dusty = (h) => "#" + [1, 3, 5].map((i, k) => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.45 + [205, 178, 152][k] * 0.55).toString(16).padStart(2, "0")).join("").toUpperCase();
+const dusty = (h) => "#" + [1, 3, 5].map((i, k) => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.45 + [212, 162, 124][k] * 0.55).toString(16).padStart(2, "0")).join("").toUpperCase();
 // the dust of the steps around a moment, as bursts for the particles engine. ground(step) = the height it landed on
 function dust(o, list, t, ground) {
   const e = o.steps; if (!(e.dust > 0)) return []; const out = [], life = 1.1; list.forEach((p, i) => { if (!p.hit || t < p.t || t > p.t + life * 1.6) return; const y = ground(p); if (y == null) return; const L = p.long * e.size, k = e.dust * Math.min(1.6, p.hit);
