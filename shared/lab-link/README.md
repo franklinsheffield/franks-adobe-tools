@@ -32,6 +32,22 @@ Documents/Lab/
 | film | `film` (.mp4) |
 | picture | `picture`, then its passes: `depth`, ... |
 
+## Saved looks
+
+`Documents/Lab/Looks/<tool>.json` = `[{ name, tool, p }]`, the file the Photoshop panels already export. One file per tool; stacks are in `stacks.json`.
+
+| Where | How it takes part |
+| --- | --- |
+| Lab Studio, Mosh Lab, Material Lab | By themselves. Looks from before are copied in once; the old file stays |
+| After Effects console | By itself |
+| Photoshop panels, Premiere console | After **Share looks**: pick Documents once |
+| OBS dock | **Load shared looks**: pick the files. It reads them, it doesn't save there |
+
+- `halo-3.json` holds the Halo looks of After Effects, Premiere and OBS. Glow 4.0 (`mobglow.json`) has other dials.
+- Two different looks with one name: the second is kept as "name (app)". Deleting a look deletes it for every app.
+- Code: `shared/looks-shared.js` (the list work), `shared/looks-folder.js` (Adobe panels), `shared/lab-state/looks.js` (apps).
+  Tests: `tests/shared-looks.js` in the suite, `tests/shared-looks-apps.js` in the real apps.
+
 ## Rules
 
 - Files first, card last: the card is renamed into place, so a reader sees the old version or the new one, never a mix.
