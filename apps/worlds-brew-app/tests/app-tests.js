@@ -300,7 +300,8 @@ async function uiTests() {
   if (process.argv.includes("--ui-only")) failed = 0;
   const { _electron: electron } = require("playwright");
   fs.mkdirSync(OUT, { recursive: true });
-  const args = [APP, "--no-sandbox"].concat(process.platform === "linux" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []);
+  // software 3D needs up to a minute to build the ray tracer's program, and Chromium would take that for a hang
+  const args = [APP, "--no-sandbox"].concat(process.platform === "linux" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-watchdog"] : []);
   const app = await electron.launch({ executablePath: require(path.join(APP, "node_modules/electron")), args });
   const win = await app.firstWindow(), errors = [];
   win.on("pageerror", (e) => errors.push(e.message)); win.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
