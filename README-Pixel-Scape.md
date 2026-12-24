@@ -13,6 +13,15 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.25.0: playable scenes, GLB export and longer Cinema films**
+
+- **Play:** a seventh step turns the scene you built into a small game. Walk around in it, and give objects a role: solid, push, collect, goal, danger, bounce, gate, checkpoint, message or player. There is a shelf of ready-made game pieces. Desktop only.
+- **Save the game** as one `.html` file that plays offline in a browser.
+- **Export scene as GLB** for game engines and other 3D programs, with materials, lamps, camera, movement, characters and creatures.
+- Not in games yet: simulated liquids, physics results, smoke and fire simulations, footprints, rain and snow.
+- **Long Cinema films** no longer stop partway with a memory error.
+- **Dust of a breaking wall** stays in films made from saved physics.
+
 **0.24.0: creatures, particles and grounded shadows**
 
 - **Creatures:** the Creature card finds the bones of any closed model (animals, monsters, robots), or you click the joints yourself. About 20 moves play on the timeline: walk, strike, roar, fly and more. Weight sets how late tails, necks and wings swing.

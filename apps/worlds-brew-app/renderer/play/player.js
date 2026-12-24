@@ -41,10 +41,10 @@ export async function start(root, bytes, opt) {
   }
   let sun = null; const sunWay = V(0, -1, 0), lamps = [];
   model.traverse((o) => {
-    if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.isSkinnedMesh) o.frustumCulled = false; if (o.material.transparent && o.material.opacity < 1) o.castShadow = false; }
+    if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.isSkinnedMesh) o.frustumCulled = false; if (o.material.transparent && o.material.opacity < 1) o.castShadow = false; if (o.material.side === THREE.FrontSide) o.material.shadowSide = THREE.FrontSide; }   // shadows come from the lit side, or the ground just under a ball counts as inside it and shines (as in view3d.js)
     if (o.isDirectionalLight && !sun) sun = o; else if (o.isPointLight || o.isSpotLight) lamps.push(o);
   });
-  if (sun) { sun.target.updateWorldMatrix(true, false); sunWay.setFromMatrixPosition(sun.target.matrixWorld).sub(V().setFromMatrixPosition(sun.matrixWorld)).normalize(); const s = new THREE.DirectionalLight(sun.color, sun.intensity); sun.parent.remove(sun); sun = s; scene.add(s, s.target); s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.03; Object.assign(s.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 260 }); }
+  if (sun) { sun.target.updateWorldMatrix(true, false); sunWay.setFromMatrixPosition(sun.target.matrixWorld).sub(V().setFromMatrixPosition(sun.matrixWorld)).normalize(); const s = new THREE.DirectionalLight(sun.color, sun.intensity); sun.parent.remove(sun); sun = s; scene.add(s, s.target); s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.05; Object.assign(s.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 260 }); }
   lamps.forEach((l, i) => { const x = lightNode(l); l.castShadow = i < 4 && !(x && x.shadow === false); l.shadow.mapSize.set(512, 512); l.shadow.bias = l.isPointLight ? -0.002 : -0.0006; });
   function lightNode(l) { for (let n = l; n; n = n.parent) if (n.userData.pixelScape) return n.userData.pixelScape; return null; }
 
