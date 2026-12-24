@@ -11,6 +11,8 @@ const Files = require("./src/files.js"), { template } = require("./src/menu.js")
 const IMAGES = [{ name: "Images", extensions: Files.pictures(process.platform) }];
 let win = null;
 // a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
+// without a usable graphics card, 3D is drawn in software (Chromium stopped doing that by itself; this window only ever loads our own pages)
+app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 const QUIET = !!(process.env.LS_SELFTEST || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: tests/lab-link-apps.js and shared-looks-apps.js on a computer in use
 if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 if (process.env.LS_USERDATA) app.setPath("userData", process.env.LS_USERDATA);   // checks keep their saved looks apart
@@ -52,7 +54,7 @@ function createWindow() {
   // packaged-build / container check: LS_SELFTEST=<out.png> [LS_IMAGE=<file>] [LS_MODE=print|pixel] [LS_MODEL=<glb>] saves a screenshot and quits
   if (process.env.LS_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
-    win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
+    win.webContents.on("console-message", (e) => log.push(e.level + " " + e.message));
     let ok = "no";
     try {
       ok = await win.webContents.executeJavaScript("window.__ls.selftest(" + JSON.stringify({ image: process.env.LS_IMAGE || "", mode: process.env.LS_MODE || "effects", print: process.env.LS_PRINT || "", model: process.env.LS_MODEL || "", m3: process.env.LS_M3 || "", tool: process.env.LS_TOOL || "", look: process.env.LS_LOOK || "", exportDir: process.env.LS_EXPORT || "", batchDir: process.env.LS_BATCH || "", watchDir: process.env.LS_WATCH || "", aiShot: process.env.LS_AI_SHOT || "", clip: process.env.LS_CLIP || "", state: process.env.LS_STATE || "", max: process.env.LS_MAX || "" }) + ")");
