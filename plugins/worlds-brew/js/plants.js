@@ -213,4 +213,12 @@ function swayed(o, scene, t, out) {
   }
   return P;
 }
-module.exports = { DEFAULTS, KINDS, SEASONS, BUDGET, settings, places, build, moves, swayed };
+// the ground under a plant or field `o`, in its own directions and size (k = scene units for one of its own). Nothing grows under
+// water, except reeds near the shore
+function groundOf(sc, o, s, k) {
+  const CT = require("./controls.js"), base = require("./editor.js").groundY(sc), a = (o.ry || 0) * Math.PI / 180, c = Math.cos(a), d = Math.sin(a), hills = sc.objs.filter((q) => q.type === "terrain"), low = s.kind === "Reeds" ? 0.5 : 0;
+  return (x, z) => { const wx = o.x + (x * c + z * d) * k * (o.sx || 1), wz = o.z + (z * c - x * d) * k * (o.sz || 1); let y = null; for (const q of hills) { const t = CT.terrainY(q, wx, wz); if (t != null && (y == null || t > y)) y = t; } if (y == null) { if (sc.water && !sc.ground) return s.kind === "Reeds" ? base / k : null; y = 0; } return sc.water && y < base - low ? null : y / k; };
+}
+// where it stands, to tell later whether it was moved off the ground it grew on
+const spotOf = (o) => [o.x, o.z, o.ry || 0, +(o.s).toFixed(4)].join();
+module.exports = { groundOf, spotOf, DEFAULTS, KINDS, SEASONS, BUDGET, settings, places, build, moves, swayed };
