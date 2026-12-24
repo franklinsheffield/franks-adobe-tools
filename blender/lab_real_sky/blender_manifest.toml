@@ -1,0 +1,18 @@
+schema_version = "1.0.0"
+
+id = "lab_real_sky"
+version = "1.0.0"
+name = "Real Sky"
+tagline = "The true sky for a city, date and time: sun, moon, planets and stars"
+maintainer = "Lab"
+type = "add-on"
+tags = ["Lighting", "Animation", "Scene"]
+blender_version_min = "5.1.0"
+license = ["SPDX:GPL-3.0-or-later"]
+wheels = [
+  "./wheels/astronomy_engine-2.1.19-py3-none-any.whl",
+  "./wheels/tzdata-2026.6-py2.py3-none-any.whl",
+]
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc"]

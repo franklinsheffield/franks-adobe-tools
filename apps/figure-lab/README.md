@@ -2,6 +2,17 @@
 
 Hand-drawn 2D characters to rigged 3D figures, with wireframe motion. Standalone Electron + three.js app in the Lab family.
 
+## Version 0.3: jobs from other programs
+
+`figure-lab --job=job.json` builds one character without opening a window. The Blender add-on *Drawing to Character* (`blender/`) uses it. The job is JSON:
+
+- the pictures: `front`, `side`, `back` (files; front is needed), or one `sheet`
+- `engine`: `local` (Local AI), `turnaround` or `inflate`. Or `model`: a `.glb` already sculpted from the pictures
+- `quality` (`fast` or `best`, for `local`), `clean` (true or false), `hands` (a *Fix hands* style), `name`
+- `out`: the `.glb` to write
+
+Progress comes on stdout, one JSON line each: `{"status": ...}`, then `{"ok": true, "out", "bones", "triangles", "missing"}` or `{"ok": false, "error"}`.
+
 ## Version 0.2: the full drawing-to-3D pipeline
 
 Four steps, all free, all in the app: **Draw for 3D -> Build 3D -> Clean -> Rig + Motion**.
