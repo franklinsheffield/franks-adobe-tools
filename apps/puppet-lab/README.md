@@ -83,7 +83,7 @@ The camera picture and sound are read on this computer and dropped. **Record** i
 | The 2D look: flat colour and ink lines | `src/soft/flat.js` |
 | One clip and the MP4 | `src/soft/film.js`, `src/soft/mp4.js` |
 | Places behind a puppet (add one with a `back`, a `front` and a line in `PLACES`), your own picture or video | `src/soft/places.js`, `src/soft/set.js`, `src/soft/backdrop.js` |
-| The Pixel Scape scenes: 4 second loops, 540 x 960, drawn by the real app with `node scripts/make-scenes.mjs`; the ground in front is in `places.js` | `renderer/scenes/` |
+| The Pixel Scape scenes: 4 to 5 second loops, 540 x 960, drawn by the real app with `node scripts/make-scenes.mjs`; the ground in front is in `places.js` | `renderer/scenes/` |
 | The two windows | `renderer/studio.js`, `renderer/clips.js` |
 
 A soft puppet is a design of about 50 values (`puppet-soft/1`) in `puppet.json`, plus a shelf picture. After changing a ready-made one in `design.js`, run `node scripts/make-soft.mjs`. If frames come late, the coat gets thinner by itself, down to an eighth of the strands.
