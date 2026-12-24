@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+
+id = "lab_print_plates"
+version = "1.0.0"
+name = "Print Plates"
+tagline = "Turn a render into Riso and screen-print plates, one ink each"
+maintainer = "Lab"
+type = "add-on"
+tags = ["Render", "Material", "Import-Export"]
+blender_version_min = "5.1.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Write the plates, proof and notes to the folder you choose"

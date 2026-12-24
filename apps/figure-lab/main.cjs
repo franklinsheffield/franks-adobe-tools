@@ -6,17 +6,36 @@ const path = require("path");
 const fs = require("fs");
 const { pathToFileURL } = require("url");
 
+// Another program can ask for a finished character without a window: figure-lab --job=<job.json>
+// The job: { front, side, back } or { sheet } (picture files), engine "local" | "turnaround" | "inflate" (or model: a .glb already
+// sculpted from the pictures), quality "fast" | "best", clean, hands, name, out (.glb to write). Progress goes to stdout, one JSON
+// line each: { status }, then { ok: true, out, bones, triangles } or { ok: false, error }. The Blender add-on in blender/ uses this.
+const jobFile = (process.argv.find((a) => a.startsWith("--job=")) || "").slice(6);
+if (jobFile && process.platform === "darwin") app.setActivationPolicy("prohibited"); // no Dock icon, and the focus stays where it is
+if (jobFile) app.setPath("userData", path.join(path.dirname(path.resolve(jobFile)), "figure-lab-data")); // its own data next to the job, so it can run beside an open Figure Lab
+const say = (o) => { if (jobFile) process.stdout.write(JSON.stringify(o) + "\n"); };
+async function runJob() {
+  let r;
+  try {
+    const job = JSON.parse(fs.readFileSync(jobFile, "utf8"));
+    say({ status: "Reading the drawings" });
+    r = await win.webContents.executeJavaScript("window.__fl.job(" + JSON.stringify(job) + ")");
+  } catch (e) { r = { ok: false, error: e.message }; }
+  say(r); app.exit(r.ok ? 0 : 1);
+}
+
 let win = null;
 // LAB_HIDDEN=1 (checks on a computer in use): no window, no Dock icon, the keyboard stays with the person
 const QUIET = !!process.env.LAB_HIDDEN;
-if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
+if (QUIET && !jobFile && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680, backgroundColor: "#000000", title: "Figure Lab", show: false,
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  if (!QUIET) win.once("ready-to-show", () => win.show());
+  if (jobFile) win.webContents.once("did-finish-load", runJob);
+  else if (!QUIET) win.once("ready-to-show", () => win.show());
   // container / packaged-build check: FL_SELFTEST=<out.png> [FL_TAB=draw|build|motion] [FL_ENGINE=inflate|turnaround]
   // [FL_LOOK=solid|glow|bones|hidden] [FL_CLIP=walk] [FL_TIME=0.3] [FL_EXPORT=<dir>] [FL_DOCS=<Documents folder to send to Pixel Scape in>] [FL_IMAGE=<photo>] [FL_SHEET=<sheet> FL_CHECK=1] [FL_CLEAN=1 FL_CLEANSYM=both] saves a screenshot and quits
   if (process.env.FL_SELFTEST) win.webContents.once("did-finish-load", async () => {
@@ -54,7 +73,7 @@ ipcMain.handle("shell:open", (e, url) => { if (!QUIET && /^https:\/\//.test(url)
 ipcMain.handle("ai:sculpt", async (e, req) => {
   const ai = await import(pathToFileURL(path.join(__dirname, "src", "ai.js")).href);
   try {
-    const r = await ai.sculpt({ ...req, images: req.images.map((im) => ({ view: im.view, bytes: new Uint8Array(im.bytes) })), onStatus: (s) => e.sender.send("ai:status", s) });
+    const r = await ai.sculpt({ ...req, images: req.images.map((im) => ({ view: im.view, bytes: new Uint8Array(im.bytes) })), onStatus: (s) => { e.sender.send("ai:status", s); say({ status: s }); } });
     return { ok: true, glb: r.glb };
   } catch (err) { return { ok: false, error: ai.explain(err) }; }
 });
@@ -65,7 +84,7 @@ ipcMain.handle("ai:local-status", async () => (await import(pathToFileURL(path.j
 ipcMain.handle("ai:local", async (e, req) => {
   const L = await import(pathToFileURL(path.join(__dirname, "src", "local.js")).href);
   try {
-    const r = await L.sculptLocal({ model: req.model, opts: req.opts || {}, script: localScript(), images: req.images.map((im) => ({ view: im.view, bytes: new Uint8Array(im.bytes) })), onStatus: (s) => e.sender.send("ai:status", s) });
+    const r = await L.sculptLocal({ model: req.model, opts: req.opts || {}, script: localScript(), images: req.images.map((im) => ({ view: im.view, bytes: new Uint8Array(im.bytes) })), onStatus: (s) => { e.sender.send("ai:status", s); say({ status: s }); } });
     return { ok: true, glb: r.glb, seconds: r.seconds };
   } catch (err) { return { ok: false, error: err.message }; }
 });

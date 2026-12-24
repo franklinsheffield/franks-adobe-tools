@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+
+id = "lab_drawing_to_character"
+version = "1.0.0"
+name = "Drawing to Character"
+tagline = "Drawings to a rigged figure, with controls, 100 moves and a drawn look"
+maintainer = "Lab"
+type = "add-on"
+tags = ["Rigging", "Animation", "Import-Export"]
+blender_version_min = "5.1.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Read your drawings and models, and run Figure Lab on this computer"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc"]

@@ -609,9 +609,10 @@ addEventListener("keydown", (e) => {
 });
 
 // ---------- Draw for 3D: turnaround sheet import + view check ----------
+const loadFile = async (file) => loadImage(bytesToDataURL(await readFile(file), /\.png$/i.test(file) ? "image/png" : /\.webp$/i.test(file) ? "image/webp" : "image/jpeg"));
+// file: a picture's path, or a canvas
 async function importSheet(file) {
-  const bytes = await readFile(file), type = /\.png$/i.test(file) ? "image/png" : /\.webp$/i.test(file) ? "image/webp" : "image/jpeg";
-  const im = await loadImage(bytesToDataURL(bytes, type)), c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+  const im = typeof file === "string" ? await loadFile(file) : file, c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
   const g = c.getContext("2d"); g.drawImage(im, 0, 0);
   const d = g.getImageData(0, 0, c.width, c.height).data, ink = { w: c.width, h: c.height, data: new Uint8Array(c.width * c.height) };
   const bg = [d[0], d[1], d[2]]; let y0 = c.height, y1 = -1;
@@ -712,8 +713,60 @@ function loadSample() {
 loadSample();
 $("viewHint").textContent = VIEW_HINT.front; syncBuildControls(); sizeCanvas(); renderLib(); renderRigInfo();
 
+// ---------- jobs from other programs (figure-lab --job=..., see main.cjs) ----------
+// separate front, side and back pictures side by side on one sheet, each figure the same height
+async function sheetOf(files) {
+  const cut = [];
+  for (const f of files) {
+    const im = await loadFile(f), c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+    const g = c.getContext("2d"); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, x1 = -1, y0 = c.height, y1 = -1;
+    for (let i = 0; i < c.width * c.height; i++) {
+      if (d[i * 4 + 3] < 40 || (d[3] >= 40 && Math.abs(d[i * 4] - d[0]) + Math.abs(d[i * 4 + 1] - d[1]) + Math.abs(d[i * 4 + 2] - d[2]) < 60)) continue;
+      const x = i % c.width, y = (i / c.width) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    if (x1 < 0) throw new Error("There is nothing to see in " + f.split(/[\\/]/).pop());
+    cut.push({ c, x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+  }
+  const T = 1200, gap = 160, width = cut.reduce((n, k) => n + (k.w * T) / k.h + gap, gap), s = document.createElement("canvas"); s.width = Math.ceil(width); s.height = T + 80;
+  const g = s.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, s.width, s.height);
+  let x = gap; for (const k of cut) { const w = (k.w * T) / k.h; g.drawImage(k.c, k.x0, k.y0, k.w, k.h, x, 40, w, T); x += w + gap; }
+  return s;
+}
+async function runJob(o) {
+  const fail = (e) => { throw new Error(e || $("msg").textContent); };
+  try {
+    load(blankDoc()); doc.name = o.name || "Figure";
+    const views = ["front", "side", "back"].filter((v) => o[v]);
+    if (!o.sheet && !o.front) fail("A front drawing is needed.");
+    if (o.sheet || views.length > 1) {
+      // a sheet's views are read in order, so a missing side can't be skipped over
+      if (!o.sheet && !o.side) fail("Add a side drawing too, or use the front alone.");
+      if (!(await importSheet(o.sheet || (await sheetOf(views.map((v) => o[v])))))) fail();
+    } else { view = "front"; await importPhoto(o.front); doc.views.front.flat = true; await findParts("colours"); }
+    if (!doc.views.front.parts.length) fail();
+    let engine = o.engine || "turnaround";
+    if (o.model) { ai.glb = await readFile(o.model); engine = "local"; }
+    else if (engine === "local") {
+      await aiImagesFromDrawings();
+      if (!o.sheet) for (const [i, v] of ["front", "side", "back"].entries()) if (o[v]) ai.images[i] = { ...ai.images[i], view: v, bytes: await readFile(o[v]) }; // full size, not the page copy
+      const r = await ipcRenderer.invoke("ai:local", { model: "hunyuan2mv", images: ai.images.filter(Boolean).map((x) => ({ view: x.view, bytes: x.bytes })), opts: o.quality === "best" ? {} : { turbo: true, steps: 10 } });
+      if (!r.ok) fail(r.error); ai.glb = new Uint8Array(r.glb);
+    }
+    doc.build.engine = engine === "local" ? "ai" : engine;
+    if (!(await build())) fail($("buildStatus").textContent);
+    if (o.clean && !(await cleanOp("Clean up", (m) => Clean.cleanUp(m, cOpts())))) fail($("cleanStatus").textContent);
+    if (o.hands) { $("handStyle").value = o.hands; await $("handFix").onclick(); }
+    if (!fig.rig) fail("No body parts were found, so there is nothing to rig.");
+    $("mixamo").checked = true;
+    if (!(await exportModel(false, o.out))) fail();
+    return { ok: true, out: o.out, bones: fig.rig.joints.length, triangles: fig.mesh.idx.length / 3, missing: humanoidMissing(fig.rig) };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
 // ---------- headless self-test (FL_SELFTEST) ----------
 window.__fl = {
+  job: runJob,
   async selftest(o) {
     if (o.image) { load(blankDoc()); await importPhoto(o.image); await findParts("parts"); }
     if (o.sheet) { load(blankDoc()); const n = await importSheet(o.sheet); if (!n) return "sheet failed: " + $("msg").textContent; if (o.check) renderChecks(); }
