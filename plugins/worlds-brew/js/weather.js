@@ -13,7 +13,7 @@
 //
 //   drops(scene, cam, t)                         where every drop is, for the live view
 //   paint(rgba, W, H, scene, cam, t, depth)      draws the weather over a finished picture; `depth` hides drops behind things
-const { camBasis, skyAt } = require("./scene.js");
+const { camBasis, skyOf } = require("./scene.js");
 
 const D2R = Math.PI / 180, WRAP_FADE = 0.8, NEAR = 0.05;   // NEAR: fraction of the smallest box, closer drops are left out
 // REACH: the drops have a size of their own, in scene units, so a zoom or a dolly moves past them and never makes them jump
@@ -42,7 +42,7 @@ const wrap = (v, lo, size) => v - Math.floor((v - lo) / size) * size;
 // which way the wind blows and how hard
 function wind(scene) { const wa = (scene.wind == null ? 30 : scene.wind) * D2R; return { x: Math.cos(wa), z: Math.sin(wa), push: (scene.wxWind == null ? 30 : scene.wxWind) / 100 }; }
 // drops take the light of the sky: bright by day, dim at night. 0..1 as shown on screen
-function light(scene) { const sky = skyAt(scene); return [0, 1, 2].map((j) => Math.min(1, Math.pow(sky.hor[j] * 0.45 + sky.amb[j] * 0.7 + sky.sun[j] * 0.12, 1 / 1.6))); }
+function light(scene) { const sky = skyOf(scene); return [0, 1, 2].map((j) => Math.min(1, Math.pow(sky.hor[j] * 0.45 + sky.amb[j] * 0.7 + sky.sun[j] * 0.12, 1 / 1.6))); }
 
 /* Every drop of both kinds: a list of { kind, n, width, pos, fade }.
    pos: 6 numbers a drop (the drop, then where it was a moment ago), width: in scene units, fade: 0..1 towards the edge of the box. */
