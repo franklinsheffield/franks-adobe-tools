@@ -8,4 +8,6 @@ if (existsSync(mp)) {
   rmSync(dst, { recursive: true, force: true }); mkdirSync(dst, { recursive: true });
   cpSync(new URL("vision_bundle.mjs", mp), new URL("vision_bundle.mjs", dst)); cpSync(new URL("wasm/", mp), new URL("wasm/", dst), { recursive: true, filter: (f) => !f.includes("mask_tracker") }); // the face tracker never loads that 37 MB
 }
+const psd = at("../node_modules/ag-psd/"); // reads Photoshop files for "Add your own" (MIT)
+if (existsSync(psd)) { const to = at("../renderer/vendor/ag-psd/"); mkdirSync(to, { recursive: true }); cpSync(new URL("dist/bundle.js", psd), new URL("ag-psd.js", to)); cpSync(new URL("LICENSE", psd), new URL("LICENSE", to)); }
 console.log("vendored face-track" + (existsSync(mp) ? " and MediaPipe" : ""));

@@ -17,6 +17,8 @@ export async function createFaceTracker({ vision, wasm, model, ...pose }) {
       const raw = rawOf(mark.detectForVideo(video, t), (video.videoWidth || 4) / (video.videoHeight || 3));
       return { raw, pose: tracker.next(raw, t) };
     },
+    /** The face in a still picture: 478 points as 0..1 of its width and height, or null. Does not touch the live pose. */
+    points(picture) { lastT = Math.max(lastT + 1, performance.now()); return mark.detectForVideo(picture, lastT).faceLandmarks?.[0] || null; },
     close() { mark.close(); },
   };
 }

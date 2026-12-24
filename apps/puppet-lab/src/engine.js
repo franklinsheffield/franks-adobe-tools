@@ -20,20 +20,28 @@ export function pose(rig, L, F, pts, out) {
 }
 
 export async function loadPuppet(base) {
-  const rig = await (await fetch(base + "puppet.json")).json();
-  const images = await Promise.all(rig.layers.map(async (L) => createImageBitmap(await (await fetch(base + L.file)).blob(), { premultiplyAlpha: "premultiply" })));
+  const get = async (file) => { const r = await fetch(base + file); if (!r.ok) throw new Error(`${file} is missing`); return r; };
+  const rig = await (await get("puppet.json")).json();
+  const images = await Promise.all(rig.layers.map(async (L) => createImageBitmap(await (await get(L.file)).blob(), { premultiplyAlpha: "premultiply" })));
   return { rig, images };
 }
 
 export class PuppetView {
-  constructor(canvas, { rig, images }) {
-    this.canvas = canvas; this.rig = rig;
+  constructor(canvas, puppet) {
+    this.canvas = canvas; this.layers = [];
     const gl = this.gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true, stencil: true, preserveDrawingBuffer: false });
     if (!gl) throw new Error("This browser has no WebGL2");
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const P = this.prog = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS));
     gl.bindAttribLocation(P, 0, "p"); gl.bindAttribLocation(P, 1, "uv"); gl.linkProgram(P); gl.useProgram(P);
     this.u = Object.fromEntries(["view", "alpha", "cut"].map((n) => [n, gl.getUniformLocation(P, n)]));
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
+    this.load(puppet);
+  }
+  /** Change to another puppet on the same canvas. */
+  load({ rig, images }) {
+    const gl = this.gl; this.rig = rig;
+    for (const l of this.layers) { for (const b of l.bufs) gl.deleteBuffer(b); gl.deleteTexture(l.tex); gl.deleteVertexArray(l.vao); }
     this.layers = rig.layers.map((L, i) => {
       const g = grid(L.box, L.cell || rig.cell || 12), vao = gl.createVertexArray(), pos = gl.createBuffer(), uv = gl.createBuffer(), idx = gl.createBuffer(), tex = gl.createTexture();
       gl.bindVertexArray(vao);
@@ -42,10 +50,9 @@ export class PuppetView {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.idx, gl.STATIC_DRAW);
       gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, images[i]); gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      return { L, g, vao, pos, tex, out: new Float32Array(g.pts.length) };
+      return { L, g, vao, pos, tex, bufs: [pos, uv, idx], out: new Float32Array(g.pts.length) };
     });
     this.byId = Object.fromEntries(this.layers.map((l) => [l.L.id, l]));
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
   }
   #paint(l) { const gl = this.gl; gl.bindVertexArray(l.vao); gl.bindTexture(gl.TEXTURE_2D, l.tex); gl.drawElements(gl.TRIANGLES, l.g.idx.length, gl.UNSIGNED_SHORT, 0); }
   /** F = Animator.step(...). The figure is fitted into the canvas with a margin for movement. */

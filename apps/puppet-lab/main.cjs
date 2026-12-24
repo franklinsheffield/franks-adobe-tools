@@ -1,18 +1,20 @@
 "use strict";
 // Puppet Lab (PU-17) desktop app: one control window plus the local page that OBS and Cast Spells open.
-const { app, BrowserWindow, ipcMain, session, systemPreferences, clipboard, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, session, systemPreferences, clipboard, shell, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
-let win = null, server = null, state = {}, ready = false;
+let win = null, server = null, puppets = null, state = {}, ready = false;
 const T = process.env.PL_SELFTEST; // container / packaged-build check, see README
 // a performer usually has OBS in front: keep tracking at full speed while this window is covered
 for (const s of ["disable-renderer-backgrounding", "disable-background-timer-throttling", "disable-backgrounding-occluded-windows"]) app.commandLine.appendSwitch(s);
 if (T) { app.commandLine.appendSwitch("enable-unsafe-swiftshader"); app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required"); }
 
 const ours = (url) => { try { return new URL(url).origin === server.url; } catch { return false; } };
+const OWN = () => process.env.PL_PUPPETS || path.join(app.getPath("userData"), "puppets"); // the user's own puppets
 async function start() {
-  const { startServer } = await import("./src/server.js");
+  const { startServer } = await import("./src/server.js"); puppets = await import("./src/puppets.js");
   server = await startServer({
+    own: OWN(),
     port: Number(process.env.PL_PORT) || 4817, status: () => ({ version: app.getVersion(), ready, ...state }),
     onCommand: (c) => { if (c.do === "show") { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } else if (win && ready) win.webContents.send("command", c); }
   });
@@ -36,6 +38,17 @@ ipcMain.on("frame", (e, f) => { if (mine(e)) server.send(f); });
 ipcMain.on("state", (e, s) => { if (mine(e)) { state = s; ready = true; } }); // what Cast Spells' Host dock shows
 ipcMain.handle("info", (e) => mine(e) && { url: server.url + "/output", viewers: server.viewers() });
 ipcMain.handle("copy", (e) => { if (mine(e)) clipboard.writeText(server.url + "/output"); return true; });
+// puppets: every answer is { ok } or { error: a sentence to show }
+const answer = (name, fn) => ipcMain.handle(name, async (e, ...a) => { if (!mine(e)) return null; try { return { ok: await fn(...a) }; } catch (err) { return { error: err.message }; } });
+answer("puppets", () => puppets.listPuppets(OWN()));
+answer("puppet-save", (p) => puppets.savePuppet(OWN(), p || {}));
+answer("puppet-open", (text) => puppets.savePuppet(OWN(), puppets.unpackPuppet(String(text))));
+answer("puppet-remove", async (id) => { if (!puppets.isOwn(id)) throw new Error("Ready-made puppets stay."); await shell.trashItem(path.join(OWN(), id)); return true; }); // to the Trash, so it can be put back
+answer("puppet-share", async (id) => {
+  const text = await puppets.packPuppet(OWN(), id), name = `${String(id).replace(/^my-/, "")}.puppet`;
+  const r = await dialog.showSaveDialog(win, { title: "Share puppet", defaultPath: path.join(app.getPath("documents"), name), filters: [{ name: "Puppet", extensions: ["puppet"] }] });
+  if (r.canceled || !r.filePath) return null; fs.writeFileSync(r.filePath, text); return path.basename(r.filePath);
+});
 ipcMain.handle("ask", async (e, kind) => { // macOS asks once per app
   if (!mine(e) || process.platform !== "darwin") return true;
   const ok = await systemPreferences.askForMediaAccess(kind === "mic" ? "microphone" : "camera");

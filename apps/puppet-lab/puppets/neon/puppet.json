@@ -1,0 +1,362 @@
+{
+ "format": "puppet-lab/1",
+ "credit": "Puppet Lab",
+ "frame": [-30, -30, 460, 430],
+ "cell": 7,
+ "floor": 400,
+ "lens": 560,
+ "shift": [26, 14],
+ "limits": {
+  "yaw": 30,
+  "pitch": 17,
+  "roll": 14
+ },
+ "eyes": [
+  {
+   "side": "L"
+  },
+  {
+   "side": "R"
+  }
+ ],
+ "name": "Neon",
+ "head": {
+  "x": 200,
+  "y": 166,
+  "r": [
+   [76, 26],
+   [94, 62.4],
+   [112, 83.2],
+   [130, 95.3],
+   [148, 101.9],
+   [166, 104],
+   [184, 101.9],
+   [202, 95.3],
+   [220, 83.2],
+   [238, 62.4],
+   [256, 26]
+  ]
+ },
+ "neck": [232, 312],
+ "pivot": [200, 262],
+ "mouth": {
+  "x": 200,
+  "y": 214,
+  "w": 48,
+  "smile": 5
+ },
+ "springs": [
+  {
+   "id": "ears",
+   "x": 200,
+   "y": 108,
+   "dir": [0, -1],
+   "len": 90,
+   "stiff": 170,
+   "damp": 9,
+   "drag": 0.0009,
+   "max": 0.22
+  },
+  {
+   "id": "tail",
+   "x": 300,
+   "y": 372,
+   "dir": [0, -1],
+   "len": 190,
+   "stiff": 34,
+   "damp": 2.4,
+   "drag": 0.0016,
+   "max": 0.5
+  },
+  {
+   "id": "cord",
+   "x": 200,
+   "y": 292,
+   "dir": [0, 1],
+   "len": 80,
+   "stiff": 70,
+   "damp": 3.2,
+   "drag": 0.0012,
+   "gravity": 0.5,
+   "max": 0.4
+  }
+ ],
+ "layers": [
+  {
+   "id": "halo",
+   "file": "halo.png",
+   "box": [29, 28, 342, 304],
+   "follow": 0,
+   "glow": [0.35, 0.9],
+   "moves": {
+    "part": "pulse",
+    "cx": 200,
+    "cy": 170,
+    "grow": 0.08
+   }
+  },
+  {
+   "id": "tail",
+   "file": "tail.png",
+   "box": [268, 188, 126, 224],
+   "follow": 0,
+   "spring": "tail"
+  },
+  {
+   "id": "ears",
+   "file": "ears.png",
+   "box": [99, 26, 202, 120],
+   "depth": -8,
+   "bulge": 26,
+   "spring": "ears",
+   "cell": 5
+  },
+  {
+   "id": "body",
+   "file": "body.png",
+   "box": [62, 232, 276, 174],
+   "depth": -6,
+   "bulge": 0
+  },
+  {
+   "id": "cords",
+   "file": "cords.png",
+   "box": [166, 283, 69, 72],
+   "depth": -4,
+   "bulge": 0,
+   "spring": "cord"
+  },
+  {
+   "id": "head",
+   "file": "head.png",
+   "box": [96, 74, 208, 182],
+   "depth": 0,
+   "bulge": 46
+  },
+  {
+   "id": "eye-l",
+   "file": "eye-l.png",
+   "box": [124, 132, 62, 60],
+   "depth": 34,
+   "bulge": 10
+  },
+  {
+   "id": "iris-l",
+   "file": "iris-l.png",
+   "box": [127, 134, 56, 56],
+   "depth": 34,
+   "bulge": 10,
+   "clip": "eye-l",
+   "moves": {
+    "part": "iris",
+    "eye": 0,
+    "x": 7,
+    "y": 6
+   }
+  },
+  {
+   "id": "shade-l",
+   "file": "shade-l.png",
+   "box": [114, 100, 82, 54],
+   "depth": 34,
+   "bulge": 10,
+   "clip": "eye-l"
+  },
+  {
+   "id": "low-l",
+   "file": "low-l.png",
+   "box": [116, 182, 78, 56],
+   "depth": 34,
+   "bulge": 10,
+   "clip": "eye-l",
+   "moves": {
+    "part": "lidBottom",
+    "eye": 0,
+    "y": 16
+   }
+  },
+  {
+   "id": "lid-l",
+   "file": "lid-l.png",
+   "box": [116, 62, 78, 74],
+   "depth": 34,
+   "bulge": 10,
+   "clip": "eye-l",
+   "moves": {
+    "part": "lidTop",
+    "eye": 0,
+    "y": 45.4
+   }
+  },
+  {
+   "id": "rim-l",
+   "file": "rim-l.png",
+   "box": [122, 130, 66, 64],
+   "depth": 34,
+   "bulge": 10
+  },
+  {
+   "id": "eye-r",
+   "file": "eye-r.png",
+   "box": [214, 132, 62, 60],
+   "depth": 34,
+   "bulge": 10
+  },
+  {
+   "id": "iris-r",
+   "file": "iris-r.png",
+   "box": [217, 134, 56, 56],
+   "depth": 34,
+   "bulge": 10,
+   "clip": "eye-r",
+   "moves": {
+    "part": "iris",
+    "eye": 1,
+    "x": 7,
+    "y": 6
+   }
+  },
+  {
+   "id": "shade-r",
+   "file": "shade-r.png",
+   "box": [204, 100, 82, 54],
+   "depth": 34,
+   "bulge": 10,
+   "clip": "eye-r"
+  },
+  {
+   "id": "low-r",
+   "file": "low-r.png",
+   "box": [206, 182, 78, 56],
+   "depth": 34,
+   "bulge": 10,
+   "clip": "eye-r",
+   "moves": {
+    "part": "lidBottom",
+    "eye": 1,
+    "y": 16
+   }
+  },
+  {
+   "id": "lid-r",
+   "file": "lid-r.png",
+   "box": [206, 62, 78, 74],
+   "depth": 34,
+   "bulge": 10,
+   "clip": "eye-r",
+   "moves": {
+    "part": "lidTop",
+    "eye": 1,
+    "y": 45.4
+   }
+  },
+  {
+   "id": "rim-r",
+   "file": "rim-r.png",
+   "box": [212, 130, 66, 64],
+   "depth": 34,
+   "bulge": 10
+  },
+  {
+   "id": "brow-l",
+   "file": "brow-l.png",
+   "box": [123, 113, 58, 20],
+   "depth": 38,
+   "bulge": 10,
+   "moves": {
+    "part": "brow",
+    "eye": 0,
+    "y": 7
+   }
+  },
+  {
+   "id": "brow-r",
+   "file": "brow-r.png",
+   "box": [219, 113, 58, 20],
+   "depth": 38,
+   "bulge": 10,
+   "moves": {
+    "part": "brow",
+    "eye": 1,
+    "y": 7
+   }
+  },
+  {
+   "id": "muzzle",
+   "file": "muzzle.png",
+   "box": [154, 188, 92, 43],
+   "depth": 40,
+   "bulge": 14
+  },
+  {
+   "id": "mouth",
+   "file": "mouth.png",
+   "box": [174, 208, 52, 37],
+   "depth": 42,
+   "bulge": 10,
+   "moves": {
+    "part": "mouth"
+   }
+  },
+  {
+   "id": "mouth-line",
+   "file": "mouth-line.png",
+   "box": [172, 207, 56, 14],
+   "depth": 42,
+   "bulge": 10,
+   "moves": {
+    "part": "mouthLine"
+   }
+  },
+  {
+   "id": "nose",
+   "file": "nose.png",
+   "box": [187, 190, 26, 23],
+   "depth": 48,
+   "bulge": 10
+  },
+  {
+   "id": "whiskers",
+   "file": "whiskers.png",
+   "box": [87, 196, 226, 47],
+   "depth": 40,
+   "bulge": 6
+  },
+  {
+   "id": "band",
+   "file": "band.png",
+   "box": [84, 50, 232, 122],
+   "depth": 8,
+   "bulge": 34
+  },
+  {
+   "id": "cups",
+   "file": "cups.png",
+   "box": [72, 132, 256, 76],
+   "depth": 12,
+   "bulge": 0
+  },
+  {
+   "id": "cup-light",
+   "file": "cup-light.png",
+   "box": [67, 130, 266, 80],
+   "depth": 12,
+   "bulge": 0,
+   "glow": [0.6, 1]
+  },
+  {
+   "id": "notes",
+   "file": "notes.png",
+   "box": [34, 60, 336, 65],
+   "follow": 0,
+   "glow": [0, 1],
+   "moves": {
+    "part": "float",
+    "x": 6,
+    "y": 12,
+    "rate": 2.2,
+    "phase": 0
+   }
+  }
+ ]
+}

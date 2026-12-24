@@ -7,9 +7,11 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { folderOf } from "./puppets.js";
+import { ID, FILE } from "./puppetfile.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OPEN = ["renderer", "src", "puppets", "models"]; // nothing else in the app folder can be read
+const OPEN = ["renderer", "src", "models"]; // nothing else in the app folder can be read; puppets have their own rule below
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm", ".task": "application/octet-stream", ".woff2": "font/woff2" };
 // connect-src 'self' also stops MediaPipe's own usage log, which would otherwise call Google
 export const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; media-src 'self' blob: mediastream:; connect-src 'self' blob: data:; worker-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -23,14 +25,15 @@ export function readCommand(text) {
   if (!c || typeof c !== "object") return null;
   if (c.do === "source" && ["camera", "voice", "stop"].includes(c.value)) return { do: "source", value: c.value };
   if (c.do === "expression" && (c.value === null || (typeof c.value === "string" && /^[a-z0-9-]{1,32}$/.test(c.value)))) return { do: "expression", value: c.value };
+  if (c.do === "puppet" && typeof c.value === "string" && ID.test(c.value)) return { do: "puppet", value: c.value };
   if (c.do === "neutral") return { do: "neutral" };
   if (c.do === "show") return { do: "show" };
   return null;
 }
 
-/** onCommand(command) gets each accepted command; status() returns what the control window shows. */
-export async function startServer({ port = 4817, tries = 10, onCommand = null, status = () => ({}) } = {}) {
-  const viewers = new Set(); let last = { p: null, m: "face", e: null }, bound = 0;
+/** onCommand(command) gets each accepted command; status() returns what the control window shows; own = the folder with the user's own puppets. */
+export async function startServer({ port = 4817, tries = 10, onCommand = null, status = () => ({}), own = null } = {}) {
+  const viewers = new Set(); let last = { p: null, m: "face", e: null, u: null, r: 0 }, bound = 0;
   const server = http.createServer(async (req, res) => {
     const say = (code, text) => { res.writeHead(code, { "content-type": "text/plain" }); res.end(text); };
     // only pages opened by this computer's own name: stops a web site from reaching in through a renamed address
@@ -53,6 +56,8 @@ export async function startServer({ port = 4817, tries = 10, onCommand = null, s
       res.write(`retry: 1000\ndata: ${JSON.stringify(last)}\n\n`); viewers.add(res); req.on("close", () => viewers.delete(res)); return;
     }
     let rel; try { rel = decodeURIComponent({ "/": "/renderer/index.html", "/output": "/renderer/output.html" }[pathname] || pathname); } catch { return say(400, "Bad address"); }
+    const pup = rel.match(/^\/puppets\/([^/]+)\/([^/]+)$/), home = pup && (pup[2] === "puppet.json" || FILE.test(pup[2])) && folderOf(own, pup[1]);
+    if (home) { try { const body = await readFile(path.join(home, pup[2])); res.writeHead(200, { "content-type": TYPES[path.extname(pup[2])], "cache-control": "no-cache", "content-security-policy": CSP, "x-content-type-options": "nosniff" }); return res.end(body); } catch { return say(404, "Not found"); } }
     const file = path.normalize(path.join(ROOT, rel)), top = path.relative(ROOT, file).split(path.sep)[0];
     if (!OPEN.includes(top) || rel.includes("\0")) return say(404, "Not found");
     try { const body = await readFile(file); res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream", "cache-control": "no-cache", "content-security-policy": policy(file, body), "x-content-type-options": "nosniff" }); res.end(body); } catch { say(404, "Not found"); }
@@ -64,7 +69,7 @@ export async function startServer({ port = 4817, tries = 10, onCommand = null, s
   return {
     port: bound, url: `http://127.0.0.1:${bound}`,
     viewers: () => viewers.size,
-    /** Send one frame to every output page: { p: pose or null, m: "face" | "voice", e: expression or null }. */
+    /** Send one frame to every output page: { p: pose or null, m: "face" | "voice", e: expression or null, u: puppet id, r: its version }. */
     send(frame) {
       last = frame; const line = `data: ${JSON.stringify(frame)}\n\n`;
       for (const v of viewers) if (v.writableLength < 65536) v.write(line); // a stalled viewer skips frames instead of piling them up

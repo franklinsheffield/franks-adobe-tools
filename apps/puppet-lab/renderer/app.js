@@ -4,29 +4,46 @@ import { Animator, EXPRESSIONS } from "/src/animator.js";
 import { createFaceTracker, openCamera } from "/src/face/camera.mjs";
 import { createMicTracker, openMic } from "/src/face/mic.mjs";
 import { NEUTRAL } from "/src/face/mapping.mjs";
+import { createMaker } from "/renderer/maker.js";
 
 const $ = (id) => document.getElementById(id), video = $("cam-view"), canvas = $("view");
-const S = { src: null, pose: null, mode: "face", expr: null, face: null, mic: null, stream: null, file: null, fps: 0, run: 0, take: null };
+const S = { src: null, pose: null, mode: "face", expr: null, face: null, mic: null, stream: null, file: null, fps: 0, run: 0, take: null, puppets: [], id: null, rev: 0 };
 const store = (k, v) => { try { return v === undefined ? localStorage.getItem("puppet." + k) : localStorage.setItem("puppet." + k, v); } catch { return null; } };
 let led_ = { state: "", text: "READY" };
-const tell = () => window.lab?.state({ source: S.src, live: led_.state === "ok", light: led_.text, text: $("status").textContent, expression: S.expr, expressions: Object.entries(EXPRESSIONS).map(([id, x]) => ({ id, label: x.label })) });
+const tell = () => window.lab?.state({ source: S.src, live: led_.state === "ok", light: led_.text, text: $("status").textContent, puppet: S.id, puppets: S.puppets.map(({ id, name }) => ({ id, name })), expression: S.expr, expressions: Object.entries(EXPRESSIONS).map(([id, x]) => ({ id, label: x.label })) });
 const led = (state, text) => { led_ = { state, text }; $("led").className = "led " + state; $("ledtxt").textContent = text; tell(); }, say = (t) => { $("status").textContent = t; tell(); };
 
-const puppet = await loadPuppet("/puppets/oracle/"), view = new PuppetView(canvas, puppet), anim = new Animator(puppet.rig);
+// the puppets: ready-made ones and your own. The open output pages follow the one picked here.
+const answer = (r) => { if (r?.error) throw new Error(r.error); return r?.ok; };
+let puppet, view = null, anim = null, wanted = null;
+async function choose(id, quiet = false) {
+  const p = S.puppets.find((x) => x.id === id); if (!p) return false; wanted = id;
+  try {
+    const next = await loadPuppet(`/puppets/${id}/`); if (wanted !== id) return false;
+    if (view) view.load(next); else view = new PuppetView(canvas, next);
+    puppet = next; anim = new Animator(next.rig); S.id = id; S.rev = p.rev; store("puppet", id); shelf(); publish(); if (!quiet) say(`${p.name} is on.`); else tell(); return true;
+  } catch (e) { say(`${p.name} could not be opened: ${e.message}.`); return false; }
+}
+function shelf() {
+  $("puppets").replaceChildren(...S.puppets.map((p) => { const b = document.createElement("button"), i = new Image(), t = document.createElement("span"); i.src = `/puppets/${p.id}/thumb.png?${p.rev}`; i.alt = ""; t.textContent = p.name; b.append(i, t); b.dataset.id = p.id; b.title = p.name; b.classList.toggle("on", p.id === S.id); b.setAttribute("aria-pressed", p.id === S.id); b.onclick = () => choose(p.id); return b; }));
+  const own = !!S.puppets.find((p) => p.id === S.id)?.own; $("edit").disabled = !own || !puppet?.rig.marks; $("remove").disabled = $("share").disabled = !own; $("remove").textContent = "Remove"; armed = false;
+}
+let armed = false;
+const refresh = async () => { S.puppets = answer(await window.lab?.puppets()) || [{ id: "oracle", name: "The Oracle", own: false, rev: 0 }]; };
 const fit = () => { const r = $("screen").getBoundingClientRect(); canvas.width = Math.round(r.width * devicePixelRatio); canvas.height = Math.round(r.height * devicePixelRatio); };
 new ResizeObserver(fit).observe($("screen")); fit();
 let last = performance.now();
-(function loop(now) { view.draw(anim.step((now - last) / 1000, S.pose, { mode: S.mode, expression: S.expr })); last = now; requestAnimationFrame(loop); })(last);
+(function loop(now) { if (view && !document.body.classList.contains("making")) view.draw(anim.step((now - last) / 1000, S.pose, { mode: S.mode, expression: S.expr })); last = now; requestAnimationFrame(loop); })(last);
 
 const settings = () => ({ mirror: $("mirror").checked, gain: { head: $("gHead").value / 100, mouth: $("gMouth").value / 100, blink: $("gBlink").value / 100 } });
 const round = (p) => p && Object.fromEntries(Object.entries(p).map(([k, v]) => [k, Math.round(v * 1000) / 1000]));
-const publish = () => window.lab?.send({ p: round(S.pose), m: S.mode, e: S.expr });
+const publish = () => window.lab?.send({ p: round(S.pose), m: S.mode, e: S.expr, u: S.id, r: S.rev });
 
+let faceLoad = null;
+const loadFace = () => (faceLoad ??= (async () => (S.face = await createFaceTracker({ vision: await import("/renderer/vendor/mediapipe/vision_bundle.mjs"), wasm: "/renderer/vendor/mediapipe/wasm", model: "/models/face_landmarker.task", ...settings() })))().catch((e) => { faceLoad = null; throw e; }));
 async function faceTracker() {
   if (S.face) return S.face;
-  led("busy", "BUSY"); say("Loading the face tracker...");
-  const vision = await import("/renderer/vendor/mediapipe/vision_bundle.mjs");
-  return (S.face = await createFaceTracker({ vision, wasm: "/renderer/vendor/mediapipe/wasm", model: "/models/face_landmarker.task", ...settings() }));
+  led("busy", "BUSY"); say("Loading the face tracker..."); return loadFace();
 }
 function stop(text = "Stopped. The character idles by itself.") {
   S.run++; S.stream?.getTracks().forEach((t) => t.stop()); S.mic?.close(); S.stream = S.mic = null; S.src = null; S.pose = null; S.mode = "face";
@@ -93,14 +110,28 @@ $("mirror").checked = store("mirror") !== "0"; $("mirror").onchange = () => { st
 
 const setFace = (id) => { S.expr = S.expr === id ? null : id; document.querySelectorAll("#faces button").forEach((b) => { b.classList.toggle("on", b.dataset.id === S.expr); b.setAttribute("aria-pressed", b.dataset.id === S.expr); }); publish(); tell(); };
 Object.entries(EXPRESSIONS).forEach(([id, x], i) => { const b = document.createElement("button"); b.dataset.id = id; b.textContent = `${i + 1} ${x.label}`; b.dataset.help = `${x.label}: press ${i + 1} to turn it on, again to turn it off.`; b.onclick = () => setFace(id); $("faces").append(b); });
-addEventListener("keydown", (e) => { if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== "range" || e.metaKey || e.ctrlKey || e.altKey) return; const id = Object.keys(EXPRESSIONS)[Number(e.key) - 1]; if (id) setFace(id); });
+addEventListener("keydown", (e) => { if (maker.isOpen() || /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== "range" || e.metaKey || e.ctrlKey || e.altKey) return; const id = Object.keys(EXPRESSIONS)[Number(e.key) - 1]; if (id) setFace(id); });
 
 // Cast Spells' Host dock presses the same buttons from its own window
 window.lab?.onCommand((c) => {
   if (c.do === "source") { if (c.value === "stop") stop(); else if (c.value !== S.src) start(c.value); }
   else if (c.do === "expression") { if (c.value === null ? S.expr : c.value in EXPRESSIONS && c.value !== S.expr) setFace(c.value === null ? S.expr : c.value); }
+  else if (c.do === "puppet") { if (c.value !== S.id) choose(c.value); }
   else if (c.do === "neutral") neutral();
 });
+
+const maker = createMaker({
+  lab: window.lab, livePose: () => (S.src && S.mode === "face" ? S.pose : null),
+  findFace: async (picture) => (await loadFace()).points(picture),
+  saved: async (id) => { await refresh(); if (await choose(id, true)) say(`${S.puppets.find((p) => p.id === id).name} is ready.`); $("puppets").querySelector(".on")?.scrollIntoView({ block: "nearest" }); },
+});
+$("add").onclick = () => maker.open(); $("edit").onclick = () => maker.edit(S.id, puppet);
+$("share").onclick = async () => { try { const name = answer(await window.lab.sharePuppet(S.id)); if (name) say(`Saved ${name}. Send it to anyone with Puppet Lab.`); } catch (e) { say(e.message); } };
+$("remove").onclick = async () => { // the second press does it
+  if (!armed) { armed = true; $("remove").textContent = "Sure?"; setTimeout(() => { if (armed) { armed = false; $("remove").textContent = "Remove"; } }, 4000); return; }
+  const p = S.puppets.find((x) => x.id === S.id); try { answer(await window.lab.removePuppet(p.id)); await refresh(); await choose(S.puppets[0].id, true); say(`${p.name} is in the Trash.`); } catch (e) { say(e.message); }
+};
+await refresh(); if (!(await choose(store("puppet"), true))) await choose(S.puppets[0].id, true);
 tell();
 
 $("copy").onclick = async () => { await window.lab?.copy(); say("Address copied. Paste it into a Browser source."); };
@@ -112,6 +143,7 @@ let helpT; const help = $("help"); $("assist").checked = store("assist") !== "0"
 document.addEventListener("mouseover", (e) => { clearTimeout(helpT); help.hidden = true; const el = e.target.closest?.("[data-help]"); if (!el || !$("assist").checked) return; helpT = setTimeout(() => { help.textContent = el.dataset.help; help.hidden = false; const r = el.getBoundingClientRect(), h = help.getBoundingClientRect(); help.style.left = Math.min(innerWidth - h.width - 8, Math.max(8, r.left)) + "px"; help.style.top = (r.bottom + h.height + 12 > innerHeight ? r.top - h.height - 6 : r.bottom + 6) + "px"; }, 600); });
 
 window.__pl = {
+  maker, choose, S,
   async selftest({ seconds, video: b64, source }) {
     if (b64) { S.take = []; await start("video", new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])); } else if (source) { if (source === "camera") S.take = []; await start(source); }
     let jaw = 0; const until = performance.now() + seconds * 1000; while (performance.now() < until) { jaw = Math.max(jaw, S.pose?.jaw || 0); await new Promise((r) => setTimeout(r, 30)); }

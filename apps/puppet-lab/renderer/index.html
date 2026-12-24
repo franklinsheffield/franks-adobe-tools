@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="/renderer/skin/core.css">
 <script src="/renderer/skin/core-data.js"></script>
 <script src="/renderer/skin/core.js"></script>
-<script>LabCore.start({ code: "PU-17", icons: {"camBtn": "webcam", "voiceBtn": "voice", "videoBtn": "play", "neutral": "centre", "stop": "halt", "copy": "link"} });</script>
+<script>LabCore.start({ code: "PU-17", icons: {"camBtn": "webcam", "voiceBtn": "voice", "videoBtn": "play", "neutral": "centre", "stop": "halt", "copy": "link", "add": "plus", "edit": "layers", "share": "send", "remove": "trash", "mkPick": "folder", "mkAgain": "folder", "mkSave": "save", "mkCancel": "undo"} });</script>
 </head>
 <body>
 <header class="top">
@@ -16,6 +16,12 @@
 </header>
 <main class="main">
   <aside class="side">
+    <div class="card">
+      <h2>Puppet</h2>
+      <div class="puppets" id="puppets" role="group" aria-label="Pick a puppet"></div>
+      <div class="row"><button id="add" class="go" data-help="Turn a Photoshop file, PNG layers or one picture into a puppet. You can also drop the files on this window.">Add your own</button></div>
+      <div class="row"><button id="edit" data-help="Change the layers, eyes and mouth of a puppet you made.">Edit</button><button id="share" data-help="Save this puppet as one file. Anyone with Puppet Lab can add it.">Share</button><button id="remove" data-help="Move a puppet you added to the Trash.">Remove</button></div>
+    </div>
     <div class="card">
       <h2>Perform with</h2>
       <div class="row" id="sources">
@@ -50,6 +56,34 @@
   </aside>
   <section class="stage">
     <div class="screen" id="screen"><canvas id="view"></canvas><video id="cam-view" muted playsinline></video></div>
+  </section>
+  <section class="maker" id="maker" hidden role="dialog" aria-label="Add your own puppet">
+    <div class="mk-side">
+      <div class="card"><h2>Your puppet</h2>
+        <label class="field"><span>Name</span><input type="text" id="mkName" maxlength="40" value="My puppet"></label>
+        <div class="row"><button id="mkAgain" data-help="Start again from other files.">Other files</button><button id="mkCancel" data-help="Close without saving.">Cancel</button></div>
+        <div class="row"><button id="mkSave" class="go">Save puppet</button></div>
+        <p class="mk-msg" id="mkMsg" role="status"></p>
+        <label class="switch" id="mkBgRow" hidden><input type="checkbox" id="mkBg" checked><span></span>Remove plain background</label>
+      </div>
+      <div class="card mk-need"><h2>Fit</h2>
+        <p>Drag the rings on the drawing. Arrow keys work too.</p>
+        <label class="field"><span>Head width</span><input type="range" id="mkHeadW" min="20" max="420"><output></output></label>
+        <label class="field"><span>Head height</span><input type="range" id="mkHeadH" min="20" max="420"><output></output></label>
+        <label class="field"><span>Eye width</span><input type="range" id="mkEyeW" min="4" max="160"><output></output></label>
+        <label class="field"><span>Eye height</span><input type="range" id="mkEyeH" min="4" max="160"><output></output></label>
+        <label class="field"><span>Mouth width</span><input type="range" id="mkMouthW" min="4" max="160"><output></output></label>
+      </div>
+      <div class="card mk-need" id="mkLayersCard"><h2>Layers</h2><p>Say what each one is. Names like "eye white" or "mouth open" are recognised.</p><div id="mkLayers"></div></div>
+    </div>
+    <div class="screen mk-pane" id="mkPane"><canvas id="mkSetup"></canvas>
+      <button class="mk-dot" data-p="head" aria-label="Middle of the head">Head</button><button class="mk-dot" data-p="eyeL" aria-label="Left eye">Eye</button><button class="mk-dot" data-p="eyeR" aria-label="Right eye">Eye</button><button class="mk-dot" data-p="mouth" aria-label="Mouth">Mouth</button>
+      <div class="mk-drop" id="mkDrop"><b>Drop your drawing here</b>
+        <p><b>Best:</b> a Photoshop file with separate layers for head, body, eyes and mouth.</p><p><b>Also works:</b> several PNG layers, or one picture of a character facing you. The app draws the eyelids and the open mouth.</p><p><b>From a friend:</b> a .puppet file.</p>
+        <button id="mkPick" class="go">Choose files</button></div>
+    </div>
+    <div class="screen mk-live"><canvas id="mkView"></canvas><span class="mk-tag">Live preview</span></div>
+    <input type="file" id="mkFiles" accept=".psd,.psb,.png,.webp,.jpg,.jpeg,.puppet" multiple hidden>
   </section>
 </main>
 <footer class="bottom"><span class="status" id="status">Pick Camera or Voice to start.</span><span class="frameinfo" id="info"></span></footer>

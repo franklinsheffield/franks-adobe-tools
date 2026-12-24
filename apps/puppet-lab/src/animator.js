@@ -66,10 +66,13 @@ export class Animator {
 /** Full travel near the middle, easing towards the limit instead of stopping dead. */
 export const soft = (v, lim) => lim * Math.tanh(v / lim);
 
+const squash = (cy, e, y) => cy + (y - cy) * (1 - 0.92 * Math.max(e.shut, e.low * 0.25)) * (1 + 0.12 * e.wide);
+
 /** A moving part's own shift, in drawing units, before the head warp. Returns [x, y] for a rest point. */
 export function local(L, rig, F, x, y) {
   const m = L.moves; if (m) {
-    if (m.part === "iris") { const e = F.eyes[m.eye || 0]; x += e.x * m.x; y -= e.y * m.y; }
+    if (m.part === "iris") { const e = F.eyes[m.eye || 0]; x += e.x * m.x; y -= e.y * m.y; if (m.cy !== undefined) y = squash(m.cy, e, y); }
+    else if (m.part === "eye") { const e = F.eyes[m.eye || 0]; y = squash(m.cy, e, y); x += e.x * (m.x || 0); y -= e.y * (m.y || 0); } // a whole eye in one piece: it blinks by squashing flat
     else if (m.part === "lidTop") { const e = F.eyes[m.eye || 0]; y += e.shut * m.y - e.wide * 3; }
     else if (m.part === "lidBottom") { const e = F.eyes[m.eye || 0]; y -= Math.max(e.low, e.shut) * m.y; }
     else if (m.part === "brow") { y -= F.brow * m.y - F.eyes[m.eye || 0].shut * m.y * 0.5; }
@@ -87,7 +90,9 @@ export function local(L, rig, F, x, y) {
 /** A layer's opacity this frame. */
 export function alphaOf(L, F) {
   const p = L.moves?.part, o = F.mouth.open; let a = L.opacity ?? 1;
-  if (p === "mouth") a *= clamp((o - 0.05) / 0.07); else if (p === "mouthLine") a *= 1 - clamp((o - 0.09) / 0.07);
+  if (p === "mouth") a *= L.moves.keep ? 1 : clamp((o - 0.05) / 0.07); else if (p === "mouthLine") a *= 1 - clamp((o - 0.09) / 0.07);
+  else if (p === "eyeShut") a *= clamp((F.eyes[L.moves.eye || 0].shut - 0.6) / 0.15); // a drawn closed eye takes over from the open one
+  else if (L.moves?.swap) a *= 1 - clamp((F.eyes[L.moves.eye || 0].shut - 0.7) / 0.15);
   if (L.glow) a *= L.glow[0] + (L.glow[1] - L.glow[0]) * F.voice;
   return a;
 }

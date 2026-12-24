@@ -2,18 +2,11 @@
 // The art comes from apps/oracle-discord (figure.js, monocle.js), so she stays on brand. New here: a mouth (no host has
 // one in the Houses), eyelids for blinking, and hidden parts behind the hood so a head turn never shows a hole.
 // Run: npm run make-oracle
-import { writeFileSync, mkdirSync, rmSync } from "node:fs";
-import { Resvg } from "@resvg/resvg-js";
+import { group, makePuppet } from "./layers.mjs";
 import { figureSvg, PAL as P } from "../../oracle-discord/src/oracle/figure.js";
 import { monocleSvg } from "../../oracle-discord/src/oracle/monocle.js";
 
-const out = new URL("../puppets/oracle/", import.meta.url), PX = 3, VIEW = [-20, -10, 440, 420];
 const fig = figureSvg({ id: "o" }), DEFS = fig.slice(0, fig.indexOf("</defs>") + 7);
-/** The markup of the first <g class="cls ..."> in an SVG string, nested groups included. */
-function group(svg, cls) {
-  const start = svg.search(new RegExp(`<g class="${cls}["\\s]`)); if (start < 0) throw new Error("no group " + cls);
-  let n = 0; for (const m of svg.slice(start).matchAll(/<g[\s>]|<\/g>/g)) { n += m[0] === "</g>" ? -1 : 1; if (!n) return svg.slice(start, start + m.index + 4); }
-}
 const EYE_K = 0.88, eye = (s) => `<g transform="translate(200 138) scale(${EYE_K}) translate(-200 -138)">${s}</g>`; // a little smaller and higher, to make room for the mouth
 const mono = monocleSvg("oracle", { id: "o" }), monoDefs = mono.slice(mono.indexOf("<defs>"), mono.indexOf("</defs>") + 7);
 const lens = group(mono, "mn-lens").replace('class="mn-fog"', 'class="mn-fog" display="none"');
@@ -55,25 +48,14 @@ const LAYERS = [
   ["mist-front", { follow: 0, opacity: 0.8, moves: { part: "float", x: -8, y: 2, rate: 0.4 } }, `<g filter="url(#o-soft)"><ellipse cx="200" cy="384" rx="130" ry="17" fill="url(#o-mist)"/></g>`],
 ];
 
-const svg = ([x, y, w, h], body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${h}" width="${w}" height="${h}">${DEFS}<defs>${lids}<clipPath id="robeclip"><path clip-rule="evenodd" d="${HOOD} ${OPEN}"/></clipPath></defs>${body}</svg>`;
-rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
-const layers = LAYERS.map(([id, opts, body]) => {
-  const r = new Resvg(svg(VIEW, body)).render(), px = r.pixels; let a = 1e9, b = 1e9, c = -1, d = -1;
-  for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) if (px[(y * r.width + x) * 4 + 3] > 1) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
-  if (c < 0) throw new Error(id + " is empty");
-  const box = [VIEW[0] + a - 2, VIEW[1] + b - 2, c - a + 5, d - b + 5];
-  writeFileSync(new URL(id + ".png", out), new Resvg(svg(box, body), { fitTo: { mode: "zoom", value: PX } }).render().asPng());
-  return { id, file: id + ".png", box, ...opts };
-});
+const defs = `${DEFS}<defs>${lids}<clipPath id="robeclip"><path clip-rule="evenodd" d="${HOOD} ${OPEN}"/></clipPath></defs>`;
 const rig = {
-  format: "puppet-lab/1", name: "The Oracle", credit: "Science is Magic", frame: [-30, -30, 460, 430], cell: 6, floor: 400, lens: 520,
+  name: "The Oracle", credit: "Science is Magic", frame: [-30, -30, 460, 430], cell: 6, floor: 400, lens: 520,
   head: { x: 200, y: 150, r: [[14, 8], [56, 15], [110, 36], [159, 56], [236, 92]] }, neck: [205, 312], pivot: [200, 262], shift: [26, 14], limits: { yaw: 34, pitch: 18, roll: 14 },
   eyes: [{ side: "both" }], mouth: { x: 200, y: 206, w: 52, smile: 5 },
   springs: [
     { id: "tip", x: 200, y: 84, dir: [0, -1], len: 70, stiff: 130, damp: 8, drag: 0.0011, max: 0.45 },
     { id: "chain", x: 262, y: 190, dir: [0, 1], len: 110, stiff: 60, damp: 3.2, drag: 0.0014, gravity: 0.6, max: 0.5 },
   ],
-  layers,
 };
-writeFileSync(new URL("puppet.json", out), JSON.stringify(rig, null, 1).replace(/\[\s+([-\d.,\s]+?)\s+\]/g, (m, n) => "[" + n.replace(/\s+/g, " ") + "]") + "\n");
-console.log(layers.length + " layers");
+makePuppet("oracle", { defs, layers: LAYERS, rig });
