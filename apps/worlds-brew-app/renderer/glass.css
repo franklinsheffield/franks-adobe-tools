@@ -1,0 +1,54 @@
+/* Pixel Scape in the family's curved glass (Frank picked "Mix: each where it fits", 2026-12-23): lead mint, second ember.
+   On top of app.css and the kit's #app.glass rules; desktop and Discord share it (web/build.js). */
+:root { --glow2: #ff6a3d; --lead-line: rgba(94, 255, 200, 0.55); --lead-haze: rgba(94, 255, 200, 0.22); --second-line: rgba(255, 106, 61, 0.5); --second-haze: rgba(255, 106, 61, 0.16);
+  --gface: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.04) 48%, rgba(0, 0, 0, 0.2) 52%, rgba(255, 255, 255, 0.05) 100%);
+  --glit: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0, var(--lead-haze) 48%, rgba(0, 0, 0, 0.1) 52%, var(--lead-line) 100%); }
+#app.arcade.glass { background-color: #05060a; background-image: radial-gradient(circle at 100% 0, var(--second-haze), transparent 620px), radial-gradient(circle at 0 100%, var(--lead-haze), transparent 520px); }
+body:not(.ps-phone) #app.arcade.glass #top, body:not(.ps-phone) #app.arcade.glass #bar { background: transparent; border-color: rgba(255, 255, 255, 0.08); box-shadow: none; }
+body:not(.ps-phone) #app.arcade.glass :is(#lib, #insp, #toolbar, #pad, #motion) { border-color: rgba(255, 255, 255, 0.08); background: transparent; }
+#app.arcade.glass #vpwrap { border: 1px solid var(--lead-line); border-radius: 18px; box-shadow: 0 0 18px var(--lead-haze); }
+
+/* buttons */
+#app.arcade.glass .btn { border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 14px; background: var(--gface); color: #e9ebf3; }
+#app.arcade.glass .btn:hover:not([disabled]) { border-color: var(--lead-line); }
+#app.arcade.glass .btn.on { color: #ffffff; border-color: var(--glow); background: var(--glit); box-shadow: 0 0 11px var(--lead-line); }
+#app.arcade.glass .btn:active:not([disabled]) { color: var(--press); border-color: var(--press); box-shadow: 0 0 9px var(--press); }
+#app.arcade.glass .btn.rec { border-color: #ff4a3d; color: #ff8a80; }
+#app.ws.arcade.glass .wsstep { border-radius: 16px; }
+#app.arcade.glass .wbpadbtn { border-radius: 13px; }
+#app.arcade.glass #bar .apply { border: 1px solid var(--glow); border-radius: 19px; color: #ffffff; box-shadow: 0 0 13px var(--lead-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0, var(--second-haze) 47%, rgba(0, 0, 0, 0.3) 51%, var(--lead-line) 100%); }
+
+.glass .btn.up .gicon { transform: rotate(90deg); } .glass .btn.down .gicon { transform: rotate(-90deg); }
+
+/* tiles, lists, value boxes */
+#app.arcade.glass .wbtile, #app.arcade.glass .wbcell { border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; background: rgba(0, 0, 0, 0.35); padding: 4px; overflow: hidden; }
+#app.arcade.glass .wbtile img, #app.arcade.glass .wbcell img { border-radius: 8px; }
+#app.arcade.glass .wbtile:hover, #app.arcade.glass .wbcell:hover { border-color: var(--glow); }
+#app.arcade.glass .wbcell.on { border-color: var(--glow); box-shadow: 0 0 9px var(--lead-line); }
+#app.arcade.glass .wbobj { border-radius: 9px; }
+#app.arcade.glass .wbobj.on { border-color: var(--glow); background: var(--glit); }
+#app.arcade.glass .wbdot { border-radius: 5px; }
+#app.arcade.glass .kh kbd { border-radius: 6px; }
+#app.arcade.glass input.num, #app.arcade.glass select, #app.arcade.glass input[type="text"] { border-radius: 11px; border-color: rgba(255, 255, 255, 0.24); background: #08090e; }
+#app.arcade.glass .wbpad { border: 1px solid rgba(255, 255, 255, 0.17); border-radius: 16px; background: rgba(255, 255, 255, 0.04); box-shadow: none; }
+#app.arcade.glass .agb { border-radius: 9px; }
+
+/* sphere knobs in the dense inspector */
+#app.arcade.glass #insp .knob, #app.arcade.glass #insp .adial { width: 52px; height: 52px; }
+#app.arcade.glass #insp .dial { min-width: 60px; margin-right: 8px; }
+#app.arcade.glass .segbtn { font-size: 9.5px; min-width: 0; }
+#app.arcade.glass #top .btn, #app.arcade.glass .mbar .btn, #app.arcade.glass .wbpadbtn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+#app.arcade.glass #insp .dlabel { margin: -2px 0 2px 0; }
+
+/* sheets over the app */
+#app.arcade.glass .wsmenu, #app.arcade.glass .shotbox, #app.arcade.glass .palbox, .shotbox, .palbox { border: 1px solid var(--second-line); border-radius: 18px; background: #0c0e16; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7); overflow: hidden; }
+#app.arcade.glass .wsmenu { overflow: visible; }
+#app.arcade.glass .palrow.on { box-shadow: inset 2px 0 0 var(--glow); }
+.glass .tlbox, .glass .tlpin { border: 1px solid var(--second-line); border-radius: 18px; background: #0a0c13; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7); overflow: hidden; }
+.glass .tlcanvas { border: 1px solid var(--lead-line); border-radius: 12px; overflow: hidden; }
+/* Choice buttons beside other controls: every button as wide as the longest word, so none is cut. */
+#app.arcade.glass #pad .seg, #app.arcade.glass #bar .seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: auto; }
+#app.arcade.glass #bar .keyhints { flex-basis: 300px; max-height: none; }
+#app.arcade.glass #pad .seg .segbtn, #app.arcade.glass #bar .seg .segbtn { padding: 3px 7px; }
+#app.arcade.glass #pad .seg { margin-right: 6px; }

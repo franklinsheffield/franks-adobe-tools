@@ -784,18 +784,18 @@ async function uiTests() {
     r.grey.forEach((d, i) => assert.ok(d <= 3, ["GPU", "Cinema", "Ray"][i] + " is black and white: " + d)); r.light.forEach((v) => assert.ok(v > 4 && v < 200, "brightness " + r.light));
     assert.ok(r.lamp[0] > r.lamp[1] + 10, "the strobe is off: " + r.lamp); assert.ok(Math.abs(r.lamp[0] - r.lamp[2]) < 0.5, "and on again: " + r.lamp); assert.ok(r.blur > 1); assert.deepStrictEqual(r.ray, [0, 200]);
   });
-  await t("app: 3.0 interface like the plugins: Night Arcade style, pixel type, LCD boxes, one HELP switch, help text on every control", async () => {
+  await t("app: 3.0 interface like the plugins: curved glass, own lettering and icons, value boxes, one HELP switch, help text on every control", async () => {
     const r = await W(async () => {
       const w = window.__wb, root = document.getElementById("app");
       for (const tb of [...document.querySelectorAll("#insp .tabbtn")]) { tb.click(); await new Promise((q) => setTimeout(q, 120)); }
       w.sweepAll(); await new Promise((q) => setTimeout(q, 200));
       const miss = {}; w.uis.forEach((u) => u.help.missing().forEach((m) => { miss[m.key] = m.name; }));
       const sw = document.querySelector("#top .assist"), was = w.uis[0].help.on; sw.click(); const off = w.uis.map((u) => u.help.on); sw.click();
-      return { cls: ["arcade", "ui3"].every((c) => root.classList.contains(c)), bg: getComputedStyle(root).backgroundColor, sprites: document.querySelectorAll("#app .pxt").length,
+      return { cls: ["arcade", "ui3", "glass"].every((c) => root.classList.contains(c)), bg: getComputedStyle(root).backgroundColor, icons: document.querySelectorAll("#top .gicon, #motion .gicon").length, sprites: document.querySelectorAll("#app .pxt").length,
         lcd: document.querySelectorAll("#insp .vbox .lcd").length, helped: w.uis.reduce((n, u) => n + u.help.nodes().length, 0), miss, was, off, back: w.uis.map((u) => u.help.on) };
     });
-    assert.ok(r.cls, "#app has the arcade / ui3 classes"); assert.strictEqual(r.bg, "rgb(5, 4, 12)");
-    assert.ok(r.sprites > 10, "pixel-sprite headings: " + r.sprites); assert.ok(r.lcd > 0, "LCD value boxes in the Inspector");
+    assert.ok(r.cls, "#app has the arcade / ui3 / glass classes"); assert.strictEqual(r.bg, "rgb(5, 6, 10)"); assert.ok(r.icons >= 6, "our own icons on the arrow, Save, Undo and Redo buttons: " + r.icons);
+    assert.ok(r.sprites > 10, "drawn headings: " + r.sprites); assert.ok(r.lcd > 0, "LCD value boxes in the Inspector");
     assert.ok(r.helped > 150, "controls with hover help: " + r.helped); assert.deepStrictEqual(r.miss, {}, "controls without help text");
     assert.deepStrictEqual([r.was, r.off, r.back], [true, r.off.map(() => false), r.off.map(() => true)], "one HELP switch turns every bubble off and on"); assert.ok(r.off.length >= 3, "the Terrain Lab panel follows the switch too");
   });
