@@ -59,13 +59,14 @@ export function openGPU(W, H, opt) {
     for (const m of world.weather || []) if (m.visible) hide.push(m);   // rain and snow right beside this camera would cover its whole view
     if (!crt) { crt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }); cc = new THREE.CubeCamera(0.1, 1200, crt); pm = new THREE.PMREMGenerator(r); }
     cc.position.set(cam.tx, Math.max(cam.ty, (data.waterLvl || 0) + 0.3), cam.tz); hide.forEach((n) => { n.visible = false; });
-    world.scene.add(cc); cc.update(r, world.scene); world.scene.remove(cc); hide.forEach((n) => { n.visible = true; });
+    world.mirror.off(); world.scene.add(cc); cc.update(r, world.scene); world.scene.remove(cc); hide.forEach((n) => { n.visible = true; });
     const last = env; env = pm.fromCubemap(crt.texture); metals.forEach((m) => { const first = !m.envMap; m.envMap = env.texture; if (first) m.needsUpdate = true; }); if (last) last.dispose();
   };
   // place everything, t = seconds (moves the water)
   const set = (data, cam, t) => {
     world.waveT = t || 0; world.sync(data, r); applyLook(r, data); placeCamera(camera, cam, W / H);
     if (final) { for (const rec of world.nodes.values()) { const pl = rec.node.userData.pl; if (pl && pl.shadow.mapSize.x < 1024) pl.shadow.mapSize.set(1024, 1024); } reflect(data, cam); }
+    world.mirror.update(r, camera, W, H);
   };
   // a graphics card that gives up draws plain white from then on: stop with a message, and start afresh next time
   const alive = () => { if (!gl.isContextLost()) return; if (R === r) { R = null; canvas = null; } throw new Error("The graphics card stopped during this render. Try again with a smaller size or the Draft quality."); };
