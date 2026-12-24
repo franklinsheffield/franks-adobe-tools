@@ -29,11 +29,12 @@ function numRange(def, cur) {
 }
 // -> [{ group, items: [{ path, label, kind: number|bool|color|choice, min, max, step, options }] }]
 function build(id, P) {
-  const D = T.defaults(id), groups = [];
+  const D = T.defaults(id), groups = [], shows = T.load(id).state.shows;   // shows(P, path): optional, hides settings the chosen style ignores
   (function walk(o, path) {
     for (const k of Object.keys(o)) {
       if (!path.length && SKIP_TOP.has(k)) continue;
       const v = o[k], p = path.concat(k), d = get(D, p);
+      if (shows && (typeof v !== "object" || v === null) && !shows(P, p)) continue;
       const top = String(p[0]), gname = top.charAt(0).toUpperCase() + top.slice(1);
       let g = groups.find((x) => x.group === gname);
       const push = (item) => { if (!g) { g = { group: gname, items: [] }; groups.push(g); } g.items.push(item); };
