@@ -57,7 +57,7 @@ async function fromPictures(files) {
   return { list, note: odd.length ? "These pictures have different sizes, so some may sit in the wrong place. Export every layer at the full size of the drawing." : "" };
 }
 /** A flat background round the drawing -> transparent. Returns false when the edge isn't one plain colour. */
-function clearBackground(c) {
+export function clearBackground(c) {
   const g = readable(c), { width: w, height: h } = c, img = g.getImageData(0, 0, w, h), d = img.data, at = (x, y) => (y * w + x) * 4;
   const edge = []; for (let i = 0; i < 40; i++) { const t = i / 39; edge.push(at(Math.round(t * (w - 1)), 0), at(0, Math.round(t * (h - 1) * 0.6)), at(w - 1, Math.round(t * (h - 1) * 0.6))); }
   if (edge.some((i) => d[i + 3] < 250)) return null; // already cut out
@@ -242,6 +242,6 @@ export function createMaker(o) {
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) close(); });
   const files = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
   addEventListener("dragover", (e) => { if (files(e)) { e.preventDefault(); document.body.classList.add("dragging"); } }); addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
-  addEventListener("drop", (e) => { document.body.classList.remove("dragging"); if (files(e)) { e.preventDefault(); take(e.dataTransfer.files); } });
+  addEventListener("drop", (e) => { document.body.classList.remove("dragging"); if (files(e)) { e.preventDefault(); if (o.dropped?.(e.dataTransfer.files)) return; take(e.dataTransfer.files); } });
   return { open, close, take, edit, save, state: S, isOpen: () => !box.hidden };
 }

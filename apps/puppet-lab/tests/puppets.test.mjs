@@ -4,7 +4,7 @@ import { readFileSync, existsSync, readdirSync, mkdtempSync, writeFileSync, mkdi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkRig, buildRig, guessRole, folds, slug, cleanName } from "../src/puppetfile.js";
-import { listPuppets, savePuppet, packPuppet, unpackPuppet, folderOf, ORDER, READY } from "../src/puppets.js";
+import { listPuppets, savePuppet, packPuppet, unpackPuppet, folderOf, ORDER, SOFT, READY } from "../src/puppets.js";
 import { startServer, readCommand } from "../src/server.js";
 import { warp, grid } from "../src/warp.js";
 import { Animator, alphaOf } from "../src/animator.js";
@@ -25,7 +25,7 @@ const girl = () => buildRig({ name: "Girl", marks, layers: [
 
 test("every ready-made puppet is whole, stands still when you do, and never tears", async () => {
   assert.deepEqual(readdirSync(READY).sort(), [...ORDER].sort());
-  for (const id of ORDER) {
+  for (const id of ORDER.filter((x) => !SOFT.includes(x))) {
     const rig = rigOf(id); assert.doesNotThrow(() => checkRig(rig), id); assert.ok(existsSync(path.join(READY, id, "thumb.png")), id + " thumb");
     for (const l of rig.layers) { assert.ok(existsSync(path.join(READY, id, l.file)), `${id} ${l.file}`); const g = grid(l.box, 40); for (let i = 0; i < g.pts.length; i += 2) { const q = warp(rig, l, REST, g.pts[i], g.pts[i + 1]); assert.ok(Math.hypot(q[0] - g.pts[i], q[1] - g.pts[i + 1]) < 2e-3, `${id} ${l.id}`); } }
     assert.equal(folds(rig), 0, id + " tears");
@@ -33,7 +33,7 @@ test("every ready-made puppet is whole, stands still when you do, and never tear
 });
 
 test("every ready-made puppet opens its mouth, and shows it shut when quiet", () => {
-  for (const id of ORDER) {
+  for (const id of ORDER.filter((x) => !SOFT.includes(x))) {
     const rig = rigOf(id), at = (part, F) => Math.max(0, ...rig.layers.filter((l) => l.moves?.part === part).map((l) => alphaOf(l, F))), shut = settle(rig, {}), open = settle(rig, { jaw: 0.9 });
     assert.ok(at("mouth", open) > 0.9, id + " open"); assert.ok(at("mouth", shut) < 0.05, id + " shut"); assert.ok(open.mouth.open > 0.6, id);
   }

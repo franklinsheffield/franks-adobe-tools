@@ -1,0 +1,41 @@
+{
+ "format": "puppet-soft/1",
+ "name": "Ollie",
+ "shape": "wide",
+ "coat": "wool",
+ "noseKind": "shiny",
+ "hair": "none",
+ "lids": "sleepy",
+ "extras": [
+  "ears",
+  "beanie",
+  "beard"
+ ],
+ "shirt": false,
+ "picture": "",
+ "colours": {
+  "fur": "#8aa39b",
+  "tip": "#e2efe9",
+  "hands": "#5f7a72",
+  "nose": "#2b2226",
+  "hair": "#f5efe2",
+  "lid": "#6d877f",
+  "mouth": "#47101a",
+  "tongue": "#f2687f",
+  "shirt": "#f4f0e6",
+  "accent": "#e8553d"
+ },
+ "size": 1,
+ "length": 0.5,
+ "eye": 0.27,
+ "apart": 0.46,
+ "high": 0.6,
+ "pupil": 0.45,
+ "cross": 0.1,
+ "nose": 0.2,
+ "noseHigh": 0.17,
+ "mouth": -0.16,
+ "smile": 0.25,
+ "jaw": 0.2,
+ "hairSize": 0.75
+}

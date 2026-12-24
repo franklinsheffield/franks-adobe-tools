@@ -3,19 +3,24 @@ import { readFile, writeFile, mkdir, readdir, rename, rm, access } from "node:fs
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkRig, ID, FILE, MAX_PNG, MAX_TOTAL, slug } from "./puppetfile.js";
+import { checkDesign } from "./soft/design.js";
 
 export const READY = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "puppets");
-export const ORDER = ["oracle", "alchemist", "observatory", "parlour", "scriptorium", "neon", "bolt", "boo", "hoot", "jack", "zib"];
+export const SOFT = ["soft-moxie", "soft-gus", "soft-dot", "soft-ollie"];
+export const ORDER = [...SOFT, "oracle", "alchemist", "observatory", "parlour", "scriptorium", "neon", "bolt", "boo", "hoot", "jack", "zib"];
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), isPng = (b) => b.length > 45 && b.length <= MAX_PNG && b.subarray(0, 8).equals(PNG) && b.readUInt32BE(16) <= 4096 && b.readUInt32BE(20) <= 4096;
 const there = (p) => access(p).then(() => true, () => false);
 const mine = (id) => typeof id === "string" && ID.test(id) && id.startsWith("my-");
+
+/** A soft 3D puppet is a design, a drawn one is a rig with pictures. Either way only checked values are kept. */
+const soft = (d) => d?.format === "puppet-soft/1", clean = (d) => (soft(d) ? checkDesign(d) : checkRig(d)), pictures = (d) => (d.layers || []).map((L) => L.file);
 
 /** Where a puppet lives, or null. The user's own ones always start with "my-", so they never hide a ready-made one. */
 export const folderOf = (own, id) => (mine(id) ? own && path.join(own, id) : ID.test(id || "") ? path.join(READY, id) : null);
 
 /** [{ id, name, own, rev }]: ready-made ones first, then the user's by name. A damaged folder is left out. */
 export async function listPuppets(own) {
-  const read = async (id, isOwn) => { try { const rig = JSON.parse(await readFile(path.join(folderOf(own, id), "puppet.json"), "utf8")); return { id, name: String(rig.name || id).slice(0, 40), own: isOwn, rev: Number(rig.rev) || 0 }; } catch { return null; } };
+  const read = async (id, isOwn) => { try { const rig = JSON.parse(await readFile(path.join(folderOf(own, id), "puppet.json"), "utf8")); return { id, name: String(rig.name || id).slice(0, 40), own: isOwn, soft: soft(rig), rev: Number(rig.rev) || 0 }; } catch { return null; } };
   const names = own ? await readdir(own).catch(() => []) : [];
   const custom = (await Promise.all(names.filter(mine).map((id) => read(id, true)))).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
   return [...(await Promise.all(ORDER.map((id) => read(id, false)))).filter(Boolean), ...custom];
@@ -23,8 +28,8 @@ export async function listPuppets(own) {
 
 /** Save a puppet of the user's own. files: { "name.png": bytes }. With id it replaces that one. Returns its id. */
 export async function savePuppet(own, { id, rig: raw, files }) {
-  const rig = checkRig(raw), bytes = {}; let total = 0;
-  for (const name of new Set([...rig.layers.map((L) => L.file), ...(files && files["thumb.png"] ? ["thumb.png"] : [])])) {
+  const rig = clean(raw), bytes = {}; let total = 0;
+  for (const name of new Set([...pictures(rig), ...(files && files["thumb.png"] ? ["thumb.png"] : [])])) {
     const v = files && Object.hasOwn(files, name) ? files[name] : null, b = v && Buffer.from(v.buffer ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : v);
     if (!FILE.test(name) || !b || !isPng(b)) throw new Error(`This puppet file can't be used: the picture ${name} is missing or too large.`);
     total += b.length; bytes[name] = b;
@@ -45,8 +50,8 @@ export async function savePuppet(own, { id, rig: raw, files }) {
 /** One file with everything in it, to send to somebody else. */
 export async function packPuppet(own, id) {
   const dir = folderOf(own, id); if (!dir) throw new Error("That puppet isn't here any more.");
-  const rig = checkRig(JSON.parse(await readFile(path.join(dir, "puppet.json"), "utf8"))), files = {};
-  for (const name of new Set([...rig.layers.map((L) => L.file), "thumb.png"])) { const b = await readFile(path.join(dir, name)).catch(() => null); if (b) files[name] = b.toString("base64"); }
+  const rig = clean(JSON.parse(await readFile(path.join(dir, "puppet.json"), "utf8"))), files = {};
+  for (const name of new Set([...pictures(rig), "thumb.png"])) { const b = await readFile(path.join(dir, name)).catch(() => null); if (b) files[name] = b.toString("base64"); }
   return JSON.stringify({ format: "puppet-file/1", rig, files });
 }
 /** The other way round: the text of a shared file -> { rig, files } for savePuppet, which does the checking. */

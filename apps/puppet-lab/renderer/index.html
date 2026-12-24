@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="/renderer/skin/core.css">
 <script src="/renderer/skin/core-data.js"></script>
 <script src="/renderer/skin/core.js"></script>
-<script>LabCore.start({ code: "PU-17", icons: {"camBtn": "webcam", "voiceBtn": "voice", "videoBtn": "play", "neutral": "centre", "stop": "halt", "copy": "link", "add": "plus", "edit": "layers", "share": "send", "remove": "trash", "mkPick": "folder", "mkAgain": "folder", "mkSave": "save", "mkCancel": "undo"} });</script>
+<script>LabCore.start({ code: "PU-17", icons: {"camBtn": "webcam", "voiceBtn": "voice", "videoBtn": "play", "neutral": "centre", "stop": "halt", "copy": "link", "new": "puppet", "clipBtn": "record", "stSurprise": "shuffle", "stPicture": "folder", "stUndo": "undo", "stRedo": "redo", "stSave": "save", "stCancel": "prev", "clFile": "folder", "clRecord": "voice", "clPlay": "play", "clTake": "shuffle", "clSave": "save", "clClose": "prev", "add": "layers", "edit": "sections", "share": "send", "remove": "trash", "mkPick": "folder", "mkAgain": "folder", "mkSave": "save", "mkCancel": "undo"} });</script>
 </head>
 <body>
 <header class="top">
@@ -19,8 +19,9 @@
     <div class="card">
       <h2>Puppet</h2>
       <div class="puppets" id="puppets" role="group" aria-label="Pick a puppet"></div>
-      <div class="row"><button id="add" class="go" data-help="Turn a Photoshop file, PNG layers or one picture into a puppet. You can also drop the files on this window.">Add your own</button></div>
-      <div class="row"><button id="edit" data-help="Change the layers, eyes and mouth of a puppet you made.">Edit</button><button id="share" data-help="Save this puppet as one file. Anyone with Puppet Lab can add it.">Share</button><button id="remove" data-help="Move a puppet you added to the Trash.">Remove</button></div>
+      <div class="row"><button id="new" class="go" data-help="Make a fur and felt puppet: shape, coat, eyes, nose, hair, clothes and colours, or start from a picture.">Make a puppet</button></div>
+      <div class="row"><button id="add" data-help="Turn a Photoshop file, PNG layers, one picture or a friend's .puppet file into a puppet. You can also drop the files on this window.">Add a drawing</button><button id="clipBtn" data-help="Drop in a voice recording and save a vertical video of this fur and felt puppet saying it.">Make a clip</button></div>
+      <div class="row"><button id="edit" data-help="Change a puppet you made. On a ready-made fur and felt puppet this starts a copy of your own.">Edit</button><button id="share" data-help="Save this puppet as one file. Anyone with Puppet Lab can add it.">Share</button><button id="remove" data-help="Move a puppet you added to the Trash.">Remove</button></div>
     </div>
     <div class="card">
       <h2>Perform with</h2>
@@ -55,9 +56,9 @@
     </div>
   </aside>
   <section class="stage">
-    <div class="screen" id="screen"><canvas id="view"></canvas><video id="cam-view" muted playsinline></video></div>
+    <div class="screen" id="screen"><canvas id="view"></canvas><canvas id="view3d" hidden></canvas><video id="cam-view" muted playsinline></video></div>
   </section>
-  <section class="maker" id="maker" hidden role="dialog" aria-label="Add your own puppet">
+  <section class="maker" id="maker" hidden role="dialog" aria-label="Add a drawing">
     <div class="mk-side">
       <div class="card"><h2>Your puppet</h2>
         <label class="field"><span>Name</span><input type="text" id="mkName" maxlength="40" value="My puppet"></label>
@@ -84,6 +85,41 @@
     </div>
     <div class="screen mk-live"><canvas id="mkView"></canvas><span class="mk-tag">Live preview</span></div>
     <input type="file" id="mkFiles" accept=".psd,.psb,.png,.webp,.jpg,.jpeg,.puppet" multiple hidden>
+  </section>
+  <section class="maker studio" id="studio" hidden role="dialog" aria-label="Make a puppet">
+    <div class="mk-side">
+      <div class="card"><h2>Your puppet</h2>
+        <label class="field"><span>Name</span><input type="text" id="stName" maxlength="40"></label>
+        <div class="row"><button id="stSurprise" data-help="A new puppet every press.">Surprise me</button><button id="stPicture" data-help="Use a logo or a photo: the puppet takes its colours and wears it on a shirt. You can also drop the picture here.">From a picture</button></div>
+        <div class="row"><button id="stUndo">Undo</button><button id="stRedo">Redo</button></div>
+        <div class="row"><button id="stCancel">Cancel</button><button id="stSave" class="go">Save puppet</button></div>
+        <p class="mk-msg" id="stMsg" role="status"></p>
+      </div>
+      <div id="stCards"></div>
+    </div>
+    <div class="screen"><canvas id="stView"></canvas><span class="mk-tag">Drag to turn the head</span></div>
+    <input type="file" id="stFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+  </section>
+  <section class="maker clip" id="clip" hidden role="dialog" aria-label="Make a clip">
+    <div class="mk-side">
+      <div class="card"><h2>Voice</h2>
+        <div class="row"><button id="clFile" class="go" data-help="MP3, M4A or WAV, up to 3 minutes. You can also drop the file here.">Choose recording</button><button id="clRecord" data-help="Record with your microphone.">Record</button></div>
+        <p class="mk-msg" id="clMsg" role="status"></p><progress id="clBar" max="1" value="0" hidden></progress>
+      </div>
+      <div class="card"><h2>Captions</h2><textarea id="clText" rows="6" maxlength="6000" placeholder="Type what is said. One line for each phrase fits best." aria-label="Captions"></textarea></div>
+      <div class="card"><h2>Scene</h2>
+        <label class="field"><span>Place</span><select id="clSet"><option value="podcast">Podcast desk</option><option value="colour">Plain colour</option></select></label>
+        <label class="field st-colour"><span>Main colour</span><input type="color" id="clColour" value="#b45cff"></label>
+        <label class="field st-colour"><span>Second colour</span><input type="color" id="clAccent" value="#baff29"></label>
+        <div class="row"><button id="clTake" data-help="The same words with other gestures and camera cuts.">Another take</button></div>
+      </div>
+      <div class="card"><h2>Video</h2><p>Vertical, 1080 x 1920, for phones.</p>
+        <div class="row"><button id="clClose">Back</button><button id="clSave" class="go">Save video</button></div>
+      </div>
+    </div>
+    <div class="screen clip-pane"><div class="phone"><canvas id="clView" width="360" height="640"></canvas><p id="clEmpty">Choose a voice recording.<br>Your puppet does the talking.</p></div>
+      <div class="clip-bar"><button id="clPlay">Play</button><input type="range" id="clAt" min="0" max="1" step="0.01" value="0" aria-label="Position"><output id="clTime">0:00 / 0:00</output></div></div>
+    <input type="file" id="clPick" accept="audio/*,video/mp4,video/quicktime,video/webm" hidden>
   </section>
 </main>
 <footer class="bottom"><span class="status" id="status">Pick Camera or Voice to start.</span><span class="frameinfo" id="info"></span></footer>

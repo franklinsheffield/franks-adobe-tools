@@ -1,8 +1,8 @@
 {
   "name": "puppet-lab",
   "productName": "Puppet Lab",
-  "version": "0.3.0",
-  "description": "Puppet Lab (PU-17): layered 2D drawings performed live by webcam or microphone, shown in OBS and Cast Spells",
+  "version": "0.4.0",
+  "description": "Puppet Lab (PU-17): make fur and felt puppets, perform them live by webcam or microphone in OBS and Cast Spells, or turn a voice recording into a vertical clip",
   "type": "module",
   "main": "main.cjs",
   "private": true,
@@ -23,7 +23,9 @@
     "@resvg/resvg-js": "^2.6.2",
     "ag-psd": "34.2.8",
     "electron": "38.2.0",
-    "electron-builder": "26.0.12"
+    "electron-builder": "26.0.12",
+    "mediabunny": "1.66.8",
+    "three": "0.180.0"
   },
   "build": {
     "appId": "com.franks.puppetlab.app",
@@ -45,7 +47,7 @@
       "identity": null,
       "extendInfo": {
         "NSCameraUsageDescription": "Puppet Lab reads your face to move the character. The picture never leaves this computer.",
-        "NSMicrophoneUsageDescription": "Puppet Lab listens to how loud you speak to move the character's mouth. Nothing is recorded."
+        "NSMicrophoneUsageDescription": "Puppet Lab listens to how loud you speak to move the character's mouth. It only records when you press Record, and nothing leaves this computer."
       },
       "target": [
         {

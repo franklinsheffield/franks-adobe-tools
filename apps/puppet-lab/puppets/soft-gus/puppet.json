@@ -1,0 +1,40 @@
+{
+ "format": "puppet-soft/1",
+ "name": "Gus",
+ "shape": "tall",
+ "coat": "felt",
+ "noseKind": "felt",
+ "hair": "mop",
+ "lids": "cool",
+ "extras": [
+  "glasses",
+  "brows"
+ ],
+ "shirt": true,
+ "picture": "",
+ "colours": {
+  "fur": "#f0a65a",
+  "tip": "#f7c48a",
+  "hands": "#f0a65a",
+  "nose": "#e8743b",
+  "hair": "#5a2d1c",
+  "lid": "#d98a42",
+  "mouth": "#5a1420",
+  "tongue": "#f2687f",
+  "shirt": "#2f8f9d",
+  "accent": "#1d1b22"
+ },
+ "size": 1,
+ "length": 0.5,
+ "eye": 0.25,
+ "apart": 0.31,
+ "high": 0.5,
+ "pupil": 0.36,
+ "cross": 0.1,
+ "nose": 0.21,
+ "noseHigh": 0.12,
+ "mouth": -0.24,
+ "smile": 0.3,
+ "jaw": 0.08,
+ "hairSize": 0.6
+}

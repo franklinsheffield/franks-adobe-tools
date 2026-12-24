@@ -49,6 +49,16 @@ answer("puppet-share", async (id) => {
   const r = await dialog.showSaveDialog(win, { title: "Share puppet", defaultPath: path.join(app.getPath("documents"), name), filters: [{ name: "Puppet", extensions: ["puppet"] }] });
   if (r.canceled || !r.filePath) return null; fs.writeFileSync(r.filePath, text); return path.basename(r.filePath);
 });
+// a clip is written piece by piece into "name.mp4.part" and only takes its own name when it is whole
+let clip = null;
+const dropClip = () => { if (!clip) return; const c = clip; clip = null; try { fs.closeSync(c.fd); } catch { /* closed */ } fs.rmSync(c.part, { force: true }); };
+answer("clip-open", async (name) => {
+  dropClip(); const r = process.env.PL_CLIP ? { filePath: process.env.PL_CLIP } : await dialog.showSaveDialog(win, { title: "Save video", defaultPath: path.join(app.getPath("videos"), path.basename(String(name))), filters: [{ name: "MP4 video", extensions: ["mp4"] }] });
+  if (r.canceled || !r.filePath) return null; const part = r.filePath + ".part"; clip = { file: r.filePath, part, fd: fs.openSync(part, "w") }; return path.basename(r.filePath);
+});
+answer("clip-write", (bytes, at) => { if (!clip || !Number.isSafeInteger(at) || at < 0) throw new Error("No video is being saved."); const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength); let n = 0; while (n < b.length) n += fs.writeSync(clip.fd, b, n, b.length - n, at + n); return true; });
+answer("clip-close", (whole) => { if (!clip) return null; if (!whole) { dropClip(); return null; } const c = clip; clip = null; fs.closeSync(c.fd); fs.renameSync(c.part, c.file); return path.basename(c.file); });
+app.on("will-quit", dropClip);
 ipcMain.handle("ask", async (e, kind) => { // macOS asks once per app
   if (!mine(e) || process.platform !== "darwin") return true;
   const ok = await systemPreferences.askForMediaAccess(kind === "mic" ? "microphone" : "camera");
