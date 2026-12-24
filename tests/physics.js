@@ -72,7 +72,7 @@ module.exports = async function (t) {
 
   await t("Physics: chips and dust come out when it breaks, not before, and chips land on the ground", async () => {
     const o = S.obj("cube", 0, 0.5, 0, 0.5, "Matte", { sim: sim("break", "Explode", { pieces: 10, time: 0.5, chips: 60, dust: 60 }) }), r = await bake(scene([o], 2.5)), u = r.bodies.units[0]; assert.strictEqual(u.chips.n, 60);
-    assert.ok(u.chips.F[5].every((v, i) => (i % 7 ? true : v !== v)), "no chips yet"); assert.strictEqual(P.dustAt(r, o.id, 0.3), null); assert.ok(P.dustAt(r, o.id, 0.8).smoke.data.sum > 1, "dust in the air");
+    assert.ok(u.chips.F[5].every((v, i) => (i % 7 ? true : v !== v)), "no chips yet"); assert.strictEqual(P.dustAt(r, o.id, 0.3), null); assert.ok(P.dustAt(r, o.id, 0.8).smoke.data.sum > 1, "dust in the air"); const kept = require("v8").deserialize(require("v8").serialize(r)); assert.ok(P.dustAt(kept, o.id, 0.8), "the dust is still there after saving and loading the result"); assert.strictEqual(P.dustAt(kept, o.id, 0.3), null);
     const F = u.chips.F[u.chips.F.length - 1]; for (let i = 0; i < 60; i++) { assert.ok(Number.isFinite(F[i * 7]), "chip " + i + " came off"); assert.ok(F[i * 7 + 1] > -0.01, "chip " + i + " above the ground"); }
     const m = P.objectAt(r, o.id, 0.7); assert.ok(m.P.every(Number.isFinite) && m.N.every(Number.isFinite)); assert.strictEqual(m.uv.length / 2, m.P.length / 3);
   });

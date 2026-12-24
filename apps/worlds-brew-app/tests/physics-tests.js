@@ -64,6 +64,25 @@ let failed = 0; const t = async (name, fn) => { try { await fn(); console.log("o
     });
     console.log("   ", JSON.stringify(r)); assert.ok(r.dry.ball > 30, "lit"); assert.ok(r.wet.ball > r.dry.ball * 0.6, "through water"); assert.ok(r.dry.dots < 8, "black dots on lit ground: " + r.dry.dots); assert.ok(r.changed);
   });
+  await t("physics app: Cinema's noise filter fills a pixel that found no lamp yet on ground in full light", async () => {
+    const r = await W(async () => {   // the filter alone, on a made-up picture: even ground of brightness 3 with one black pixel. In a real render the dots come and go by chance
+      const C = await import(new URL("./cinema.js", document.baseURI).href), T = await import("three"), g = C.renderer(), N = 33, at = (16 * N + 16) * 4, flat = (...c) => { const d = new Float32Array(N * N * 4); for (let i = 0; i < N * N; i++) d.set(c, i * 4); return d; }, tex = (d) => { const x = new T.DataTexture(d, N, N, T.RGBAFormat, T.FloatType); x.needsUpdate = true; return x; };
+      const light = flat(3, 3, 3, 1); light.fill(0, at, at + 3); const rt = [0, 1].map(() => C.floatRT(N, N, { type: T.FloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
+      const q = C.pass(C.DENOISE, { src: { value: tex(light) }, guide: { value: tex(flat(5, 1, 0, 0)) }, nrm: { value: tex(flat(0.5, 1, 0.5, 1)) }, msk: { value: tex(flat(1, 0, 0, 1)) }, px: { value: new T.Vector2(1 / N, 1 / N) }, stepW: { value: 1 }, sig: { value: 0.35 } });
+      for (let i = 0; i < 4; i++) { const u = q.material.uniforms; u.stepW.value = 1 << i; C.draw(g, q, rt[i % 2]); u.src.value = rt[i % 2].texture; }
+      const o = new Float32Array(N * N * 4); g.readRenderTargetPixels(rt[1], 0, 0, N, N, o); rt.forEach((x) => x.dispose()); return { dot: o[at], beside: o[at + 8] };
+    });
+    console.log("   ", JSON.stringify(r)); assert.ok(r.beside > 2.5, "the ground keeps its brightness"); assert.ok(r.dot > 1.5, "the dot is filled in: " + r.dot);
+  });
+  await t("physics app: Cinema leaves nothing behind on the graphics card, picture after picture", async () => {
+    const r = await W(async () => {
+      const { S, scene } = window.P, C = await import(new URL("./cinema.js", document.baseURI).href), G = WebGL2RenderingContext.prototype, make = G.createTexture, drop = G.deleteTexture, live = new Set(), left = [];
+      const sc = scene([S.obj("sphere", 0, 0.6, 0, 0.6, "Matte", { pat: "Marble" }), S.obj("light", 0, 2, 2, 0.25, "Matte", { col: "#FFFFFF", pow: 200, range: 14 })], 0.1, { sky: "Night", cam: { yaw: 0, pitch: 20, dist: 4, fov: 40, tx: 0, ty: 0.6, tz: 0 } });
+      G.createTexture = function () { const x = make.call(this); live.add(x); return x; }; G.deleteTexture = function (x) { live.delete(x); return drop.call(this, x); };
+      try { for (let i = 0; i < 4; i++) { await C.renderCinema(sc, sc.cam, 48, 32, { quality: "draft", samples: 1 }); left.push(live.size); } } finally { G.createTexture = make; G.deleteTexture = drop; } return left;
+    });
+    console.log("   ", JSON.stringify(r)); assert.ok(r[3] - r[0] <= 3, "textures left after each picture: " + r.join(", "));
+  });
   await t("physics app: no script errors", () => assert.deepStrictEqual(errors, []));
   await app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}); if (failed) console.log("\n" + failed + " failed"); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -361,7 +361,7 @@ export class World {
   // Shadows are drawn from the side of a solid that faces the light. Drawn from its far side (what three.js does by itself) the ground just
   // under a ball counted as inside the ball and so as lit: a bright ring between the ball and its shadow
   nearShadows() { for (const rec of this.nodes.values()) rec.node.traverse((n) => { const m = n.isMesh && n.material; if (m && m.shadowSide === null && m.side === THREE.FrontSide) m.shadowSide = THREE.FrontSide; }); }
-  dispose() { this.mirror.dispose(); for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
+  dispose() { this.scene.traverse((l) => { if (l.isLight && l.shadow) l.shadow.dispose(); }); this.mirror.dispose(); for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
 
 // add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), moving(scene) -> true while the live view
