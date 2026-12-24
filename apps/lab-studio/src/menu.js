@@ -8,7 +8,7 @@ function template({ mac, name, dev, send, recent, openRecent, clearRecent }) {
     mac ? [{ label: name, submenu: [{ role: "about" }, sep, { role: "services" }, sep, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, sep, { role: "quit" }] }] : [],
     { label: "File", submenu: [act("Open...", "CmdOrCtrl+O", "open"), { label: "Open recent", submenu: files }, sep, act("Export...", "CmdOrCtrl+E", "export"), act("Batch folder...", "CmdOrCtrl+B", "batch"), sep, mac ? { role: "close" } : { role: "quit" }] },
     { label: "Edit", submenu: [act("Undo", "CmdOrCtrl+Z", "undo"), act("Redo", "Shift+CmdOrCtrl+Z", "redo"), sep, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
-    { label: "View", submenu: [act("Effects", "CmdOrCtrl+1", "mode:effects"), act("Print Lab", "CmdOrCtrl+2", "mode:print"), act("Pixel Lab", "CmdOrCtrl+3", "mode:pixel"), act("Proof", "CmdOrCtrl+4", "mode:proof"), sep, { role: "togglefullscreen" }].concat(dev ? [sep, { role: "reload" }, { role: "toggleDevTools" }] : []) },
+    { label: "View", submenu: [act("Home", "CmdOrCtrl+0", "mode:home"), act("Effects", "CmdOrCtrl+1", "mode:effects"), act("Print Lab", "CmdOrCtrl+2", "mode:print"), act("Pixel Lab", "CmdOrCtrl+3", "mode:pixel"), act("Proof", "CmdOrCtrl+4", "mode:proof"), sep, { role: "togglefullscreen" }].concat(dev ? [sep, { role: "reload" }, { role: "toggleDevTools" }] : []) },
     { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }].concat(mac ? [sep, { role: "front" }] : []) },
     mac ? [] : { label: "Help", submenu: [{ role: "about" }] }
   );

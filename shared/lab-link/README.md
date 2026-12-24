@@ -8,6 +8,7 @@ How the Lab apps hand work to each other. Plain files in `Documents/Lab`: no ser
 | Material Lab | Send to Pixel Scape | Pixel Scape library, Shaders | Every object wearing it updates. Tiling, blend and dials you moved stay |
 | Pixel Scape | Send to Lab Studio, Send to Mosh Lab (on a finished film; pictures go to Lab Studio with their passes) | Opens there | The clip updates. Effects or layers stay |
 | Lab Studio | Send to Mosh Lab | Opens there | The clip updates. Layers stay |
+| Lab Studio, Home | The app's name under Open in | Figure Lab, Material Lab, Mosh Lab, Pixel Scape or Lab Studio itself, by kind | Figure Lab and Material Lab open what they made with its own settings, so sending it again updates the same item |
 
 The same thing is the same item because it keeps its id: in the `.figlab` file, in the material, in the `.wbscene` file (Save as
 makes a new one), and for Lab Studio from the film it came from.
@@ -31,6 +32,21 @@ Documents/Lab/
 | material | `colour` `normal` `height` `rough` `metal` `ao`, `photo`; `settings` = the Material Lab dials |
 | film | `film` (.mp4) |
 | picture | `picture`, then its passes: `depth`, ... |
+
+## Projects
+
+A project is a list of items, shown in Lab Studio's Home. Making, changing or removing one never moves or deletes work.
+
+```
+Documents/Lab/Projects/<name>-<id>/project.json     { lab: 1, id, name, items: [{ id, kind }], created, changed }
+<name> Lab project/                                 Save to move: project.json + Library/<Kind>/<item>/, what it was made from included
+```
+
+- **Bring in** adds what is missing. When both computers changed an item, the later one is used and the other stays as an older version.
+- A project from a newer format, or one with a broken folder, is refused and changes nothing.
+- A Mosh Lab project moved by hand finds its film again when that film is in the library (`current()` in `lab-link.js`).
+- Not packed: saved looks, Pixel Scape scenes and `.moshlab` files.
+- Code: `lab-projects.js` (Lab Studio only). Tests: `tests/lab-projects.js` in the suite, `tests/lab-home-apps.js` in the real apps.
 
 ## Saved looks
 

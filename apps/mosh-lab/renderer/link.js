@@ -25,7 +25,7 @@ function createLink(c) {
     st.projectFile = was.project; c.seek(was.frame); if (st.swapFile && c.frames() !== n) await c.openSwap(st.swapFile);
     say(file, card.name + " updated from " + from + ". Your " + (st.layers.length === 1 ? "layer is" : st.layers.length + " layers are") + " kept.");
   }
-  const ready = ipcRenderer.invoke("app:documents").then((docs) => { inbox = LAB.receive({ docs, app: "mosh-lab", busy: c.busy, take, fail: (m) => status(m, "err") }); });
-  return { ready, look: () => inbox.now() };
+  const docs = ipcRenderer.invoke("app:documents"), ready = docs.then((docs) => { inbox = LAB.receive({ docs, app: "mosh-lab", busy: c.busy, take, fail: (m) => status(m, "err") }); });
+  return { ready, docs, look: () => inbox.now() };
 }
 module.exports = { createLink, current: LAB.current };

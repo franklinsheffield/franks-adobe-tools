@@ -106,7 +106,7 @@ async function writeProject(file) {
 async function openProject(file) {
   try {
     const p = Project.loadProject(new TextDecoder().decode(await ipcRenderer.invoke("fs:read", file)));
-    const find = async (c, what) => Link.current(c.path) || Project.findClip(c, file, fs.existsSync) || (status(what + " has moved: " + path.basename(c.path) + ". Show me where it is.", "err"), ipcRenderer.invoke("dlg:open", { title: "Find " + path.basename(c.path) }));
+    const find = async (c, what) => Link.current(c.path, await link.docs) || Project.findClip(c, file, fs.existsSync) || (status(what + " has moved: " + path.basename(c.path) + ". Show me where it is.", "err"), ipcRenderer.invoke("dlg:open", { title: "Find " + path.basename(c.path) }));
     const clip = await find(p.clip, "The video"); if (!clip) return status("Project not opened: its video was not found.", "err");
     st.swap = st.swapBytes = st.swapFile = null; st.swapName = "";
     if (!(await openFile(clip, p))) return;

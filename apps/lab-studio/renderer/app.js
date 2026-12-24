@@ -15,6 +15,7 @@ const Stack = require(path.join(SRC, "stack.js")), Tone = require(path.join(SRC,
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
 const { state: plusState, createPlus } = require(path.join(__dirname, "fxplus.js")), { dial } = require(path.join(__dirname, "dials.js"));
 const { createLink, itemOf } = require(path.join(__dirname, "link.js"));
+const { createHome } = require(path.join(__dirname, "home.js"));
 const { createProofMode } = require(path.join(__dirname, "proof.js"));
 const Files = require(path.join(SRC, "files.js")), { decodeFile } = require(path.join(__dirname, "decode.js")), Render = require(path.join(__dirname, "render.js"));
 const { createSession } = require(path.join(__dirname, "session.js"));
@@ -33,7 +34,8 @@ const st = {
 Object.assign(st, plusState());   // tone, motion, clip, view and export settings of Effects mode
 const PX_GLOW = "#ff5c8a";
 const cur = () => st.fx[st.cur];
-let hist = null, looks = null, plus = null, session = null;   // undo history and My looks, made at the end of this file
+const settingsOff = () => st.mode === "proof" || st.mode === "home";   // no picture is worked on in these tabs
+let hist = null, looks = null, plus = null, session = null, home = null;   // undo history and My looks, made at the end of this file
 
 // ---------- status ----------
 function status(msg, kind) { $("status").textContent = $("status").title = msg; $("led").className = "led" + (kind ? " " + kind : ""); }
@@ -48,7 +50,7 @@ async function openImage(file) {
   } catch (e) { status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
 }
 function openAny(file) {
-  if (st.mode === "proof") setMode(st.lastMode);   // a picture is worked on in the other tabs
+  if (settingsOff()) setMode(st.mode === "home" && Files.CLIPS.includes(Files.ext(file)) ? "effects" : st.lastMode);   // a picture is worked on in the other tabs
   return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && (st.mode === "pixel" || st.mode === "effects")) ? (st.mode === "effects" ? plus.openClip(file) : openClip(file)) : openImage(file);
 }
 function setImage(full, name, file, clip) {
@@ -84,7 +86,7 @@ async function loop() {
   running = true;
   while (dirty) {
     dirty = false;
-    if (st.mode === "proof") break;   // nothing to render there
+    if (settingsOff()) break;   // nothing to render there
     if (!st.img && !(st.mode === "pixel" && ((st.px.source === "model" && st.px.model) || (st.px.source === "clip" && st.px.clip)))) break;
     const t0 = performance.now();
     status("Rendering...", "busy");
@@ -690,22 +692,22 @@ function scaleJson(j, s, image) {
 
 // ---------- mode ----------
 function setMode(m) {
-  st.mode = m; if (m !== "proof") st.lastMode = m;
+  st.mode = m; if (!settingsOff()) st.lastMode = m;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
-  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("pixelPanel").hidden = m !== "pixel"; $("proofPanel").hidden = m !== "proof";
-  ["openBtn", "exportBtn", "batchBtn", "moshBtn"].forEach((id) => { $(id).disabled = m === "proof"; });
+  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("pixelPanel").hidden = m !== "pixel"; $("proofPanel").hidden = m !== "proof"; $("homePanel").hidden = $("home").hidden = m !== "home"; $("batchRow").hidden = m === "home";
+  $("openBtn").disabled = m === "proof"; ["exportBtn", "batchBtn", "moshBtn"].forEach((id) => { $(id).disabled = settingsOff(); });
   $("exportBtn").textContent = m === "print" ? (st.print.on === "dtf" ? "Export film" : "Export plates") : "Export";
   $("layersBtn").textContent = m === "pixel" ? "Export pack" : "Export layers";
-  $("layersBtn").disabled = m === "print" || m === "proof"; $("watchBtn").disabled = m === "proof" && !st.watchDir;
+  $("layersBtn").disabled = m === "print" || settingsOff(); $("watchBtn").disabled = settingsOff() && !st.watchDir;
   $("plates").hidden = true;
   $("view").classList.toggle("pixel", m === "pixel");
   if (m !== "pixel") $("view").style.width = $("view").style.height = "";
   document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff7eb6" : Tools.tool(cur().tool).glow);
-  $("shared").hidden = m === "proof"; if (looks) looks.refresh(); if (hist) hist.refresh(); if (plus) plus.sync();
-  $("view").hidden = m === "proof"; $("proofHint").hidden = m !== "proof" || !!st.proofShown;
+  $("shared").hidden = settingsOff(); if (looks) looks.refresh(); if (hist) hist.refresh(); if (plus) plus.sync();
+  $("view").hidden = settingsOff(); $("proofHint").hidden = m !== "proof" || !!st.proofShown;
   if (m === "proof") { $("drop").classList.add("hidden"); $("view").classList.remove("clear"); if (st.proofShown) st.proofShown(); status($("proofState").textContent + ".", ""); }
-  else $("drop").classList.toggle("hidden", !!st.img || !!st.px.model || !!st.px.clip);
-  schedule();
+  else $("drop").classList.toggle("hidden", m === "home" || !!st.img || !!st.px.model || !!st.px.clip);
+  if (home) home.show(m === "home"); if (m !== "home") schedule();
 }
 
 // ---------- export ----------
@@ -738,7 +740,7 @@ async function exportPlates(src, dir, base) {
   return files;
 }
 async function doExport() {
-  if (st.mode === "proof") return;
+  if (settingsOff()) return;
   if (st.mode === "pixel") return pixelExport(false);
   if (!st.img) return status("Open an image first.", "err");
   await whenIdle();
@@ -806,7 +808,7 @@ async function doBatch(given) {
   return n;
 }
 async function toggleWatch(given) {
-  if (st.watchDir) { await ipcRenderer.invoke("watch:stop"); st.watchDir = null; $("watchBtn").classList.remove("on"); $("watchBtn").disabled = st.mode === "proof"; $("watchBtn").textContent = "Watch folder"; return status("Stopped watching.", ""); }
+  if (st.watchDir) { await ipcRenderer.invoke("watch:stop"); st.watchDir = null; $("watchBtn").classList.remove("on"); $("watchBtn").disabled = settingsOff(); $("watchBtn").textContent = "Watch folder"; return status("Stopped watching.", ""); }
   const dir = typeof given === "string" ? given : await ipcRenderer.invoke("dlg:dir", { title: "Watch: choose the folder your drawing app exports to" });
   if (!dir) return;
   st.watchDir = dir; await ipcRenderer.invoke("watch:start", dir, OUT_DIR);
@@ -828,7 +830,7 @@ async function watched(file) {
 function wire() {
   document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
   $("openBtn").onclick = async () => {
-    const more = st.mode === "pixel" ? Files.CLIPS.concat(Files.MODELS) : st.mode === "effects" ? Files.CLIPS : [];
+    const more = st.mode === "pixel" ? Files.CLIPS.concat(Files.MODELS) : st.mode === "effects" || st.mode === "home" ? Files.CLIPS : [];
     const f = await ipcRenderer.invoke("dlg:open", { title: st.mode === "pixel" ? "Open image, clip or 3D model" : more.length ? "Open image, video or GIF" : "Open image", filters: [{ name: "Files Lab Studio opens", extensions: Files.pictures(process.platform).concat(more) }] });
     if (f) openAny(f[0]);
   };
@@ -878,13 +880,13 @@ wire(); buildPrintPanel(); buildPixelPanel(); showStep(); plus.sync(); Proof.ini
 function histState() { const { view, ...print } = st.print; return { mode: st.mode, cur: st.cur, fx: st.fx, tone: st.tone, motion: st.motion, print, px: { look: st.px.look, P: st.px.P, m3: st.px.m3 } }; }
 // ---------- undo / redo: every setting in Effects, Print Lab and Pixel Lab ----------
 hist = StateUI.mountHistory({
-  parent: $("shared"), ignore: ["mode", "cur"], enabled: () => st.mode !== "proof", status: (m) => status(m, "ok"),
+  parent: $("shared"), ignore: ["mode", "cur"], enabled: () => !settingsOff(), status: (m) => status(m, "ok"),
   get: () => histState(),
   set(s) {
     st.fx = s.fx; st.cur = Math.min(s.cur, s.fx.length - 1); st.tone = s.tone; st.motion = s.motion; Object.assign(st.print, s.print);
     const clips = st.px.model ? st.px.model.info.clips.length : 0; if (s.px.m3.clip >= clips) s.px.m3.clip = st.px.m3.clip;
     Object.assign(st.px, s.px);
-    if (s.mode !== "proof" && s.mode !== st.mode) setMode(s.mode);
+    if (s.mode !== "proof" && s.mode !== "home" && s.mode !== st.mode) setMode(s.mode);
     showStep(); plus.sync(); syncPrintPanel(); $("pxLook").value = st.px.look; buildPixelSettings(); syncTurntable(); schedule();
   }
 });
@@ -1040,10 +1042,16 @@ async function maxSelftest(o) {
 }
 
 const link = createLink({ st, plus, status, schedule, whenIdle, setMode, openImage });   // films and pictures from and to the other Labs
+// Home comes first when there is work in it, unless something is on its way: a file from the app's icon or from another Lab
+const given = process.env.LS_SELFTEST ? Promise.resolve(null) : ipcRenderer.invoke("app:up"), empty = () => !st.img && !st.px.model && !st.px.clip;
+home = createHome({
+  status, open: (card) => link.open(card), selfTest: !!process.env.LS_SELFTEST, last: () => (empty() && !$("dropLast").hidden ? $("dropLast") : null),
+  start: async () => { await session.ready; if (!(await given) && empty() && !link.taking && st.mode === "effects") { setMode("home"); status("Pick something you made, or open a picture.", ""); } }
+});
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
   openAny, setMode, doBatch, toggleWatch, renderFull, session, hist,
-  link, plus, whenIdle,
+  link, home, plus, whenIdle,
   st, Proof,
   async selftest(o) {
     await ready;
@@ -1090,4 +1098,4 @@ window.__ls = {
   }
 };
 // a file that was dropped on the app's icon, or picked with Open with
-if (!process.env.LS_SELFTEST) ipcRenderer.invoke("app:up").then((file) => { if (file) openAny(file); });
+given.then((file) => { if (file) openAny(file); });

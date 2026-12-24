@@ -712,6 +712,14 @@ function loadSample() {
 loadSample();
 $("viewHint").textContent = VIEW_HINT.front; syncBuildControls(); sizeCanvas(); renderLib(); renderRigInfo();
 
+// Lab Studio's Home opens a character here again (Lab Link, shared/lab-link/README.md)
+if (LAB) ipcRenderer.invoke("app:documents").then((docs) => LAB.receive({ docs, app: "figure-lab", busy: () => sending, fail: (m) => msg(m, true),
+  async take(card) {
+    const file = card.kind === "character" && card.file("source"); if (!file) throw new Error(card.name + " has no drawing to open here.");
+    if (undo.length && !(await req("../src/link/lab-link-ui.cjs").ask("Character from the library: " + card.name, { help: "Open its drawing and moves here. It replaces the figure that is open." }))) return "later";
+    load(JSON.parse(new TextDecoder().decode(await readFile(file))).doc); doc.lab = { id: card.id }; filePath = null; msg("Opened " + card.name + ". Send it again and it updates everywhere.");
+  } }));
+
 // ---------- headless self-test (FL_SELFTEST) ----------
 window.__fl = {
   async selftest(o) {

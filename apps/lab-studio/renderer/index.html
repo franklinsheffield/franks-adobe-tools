@@ -14,6 +14,7 @@
 <header class="top">
   <div class="mark"><span class="code">LS-11</span><span class="word">LAB STUDIO</span></div>
   <nav class="tabs row" id="tabs">
+    <button data-mode="home">Home</button>
     <button data-mode="effects" class="on">Effects</button>
     <button data-mode="print">Print Lab</button>
     <button data-mode="pixel">Pixel Lab</button>
@@ -30,6 +31,9 @@
   <aside class="side" id="side">
     <!-- Undo / Redo and My looks (src/state/state-ui.js fills this in) -->
     <div id="shared"></div>
+
+    <!-- Home: projects and everything the Labs made (home.js) -->
+    <section id="homePanel" hidden></section>
 
     <!-- Effects mode -->
     <section id="effectsPanel">
@@ -185,13 +189,14 @@
     <div class="proof-empty" id="proofHint" hidden>Each save shows up here while a record is running.</div>
     <div class="plates" id="plates" hidden></div>
     <div class="plates grid9" id="grid" hidden></div>
+    <div class="home" id="home" hidden></div>
   </section>
   <div class="timebar" id="timebar" hidden><button id="playBtn" title="Plays a small preview of the clip or the moving dials.">Play</button><input type="range" id="pos" min="0" max="0" value="0" title="The moment shown in the picture." aria-label="Position"><output id="posOut">1 / 1</output></div>
   </div>
 </main>
 
 <footer class="bottom">
-  <div class="row batch">
+  <div class="row batch" id="batchRow">
     <button id="batchBtn">Batch folder</button>
     <button id="watchBtn">Watch folder</button>
     <button id="moshBtn" title="Render the film with these effects and open it in Mosh Lab. Send it again after a change and the clip there updates, with your layers kept. Uses the size and frames of the Export card.">Send to Mosh Lab</button>
@@ -201,5 +206,6 @@
 
 <script>require(require("path").join(__dirname, "app.js"));</script>
 <script type="module" src="model3d.mjs"></script>
+<script type="module" src="thumb3d.mjs"></script>
 </body>
 </html>

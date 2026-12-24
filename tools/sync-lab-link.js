@@ -8,7 +8,7 @@ const ROOT = path.resolve(__dirname, ".."), SRC = path.join(ROOT, "shared", "lab
 const TARGETS = [["apps/worlds-brew-app/renderer/lablink", ".js"], ["apps/lab-studio/src/link", ".js"], ["apps/material-lab/src/link", ".js"], ["apps/mosh-lab/src/link", ".js"], ["apps/figure-lab/src/link", ".cjs"]];
 function sync(check) {
   const stale = [];
-  for (const [dir, ext] of TARGETS) for (const f of fs.readdirSync(SRC).filter((x) => x.endsWith(".js"))) {
+  for (const [dir, ext] of TARGETS) for (const f of fs.readdirSync(SRC).filter((x) => x.endsWith(".js") && (x !== "lab-projects.js" || dir.startsWith("apps/lab-studio/")))) {   // projects live in Lab Studio's Home
     const src = fs.readFileSync(path.join(SRC, f)), name = f.replace(/\.js$/, ext), tgt = path.join(ROOT, dir, name);
     if (fs.existsSync(tgt) && Buffer.compare(fs.readFileSync(tgt), src) === 0) continue;
     stale.push(path.join(dir, name));
