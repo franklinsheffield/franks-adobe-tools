@@ -47,8 +47,8 @@ ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
 ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
 ipcMain.handle("app:documents", () => process.env.LAB_DOCS || app.getPath("documents"));
 ipcMain.handle("app:version", () => app.getVersion());
-ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
-ipcMain.handle("shell:open", (e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return true; });
+ipcMain.handle("shell:show", (e, p) => { if (!QUIET) shell.showItemInFolder(p); return true; });
+ipcMain.handle("shell:open", (e, url) => { if (!QUIET && /^https:\/\//.test(url)) shell.openExternal(url); return true; });
 
 // free AI Sculpt: images -> GLB bytes, with status messages back to the page
 ipcMain.handle("ai:sculpt", async (e, req) => {

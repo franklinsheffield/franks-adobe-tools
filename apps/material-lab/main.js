@@ -56,7 +56,7 @@ ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => IMG_RE
 ipcMain.handle("app:userData", () => app.getPath("userData"));
 ipcMain.handle("app:documents", () => process.env.LAB_DOCS || process.env.ML_USERDATA || app.getPath("documents"));   // checks never write to the real Documents
 ipcMain.handle("app:version", () => app.getVersion());
-ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
+ipcMain.handle("shell:show", (e, p) => { if (!QUIET) shell.showItemInFolder(p); return true; });
 
 // AI depth: weights download once into the app's own data folder; the model runs in a separate process (src/depth-host.js)
 let host = null, jobs = new Map(), nextJob = 1, installing = null;

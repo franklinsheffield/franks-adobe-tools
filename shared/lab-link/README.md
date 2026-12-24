@@ -64,4 +64,4 @@ Edit here, then `node tools/sync-lab-link.js` (copies into the five apps). `test
 
 ## Checks on a computer in use
 
-`LAB_HIDDEN=1` starts any of the five apps with no window and no Dock icon. `tests/lab-link-apps.js` and `tests/shared-looks-apps.js` set it by themselves on a Mac (`LAB_SHOW=1` shows the windows).
+`LAB_HIDDEN=1` starts any of the five apps with no window and no Dock icon, and keeps them from opening Finder or a browser. `tests/lab-link-apps.js` and `tests/shared-looks-apps.js` set it by themselves on a Mac (`LAB_SHOW=1` shows the windows).

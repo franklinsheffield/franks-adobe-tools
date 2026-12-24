@@ -55,7 +55,7 @@ ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file),
 ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => IMG_RE.test(f) && !f.startsWith(".")).sort().map((f) => path.join(dir, f)));
 ipcMain.handle("app:documents", () => process.env.LAB_DOCS || process.env.LS_USERDATA || app.getPath("documents"));   // checks never write to the real Documents
 ipcMain.handle("app:version", () => app.getVersion());
-ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
+ipcMain.handle("shell:show", (e, p) => { if (!QUIET) shell.showItemInFolder(p); return true; });
 
 // watch folder: new or changed images (not our own output subfolder) are sent to the renderer, debounced per file
 let watcher = null;

@@ -82,7 +82,7 @@ function moveOldFolder(docs) {
   } catch (e) { return null; }
 }
 ipcMain.handle("app:info", () => { const docs = process.env.LAB_DOCS || app.getPath("documents"); return { version: app.getVersion(), docs, moved: moveOldFolder(docs), userData: app.getPath("userData") }; });
-ipcMain.handle("app:reveal", (e, file) => { shell.showItemInFolder(file); return true; });
+ipcMain.handle("app:reveal", (e, file) => { if (!QUIET) shell.showItemInFolder(file); return true; });
 ipcMain.on("app:close-ok", () => { if (win) { win.__closeOk = true; win.close(); } if (quitting) app.quit(); });
 ipcMain.on("app:title", (e, t) => { if (win) win.setTitle(t); });
 
