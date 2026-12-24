@@ -13,6 +13,12 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.23.0: Showcase scenes and water that mirrors**
+
+- **Showcase:** eight cinematic ready-made scenes open first on the Scenes shelf: Pine Ridge, Birch Lake, Storm Coast, Palm Lagoon, Dune Sculpture, Winter Lantern, Meadow Oak and Glass Orchard. Every part can be selected and changed. The older scenes are still there under Classic, Fantasy and Alien. Desktop only.
+- **Water mirrors the scene:** trees, rocks and objects show in the water, bent by the waves and ripples, in the desktop live view and in GPU pictures and films. It used to show only the sky. (Cinema and the ray tracer already did.)
+- **Snow and rain catch lamp light**, so flakes in front of a lit scene are no longer dark specks.
+
 **0.22.0: cleaner Cinema pictures**
 
 - **Leaves:** in Cinema, light now shines through leaves and needles, so trees glow against the sun and a pine is green instead of nearly black.

@@ -298,7 +298,7 @@ async function uiTests() {
 
   await t("app: window, live viewport, Library, Inspector and render bar are up, with no script errors", async () => {
     assert.ok(await W(() => !!document.querySelector("#vp") && document.querySelectorAll(".wbtile").length === 9 + 52), "9 shapes + 52 models in the Add card");
-    assert.ok(await W(() => document.querySelectorAll(".wbcell").length === 22), "22 scenes");
+    assert.ok(await W(() => document.querySelectorAll(".wbcell").length === 30), "8 showcase scenes and 22 older ones");
     const px = await W(() => { const c = document.getElementById("vp"); window.__wb.vp.draw(); const g = c.getContext("webgl2", { preserveDrawingBuffer: true }); const p = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return Array.from(p); });
     assert.ok(px[0] + px[1] + px[2] > 30, "the GPU view draws something: " + px);
     await win.screenshot({ path: path.join(OUT, "app-start.png") });
@@ -981,6 +981,21 @@ async function uiTests() {
       P.fixed(); out.fixed = [!o.plant, wd.moving(w.st.scene)]; w.undo(); const u = w.st.scene.objs.find((q) => q.id === o.id); out.undone = P.is(u); for (let i = 0; i < 5; i++) w.undo(); out.back = [n, w.st.scene.objs.length]; Object.assign(w.st.out, was); return out;
     });
     assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
+  });
+  await t("app 0.23: the Showcase scenes come first, open with a click and survive saving; water mirrors what stands over it; flakes catch lamp light", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, G = await import(new URL("./gpurender.js", location.href)), X = window.require("../engine/showcase.js"), WX = window.require("../engine/weather.js"), out = {}, was = w.vp.paused; w.vp.paused = true;
+      const cells = [...document.querySelectorAll(".wbcell")].filter((c) => c.__pk === "Showcase"), img = await Promise.all(cells.map((c) => c.__img.decode().then(() => c.__img.naturalWidth, () => 0))); out.cells = cells.map((c) => c.__name); out.names = X.NAMES; out.img = Math.min(...img);
+      const c = w.commands().filter((q) => q.group === "Showcase"); out.commands = c.length;
+      out.scenes = X.NAMES.map((n) => { const a = X.make(n), b = S.fromJSON(JSON.parse(JSON.stringify(S.toJSON(a)))), bad = a.objs.filter((o) => ["x", "y", "z", "s"].some((k) => !Number.isFinite(o[k]))).length; return [n, a.objs.length === b.objs.length && b.objs.filter((o) => o.plant).length === a.objs.filter((o) => o.plant).length, bad, a.name]; });
+      const cam = { yaw: 0, pitch: 8, dist: 9, fov: 40, tx: 0, ty: 0.6, tz: 0 }, sea = (e, objs) => S.withDefaults(Object.assign({ sky: "Noon", water: true, ground: false, ripple: 0, clouds: 0, haze: 0, sunAz: 40, sunAlt: 40, cam }, e, { objs })), box = () => S.obj("cube", 0, 1.2, -20, 1.5, "Custom", { pcol: "#FF1008", prough: 1, pglow: 4 });
+      const shot = async (y) => (await G.renderGPU(sea({}, [Object.assign(box(), { y })]), cam, 160, 90, { quality: "draft" })).rgba, sky = (await G.renderGPU(sea({}, []), cam, 160, 90, { quality: "draft" })).rgba, a = await shot(10);   // the box itself is above the picture, only its reflection can be in it
+      let n = 0, over = 0; for (let i = 0; i < a.length; i += 4) if (a[i] - a[i + 2] > sky[i] - sky[i + 2] + 40) { if (i < a.length / 3) over++; else n++; } out.red = [n, over];
+      const dark = S.withDefaults({ sky: "Night", snow: 50, cam, objs: [] }), lit = S.withDefaults({ sky: "Night", snow: 50, cam, objs: [S.light(0, 2, 0, "#FF9A3C", 110, 7)] }); out.flake = [WX.light(dark)[0], WX.light(lit)[0]];
+      w.vp.paused = was; return out;
+    });
+    console.log("   ", JSON.stringify(r)); assert.deepStrictEqual(r.cells, r.names); assert.strictEqual(r.names.length, 8); assert.strictEqual(r.commands, 8); assert.ok(r.img >= 480, "shelf pictures"); r.scenes.forEach(([n, same, bad, name]) => assert.ok(same && !bad && name === n, n));
+    assert.ok(r.red[0] > 60 && r.red[1] === 0, "the box shows in the water only: " + r.red); assert.ok(r.flake[1] > r.flake[0] + 0.2);
   });
   await t("app 0.22: Cinema: light shines through leaves, and the sun in chrome stays a round spot after the noise filter", async () => {
     const r = await W(async () => {

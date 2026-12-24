@@ -47,8 +47,10 @@ const MODELS = req("../engine/models.js");
 const GB = req("../geo/build.js"), GB2 = req("../geo/buildings.js");
 
 const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photoshop bridge there
+const desktop = window.require;   // a name of its own, so web/build.js leaves the file out of the browser build
+const SHOW = WEB ? null : desktop("../engine/showcase.js");   // the cinematic ready-made scenes
 const WX = req("../engine/weather.js");   // rain and snow
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.22.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.23.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, cloud3d: 1, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -56,7 +58,7 @@ const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 
 const NONE = S.obj("sphere", 0, 0, 0, 1, "Matte");
 const st = {
   scene: S.loadPreset("Chrome Garden"), sel: NONE,
-  view: { gizmo: "move", step: "med", stick: true, camLock: false, libPack: "Classic", addPack: "Shapes", moveGroup: "Walk", myKind: "Textures", brush: "raise", bsize: 0.12, bpow: 0.5, lockScale: true, realH: 1.8, matchId: 0 },
+  view: { gizmo: "move", step: "med", stick: true, camLock: false, libPack: WEB ? "Classic" : "Showcase", addPack: "Shapes", moveGroup: "Walk", myKind: "Textures", brush: "raise", bsize: 0.12, bpow: 0.5, lockScale: true, realH: 1.8, matchId: 0 },
   out: { quality: "final", engine: "gpu", w: 1920, h: 1080, autoSend: false },
   sculpt: sculptDefaults(),
   furb: furBrush(),   // the fur brush (furpanel.js)
@@ -668,18 +670,23 @@ function buildTop(ui) {
 }
 
 // ---- library: scenes, add (drag and drop), objects
+async function openReady(pk, name) {
+  if (!(await askSave())) return;
+  if (pk === "Showcase") { setStatus("Growing " + name + "..."); await new Promise((q) => setTimeout(q, 30)); }   // so the line shows before the work starts
+  loadScene(pk === "Showcase" ? SHOW.make(name) : pk === "Classic" ? S.loadPreset(name) : PK.loadMap(pk, name)); setStatus("Loaded " + name);
+}
 function buildLibrary(ui) {
   const lib = document.getElementById("lib"), { card, segGroup, row, bind, showIf } = ui;
-  const list = Object.keys(S.PRESETS).map((name) => ["Classic", name]);
+  const list = (SHOW ? SHOW.NAMES : []).map((name) => ["Showcase", name]).concat(Object.keys(S.PRESETS).map((name) => ["Classic", name]));
   PK.PACKS.forEach((pk) => Object.keys(PK.MAPS[pk]).forEach((name) => list.push([pk, name])));
   const cells = list.map(([pk, name]) => {
     const img = el("img", {}), c = el("div", { class: "wbcell", title: "Load " + name }, [img, el("div", { class: "wbname", text: name })]);
-    c.addEventListener("click", async () => { if (!(await askSave())) return; loadScene(pk === "Classic" ? S.loadPreset(name) : PK.loadMap(pk, name)); setStatus("Loaded " + name); });
+    c.addEventListener("click", () => openReady(pk, name)); if (pk === "Showcase") img.src = "showcase/" + name.toLowerCase().replace(/ /g, "-") + ".jpg";
     c.__pk = pk; c.__name = name; c.__img = img; showIf(c, () => st.view.libPack === pk); return c;
   });
   refs.cells = cells;
   bind(() => cells.forEach((c) => c.classList.toggle("on", c.__name === st.scene.name)));
-  lib.appendChild(card("Scenes", [row("", segGroup("view.libPack", [{ v: "Classic", l: "Classic" }].concat(PK.PACKS.map((p) => ({ v: p, l: p }))))), el("div", { class: "wbgrid" }, cells)]));
+  lib.appendChild(card("Scenes", [row("", segGroup("view.libPack", (SHOW ? [{ v: "Showcase", l: "Showcase" }] : []).concat([{ v: "Classic", l: "Classic" }],PK.PACKS.map((p) => ({ v: p, l: p }))))), el("div", { class: "wbgrid" }, cells)]));
   // add tiles
   const tiles = [];
   const tile = (key, label, pack) => {
@@ -763,7 +770,7 @@ async function drawLibrary() {
     else { sc = { sky: "Noon", sunAz: 210, sunAlt: 40, haze: 0, fog: 0, fogH: 1, clouds: 0, water: false, ground: false, waterLvl: 0, objs: [PK.put(id, 0, 0, 1)], cam: { yaw: 28, pitch: 16, dist: 5, fov: 40, tx: 0, ty: 0, tz: 0 } }; CT.frame(sc); sc.cam.dist *= 0.8; cam = sc.cam; }
     t.__img.src = snapshot(S.withDefaults(sc), cam, 112, 112); await wait();
   }
-  for (const c of refs.cells) { const sc = c.__pk === "Classic" ? S.loadPreset(c.__name) : PK.loadMap(c.__pk, c.__name); c.__img.src = snapshot(sc, sc.cam, 242, 136); await wait(); }
+  for (const c of refs.cells) { if (c.__pk === "Showcase") continue; const sc = c.__pk === "Classic" ? S.loadPreset(c.__name) : PK.loadMap(c.__pk, c.__name); c.__img.src = snapshot(sc, sc.cam, 242, 136); await wait(); }
 }
 
 // ---- control pads under the view
@@ -1118,7 +1125,8 @@ function commands() {
   add("Light", "Add light", () => { select(ED.addObject(sc(), "light")); commit(); });
   SHAPES.forEach(([k, l]) => add("Add shape", l, () => addThing("shape:" + k)));
   PK.PACKS.forEach((pk) => PK.assets(pk).forEach((a) => add("Add " + pk, a.name, () => addThing("asset:" + a.id))));
-  const load = (pk, name) => async () => { if (!(await askSave())) return; loadScene(pk === "Classic" ? S.loadPreset(name) : PK.loadMap(pk, name)); setStatus("Loaded " + name); };
+  const load = (pk, name) => () => openReady(pk, name);
+  if (SHOW) SHOW.NAMES.forEach((n) => add("Showcase", n, load("Showcase", n)));
   Object.keys(S.PRESETS).forEach((n) => add("Scene", n, load("Classic", n)));
   PK.PACKS.forEach((pk) => Object.keys(PK.MAPS[pk]).forEach((n) => add(pk + " map", n, load(pk, n))));
   if (space) C.push(...space.controls());
