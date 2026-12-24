@@ -54,16 +54,22 @@ function itemOf(file) {
   const m = /^(.*)[\\/]r(\d+)[\\/][^\\/]+$/.exec(file || ""); if (!m) return null;
   try { const card = readCard(m[1]); return { id: card.id, rev: +m[2], card }; } catch (e) { return null; }
 }
-// the newest version of a file in the library, for projects that remember a path
-function current(file) { const it = itemOf(file), name = String(file).split(/[\\/]/).pop(); return it ? (it.card.files.find((f) => path.basename(f.path) === name) || it.card.files[0]).path : null; }
-// Save an item, new or changed. o: { docs, id?, kind, name, from: { app, version }, files: [{ role, name, data | copy }], settings, sources, meta, credits, ai }
+// The newest version of a file in the library, for projects that remember a path. With docs, also when the path is from
+// another computer: the item is found by the id its folder ends in.
+function away(file, docs) {
+  const m = /[\\/]Library[\\/](\w+)[\\/][^\\/]*-([a-z0-9]{8,32})[\\/]r\d+[\\/][^\\/]+$/.exec(file || ""), kind = m && Object.keys(KINDS).find((k) => KINDS[k] === m[1]);
+  const card = kind && docs ? find(docs, kind, m[2]) : null; return card ? { card } : null;
+}
+function current(file, docs) { const it = itemOf(file) || away(file, docs), name = String(file).split(/[\\/]/).pop(); return it ? (it.card.files.find((f) => path.basename(f.path) === name) || it.card.files[0]).path : null; }
+// Save an item, new or changed. o: { docs, id?, kind, name, from: { app, version }, files: [{ role, name, data | copy }], settings, sources, meta, credits, ai, rev, changed }
+// rev and changed: only when an item comes from another computer (lab-projects.js); rev is then the lowest number it may get.
 // Same id = the next revision of the same item. Returns its card.
 function publish(o) {
   real(o.docs); if (!KINDS[o.kind]) throw new Error("Unknown kind " + o.kind); if (!o.files || !o.files.length) throw new Error("Nothing to send.");
   const id = okId(o.id) ? o.id : newId(), old = find(o.docs, o.kind, id), base = path.join(labDir(o.docs), "Library", KINDS[o.kind]);
   const dir = old ? old.dir : path.join(base, slug(o.name) + "-" + id);
   // never reuse a folder that is already there, also not one a broken or half-finished send left behind
-  let rev = old ? old.rev + 1 : 1; while (fs.existsSync(path.join(dir, "r" + rev))) rev++;
+  let rev = Math.max(old ? old.rev + 1 : 1, o.rev || 1); while (fs.existsSync(path.join(dir, "r" + rev))) rev++;
   const files = [], rdir = path.join(dir, "r" + rev);
   try {
     fs.mkdirSync(rdir, { recursive: true });
@@ -73,7 +79,7 @@ function publish(o) {
       files.push(Object.assign({ role: f.role, file: "r" + rev + "/" + name }, f.info || null));
     }
     const now = new Date().toISOString(), was = old ? JSON.parse(fs.readFileSync(path.join(dir, "lab.json"), "utf8")) : {};
-    const set = { lab: FORMAT, id, rev, kind: o.kind, name: String(o.name || "Untitled").slice(0, 80), from: o.from, files, created: was.created || now, changed: now };
+    const set = { lab: FORMAT, id, rev, kind: o.kind, name: String(o.name || "Untitled").slice(0, 80), from: o.from, files, created: was.created || now, changed: o.changed || now };
     for (const k of ["settings", "sources", "meta", "credits", "ai"]) if (o[k] !== undefined) set[k] = o[k];
     writeJson(path.join(dir, "lab.json"), Object.assign(was, set));   // fields this version doesn't know are kept
   } catch (e) { fs.rmSync(rdir, { recursive: true, force: true }); throw e; }
@@ -124,9 +130,11 @@ function open(app, env) {
   if (process.platform !== "darwin" || env.LAB_NO_LAUNCH || env.LAB_DOCS || selfTest(env)) return Promise.resolve(false);
   return new Promise((done) => require("child_process").execFile("/usr/bin/open", ["-b", APPS[app].bundle], (e) => done(!e)));
 }
+// hand an item that is in the library already to an app: the note, and the app in front
+async function pass(docs, card, to) { notify(docs, to, card); const opened = await open(to); return { opened, text: card.name + (opened ? " opens in " + APPS[to].name + "." : " is ready for " + APPS[to].name + ". Open " + APPS[to].name + " to see it.") }; }
 // publish + note + bring to front. to = one app
 async function send(o, to) {
   const card = publish(o); notify(o.docs, to, card); const opened = await open(to);
   return { card, opened, text: (card.rev > 1 ? "Updated " + card.name + " in " : "Sent " + card.name + " to ") + APPS[to].name + (opened ? "." : ". Open " + APPS[to].name + " to see it.") };
 }
-module.exports = { FORMAT, KEEP, KINDS, APPS, okId, newId, derive, slug, labDir, readCard, list, find, itemOf, current, publish, notify, notes, clear, receive, open, send };
+module.exports = { FORMAT, KEEP, KINDS, APPS, okId, newId, derive, slug, labDir, readCard, list, find, itemOf, current, publish, notify, notes, clear, receive, open, pass, send, writeJson };

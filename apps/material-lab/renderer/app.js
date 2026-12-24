@@ -11,7 +11,7 @@ const Sphere = require(path.join(SRC, "sphere.js"));
 const Depth = require(path.join(SRC, "depth.js"));
 
 const Straighten = require(path.join(SRC, "straighten.js")), GLB = require(path.join(SRC, "glb.js")), { vary } = require(path.join(SRC, "vary.js"));
-const LAB = require(path.join(SRC, "link", "lab-link.js"));   // hands materials to Pixel Scape (shared/lab-link)
+const LAB = require(path.join(SRC, "link", "lab-link.js")), LinkUI = require(path.join(SRC, "link", "lab-link-ui.js"));   // hands materials to Pixel Scape (shared/lab-link)
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
 
 const $ = (id) => document.getElementById(id);
@@ -305,7 +305,7 @@ async function listSent(docs) {
   const sel = $("reopen"); sel.length = 1; for (const c of sent) sel.append(new Option(c.name + (c.changed ? ", " + new Date(c.changed).toLocaleDateString() : ""), c.id)); sel.value = ""; sel.disabled = !sent.length;
 }
 async function reopen(id) {
-  const c = sent.find((x) => x.id === id); if (!c) return;
+  const c = typeof id === "string" ? sent.find((x) => x.id === id) : id; if (!c) return;
   status("Opening " + c.name + "...", "busy");
   const full = await decode(await ipcRenderer.invoke("fs:read", c.file("photo")));
   setImage(full, c.name, c.file("photo")); st.img.lab = c.id;
@@ -431,6 +431,13 @@ async function maxSelftest(dir) {
   for (const [id, T] of Object.entries(Targets.TARGETS)) { st.target = id; const sub = await exportTo(dir); const n = require("fs").readdirSync(sub).filter((f) => /\.(png|glb)$/.test(f)).length, want = T.model ? 1 : T.custom ? st.custom.length : T.files.length; ok(n === want, id + ": " + n + " files, expected " + want); }
   return "2.2 ok, " + Object.keys(Targets.TARGETS).length + " targets ";
 }
+// Lab Studio's Home opens a material here again (Lab Link, shared/lab-link/README.md)
+const inbox = ipcRenderer.invoke("app:documents").then((docs) => LAB.receive({ docs, app: "material-lab", busy: () => running, fail: (m) => status(m, "err"),
+  async take(card) {
+    if (card.kind !== "material" || !card.file("photo") || !card.settings.P) throw new Error(card.name + " has no photo and settings to open here.");
+    if (st.img && !(await LinkUI.ask("Material from the library: " + card.name, { help: "Open it here with its photo and settings. It replaces the photo that is open." }))) return "later";
+    await whenIdle(); await reopen(card);
+  } }));
 // headless self-test (see main.js)
 window.__ml = { st, whenIdle, selectLook, sendPixelScape, reopen, listSent, useP,
   async selftest(o) {

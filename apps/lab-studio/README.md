@@ -3,6 +3,14 @@
 The Lab effects as a standalone desktop app (Mac + Windows), for artists who work in Affinity, Procreate, Krita or
 Clip Studio and can't run Photoshop plugins. Spec: https://claude.ai/artifact/BXxogwPBuyKRk1oi5tvNHW
 
+## Home
+
+Everything the Labs have sent, in one place (`Documents/Lab`). Lab Studio starts here once there is something in it.
+
+- Films play when you point at them; characters and materials are drawn in 3D. The mark "Older ... inside" means something was made with an older version.
+- Click an item for its details: open it in the right Lab, see what it was made from, add it to a project. Double-click opens it.
+- **Projects** group work. **Save to move** writes a folder with everything the project needs; **Bring in** adds it on another computer.
+
 ## Modes
 
 **Effects:** Dithers, Chroma, Depth, Glow, Decompressor, Scanline, Paint, ASCII and Illusion Lab (225 built-in looks). Open or drop an image,

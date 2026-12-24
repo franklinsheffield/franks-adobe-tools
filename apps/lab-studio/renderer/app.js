@@ -15,6 +15,7 @@ const Stack = require(path.join(SRC, "stack.js")), Tone = require(path.join(SRC,
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
 const { state: plusState, createPlus } = require(path.join(__dirname, "fxplus.js")), { dial } = require(path.join(__dirname, "dials.js"));
 const { createLink, itemOf } = require(path.join(__dirname, "link.js"));
+const { createHome } = require(path.join(__dirname, "home.js"));
 const { createProofMode } = require(path.join(__dirname, "proof.js"));
 
 const $ = (id) => document.getElementById(id);
@@ -31,7 +32,8 @@ const st = {
 Object.assign(st, plusState());   // tone, motion, clip, view and export settings of Effects mode
 const PX_GLOW = "#ff5c8a";
 const cur = () => st.fx[st.cur];
-let hist = null, looks = null, plus = null;   // undo history and My looks, made at the end of this file
+const settingsOff = () => st.mode === "proof" || st.mode === "home";   // no picture is worked on in these tabs
+let hist = null, looks = null, plus = null, home = null;   // undo history and My looks, made at the end of this file
 
 // ---------- status ----------
 function status(msg, kind) { $("status").textContent = msg; $("led").className = "led" + (kind ? " " + kind : ""); }
@@ -52,7 +54,7 @@ async function openImage(file) {
     setImage(full, path.basename(file).replace(/\.[^.]+$/, ""), file);
   } catch (e) { status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
 }
-function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && (st.mode === "pixel" || st.mode === "effects")) ? (st.mode === "effects" ? plus.openClip(file) : openClip(file)) : openImage(file); }
+function openAny(file) { if (st.mode === "home") setMode("effects"); return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && (st.mode === "pixel" || st.mode === "effects")) ? (st.mode === "effects" ? plus.openClip(file) : openClip(file)) : openImage(file); }
 function setImage(full, name, file, clip) {
   if (hist) hist.commit();
   st.img = { full, name, file, lab: itemOf(file), prev: Raster.fit(full, st.view.quality) };   // lab: the item it came in, when another Lab sent it
@@ -688,18 +690,18 @@ function scaleJson(j, s, image) {
 function setMode(m) {
   st.mode = m;
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
-  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("pixelPanel").hidden = m !== "pixel"; $("proofPanel").hidden = m !== "proof";
-  ["openBtn", "exportBtn"].forEach((id) => { $(id).disabled = m === "proof"; });
+  $("effectsPanel").hidden = m !== "effects"; $("printPanel").hidden = m !== "print"; $("pixelPanel").hidden = m !== "pixel"; $("proofPanel").hidden = m !== "proof"; $("homePanel").hidden = $("home").hidden = m !== "home"; $("batchRow").hidden = m === "home";
+  $("openBtn").disabled = m === "proof"; $("exportBtn").disabled = settingsOff();
   $("exportBtn").textContent = m === "print" ? (st.print.on === "dtf" ? "Export film" : "Export plates") : "Export";
   $("layersBtn").textContent = m === "pixel" ? "Export pack" : "Export layers";
-  $("layersBtn").disabled = m === "print" || m === "proof";
+  $("layersBtn").disabled = m === "print" || settingsOff();
   $("plates").hidden = true;
   $("view").classList.toggle("pixel", m === "pixel");
   if (m !== "pixel") $("view").style.width = $("view").style.height = "";
   document.documentElement.style.setProperty("--tool", m === "print" ? "#ff9f1c" : m === "pixel" ? PX_GLOW : m === "proof" ? "#ff7eb6" : Tools.tool(cur().tool).glow);
-  $("shared").hidden = m === "proof"; if (looks) looks.refresh(); if (hist) hist.refresh(); if (plus) plus.sync();
+  $("shared").hidden = settingsOff(); if (looks) looks.refresh(); if (hist) hist.refresh(); if (plus) plus.sync();
   if (m === "proof") { $("drop").classList.add("hidden"); if (!st.proofShown) { const cv = $("view"); cv.width = 1; cv.height = 1; } }
-  schedule();
+  if (home) home.show(m === "home"); if (m !== "home") schedule();
 }
 
 // ---------- export ----------
@@ -732,7 +734,7 @@ async function exportPlates(src, dir, base) {
   return files;
 }
 async function doExport() {
-  if (st.mode === "proof") return;
+  if (settingsOff()) return;
   if (st.mode === "pixel") return pixelExport(false);
   if (!st.img) return status("Open an image first.", "err");
   await whenIdle();
@@ -806,7 +808,7 @@ ipcRenderer.on("watch:file", async (e, file) => {
 function wire() {
   document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => setMode(b.dataset.mode));
   $("openBtn").onclick = async () => {
-    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images, 3D models and clips", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf", "gif", "mp4", "m4v", "mov", "webm"] }] } : st.mode === "effects" ? { title: "Open image, video or GIF", filters: [{ name: "Images, videos and GIFs", extensions: ["png", "jpg", "jpeg", "webp", "gif", "mp4", "m4v", "mov", "webm"] }] } : {});
+    const f = await ipcRenderer.invoke("dlg:open", st.mode === "pixel" ? { title: "Open image or 3D model", filters: [{ name: "Images, 3D models and clips", extensions: ["png", "jpg", "jpeg", "webp", "glb", "gltf", "gif", "mp4", "m4v", "mov", "webm"] }] } : st.mode === "effects" || st.mode === "home" ? { title: "Open image, video or GIF", filters: [{ name: "Images, videos and GIFs", extensions: ["png", "jpg", "jpeg", "webp", "gif", "mp4", "m4v", "mov", "webm"] }] } : {});
     if (f) openAny(f[0]);
   };
   $("exportBtn").onclick = doExport; $("layersBtn").onclick = doExportLayers;
@@ -842,13 +844,13 @@ wire(); buildPrintPanel(); buildPixelPanel(); showStep(); plus.sync(); Proof.ini
 
 // ---------- undo / redo: every setting in Effects, Print Lab and Pixel Lab ----------
 hist = StateUI.mountHistory({
-  parent: $("shared"), ignore: ["mode", "cur"], enabled: () => st.mode !== "proof", status: (m) => status(m, "ok"),
+  parent: $("shared"), ignore: ["mode", "cur"], enabled: () => !settingsOff(), status: (m) => status(m, "ok"),
   get: () => { const { view, ...print } = st.print; return { mode: st.mode, cur: st.cur, fx: st.fx, tone: st.tone, motion: st.motion, print, px: { look: st.px.look, P: st.px.P, m3: st.px.m3 } }; },
   set(s) {
     st.fx = s.fx; st.cur = Math.min(s.cur, s.fx.length - 1); st.tone = s.tone; st.motion = s.motion; Object.assign(st.print, s.print);
     const clips = st.px.model ? st.px.model.info.clips.length : 0; if (s.px.m3.clip >= clips) s.px.m3.clip = st.px.m3.clip;
     Object.assign(st.px, s.px);
-    if (s.mode !== "proof" && s.mode !== st.mode) setMode(s.mode);
+    if (s.mode !== "proof" && s.mode !== "home" && s.mode !== st.mode) setMode(s.mode);
     showStep(); plus.sync(); syncPrintPanel(); $("pxLook").value = st.px.look; buildPixelSettings(); syncTurntable(); schedule();
   }
 });
@@ -985,9 +987,10 @@ async function maxSelftest(o) {
 }
 
 const link = createLink({ st, plus, status, schedule, whenIdle, setMode, openImage });   // films and pictures from and to the other Labs
+home = createHome({ status, open: (card) => link.open(card), selfTest: !!process.env.LS_SELFTEST, start: () => { if (!st.img && !link.taking && st.mode === "effects") { setMode("home"); status("Pick something you made, or open a picture.", ""); } } });
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
-  link, plus, whenIdle,
+  link, home, plus, whenIdle,
   st, Proof,
   async selftest(o) {
     await ready;
