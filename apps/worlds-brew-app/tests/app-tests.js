@@ -974,15 +974,15 @@ async function uiTests() {
     assert.strictEqual(g.node, "undefined", "a game cannot reach the computer"); assert.deepStrictEqual(g.stands, [0, 0, 2]); assert.ok(g.grounded && g.walked > 1 && g.walked < 3, "walks"); assert.ok(g.top > 1 && g.top < 1.4, "jumps 1.2 m: " + g.top); assert.ok(g.gate > 0.2, "a closed gate stops you: " + g.gate); assert.strictEqual(g.text, "Write something here"); assert.strictEqual(g.danger, 1); assert.ok(g.bounce > 3, "thrown up: " + g.bounce);
     assert.ok(g.ride[0] < 0.05 && g.ride[1] > 2, "a moving platform carries you, exactly once: " + g.ride); assert.deepStrictEqual(g.got, [1, 1, false, false], "the last coin opens the gate"); assert.ok(g.won); assert.deepStrictEqual(after, [false, false, false]);
   });
-  await t("app 0.25: games: a ball touches its own shadow in the game too", async () => {
-    const ok = await W(async () => { const w = window.__wb, S = w.S; w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, haze: 0, clouds: 0, cloud3d: 0, name: "Ball", sunAlt: 38, sunAz: 180, cam: { yaw: 0, pitch: 4, dist: 7, fov: 30, tx: 0, ty: 0.7, tz: 0 }, objs: [S.obj("sphere", 0, 1, 0, 1, "Matte")] })); return w.play.play({ quiet: true, mute: true, still: true }); });
+  await t("app 0.25: games: a ball touches its own shadow in the game too, and the title keeps its spaces", async () => {
+    const ok = await W(async () => { const w = window.__wb, S = w.S; w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, haze: 0, clouds: 0, cloud3d: 0, name: "Red Ball", sunAlt: 38, sunAz: 180, cam: { yaw: 0, pitch: 4, dist: 7, fov: 30, tx: 0, ty: 0.7, tz: 0 }, objs: [S.obj("sphere", 0, 1, 0, 1, "Matte")] })); return w.play.play({ quiet: true, mute: true, still: true }); });
     assert.ok(ok); const frame = win.frames().find((f) => /play\/index\.html/.test(f.url()));
     const r = await frame.evaluate(() => {
       const g = window.__game, gl = g.renderer.getContext(), c = g.camera.clone(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight; g.draw(); c.fov = 30; c.aspect = W / H; c.position.set(0, 1.2, 7); c.lookAt(0, 0.7, 0); c.updateProjectionMatrix(); c.updateMatrixWorld();
       g.renderer.setRenderTarget(null); g.renderer.render(g.scene, c); const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      const at = (x, y) => { const i = ((H - 1 - Math.round(y * H)) * W + Math.round(x * W)) * 4; return px[i] + px[i + 1] + px[i + 2]; }, foot = []; for (let i = 0; i < 200; i++) foot.push(at(0.5, 0.45 + 0.54 * i / 200)); return { foot, lit: at(0.03, 0.95) };
+      const at = (x, y) => { const i = ((H - 1 - Math.round(y * H)) * W + Math.round(x * W)) * 4; return px[i] + px[i + 1] + px[i + 2]; }, foot = []; for (let i = 0; i < 200; i++) foot.push(at(0.5, 0.45 + 0.54 * i / 200)); return { foot, lit: at(0.03, 0.95), title: document.querySelector("h1").textContent };
     });
-    await W(() => window.__wb.play.stop());
+    await W(() => window.__wb.play.stop()); assert.strictEqual(r.title, "Red Ball");
     const dark = r.foot.findIndex((v) => v < r.lit * 0.75), end = r.foot.findIndex((v, i) => i > dark && v > r.lit * 0.9);
     const ring = r.foot.slice(60, end).filter((v) => v > r.lit * 0.95).length; if (dark < 60 || end - dark < 20 || ring) throw new Error(JSON.stringify({ dark, end, ring, ...r }));
   });
