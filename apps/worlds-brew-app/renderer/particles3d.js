@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { worldHooks } from "./view3d.js";
 
-const PT = window.require("../engine/particles.js"), LOOKS = ["glow", "streak", "flake", "puff", "fire"];
+const PT = window.require("../engine/particles.js"), LOOKS = ["glow", "streak", "flake", "puff", "fire", "chunk"];
 let body = null, clock = null;   // body(object, time) -> how a character stands at a moment, clock(scene) -> the film's time, or null while nothing is on the timeline (char-app.js)
 export const setBody = (fn, time) => { body = fn; clock = time; };
 // without a timeline the view's own clock runs. A burst would then be over long ago, so it goes off again and again
@@ -23,10 +23,11 @@ void main(){
   else if (look == 1) { p.x = max(0.0, abs(p.x) - vLong); float d = length(p); if (d >= 1.0) discard; s = pow(1.0 - d, 1.5); }
   else { float c = cos(vE.y), q = sin(vE.y), up = p.y; p = vec2(p.x * c - p.y * q, p.x * q + p.y * c); float d = length(p); if (d >= 1.0) discard;
     if (look == 2) { if (abs(p.x) + abs(p.y) * 1.5 + 0.25 * sin(p.x * 9.0 + seed * 40.0) > 0.8) discard; s = 1.0; b = 0.75 + 0.35 * seed; add = 0.0; }
+    else if (look == 5) { float a = atan(p.y, p.x), r = 0.74 + 0.1 * sin(2.0 * a + seed * 40.0) + 0.06 * sin(5.0 * a + seed * 90.0), f = floor((a / 6.2831853 + seed) * 6.0); if (d > r) discard; s = 1.0; b = 0.5 + 0.7 * fract(sin(f * 12.9898 + seed * 78.233) * 43758.5453); add = 0.0; }
     else { float n = 0.62 * texture2D(cloud, p * 0.21 + seed * vec2(7.3, 3.1)).r + 0.38 * texture2D(cloud, p * 0.5 + seed * vec2(2.7, 5.9) + u * vec2(0.12, -0.2)).r, e = 1.0 - d * d;
       if (look == 4) { float h = n * 0.95 + e * 0.5 - 0.2; s = smoothstep(0.2 + u * 0.42, 0.42 + u * 0.46, h) * smoothstep(0.0, 0.35, e); hot = smoothstep(0.3 + u * 0.4, 0.85 + u * 0.5, h); b = 0.75 + 0.55 * hot + 0.2 * n; add = 0.6; }
       else { s = smoothstep(0.12, 0.62, n * 0.95 + e * 0.45 - 0.3) * smoothstep(0.0, 0.5, e); b = 0.72 + 0.75 * (up * 0.35 + n - 0.45); add = 0.0; } } }
-  if (add == 0.0 || look == 4) s *= smoothstep(0.0, vY.y, vY.x - floorY);
+  if ((add == 0.0 && look != 5) || look == 4) s *= smoothstep(0.0, vY.y, vY.x - floorY);
   if (add == 0.0) over = 1.0; float a = min(1.0, s * vC.a * (add > 0.0 ? min(1.0, glow) : glow)); if (a < 0.003) discard;
   gl_FragColor = vec4(pow(max(vec3(0.0), vC.rgb * b), vec3(2.2)) * over * (look == 4 ? mix(vec3(1.0, 0.3, 0.06), vec3(1.2, 1.05, 0.8), hot) : vec3(1.0)), 1.0);
   #include <colorspace_fragment>
@@ -41,7 +42,7 @@ function build(n) {
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, toneMapped: false, fog: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { view: { value: new THREE.Vector2(1, 1) }, look: { value: 0 }, glow: { value: 1 }, floorY: { value: 0 }, cloud: { value: cloud() } } }));
   m.frustumCulled = false; m.renderOrder = 18; m.raycast = () => {}; m.userData.room = n;
-  m.onBeforeRender = (r, scene, cam) => { r.getCurrentViewport(at); m.material.uniforms.view.value.set(at.z, at.w); m.material.uniformsNeedUpdate = true; const s = m.userData.sys; if (!s || (s.look !== "puff" && s.look !== "flake" && s.look !== "fire")) return; eye.setFromMatrixPosition(cam.matrixWorld); fill(m, s, eye); };   // clouds are drawn from the back to the front
+  m.onBeforeRender = (r, scene, cam) => { r.getCurrentViewport(at); m.material.uniforms.view.value.set(at.z, at.w); m.material.uniformsNeedUpdate = true; const s = m.userData.sys; if (!s || (s.look !== "puff" && s.look !== "flake" && s.look !== "chunk" && s.look !== "fire")) return; eye.setFromMatrixPosition(cam.matrixWorld); fill(m, s, eye); };   // clouds are drawn from the back to the front
   return m;
 }
 function fill(m, s, from) {

@@ -27,7 +27,12 @@ module.exports = async function (t) {
   });
   await t("Creature: walking feet that are down stay where they are", () => {
     const list = c.rig.limbs.map((q, i) => i).filter((i) => c.rig.limbs[i].role === "leg"), at = (i, s) => { const b = c.bonesAt(one("walk"), s), e = b.lines.filter((q) => q.limb === i).pop().b; return [e[0] + b.travel.x, e[1], e[2] + b.travel.z]; }; assert.ok(c.bonesAt(one("walk"), 3).travel.z > 0.2, "it gets somewhere"); let held = 0;
-    for (const i of list) for (let s = 0.5; s < 3; s += 0.05) { const a = at(i, s), b = at(i, s + 0.02), low = c.rig.limbs[i].pts[c.rig.limbs[i].pts.length - 1][1]; if (a[1] < low + 0.004 && b[1] < low + 0.004) { held++; assert.ok(Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.006, "no sliding"); } } assert.ok(held > 40);
+    for (const i of list) for (let s = 0.5; s < 3; s += 0.05) { const a = at(i, s), b = at(i, s + 0.02), low = Math.min(...list.map((k) => c.rig.limbs[k].pts[c.rig.limbs[k].pts.length - 1][1])); if (a[1] < low + 0.004 && b[1] < low + 0.004) { held++; assert.ok(Math.hypot(a[0] - b[0], a[2] - b[2]) < 0.006, "no sliding"); } } assert.ok(held > 40);
+  });
+  await t("Creature: tips follow late and settle, knees never turn over, and any moment can be asked for on its own", () => {
+    const loose = CR.load(mesh, Object.assign({}, rig, { life: 1 })), stiff = CR.load(mesh, Object.assign({}, rig, { life: 0 })), tip = (k, role, s, clip) => k.bonesAt(one(clip), s).lines.filter((q) => q.role === role).pop().b; let far = 0; for (let s = 0.8; s < 1.6; s += 0.05) { const a = tip(loose, "neck", s, "roar"), b = tip(stiff, "neck", s, "roar"); far = Math.max(far, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); } assert.ok(far > 0.05, "the head lags behind: " + far);
+    const knee = (s) => loose.bonesAt(one("walk"), s).lines.filter((q) => q.role === "leg").map((q) => q.b); let was = knee(0.5); for (let s = 0.5 + 1 / 48; s < 3; s += 1 / 48) { const now = knee(s); now.forEach((p, k) => assert.ok(Math.hypot(p[0] - was[k][0], p[1] - was[k][1], p[2] - was[k][2]) < 0.16, "a jump at " + s.toFixed(2))); was = now; }
+    const alone = Array.from(CR.load(mesh, rig).poseAt(one("walk"), 2.3).positions); for (const s of [0.1, 3, 1.2]) loose.poseAt(one("walk"), s); assert.deepStrictEqual(Array.from(loose.poseAt(one("walk"), 2.3).positions), alone);
   });
   await t("Creature: rigs, particles and footprints are saved with the scene, and bad ones are left out", () => {
     const o = Object.assign(S.obj("sphere", 0, 1, 0, 1), { emit: PT.make("Embers", { count: 77 }), steps: FS.make({ depth: 2 }) }), sc = S.withDefaults({ objs: [o, Object.assign(S.obj("sphere", 0, 1, 0, 1), { emit: { kind: "Nope" }, steps: 4 })] }), [a, b] = S.fromJSON(S.toJSON(sc)).objs;
