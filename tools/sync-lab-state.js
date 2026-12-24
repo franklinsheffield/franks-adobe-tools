@@ -4,7 +4,7 @@
 // Run after editing shared/lab-state/:   node tools/sync-lab-state.js     (tests/lab-state.js fails if a copy is stale)
 const fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, ".."), SRC = path.join(ROOT, "shared", "lab-state");
-const TARGETS = ["apps/lab-studio/src/state", "apps/material-lab/src/state", "apps/mosh-lab/src/state"];
+const TARGETS = ["apps/lab-studio/src/state", "apps/material-lab/src/state", "apps/mosh-lab/src/state", "apps/match-lab/src/state"];
 function sync(check) {
   const stale = [];
   for (const dir of TARGETS) for (const f of fs.readdirSync(SRC).filter((x) => x.endsWith(".js"))) {

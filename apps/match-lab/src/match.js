@@ -30,7 +30,7 @@ function small(frame, size) {
   return out;
 }
 
-// cut black letterbox / pillarbox bars off a set of small pictures from one shot (AI clips often have them)
+// cut black letterbox / pillarbox bars off a set of small pictures from one shot (AI clips often have them); `box` = what is left, 0..1
 function trimBars(pics) {
   const { w, h } = pics[0], dark = (pick, n) => pics.every((s) => { let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, s.y[pick(i)]); return m < 0.03; });
   let t = 0, b = h, l = 0, r = w;
@@ -41,7 +41,7 @@ function trimBars(pics) {
   if (!t && b === h && !l && r === w) return pics;
   t = t && t + 1; l = l && l + 1; if (b < h) b--; if (r < w) r--; // the half-dark edge row goes too
   const cut = (s, c) => { const o = new Float32Array((r - l) * (b - t)); for (let y = t; y < b; y++) o.set(s[c].subarray(y * w + l, y * w + r), (y - t) * (r - l)); return o; };
-  return pics.map((s) => ({ w: r - l, h: b - t, r: cut(s, "r"), g: cut(s, "g"), b: cut(s, "b"), y: cut(s, "y") }));
+  return pics.map((s) => ({ w: r - l, h: b - t, box: [l / w, t / h, r / w, b / h], r: cut(s, "r"), g: cut(s, "g"), b: cut(s, "b"), y: cut(s, "y") }));
 }
 
 // ---------- drift ----------
@@ -190,9 +190,19 @@ function matchPalette(src, dst, opts) {
     return { g, score: plan(g, 0.0015, o.reach).cost + 0.02 * size(g) ** 2 };
   });
   runs.sort((x, y) => x.score - y.score);
-  const g = runs[0].g;
+  const g = calmTint(runs[0].g);
   // a clip that already matches stays as it is: the grade must bring the palettes clearly closer
   return size(g) < o.floor || plan(ID(), 0.0015, o.reach).cost - runs[0].score < o.gain ? ID() : g;
+}
+
+// A wrong white balance tints greys by up to about 18%. A bigger tint comes from clips that show different things (a magenta
+// stage against a blue street), and would turn whites green, so it is held back. Brightness and contrast stay as fitted.
+function calmTint(g) {
+  const W = [0.2126, 0.7152, 0.0722], sum = [0, 1, 2].map((r) => g[r * 4] + g[r * 4 + 1] + g[r * 4 + 2]), L = W[0] * sum[0] + W[1] * sum[1] + W[2] * sum[2], O = W[0] * g[3] + W[1] * g[7] + W[2] * g[11];
+  const c = Math.max(...[0.3, 0.6, 0.9].map((v) => { const p = apply(g, v, v, v); return (Math.max(...p) - Math.min(...p)) / v; })); if (c <= 0.16) return g;
+  const t = (0.16 + 0.06 * Math.tanh((c - 0.16) / 0.06)) / c, o = g.slice();
+  for (let r = 0; r < 3; r++) { const d = (t - 1) * (sum[r] - L); for (let k = 0; k < 3; k++) o[r * 4 + k] += d * W[k]; o[r * 4 + 3] += (t - 1) * (g[r * 4 + 3] - O); }
+  return o;
 }
 
 // ---------- using a grade ----------
@@ -214,4 +224,4 @@ function gradeAt(at, grades, i) {
   return grades[grades.length - 1];
 }
 
-module.exports = { ID, apply, chain, mix, blend, small, trimBars, blockMatches, findDrift, driftSize, palette, matchPalette, gradeFrame, gradeAt, solve };
+module.exports = { ID, apply, chain, mix, blend, small, trimBars, blockMatches, findDrift, driftSize, palette, matchPalette, calmTint, gradeFrame, gradeAt, solve };
