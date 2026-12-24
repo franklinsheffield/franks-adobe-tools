@@ -1092,7 +1092,7 @@ async function uiTests() {
   });
   await t("app 0.27: settled snow: patches first, then a closed cover, the same in the live view, GPU and Cinema; water, walls and other windows stay clear", async () => {
     const r = await W(async () => {
-      const w = window.__wb, S = w.S, G = await import("./gpurender.js"), C = await import("./cinema.js"), L = await import("./lying.js"), was = w.vp.paused, out = {}; w.vp.paused = true;
+      const w = window.__wb, S = w.S, G = await import("./gpurender.js"), C = await import("./cinema.js"), L = await import("./lying.js"), was = w.vp.paused, out = { bad: [] }, say = console.error; w.vp.paused = true; console.error = (...m) => { if (/shader error/i.test(String(m[0]))) out.bad.push(m.join(" ").slice(0, 300)); say.apply(console, m); };
       const sc = (snowOn, e) => S.withDefaults(Object.assign({ sky: "Noon", ground: true, snowOn, haze: 0, clouds: 0, cloud3d: 0, sunAz: 200, sunAlt: 50, cam: { yaw: 0, pitch: 25, dist: 7, fov: 40, tx: 0, ty: 0.8, tz: 0 } }, e, { objs: [S.obj("cube", 0, 0.8, 0, 0.8, "Matte", { hue: 0 })] }));
       const N = 96, mean = (x, i, j) => { let a = [0, 0, 0]; for (let y = j - 2; y <= j + 2; y++) for (let k = i - 2; k <= i + 2; k++) for (let c = 0; c < 3; c++) a[c] += x.rgba[(y * N + k) * 4 + c] / 25; return a.map(Math.round); };
       const spots = (x) => ({ ground: mean(x, 12, 80), top: mean(x, 48, 32), wall: mean(x, 48, 52) }), gpu = (s) => G.renderGPU(s, s.cam, N, N, { quality: "draft" }, {});
@@ -1102,15 +1102,27 @@ async function uiTests() {
         const a = await gpu(sc(0)), c = await gpu(sc(100)); Object.assign(out, { none: spots(a), full: spots(c), share: [] });
         for (const k of [0, 15, 30, 60, 100]) { const s = sc(k); s.objs = []; s.cam.dist = 30; out.share.push(share(await gpu(s))); }   // from further away: many patches at once
         out.cinema = spots(await C.renderCinema(sc(100), sc(100).cam, N, N, { quality: "draft", samples: 12 }, {}));
-        const wa = { ground: false, water: true, waterLvl: 0 }; out.water = [spots(await gpu(sc(0, wa))).ground, spots(await gpu(sc(100, wa))).ground];
+        const wa = { ground: false, water: true, waterLvl: 0 }; out.water = [spots(await gpu(sc(0, wa))).ground, spots(await gpu(sc(100, wa))).ground, spots(await gpu(sc(100, { ground: false }))).ground];   // the last one: only the sky
         out.back = spots(await gpu(sc(0))).ground;   // nothing is left over from the picture before
         try { L.snowRays({ fragmentShader: "void main() {}" }, 1); } catch (e) { out.changed = /path tracer has changed/.test(e.message); } return out;
-      } finally { w.vp.paused = was; }
+      } finally { w.vp.paused = was; console.error = say; }
     });
     const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i]))), J = JSON.stringify(r);
     assert.ok(far(r.none.ground, r.full.ground) > 40 && Math.min(...r.full.ground) > 170 && Math.min(...r.full.top) > 170, "it lies on the ground and on top: " + J); assert.ok(far(r.none.wall, r.full.wall) < 30, "not on a wall: " + J);
     assert.ok(r.share[0] < 0.05 && r.share[1] > 0.02 && r.share[1] < r.share[2] - 0.1 && r.share[2] < 0.95 && r.share[4] > 0.97, "patches, then closed: " + J); assert.ok(far(r.cinema.ground, r.full.ground) < 45 && far(r.cinema.top, r.full.top) < 45, "Cinema has it too: " + J);
-    assert.ok(far(r.water[0], r.water[1]) < 12, "water stays clear: " + J); assert.ok(far(r.back, r.none.ground) < 3 && r.changed, J);
+    assert.ok(far(r.water[0], r.water[1]) < 12 && far(r.water[0], r.water[2]) > 25, "there is water, and it stays clear: " + J); assert.deepStrictEqual(r.bad, [], "every shader compiles"); assert.ok(far(r.back, r.none.ground) < 3 && r.changed, J);
+  });
+  await t("app 0.27: snow over every kind of surface, beside mirroring water: every shader compiles", async () => {
+    const bad = await W(async () => {
+      const w = window.__wb, S = w.S, G = await import("./gpurender.js"), was = w.vp.paused, bad = [], say = console.error; w.vp.paused = true; console.error = (...m) => { if (/shader error/i.test(String(m[0]))) bad.push(m.join(" ").slice(0, 400)); say.apply(console, m); };
+      try {
+        const SF = window.require("../engine/surface.js"), all = S.withDefaults({ sky: "Noon", ground: true, snowOn: 60, water: true, waterLvl: -0.2, waveH: 0.1, foam: 30, wet: 30, cloud3d: 0, sunAz: 200, sunAlt: 50, cam: { yaw: 0, pitch: 15, dist: 9, fov: 50, tx: 0, ty: 1, tz: 0 }, objs: [] }), put = (o, x) => { o.x = x; all.objs.push(o); return o; };
+        put(S.obj("cube", 0, 1, 0, 0.5, "Matte"), 1).layers = SF.preset("Red bricks"); put(S.obj("terrain", 0, 0, -5, 3, "Stone"), 2).layers = SF.preset("Snowy peaks"); put(S.obj("sphere", 0, 1, 0, 0.5, "Glossy"), 3);
+        for (const [i, f] of ["Jade", "Glass", "Car paint", "Velvet"].entries()) S.finish(put(S.obj("sphere", 0, 2, 0, 0.5, "Matte"), i), f); { const o = put(S.obj("cube", 0, 3, 0, 0.4, "Matte"), 0); S.finish(o, "Jade"); o.layers = SF.preset("Lava"); }
+        await G.renderGPU(all, all.cam, 64, 64, { quality: "draft" }, {}); return bad;
+      } finally { w.vp.paused = was; console.error = say; }
+    });
+    assert.deepStrictEqual(bad, []);
   });
   await t("app 0.27: a terrain with height colours has no black patches on its sunny tops; the table in Glass Orchard fills the bottom of the picture", async () => {
     const r = await W(async () => {
