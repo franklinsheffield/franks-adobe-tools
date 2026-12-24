@@ -7,7 +7,7 @@ const fs = require("fs");
 const VIDEOS = [{ name: "Video or GIF", extensions: ["mp4", "mov", "m4v", "webm", "mkv", "gif"] }];
 let win = null;
 // a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
-const QUIET = !!process.env.ML_SELFTEST;
+const QUIET = !!(process.env.ML_SELFTEST || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: tests/lab-link-apps.js and shared-looks-apps.js on a computer in use
 if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 require("./src/stems-main.js").mount(() => win);
 if (process.env.ML_USERDATA) app.setPath("userData", process.env.ML_USERDATA);   // checks keep their saved looks apart
@@ -54,8 +54,9 @@ ipcMain.handle("dlg:dir", async (e, o) => {
 });
 ipcMain.handle("fs:read", (e, file) => fs.readFileSync(file));
 ipcMain.handle("fs:write", (e, file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === "string" ? data : Buffer.from(data)); return true; });
+ipcMain.handle("app:documents", () => process.env.LAB_DOCS || process.env.ML_USERDATA || app.getPath("documents"));   // checks never write to the real Documents
 ipcMain.handle("app:userData", () => app.getPath("userData"));
-ipcMain.handle("shell:show", (e, p) => { shell.showItemInFolder(p); return true; });
+ipcMain.handle("shell:show", (e, p) => { if (!QUIET) shell.showItemInFolder(p); return true; });
 
 app.whenReady().then(createWindow);
 app.on("window-all-closed", () => app.quit());

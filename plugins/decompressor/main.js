@@ -19,7 +19,7 @@ panel = createToolPanel({
   code: "DC-05", glow: "#39ff14", ui3: true, glass: true, help: HELP, version: "3.0",
   autoTone: { on: false },
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "jpeg rot  /  bit crush  /  datamosh", panelId: "decompressorPanel",
-  presetFile: "presets.json", exportName: "decompressor-looks.json",
+  presetFile: "presets.json", sharedLooks: "decompressor", exportName: "decompressor-looks.json",
   Engine, DEFAULTS, PRESETS, merge, clone, prepareSource,
   costFactor: (s) => (s.jpeg.on ? 1 + s.jpeg.generations * 1.5 : 1),
   cards: (ui) => {

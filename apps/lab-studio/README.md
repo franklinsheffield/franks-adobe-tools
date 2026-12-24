@@ -18,6 +18,8 @@ New in 2.3:
 - **Print Lab prints on shirts**: a white underbase with choke and trap for screen print, and DTF film files. See Print Lab below.
   **Not yet tested on real film or fabric.** Print a test piece first.
 - Transparent artwork keeps its edge colours when it is resized (hidden black no longer darkens them).
+- **Films and pictures from Pixel Scape** open here, and update in place with the effects kept when they are sent again.
+  **Send to Mosh Lab** passes the film on with its effects. See `shared/lab-link/README.md`.
 
 New in 2.2:
 

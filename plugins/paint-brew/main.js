@@ -29,7 +29,7 @@ const sourceLayer = (doc) => { try { return getState().out.source !== "flat" ? A
 const panel = createToolPanel({
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "oil  /  watercolour  /  impressionism  /  ink  /  spray  /  pastel", panelId: "paintPanel",
   footer: BRAND.NAME + " 3.0  -  " + SUITE,
-  presetFile: "presets.json", exportName: "paint-looks.json",
+  presetFile: "presets.json", sharedLooks: "paint-brew", exportName: "paint-looks.json",
   Engine, DEFAULTS, PRESETS, merge, clone,
   cancellable: true,
   code: "PB-09", glow: "#6c96ff", ui3: true, glass: true, help: HELP, version: "3.0",
