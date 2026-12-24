@@ -1,0 +1,91 @@
+/* Lab Consoles in the Glass Rack look (Frank picked "Mix: each where it fits", 2026-12-23): the same curved glass as the
+   Photoshop panels (#app.glass in shared/panel.css). Loaded after console.css; colours, sphere and wordmark come from
+   js/glass-skin.js. Lead colour = what is on; second colour = where it starts, edges and depth. */
+#app.glass {
+  --void: #05060a; --panel: #0c0e15; --line: rgba(255, 255, 255, 0.22); --dim: rgba(255, 255, 255, 0.16);
+  --stroke: var(--line); --soft: var(--dim); --arcade: "Lab Saira", -apple-system, "Helvetica Neue", "Segoe UI", sans-serif;
+  background-color: var(--void); color: #e9ebf3;
+  background-image: radial-gradient(circle at 100% 0, var(--second-haze) 0, rgba(0, 0, 0, 0) 300px), radial-gradient(circle at 0 100%, var(--lead-haze) 0, rgba(0, 0, 0, 0) 280px);
+  background-size: 100% 100%;
+}
+#app.glass .pxhide { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+
+/* header: the effect's sphere, the wordmark, lights */
+#app.glass .screw { display: none; }
+#app.glass .rack { justify-content: flex-start; padding: 0 4px 0 0; height: 48px; margin-bottom: 6px; background: transparent; border: none; box-shadow: none; }
+#app.glass #orb { width: 48px; height: 48px; flex: none; margin-right: 7px; }
+#app.glass .rackl { flex: 1; min-width: 0; overflow: hidden; }
+#app.glass .rackcode { font: 500 10px var(--arcade); letter-spacing: 0.3px; opacity: 0.65; margin: 0 0 1px 2px; white-space: nowrap; }
+#app.glass .title { font: 600 18px var(--arcade); letter-spacing: 0; white-space: nowrap; }
+#app.glass .title.pic { height: 21px; } #app.glass .title.pic img { display: block; }
+#app.glass .rackr { flex: none; font: 500 10px var(--arcade); letter-spacing: 0; }
+#app.glass .assist { border-radius: 11px; padding: 3px 8px; margin-right: 8px; font: 500 10px var(--arcade); letter-spacing: 0; }
+#app.glass .assist .aled { border-radius: 4px; }
+#app.glass .assist.on { border-color: var(--lead-line); color: #ffffff; }
+#app.glass .assist.on .aled { background: var(--tool); box-shadow: 0 0 5px var(--tool); }
+
+/* sections */
+#app.glass .section { margin: 14px 4px 7px 4px; }
+#app.glass .secl { width: 7px; height: 7px; border-radius: 4px; background: var(--tool); box-shadow: 0 0 6px var(--tool); }
+#app.glass .secn { font: 600 11px var(--arcade); letter-spacing: 0.3px; opacity: 0.9; }
+#app.glass .secrule { background: linear-gradient(90deg, var(--second-line), rgba(0, 0, 0, 0)); }
+#app.glass .strip { background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; box-shadow: none; padding: 5px 11px; font-size: 11px; }
+#app.glass .lbl { font: 500 11px var(--arcade); letter-spacing: 0; opacity: 0.9; }
+#app.glass .row.small { font-size: 11px; line-height: 1.35; }
+
+/* effect tiles: each in its own two colours */
+#app.glass .tool { background: linear-gradient(170deg, rgba(255, 255, 255, 0.11) 0, rgba(255, 255, 255, 0.035) 30%, rgba(255, 255, 255, 0.02) 100%); border: 1px solid var(--dim); border-radius: 14px; box-shadow: none; padding: 7px 2px 6px 2px; }
+#app.glass .tool img { width: 42px; height: 42px; margin-bottom: 1px; }
+#app.glass .tool .tn { font: 600 9px var(--arcade); letter-spacing: -0.3px; }
+#app.glass .tool .tc { font: 500 9px var(--arcade); letter-spacing: 0; }
+#app.glass .tool:hover { border-color: var(--second-line); }
+#app.glass .tool.on { border-color: var(--c); box-shadow: 0 0 12px var(--lead-line); }
+#app.glass .tool.on .tn { color: #ffffff; }
+#app.glass .tool .badge { font: 600 8px var(--arcade); letter-spacing: 0; right: 7px; top: 4px; }
+
+/* every button is a glass pill; on = lit in the lead colour */
+#app.glass button {
+  border: 1px solid var(--line); border-radius: 14px; color: #e9ebf3; font: 500 11px var(--arcade); letter-spacing: 0; min-height: 28px; padding: 3px 6px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.04) 48%, rgba(0, 0, 0, 0.2) 52%, rgba(255, 255, 255, 0.05) 100%);
+}
+#app.glass button:hover { border-color: var(--lead-line); }
+#app.glass button.on { color: #ffffff; border-color: var(--tool); box-shadow: 0 0 9px var(--lead-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0, var(--lead-haze) 48%, rgba(0, 0, 0, 0.1) 52%, var(--lead-line) 100%); }
+#app.glass button:active, #app.glass button.flash { color: var(--press); border-color: var(--press); box-shadow: 0 0 8px var(--press), 0 0 18px rgba(92, 242, 255, 0.35); }
+#app.glass .btn { display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
+#app.glass .gicon { width: 18px; height: 18px; flex: none; margin-right: 5px; }
+#app.glass .gtxt { overflow: hidden; text-overflow: ellipsis; }
+#app.glass .row > .btn { flex: none; padding-left: 10px; padding-right: 12px; }
+#app.glass .row.btns > .btn { flex: 1 1 0; padding-left: 4px; padding-right: 4px; }
+#app.glass .btn.key { min-height: 36px; border-radius: 18px; border-color: var(--tool); color: #ffffff; font-size: 13px; box-shadow: 0 0 12px var(--lead-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0, var(--second-haze) 47%, rgba(0, 0, 0, 0.3) 51%, var(--lead-line) 100%); }
+
+/* typed boxes and lists */
+#app.glass select, #app.glass input[type=text], #app.glass input[type=password], #app.glass .num { background: #08090e; border: 1px solid var(--line); border-radius: 12px; color: #ffffff; font-size: 11px; height: 26px; padding: 2px 10px; }
+#app.glass .num { text-align: center; padding: 2px 4px; font: 600 11px var(--arcade); color: var(--tool); }
+#app.glass select:focus, #app.glass input:focus { border-color: var(--press); box-shadow: 0 0 6px var(--press); }
+
+/* sliders: a lit tube, second colour into lead */
+#app.glass input[type=range] { height: 22px; margin: 0 2px; min-width: 0; }
+#app.glass input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--glow2), var(--tool)) 0 0 / var(--p, 50%) 100% no-repeat, rgba(255, 255, 255, 0.1); }
+#app.glass input[type=range]::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -5px; border-radius: 9px; background: #ffffff; border: 5px solid #1a1c28; box-shadow: 0 0 0 1px var(--tool), 0 0 8px var(--tool); }
+#app.glass .knobsw { width: 34px; height: 18px; border-radius: 9px; border-color: var(--line); flex: none; }
+#app.glass .knobsw::after { width: 12px; height: 12px; border-radius: 6px; top: 2px; left: 2px; background: #ffffff; }
+#app.glass .sw input:checked + .knobsw { border-color: var(--tool); background: linear-gradient(90deg, var(--second-haze), var(--lead-line)); }
+#app.glass .sw input:checked + .knobsw::after { left: 18px; background: #ffffff; box-shadow: 0 0 6px var(--tool); }
+
+/* look pictures */
+#app.glass .look { border: 1px solid var(--dim); border-radius: 12px; padding: 0; background: rgba(0, 0, 0, 0.35); box-shadow: none; overflow: hidden; }
+#app.glass .look img { border-radius: 0; }
+#app.glass .look .ln { font: 500 10px var(--arcade); letter-spacing: 0; margin: 0; padding: 3px 7px 5px 7px; }
+#app.glass .look:hover { border-color: var(--lead-line); }
+#app.glass .look.flash { border-color: var(--press); box-shadow: 0 0 12px var(--press); }
+#app.glass .status { font-size: 11px; padding: 0 6px; }
+
+/* help bubbles */
+#app.glass .helptip, #app.glass .helppop { background: #12141d; border: 1px solid var(--second-line); border-radius: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7); overflow: hidden; }
+#app.glass .helptip { padding: 4px 9px; font-size: 11px; }
+#app.glass .helpbar { background: linear-gradient(90deg, var(--glow2), var(--tool)); }
+#app.glass .helpname { font: 600 12px var(--arcade); letter-spacing: 0; }
+@media (max-width: 310px) { #app.glass #ledtxt { display: none; } }
+#app.glass .row > input[type=text] { min-width: 0; }

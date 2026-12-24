@@ -244,7 +244,7 @@
     const box = $("tools"); box.innerHTML = "";
     for (const t of ORDER) {
       const T = TOOLS[t], f = S.filters[t];
-      const d = el("div", "tool" + (S.tool === t ? " on" : "")); d.style.setProperty("--c", T.glow); d.title = T.blurb;
+      const d = el("div", "tool" + (S.tool === t ? " on" : "")); d.style.setProperty("--c", T.glow); LabGlass.vars(d, T.code); d.title = T.blurb;
       if (LAB.ICONS && LAB.ICONS[t]) { const im = el("img"); im.src = LAB.ICONS[t]; im.alt = ""; d.appendChild(im); }
       d.appendChild(el("div", "tn", T.name.toUpperCase()));
       d.appendChild(el("div", "tc", T.code));
@@ -255,9 +255,8 @@
     }
     const f = S.filters[S.tool];
     $("addBtn").disabled = !!f || !S.target; $("toggleBtn").disabled = !f; $("removeBtn").disabled = !f;
-    $("toggleBtn").textContent = f ? (f.enabled ? "TURN OFF" : "TURN ON") : "ON / OFF";
-    $("title").style.setProperty("--tool", TOOLS[S.tool].glow);
-    document.getElementById("app").style.setProperty("--tool", TOOLS[S.tool].glow);
+    LabGlass.say($("toggleBtn"), f ? (f.enabled ? "TURN OFF" : "TURN ON") : "ON / OFF");
+    LabGlass.wear(TOOLS[S.tool].code, TOOLS[S.tool].name.toUpperCase(), LAB.ICONS[S.tool]);
   }
   function renderLooks() {
     const t = S.tool, looks = LOOKS[t] || [], cats = [];
@@ -318,9 +317,9 @@
         const r = el("input"); r.type = "range"; r.min = p.min; r.max = p.max; r.step = p.step; r.value = v;
         const n = el("input", "num"); n.value = fmt(p, v);
         r.oninput = () => { n.value = fmt(p, r.value); sendParam(t, p.key, Number(r.value)); };
-        n.onchange = () => { let x = Number(n.value); if (!isFinite(x)) x = p.def; x = Math.min(p.max, Math.max(p.min, x)); r.value = x; n.value = fmt(p, x); sendParam(t, p.key, x); };
-        r.ondblclick = () => { r.value = p.def; n.value = fmt(p, p.def); sendParam(t, p.key, p.def); };
-        row.appendChild(r); row.appendChild(n);
+        n.onchange = () => { let x = Number(n.value); if (!isFinite(x)) x = p.def; x = Math.min(p.max, Math.max(p.min, x)); r.value = x; n.value = fmt(p, x); LabGlass.tube(r); sendParam(t, p.key, x); };
+        r.ondblclick = () => { r.value = p.def; n.value = fmt(p, p.def); LabGlass.tube(r); sendParam(t, p.key, p.def); };
+        LabGlass.tube(r); row.appendChild(r); row.appendChild(n);
       }
       if (!S.filters[t]) row.classList.add("idle");
       return row;
@@ -399,8 +398,8 @@
     const r = el("input"); r.type = "range"; r.min = 0; r.max = 100; r.step = 1; r.value = S.morph[t] || 0; r.disabled = !S.lookB[t];
     const n = el("input", "num"); n.value = String(S.morph[t] || 0); n.disabled = !S.lookB[t];
     r.oninput = () => { n.value = r.value; setMorph(t, Number(r.value)); };
-    n.onchange = () => { const x = Math.min(100, Math.max(0, Number(n.value) || 0)); r.value = x; n.value = x; setMorph(t, x); };
-    mr.appendChild(r); mr.appendChild(n); box.appendChild(mr);
+    n.onchange = () => { const x = Math.min(100, Math.max(0, Number(n.value) || 0)); r.value = x; n.value = x; LabGlass.tube(r); setMorph(t, x); };
+    LabGlass.tube(r); mr.appendChild(r); mr.appendChild(n); box.appendChild(mr);
     const mb = el("div", "row btns morow");
     const ms = el("input", "num"); ms.id = "morphSec"; ms.value = store.get("morphSec", 4); ms.title = "Seconds";
     ms.onchange = () => store.set("morphSec", moSeconds("morphSec", 4));
@@ -424,6 +423,8 @@
   // ---------- wire up ----------
   function wire() {
     $("ver").textContent = "v" + LAB.VERSION;
+    const FACES = { connectBtn: "link", addBtn: "plus", toggleBtn: "power", removeBtn: "trash", resetBtn: "refresh", randomBtn: "shuffle", saveBtn: "save", mineApply: "apply", mineDel: "trash", refreshBtn: "refresh", disconnectBtn: "unlink" };
+    Object.keys(FACES).forEach((id) => LabGlass.face($(id), FACES[id]));
     $("connectBtn").onclick = connect;
     $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
     $("disconnectBtn").onclick = () => { store.set("auto", false); disconnect(); status("Disconnected"); };

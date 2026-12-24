@@ -60,6 +60,19 @@ module.exports = async function (t) {
     assert.throws(() => g.icon("nope"), /no icon/);
   });
 
+  await t("Glass: the After Effects, Premiere and OBS consoles use the same colours, with a wordmark and icons per effect", () => {
+    const { APPS } = require("../shared/glass-apps.js"), rd = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
+    const sb = { window: {} }; require("vm").runInNewContext(rd("ae/console/js/glass-art.js"), sb);
+    const art = sb.window.LAB_ART, bm = { window: {} }; require("vm").runInNewContext(rd("ae/console/js/brewmap.js"), bm);
+    for (const c of Object.keys(art)) assert.deepStrictEqual([art[c].lead, art[c].second], [APPS[c].lead, APPS[c].second], c + " (run tools/make-glass-assets.js)");
+    const obs = require("../obs/src/params.js").TOOLS;
+    bm.window.BREW.tools.map((x) => [x.code, x.title]).concat(Object.values(obs).map((x) => [x.code, x.name]))
+      .forEach(([code, name]) => assert.ok(art[code] && art[code].names[name.toUpperCase()], name + " wordmark"));
+    const used = new Set((rd("ae/console/js/main.js") + rd("obs/src/dock.js")).match(/FACES = \{[^}]*\}/g).join().match(/"[a-z]+"/g).map((q) => q.slice(1, -1)));
+    used.forEach((n) => Object.keys(art).forEach((c) => assert.ok(art[c].icons[n], c + " icon " + n)));
+    assert.ok(!fs.existsSync(path.join(ROOT, "dist/premiere-console/css/fonts.css")), "UXP build leaves the web font out");
+  });
+
   // the Pixel Scape deploy bundles the kit: one missing file stops it
   await t("Glass: Pixel Scape's copy of the UI kit has every file the kit asks for", () => {
     const src = fs.readFileSync(path.join(ROOT, "apps/worlds-brew-app/tools/sync-engine.js"), "utf8");

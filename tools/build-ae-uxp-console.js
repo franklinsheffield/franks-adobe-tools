@@ -20,14 +20,16 @@ function copyDir(src, dst) {
 fs.rmSync(OUT, { recursive: true, force: true });
 // shared console: styles, tool icons, look thumbnails, UI code (no CEP files: jsx, CSXS, CSInterface)
 copyDir(path.join(AE, "css"), path.join(OUT, "css"));
+fs.unlinkSync(path.join(OUT, "css", "fonts.css"));
 copyDir(path.join(AE, "icons"), path.join(OUT, "icons"));
 copyDir(path.join(AE, "thumbs"), path.join(OUT, "thumbs"));
 fs.mkdirSync(path.join(OUT, "js"), { recursive: true });
-for (const f of ["brewmap.js", "help.js", "convert.js", "main.js"]) fs.copyFileSync(path.join(AE, "js", f), path.join(OUT, "js", f));
+for (const f of ["brewmap.js", "help.js", "convert.js", "glass-art.js", "glass-skin.js", "main.js"]) fs.copyFileSync(path.join(AE, "js", f), path.join(OUT, "js", f));
 // UXP parts (manifest, adapter, flex-grid CSS) on top
 copyDir(UX, OUT);
 let html = fs.readFileSync(path.join(AE, "index.html"), "utf8");
-html = html.replace('<link rel="stylesheet" href="css/console.css">', '<link rel="stylesheet" href="css/console.css">\n<link rel="stylesheet" href="css/uxp.css">')
+html = html.replace('<link rel="stylesheet" href="css/fonts.css">\n', "")   // UXP has no web fonts
+  .replace('<link rel="stylesheet" href="css/console.css">', '<link rel="stylesheet" href="css/console.css">\n<link rel="stylesheet" href="css/uxp.css">')
   .replace('<script src="js/main.js"></script>', '<script src="js/aeuxp-host.js"></script>\n<script src="js/main.js"></script>')
   .replace(/<script src="js\/CSInterface\.js"><\/script>\n?/, "");
 if (!/aeuxp-host\.js/.test(html) || !/uxp\.css/.test(html)) throw new Error("index.html injection failed");
