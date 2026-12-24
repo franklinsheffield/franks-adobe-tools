@@ -8,6 +8,7 @@ const path = require("path");
 const MB = require(path.join(__dirname, "..", "node_modules", "mediabunny", "dist", "bundles", "mediabunny.cjs"));
 const GIF = require(path.join(__dirname, "..", "node_modules", "gifenc", "dist", "gifenc.js"));
 const Mosh = require(path.join(__dirname, "mosh.js"));
+const Frames = require(path.join(__dirname, "frames.js"));
 
 function open(bytes) { return new MB.Input({ source: new MB.BufferSource(bytes), formats: MB.ALL_FORMATS }); }
 
@@ -22,20 +23,14 @@ async function probe(bytes) {
 
 function fitSize(w, h, max) { const k = Math.min(1, max / Math.max(w, h)); return { w: Math.max(2, Math.round(w * k / 2) * 2), h: Math.max(2, Math.round(h * k / 2) * 2) }; }
 
-function toFrame(canvas, w, h) {
-  const g = canvas.getContext("2d", { willReadFrequently: true }), d = g.getImageData(0, 0, w, h);
-  return { w, h, data: new Uint8Array(d.data.buffer) };
-}
-
 // decode every frame (up to cap) at preview size. Frame i = the frame shown at time start + i / fps.
 async function proxy(bytes, info, max, cap, onFrame) {
   const input = open(bytes), vt = await input.getPrimaryVideoTrack(), sz = fitSize(info.w, info.h, max);
-  const sink = new MB.CanvasSink(vt, { width: sz.w, height: sz.h, fit: "fill", poolSize: 2 });
   const n = Math.min(cap, info.frames), times = [];
   for (let i = 0; i < n; i++) times.push(info.start + (i + 0.5) / info.fps);
   const frames = []; let last = null;
-  for await (const wc of sink.canvasesAtTimestamps(times)) {
-    const f = wc ? toFrame(wc.canvas, sz.w, sz.h) : (last ? Mosh.copy(last) : Mosh.blank(sz.w, sz.h));
+  for await (const data of Frames.pictures(MB, vt, times, sz.w, sz.h)) {
+    const f = data ? { w: sz.w, h: sz.h, data } : (last ? Mosh.copy(last) : Mosh.blank(sz.w, sz.h));
     frames.push(f); last = f;
     if (onFrame && onFrame(frames.length, n) === false) break;
   }
@@ -85,7 +80,7 @@ function startOf(o, a) { let s = a; for (;;) { const n = warmFrom(o, s); if (n >
 // frames s0..b-1 by number; a gap in the file repeats the frame before it
 async function* numbered(vt, info, size, s0, b) {
   const times = []; for (let k = s0; k < b; k++) times.push(info.start + (k + 0.5) / info.fps);
-  let k = s0, last = null; for await (const wc of new MB.CanvasSink(vt, { width: size.w, height: size.h, fit: "fill", poolSize: 2 }).canvasesAtTimestamps(times)) { last = wc ? toFrame(wc.canvas, size.w, size.h) : last ? Mosh.copy(last) : Mosh.blank(size.w, size.h); yield { i: k++, f: last }; }
+  let k = s0, last = null; for await (const data of Frames.pictures(MB, vt, times, size.w, size.h)) { last = data ? { w: size.w, h: size.h, data } : last ? Mosh.copy(last) : Mosh.blank(size.w, size.h); yield { i: k++, f: last }; }
 }
 // MP4 / MOV / WebM through Mediabunny's Conversion: decode, mosh each frame in order, encode; audio copied or re-encoded
 async function exportVideo(bytes, o) {
