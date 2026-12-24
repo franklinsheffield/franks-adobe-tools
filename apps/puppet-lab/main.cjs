@@ -29,7 +29,7 @@ async function start() {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e, url) => { if (!ours(url)) e.preventDefault(); });
-  win.once("ready-to-show", () => win.show()); win.on("closed", () => { win = null; app.quit(); });
+  if (!process.env.PL_HIDDEN) win.once("ready-to-show", () => win.show()); win.on("closed", () => { win = null; app.quit(); });
   if (T) selftest(blocked);
   await win.loadURL(server.url + "/");
 }
@@ -68,8 +68,8 @@ ipcMain.handle("ask", async (e, kind) => { // macOS asks once per app
 async function selftest(blocked) {
   const log = []; win.webContents.on("console-message", (e) => log.push(e.level + " " + e.message));
   win.webContents.once("did-finish-load", async () => {
-    let r; try { r = await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<200&&!window.__pl;i++)await new Promise(r=>setTimeout(r,100));return window.__pl.selftest(" + JSON.stringify({ seconds: Number(process.env.PL_SECONDS) || 3, video: process.env.PL_VIDEO ? fs.readFileSync(process.env.PL_VIDEO).toString("base64") : null, source: process.env.PL_SOURCE || null }) + ")})()"); } catch (err) { r = { error: err.message }; }
-    fs.writeFileSync(T, (await win.webContents.capturePage()).toPNG());
+    let r; try { r = await win.webContents.executeJavaScript("(async()=>{for(let i=0;i<200&&!window.__pl;i++)await new Promise(r=>setTimeout(r,100));return window.__pl.selftest(" + JSON.stringify({ seconds: Number(process.env.PL_SECONDS) || 3, video: process.env.PL_VIDEO ? fs.readFileSync(process.env.PL_VIDEO).toString("base64") : null, source: process.env.PL_SOURCE || null, bench: process.env.PL_BENCH ? fs.readFileSync(process.env.PL_BENCH).toString("base64") : null }) + ")})()"); } catch (err) { r = { error: err.message }; }
+    if (!process.env.PL_HIDDEN) fs.writeFileSync(T, (await win.webContents.capturePage()).toPNG());
     fs.writeFileSync(T + ".json", JSON.stringify({ ...r, blocked, viewers: server.viewers(), log }, null, 1)); app.quit();
   });
 }

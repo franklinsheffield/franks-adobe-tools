@@ -89,7 +89,7 @@ Talking is read from the measured gap between the lips, not MediaPipe's `jawOpen
 PL_SELFTEST=out.png PL_VIDEO=face.webm PL_SECONDS=10 xvfb-run -a npx electron . --no-sandbox
 ```
 
-`PL_SOURCE=camera` or `voice` uses a live source instead; `PL_PORT` changes the port. Writes a screenshot and `out.png.json`.
+`PL_HIDDEN=1 PL_BENCH=voice.wav PL_CLIP=out.mp4` with `PL_SELFTEST` measures drawing speed and saves one clip without opening a window. `PL_SOURCE=camera` or `voice` uses a live source instead; `PL_PORT` changes the port. Writes a screenshot and `out.png.json`.
 
 ## Credits
 

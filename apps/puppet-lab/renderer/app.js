@@ -147,9 +147,17 @@ setInterval(() => { if (!S.src) publish(); }, 300); // keeps expressions working
 let helpT; const help = $("help"); $("assist").checked = store("assist") !== "0"; $("assist").onchange = () => { store("assist", $("assist").checked ? "1" : "0"); help.hidden = true; };
 document.addEventListener("mouseover", (e) => { clearTimeout(helpT); help.hidden = true; const el = e.target.closest?.("[data-help]"); if (!el || !$("assist").checked) return; helpT = setTimeout(() => { help.textContent = el.dataset.help; help.hidden = false; const r = el.getBoundingClientRect(), h = help.getBoundingClientRect(); help.style.left = Math.min(innerWidth - h.width - 8, Math.max(8, r.left)) + "px"; help.style.top = (r.bottom + h.height + 12 > innerHeight ? r.top - h.height - 6 : r.bottom + 6) + "px"; }, 600); });
 
+/** How fast this computer draws each soft puppet at the output's size, and how long a clip takes to save. Needs no visible window. */
+async function speed(voice) {
+  document.body.classList.add("making"); const { SoftView } = await import("/src/soft/view.js"), { Animator } = await import("/src/animator.js"), { RIG } = await import("/src/soft/pose.js"), c = document.createElement("canvas"), v = new SoftView(c), gl = v.stage.renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"), out = { card: x && gl.getParameter(x.UNMASKED_RENDERER_WEBGL), draw: {} }, px = new Uint8Array(4), soft = /swiftshader|llvmpipe/i.test(out.card), n = soft ? 4 : 40; c.width = 1080; c.height = 1010;
+  for (const p of S.puppets.filter((q) => q.soft)) { const d = await (await fetch(`/puppets/${p.id}/puppet.json`)).json(), t0 = performance.now(); await v.load(d); const made = performance.now() - t0, a = new Animator(RIG), ms = []; for (let i = 0; i < n; i++) { const t = performance.now(); v.last = 0; v.draw(a.step(1 / 60, { ...NEUTRAL, yaw: i, jaw: 0.5 })); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ms.push(performance.now() - t); } ms.sort((p, q) => p - q); out.draw[p.id] = { strands: v.puppet.count, make: Math.round(made), typical: +ms[n >> 1].toFixed(1), slowest: +ms[n - 1].toFixed(1) }; }
+  v.dispose(); if (soft) Object.assign(clips.state, { size: [270, 480], detail: 0.12 }); // no graphics card: only check that it works
+  await clips.take(new Blob([voice]), "speed"); const t1 = performance.now(), file = await clips.save(); return { ...out, clip: { file, seconds: +((performance.now() - t1) / 1000).toFixed(1), of: clips.state.film?.length, made: clips.state.made, says: $("clMsg").textContent } };
+}
 window.__pl = {
   maker, studio, clips, viewer, choose, S,
-  async selftest({ seconds, video: b64, source }) {
+  async selftest({ seconds, video: b64, source, bench }) {
+    if (bench) return speed(Uint8Array.from(atob(bench), (c) => c.charCodeAt(0)));
     if (b64) { S.take = []; await start("video", new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])); } else if (source) { if (source === "camera") S.take = []; await start(source); }
     let jaw = 0; const until = performance.now() + seconds * 1000; while (performance.now() < until) { jaw = Math.max(jaw, S.pose?.jaw || 0); await new Promise((r) => setTimeout(r, 30)); }
     return { src: S.src, status: $("status").textContent, info: $("info").textContent, pose: S.pose, maxJaw: jaw, delegate: S.face?.delegate, take: S.take };
