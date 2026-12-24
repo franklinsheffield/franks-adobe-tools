@@ -141,6 +141,7 @@ void main() { vec3 N = normalize(tNo), T = normalize(tTa), B = normalize(cross(N
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; draw(r, mesh, rt); mat.dispose(); geo.deleteAttribute("tinfo");
   return { mesh: new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ map: rt.textures[0], roughnessMap: rt.textures[1], metalnessMap: rt.textures[1], normalMap: rt.textures[2], roughness: 1, metalness: 1 })), rt };
 }
+export { DENOISE, pass, draw, floatRT, renderer };   // the noise filter on its own, for its test
 export { bake, bakeTerrain, plainPicture, pictureMesh, isTerrain, layersOf, skyEquirect };   // the studio file export (studioscene.js) uses the same baking
 const isTerrain = (n) => n.isMesh && !!n.material.userData.terrain;
 const layersOf = (node) => { const o = node.userData.obj; return o && o.layers && SF.active(o) ? o.layers.filter((L) => L.on && L.img) : []; };
@@ -302,6 +303,17 @@ void main() { gl_FragColor = vec4(texture2D(src, vUv).rgb + (texture2D(b1, vUv).
   #include <colorspace_fragment>
 }`;
 
+// the path tracer's own dispose() forgets its material, and the renderer then keeps that for good, with the scene's shapes, search tree
+// and textures: a longer film stopped with "Array buffer allocation failed". So the material is emptied here. One empty one stays for
+// each shader, because dropping the last would mean building the shader again for the next picture (that takes seconds)
+const shells = new Map();
+function freeTracer(r, pt) {
+  const m = pt._pathTracer.material, drop = (x) => { if (x.setTextures) x.setTextures(r, [], x.image.width + 1, x.image.height); /* a stack of pictures only lets go when its size changes */ if (typeof x.dispose === "function") x.dispose(); };
+  pt._lowResPathTracer.dispose();
+  for (const u of Object.values(m.uniforms)) { const v = u.value; if (!v || typeof v !== "object") continue; drop(v); for (const x of Object.values(v)) if (x && x.isTexture) drop(x); u.value = null; }
+  const p = r.properties.get(m).currentProgram, old = p && shells.get(p.id); if (!p) m.dispose(); else { shells.set(p.id, m); if (old && old !== m) old.dispose(); }
+}
+
 /* 2. data = scene, cam = camera, W x H; opt = { quality: "draft" | "final", samples, denoise (default on), t: seconds into the film (moves the water), linear (adds linear, z and cover for EXR: see compositing.js) }
    hooks = { status(text), frame(canvas, done, total), stop() -> "cancel" | "finish" | falsy }
    returns { w, h, rgba, depth, ids, ms, samples }, or null when cancelled */
@@ -368,6 +380,6 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const pic = Object.assign({ w: W, h: H, rgba: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), depth: pb.depth, ids: pb.ids, ms: performance.now() - t0, samples: n }, extra);
     worldHooks.picture.forEach((f) => f(pic, data, cam, opt.t)); return finishPicture(pic, data, flat, opt.t, A > 0);
   } finally {
-    if (pt) pt.dispose(); if (prep) prep.dispose(); if (guide) guide.dispose(); rts.forEach((t) => t.dispose()); quads.forEach((q) => q.material.dispose()); world.dispose(); r.setSize(1, 1, false);
+    if (pt) { pt.dispose(); freeTracer(r, pt); } if (prep) prep.dispose(); if (guide) guide.dispose(); rts.forEach((t) => t.dispose()); quads.forEach((q) => q.material.dispose()); world.dispose(); r.setSize(1, 1, false);
   }
 }

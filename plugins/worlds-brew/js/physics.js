@@ -163,7 +163,8 @@ function objectAt(res, id, t, reuse) {
   return null;
 }
 const cloudAt = (res, s, t) => ({ data: s.F[Math.round(clamp(t * res.fps, 0, res.frames - 1))], nx: s.nx, ny: s.ny, nz: s.nz, h: s.h, min: s.min });
-const dustAt = (res, id, t) => { const s = res.dust.get(id), k = s && cloudAt(res, s, t); return k && k.data.sum ? { smoke: k, s: s.s } : null; };   // the dust of a breaking object, drawn like smoke with the settings s
+const anyDust = (B) => { if (B.sum === undefined) { let n = 0; for (let q = 0; q < B.length; q += 2) n += B[q]; B.sum = n; } return B.sum > 0; };   // a result that was saved and loaded again has lost its sum
+const dustAt = (res, id, t) => { const s = res.dust.get(id), k = s && cloudAt(res, s, t); return k && anyDust(k.data) ? { smoke: k, s: s.s } : null; };   // the dust of a breaking object, drawn like smoke with the settings s
 function pieceMesh(res, u, t, re) {
   const { C: Q, piece, col, inner } = u.flat, n = Q.length / 10, P = re && re.P && re.P.length === n * 3 ? re.P : new Float32Array(n * 3), N = re && re.N && re.N.length === n * 3 ? re.N : new Float32Array(n * 3), v = [0, 0, 0], np = u.pieces.length, poses = u.pieces.map((_, i) => bodyAt(res, u.first + i, t)), none = [0, 0, 0]; if (u.chips) for (let i = 0; i < u.chips.n; i++) poses.push(bodyAt(res, i, t, u.chips.F));
   let uv = u.uv, muv = u.muv; if (!uv) { uv = u.uv = new Float32Array(n * 2); muv = u.muv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { uv[i * 2] = Q[i * 10 + 6]; uv[i * 2 + 1] = Q[i * 10 + 7]; muv[i * 2] = Q[i * 10 + 8]; muv[i * 2 + 1] = Q[i * 10 + 9]; } }
