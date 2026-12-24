@@ -312,6 +312,26 @@
           }
         }
       },
+      "illusion-lab": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            1.0,
+            0.6392,
+            0.8431
+          ],
+          "hex": "#ffa3d7"
+        },
+        "$description": "Illusion Lab neon (IL-18)",
+        "$extensions": {
+          "brew": {
+            "code": "IL-18",
+            "glowbg": "#2c1522",
+            "second": "#5cc8ff"
+          }
+        }
+      },
       "proof-lab": {
         "$type": "color",
         "$value": {

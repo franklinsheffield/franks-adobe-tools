@@ -48,7 +48,7 @@ const GB = req("../geo/build.js"), GB2 = req("../geo/buildings.js");
 
 const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photoshop bridge there
 const WX = req("../engine/weather.js");   // rain and snow
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.20.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.22.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, cloud3d: 1, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 
@@ -1207,18 +1207,26 @@ async function addGeoFromFolder(dir, at) {
 // ---- start-up
 const root = document.getElementById("app");
 // 3.0 interface, same as the plugins: Night Arcade style, pixel type, LCD value boxes, hover help with the HELP switch
-root.classList.add("brand-console", "arcade", "ui3");
-const ui = createUI({ getState: () => st, onChange: () => edited(), onLive: () => changed("drag"), pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP });
-const lui = createUI({ getState: () => st, onChange: () => changed("val"), pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP });
+root.classList.add("brand-console", "arcade", "ui3", "glass");
+const ui = createUI({ getState: () => st, onChange: () => edited(), onLive: () => changed("drag"), pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, glass: "WB-10", helpText: HELP });
+const lui = createUI({ getState: () => st, onChange: () => changed("val"), pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, glass: "WB-10", helpText: HELP });
 uis = [ui, lui]; refs.insp = ui;
 ui.help.onChange((on) => { if (lui.help.on !== on) lui.help.setOn(on); }); lui.help.onChange((on) => { if (ui.help.on !== on) ui.help.setOn(on); });   // one HELP switch for the whole app
-let sweepT = null; const sweepAll = () => { clearTimeout(sweepT); sweepT = setTimeout(() => { ui.sweep(document.getElementById("insp")); ["top", "lib", "centre", "bar"].forEach((id) => lui.sweep(document.getElementById(id)));
+// the family's own icons: arrows become icons (their words stay for screen readers), Save / Undo / Redo get one beside the word
+function brandIcons() {
+  const face = { "|<": "start", "<": "prev", ">": "next", "^": "prev", v: "prev", "+": "plus", "-": "minus", "<)": "undo", "(>": "redo" }, beside = { Save: "save", Undo: "undo", Redo: "redo" };
+  document.querySelectorAll("#motion .btn, #pad .btn, #top .btn").forEach((b) => {
+    const t = b.textContent.trim(); if (b.querySelector(".gicon")) return;
+    if (face[t]) { ui.face(b, face[t]); if (t === "^") b.classList.add("up"); if (t === "v") b.classList.add("down"); } else if (beside[t]) b.insertBefore(el("img", { class: "gicon", src: ui.glass.icon(beside[t]), alt: "" }), b.firstChild);
+  });
+}
+let sweepT = null; const sweepAll = () => { clearTimeout(sweepT); sweepT = setTimeout(() => { brandIcons(); ui.sweep(document.getElementById("insp")); ["top", "lib", "centre", "bar"].forEach((id) => lui.sweep(document.getElementById(id)));
   root.querySelectorAll("#insp .tabbtn").forEach((n) => { if (n.__help && n.__help.kind === "tab") n.__help.kind = "seg"; });   // the app's tabs have no on/off dot
   root.querySelectorAll(".wbcell, .wbtile, .wbobj").forEach((n) => { if (n.__help) return; const u = n.closest("#insp") ? ui : lui, nm = (n.textContent || "").trim().slice(0, 40);
     u.helpAt(n, n.classList.contains("wbcell") ? { key: "lib.scene", name: nm, kind: "grid" } : n.classList.contains("wblibitem") ? { key: "lib.my", name: nm, kind: "grid" } : n.classList.contains("wbtile") ? { key: "lib.add", name: nm, kind: "grid" } : n.closest(".wblayers") ? { key: "lay.row", name: nm, kind: "info" } : { key: "lib.obj", name: nm, kind: "info" }); }); }, 60); };
 new MutationObserver(sweepAll).observe(root, { childList: true, subtree: true });   // panes that redraw (layers, objects) get their help too
 TP = createTexPaint({ canvas, vp, st, commit, changed, select, setStatus, decodeImage, LIB, ipcRenderer, blocked: () => pal.isOpen || (TL && TL.isOpen),
-  createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP }, o)) });
+  createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, glass: "WB-10", helpText: HELP }, o)) });
 uis.push(TP.ui); TP.ui.help.onChange((on) => { if (lui.help.on !== on) lui.help.setOn(on); }); lui.help.onChange((on) => { if (TP.ui.help.on !== on) TP.ui.help.setOn(on); });
 fur = createFur({ canvas, vp, st, commit, changed, say: setStatus, refresh: () => uis.forEach((u) => u.refreshAll()), blocked: () => pal.isOpen || (TL && TL.isOpen) });
 buildTop(lui); buildLibrary(lui); buildToolbar(lui); buildPads(lui);
@@ -1257,7 +1265,7 @@ if (!WEB) {
   refs.tabs = { __tabs: space.tabs };
 }
 TL = TLAB.createTerrainLab({ mount: root, glow: GLOW, version: VERSION,
-  createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, helpText: HELP }, o)),
+  createUI: (o) => createUI(Object.assign({ pickColor, brand: "console", glow: GLOW, storeKey: "worlds-lab", arcade: true, glass: "WB-10", helpText: HELP }, o)),
   terrainsDir: () => (LIB.root() ? LIB.dir("Terrains") : null), libChanged: () => { if (st.view.myKind === "Terrains" && refs.drawMyLib) refs.drawMyLib(); },
   addTerrain: (t) => addTerrain(t), closed: () => changed("view") });
 uis.push(TL.ui); TL.ui.help.onChange((on) => { if (lui.help.on !== on) lui.help.setOn(on); }); lui.help.onChange((on) => { if (TL.ui.help.on !== on) TL.ui.help.setOn(on); });

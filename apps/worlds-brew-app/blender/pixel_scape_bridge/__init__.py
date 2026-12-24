@@ -8,6 +8,7 @@ The two programs only swap files, in Documents/Pixel Scape/Blender:
 """
 import json
 import os
+import re
 import time
 
 import bpy
@@ -61,6 +62,11 @@ def clear(col):
         bpy.data.batch_remove(old)
 
 
+def plain(name):
+    """A name as a USD file writes it: "Meadow field" arrives as "Meadow_field"."""
+    return re.sub(r"[^A-Za-z0-9_]", "_", name)
+
+
 def get_scene(context, root):
     note = read_scene(root)
     if not note:
@@ -76,9 +82,9 @@ def get_scene(context, root):
     path = os.path.join(root, "Scene", note["file"])
     bpy.ops.wm.usd_import(filepath=path, import_guide=False, import_proxy=False, set_frame_range=False, relative_path=False, apply_unit_conversion_scale=True)
     new = {k: [b for b in getattr(bpy.data, k) if b not in before[k]] for k in kinds}
-    ids = note.get("objects", {})
+    ids = {plain(name): number for name, number in note.get("objects", {}).items()}
     for ob in new["objects"]:
-        ob[TAG] = ids.get(ob.name, ids.get(ob.name.split(".")[0], 0))
+        ob[TAG] = ids.get(plain(ob.name), ids.get(plain(re.sub(r"\.\d{3,}$", "", ob.name)), 0))
         ob[SENT] = str(note["stamp"])
         for c in list(ob.users_collection):
             c.objects.unlink(ob)

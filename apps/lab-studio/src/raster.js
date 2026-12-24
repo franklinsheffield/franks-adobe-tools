@@ -1,5 +1,6 @@
 "use strict";
 // Small pixel helpers shared by the app and the tests (no DOM).
+// Resampling weights colour by opacity, so the hidden black behind transparent pixels never darkens an edge.
 
 // box-filter downscale of an RGBA image so its longest side is <= max (returns the same image if already small)
 function fit(src, max) {
@@ -12,9 +13,9 @@ function fit(src, max) {
       const x0 = Math.floor(x * src.w / w), x1 = Math.max(x0 + 1, Math.floor((x + 1) * src.w / w));
       let r = 0, g = 0, b = 0, a = 0, n = 0;
       for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) {
-        const j = (yy * src.w + xx) * 4; r += src.data[j]; g += src.data[j + 1]; b += src.data[j + 2]; a += src.data[j + 3]; n++;
+        const j = (yy * src.w + xx) * 4, t = src.data[j + 3]; r += src.data[j] * t; g += src.data[j + 1] * t; b += src.data[j + 2] * t; a += t; n++;
       }
-      const o = (y * w + x) * 4; out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = a / n;
+      const o = (y * w + x) * 4; if (a) { out[o] = r / a; out[o + 1] = g / a; out[o + 2] = b / a; } out[o + 3] = a / n;
     }
   }
   return { w, h, c: 4, data: out };
@@ -28,10 +29,16 @@ function resize(src, w, h) {
     const fy = Math.min(src.h - 1, Math.max(0, (y + 0.5) * src.h / h - 0.5)), y0 = Math.floor(fy), y1 = Math.min(src.h - 1, y0 + 1), ty = fy - y0;
     for (let x = 0; x < w; x++) {
       const fx = Math.min(src.w - 1, Math.max(0, (x + 0.5) * src.w / w - 0.5)), x0 = Math.floor(fx), x1 = Math.min(src.w - 1, x0 + 1), tx = fx - x0;
+      const o = (y * w + x) * 4, i = (y0 * src.w + x0) * 4 + 3, j = (y0 * src.w + x1) * 4 + 3, k = (y1 * src.w + x0) * 4 + 3, l = (y1 * src.w + x1) * 4 + 3;
+      if ((src.data[i] & src.data[j] & src.data[k] & src.data[l]) !== 255) {   // an edge with transparency
+        const wi = (1 - tx) * (1 - ty) * src.data[i], wj = tx * (1 - ty) * src.data[j], wk = (1 - tx) * ty * src.data[k], wl = tx * ty * src.data[l], sum = wi + wj + wk + wl;
+        if (sum) for (let c = 3; c > 0; c--) out[o + 3 - c] = Math.round((src.data[i - c] * wi + src.data[j - c] * wj + src.data[k - c] * wk + src.data[l - c] * wl) / sum);
+        out[o + 3] = Math.round(sum); continue;
+      }
       for (let c = 0; c < 4; c++) {
         const a = src.data[(y0 * src.w + x0) * 4 + c], b = src.data[(y0 * src.w + x1) * 4 + c];
         const d = src.data[(y1 * src.w + x0) * 4 + c], e = src.data[(y1 * src.w + x1) * 4 + c];
-        out[(y * w + x) * 4 + c] = Math.round((a + (b - a) * tx) * (1 - ty) + (d + (e - d) * tx) * ty);
+        out[o + c] = Math.round((a + (b - a) * tx) * (1 - ty) + (d + (e - d) * tx) * ty);
       }
     }
   }

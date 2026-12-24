@@ -68,8 +68,8 @@ function fbx(sc, deflate) {
       p70(P.col("DiffuseColor", m.base), P.num("DiffuseFactor", 1), P.col("AmbientColor", [0, 0, 0]), P.col("EmissiveColor", lit ? (k.emissive != null ? [1, 1, 1] : em) : [0, 0, 0]), P.num("EmissiveFactor", lit ? g : 0), P.col("SpecularColor", [1, 1, 1]), P.num("SpecularFactor", 0.25), P.num("Shininess", shine), P.num("ShininessExponent", shine),
         P.col("ReflectionColor", [1, 1, 1]), P.num("ReflectionFactor", m.metal), P.col("TransparentColor", [1, 1, 1]), P.num("TransparencyFactor", 1 - op1), P.num("Opacity", op1))]));
     for (const s in k) { if (k[s] == null) continue; const t = ID++, pic = sc.pictures[k[s]], name = m.name + " " + s;
-      add(node("Texture", [L(t), S(name + "\0\x01Texture"), S("")], [node("Type", [S("TextureVideoClip")]), node("Version", [I(202)]), node("TextureName", [S(name + "\0\x01Texture")]), p70(P.str("UVSet", "UVMap"), P.bool("UseMaterial", 1)), node("Media", [S(pic.name + "\0\x01Video")]), node("FileName", [S(pic.name)]), node("RelativeFilename", [S(pic.name)]), node("ModelUVTranslation", [D(0), D(0)]), node("ModelUVScaling", [D(1), D(1)]), node("Texture_Alpha_Source", [S("None")]), node("Cropping", [I(0), I(0), I(0), I(0)])]));
-      op(t, id, SLOT[s]); oo(clips[k[s]], t); }
+      add(node("Texture", [L(t), S(name + "\0\x01Texture"), S("")], [node("Type", [S("TextureVideoClip")]), node("Version", [I(202)]), node("TextureName", [S(name + "\0\x01Texture")]), p70(P.str("UVSet", "UVMap"), P.bool("UseMaterial", 1)), node("Media", [S(pic.name + "\0\x01Video")]), node("FileName", [S(pic.name)]), node("RelativeFilename", [S(pic.name)]), node("ModelUVTranslation", [D(0), D(0)]), node("ModelUVScaling", [D(1), D(1)]), node("Texture_Alpha_Source", [S(s === "base" && m.cut ? "Alpha_Black" : "None")]), node("Cropping", [I(0), I(0), I(0), I(0)])]));
+      op(t, id, SLOT[s]); if (s === "base" && m.cut) op(t, id, "TransparentColor"); oo(clips[k[s]], t); }
     return id;
   });
   for (const m of sc.meshes) { const name = X.unique(m.name, used), g = ID++; add(geometry(g, name, m)); const id = model(name, "Mesh", m); oo(g, id); if (m.mat != null) oo(mats[m.mat], id); }

@@ -1,13 +1,13 @@
 schema_version = "1.0.0"
 
 id = "pixel_scape_bridge"
-version = "1.0.0"
+version = "1.0.1"
 name = "Pixel Scape Bridge"
 tagline = "Get scenes from Pixel Scape and send models back"
 maintainer = "Pixel Scape"
 type = "add-on"
 tags = ["Import-Export", "Scene"]
-blender_version_min = "5.2.0"
+blender_version_min = "5.1.0"
 license = ["SPDX:GPL-3.0-or-later"]
 
 [permissions]

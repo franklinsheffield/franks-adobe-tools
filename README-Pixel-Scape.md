@@ -13,6 +13,18 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.22.0: cleaner Cinema pictures**
+
+- **Leaves:** in Cinema, light now shines through leaves and needles, so trees glow against the sun and a pine is green instead of nearly black.
+- **Sun in chrome:** its reflection is a round spot instead of a grid of dots, and soft shadow edges have fewer streaks.
+
+**0.21.0: plants that hold up close**
+
+- **Leaves and bark:** every kind of plant has its own leaf shape with veins and folds, and its own bark with relief: furrowed oak, flaky pine, white birch paper, ringed palm. Pines have needles. Leaves of bushes, oaks and birches grow along small twigs. Plants saved in 0.20 look as before until a setting changes and they grow again.
+- **Everywhere:** the live view, GPU, Cinema, and the USD, FBX and Blender exports. The ray tracer keeps the simple leaves.
+- **Blender add-on 1.0.1:** works in Blender 5.1 and newer (1.0.0 asked for 5.2). Objects with a space in their name are updated in place too.
+- **Fixed:** branches were tinted pink or green at random.
+
 **0.20.0 (2026-12-22): rain, snow, plants and Blender**
 
 - **Weather** (step Light): drizzle to downpour, flurry to blizzard, with wind and wet ground. Drops are the same size in the world in GPU, Cinema and ray traced pictures, and can be keyed along a film.

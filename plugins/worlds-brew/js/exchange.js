@@ -3,7 +3,7 @@
 // renderer/studioscene.js), in metres, Y up, right-handed:
 //   { name, app,
 //     meshes:    [{ name, t: [x, y, z], q: [x, y, z, w], points, index, normals, uvs, mat }]  size is already in the points; normals (3) and uvs (2, v up) are per triangle corner
-//     materials: [{ name, base, metal, rough, ior, coat, coatRough, opacity, emissive, glow, maps: { base, rough, metal, normal, emissive } }]  colours are linear; maps = picture number
+//     materials: [{ name, base, metal, rough, ior, coat, coatRough, opacity, emissive, glow, maps: { base, rough, metal, normal, emissive }, cut, reliefTile }]  colours are linear; maps = picture number; cut = the base picture's alpha cuts holes below this; reliefTile = how often the normal picture repeats
 //     pictures:  [{ name, bytes, srgb }]
 //     lights:    [{ name, kind: "Sun" | "Bulb" | "Spot" | "Area", t, q, color, power, radius, angle, soft, w, h, shadow }]  shine along local -Z
 //     camera:    { name, t, q, mm, filmW, filmH, near, far, fStop, focus }  looks along local -Z

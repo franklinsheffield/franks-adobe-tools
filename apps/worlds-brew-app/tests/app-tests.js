@@ -744,18 +744,18 @@ async function uiTests() {
     r.grey.forEach((d, i) => assert.ok(d <= 3, ["GPU", "Cinema", "Ray"][i] + " is black and white: " + d)); r.light.forEach((v) => assert.ok(v > 4 && v < 200, "brightness " + r.light));
     assert.ok(r.lamp[0] > r.lamp[1] + 10, "the strobe is off: " + r.lamp); assert.ok(Math.abs(r.lamp[0] - r.lamp[2]) < 0.5, "and on again: " + r.lamp); assert.ok(r.blur > 1); assert.deepStrictEqual(r.ray, [0, 200]);
   });
-  await t("app: 3.0 interface like the plugins: Night Arcade style, pixel type, LCD boxes, one HELP switch, help text on every control", async () => {
+  await t("app: 3.0 interface like the plugins: curved glass, own lettering and icons, value boxes, one HELP switch, help text on every control", async () => {
     const r = await W(async () => {
       const w = window.__wb, root = document.getElementById("app");
       for (const tb of [...document.querySelectorAll("#insp .tabbtn")]) { tb.click(); await new Promise((q) => setTimeout(q, 120)); }
       w.sweepAll(); await new Promise((q) => setTimeout(q, 200));
       const miss = {}; w.uis.forEach((u) => u.help.missing().forEach((m) => { miss[m.key] = m.name; }));
       const sw = document.querySelector("#top .assist"), was = w.uis[0].help.on; sw.click(); const off = w.uis.map((u) => u.help.on); sw.click();
-      return { cls: ["arcade", "ui3"].every((c) => root.classList.contains(c)), bg: getComputedStyle(root).backgroundColor, sprites: document.querySelectorAll("#app .pxt").length,
+      return { cls: ["arcade", "ui3", "glass"].every((c) => root.classList.contains(c)), bg: getComputedStyle(root).backgroundColor, icons: document.querySelectorAll("#top .gicon, #motion .gicon").length, sprites: document.querySelectorAll("#app .pxt").length,
         lcd: document.querySelectorAll("#insp .vbox .lcd").length, helped: w.uis.reduce((n, u) => n + u.help.nodes().length, 0), miss, was, off, back: w.uis.map((u) => u.help.on) };
     });
-    assert.ok(r.cls, "#app has the arcade / ui3 classes"); assert.strictEqual(r.bg, "rgb(5, 4, 12)");
-    assert.ok(r.sprites > 10, "pixel-sprite headings: " + r.sprites); assert.ok(r.lcd > 0, "LCD value boxes in the Inspector");
+    assert.ok(r.cls, "#app has the arcade / ui3 / glass classes"); assert.strictEqual(r.bg, "rgb(5, 6, 10)"); assert.ok(r.icons >= 6, "our own icons on the arrow, Save, Undo and Redo buttons: " + r.icons);
+    assert.ok(r.sprites > 10, "drawn headings: " + r.sprites); assert.ok(r.lcd > 0, "LCD value boxes in the Inspector");
     assert.ok(r.helped > 150, "controls with hover help: " + r.helped); assert.deepStrictEqual(r.miss, {}, "controls without help text");
     assert.deepStrictEqual([r.was, r.off, r.back], [true, r.off.map(() => false), r.off.map(() => true)], "one HELP switch turns every bubble off and on"); assert.ok(r.off.length >= 3, "the Terrain Lab panel follows the switch too");
   });
@@ -981,6 +981,32 @@ async function uiTests() {
       P.fixed(); out.fixed = [!o.plant, wd.moving(w.st.scene)]; w.undo(); const u = w.st.scene.objs.find((q) => q.id === o.id); out.undone = P.is(u); for (let i = 0; i < 5; i++) w.undo(); out.back = [n, w.st.scene.objs.length]; Object.assign(w.st.out, was); return out;
     });
     assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
+  });
+  await t("app 0.22: Cinema: light shines through leaves, and the sun in chrome stays a round spot after the noise filter", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, C = await import(new URL("./cinema.js", location.href)), PL = window.require("../engine/plants.js"), out = {}, was = w.vp.paused; w.vp.paused = true;
+      // one scene for both, because building the tracer's program is the slow part
+      const g = PL.build({ kind: "Bush", seed: 2 }), cam = { yaw: 0, pitch: 12, dist: 5, fov: 38, tx: 0, ty: 0.8, tz: 0 };
+      const sc = S.withDefaults({ sky: "Noon", ground: true, clouds: 0, sunAlt: 45, sunAz: 200, cam, objs: [S.obj("sphere", -1.1, 1, 0, 1, "Chrome"), S.obj("mesh", 1.1, g.mid, 0, g.half, "Matte", { mesh: g.model, vc: true, smooth: false, plant: g.settings })] });
+      const reach = (q) => { const p = []; q.ids.forEach((id, i) => { if (id === 0 && Math.min(q.rgba[i * 4], q.rgba[i * 4 + 1], q.rgba[i * 4 + 2]) > 235) p.push([i % 160, Math.floor(i / 160)]); }); const m = [0, 1].map((k) => p.reduce((t, v) => t + v[k], 0) / p.length); return [p.length, +Math.sqrt(p.reduce((t, v) => t + (v[0] - m[0]) ** 2 + (v[1] - m[1]) ** 2, 0) / p.length).toFixed(2)]; };   // white pixels, and how far they spread from their middle
+      const at = { yaw: 0, pitch: 18, dist: 3.2, fov: 36, tx: -1.1, ty: 0.8, tz: 0 }, front = S.withDefaults({ ...sc, sunAz: 30, cam: at }), c = [0, 0, 0]; let n = 0;
+      const done = await C.renderCinema(sc, cam, 120, 75, { samples: 6 }), ball = await C.renderCinema(front, at, 160, 120, { samples: 8 });
+      done.ids.forEach((id, i) => { if (id === 1) { n++; for (let k = 0; k < 3; k++) c[k] += done.rgba[i * 4 + k]; } }); out.leaf = c.map((v) => Math.round(v / n)); out.n = n; out.ball = reach(ball);
+      try { C.thinLeaves({ fragmentShader: "void main() {}" }); } catch (e) { out.changed = /path tracer has changed/.test(e.message); } w.vp.paused = was; return out;
+    });
+    console.log("   ", JSON.stringify(r)); assert.ok(r.n > 200 && r.leaf[1] > r.leaf[0] * 1.3 && r.leaf[1] > r.leaf[2] * 1.2 && r.leaf[1] > 45, "green leaves against the sun"); assert.ok(r.ball[0] > 4 && r.ball[1] < 2.7, "a round sun: " + r.ball); assert.ok(r.changed);
+  });
+  await t("app 0.21: plants: leaf and bark pictures in the view, off under a pattern, old plants as before, cut out in the object pass, and in the USD file", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, PL = window.require("../engine/plants.js"), out = {}, g = PL.build({ kind: "Fern", seed: 2 }), plant = (mesh, x) => S.obj("mesh", x, g.mid, 0, g.half, "Matte", { mesh, vc: true, smooth: false, plant: g.settings }), old = Object.assign({}, g.model, { id: 990001 }); delete old.pu; delete old.skin;
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: false, clouds: 0, sunAz: 40, sunAlt: 38, cam: { yaw: 0, pitch: 5, dist: 5, fov: 40, tx: 0, ty: 0.7, tz: 0 }, objs: [plant(g.model, -0.9), plant(old, 0.9)] })); const [a, b] = w.st.scene.objs, mat = (o) => w.vp.world.nodes.get(o).node.material, uv = (o) => w.vp.world.nodes.get(o).node.geometry.attributes.uv.array; w.vp.sync(w.st.scene, null, "all");
+      out.now = [!!mat(a).map, !!mat(a).normalMap, mat(a).alphaTest > 0, Math.max(...uv(a).slice(0, 3000)) <= 1]; out.old = [!!mat(b).map, !!mat(b).normalMap, mat(b).alphaTest];
+      const G = await import("./gpurender.js"), ids = async (mesh) => { const sc = S.withDefaults({ sky: "Noon", sunAz: 40, sunAlt: 38, ground: false, clouds: 0, objs: [plant(mesh, 0)] }); return (await G.renderGPU(sc, { yaw: 0, pitch: 25, dist: 2, fov: 40, tx: 0, ty: 0.3, tz: 0 }, 480, 288, { quality: "draft", passes: true })).ids; };
+      const cut = await ids(g.model), full = await ids(old), n = [0, 0, 0]; for (let i = 0; i < cut.length; i++) { if (full[i] === 0) n[0]++; if (full[i] === 0 && cut[i] !== 0) n[1]++; if (full[i] !== 0 && cut[i] === 0) n[2]++; } out.holes = n[0] > 5000 && n[1] > 200 && n[2] === 0; if (!out.holes) out.n = n;   // the same plant in the same place: its picture only takes pixels away
+      const M = await import("./studioscene.js"), sc = await M.buildScene(w.st.scene, w.st.scene.cam, { sky: false, ground: false, pictures: 512 }), U = window.require("../engine/usd.js").usda(sc); out.usd = [sc.materials.map((m) => [!!m.cut, m.maps.normal != null]), /opacity\.connect = <[^>]*baseMap\.outputs:a>/.test(U), /opacityThreshold = 0\.35/.test(U), /UsdTransform2d/.test(U)]; const q = sc.meshes[0].uvs; out.uv = q.every((v) => v >= 0 && v <= 1);
+      a.pat = "Marble"; w.vp.sync(w.st.scene, null, "all"); out.pattern = [!!mat(a).normalMap, mat(a).alphaTest]; return out;
+    });
+    assert.deepStrictEqual(r, { now: [true, true, true, true], old: [false, false, 0], holes: true, usd: [[[true, true], [false, false]], true, true, true], uv: true, pattern: [false, 0] });
   });
   await t("app 0.20: Blender bridge: the scene goes out whole, a model that came from it is updated in place, others are added, old numbers and old files are left alone", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "px-blender-")), r = await W(async (tmp) => {
