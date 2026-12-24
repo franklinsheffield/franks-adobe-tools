@@ -43,7 +43,7 @@ export async function run(dir) {
   const grove = () => { w.loadScene(scene({ sunAlt: 38, sunAz: 40, cloud3d: 0, cam: { yaw: 0, pitch: 1, dist: 5.5, fov: 42, tx: 0, ty: 1.7, tz: 0 } }, [])); for (const [k, x, z] of [["Oak", -1.9, 0], ["Birch", 1.6, 0.4], ["Pine", 4.6, -4], ["Fern", 0.2, 0.7], ["Bush", 0, -3], ["Palm", -7, -9]]) { w.plants.add(k); Object.assign(st.sel, { x, z }); } w.changed("val"); };
   await step("GPU final, plants up close", async () => { grove(); return picture("gpu-close", "gpu", "final", HD); });
   await step("Cinema draft, plants up close", async () => { grove(); return picture("cinema-close", "cinema", "draft", [1280, 720]); });
-  const SHOW = window.require("../engine/showcase.js");
+  const { SHOW } = w;
   for (const n of SHOW.NAMES) await step("Showcase, " + n, async () => { w.loadScene(SHOW.make(n)); return picture("show-" + n.toLowerCase().replace(/ /g, "-"), "gpu", "final", HD); });
   await step("Showcase, live view speed, ms a frame", async () => { const r = {}; w.vp.paused = true; try { for (const n of SHOW.NAMES) { w.loadScene(SHOW.make(n)); speed(3); r[n] = speed(20); } } finally { w.vp.paused = false; } return r; });
   await step("Showcase, Cinema draft", async () => { w.loadScene(SHOW.make("Birch Lake")); return picture("cinema-lake", "cinema", "draft", [1280, 720]); });

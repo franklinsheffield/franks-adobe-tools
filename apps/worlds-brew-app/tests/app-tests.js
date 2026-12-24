@@ -297,7 +297,7 @@ async function uiTests() {
   const centre = () => W(() => { const r = document.getElementById("vp").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
 
   await t("app: window, live viewport, Library, Inspector and render bar are up, with no script errors", async () => {
-    assert.ok(await W(() => !!document.querySelector("#vp") && document.querySelectorAll(".wbtile").length === 9 + 52), "9 shapes + 52 models in the Add card");
+    assert.ok(await W(() => !!document.querySelector("#vp") && document.querySelectorAll(".wbtile:not(.wblibitem):not(.wbkititem)").length === 9 + 52), "9 shapes + 52 models in the Add card");
     assert.ok(await W(() => document.querySelectorAll(".wbcell").length === 30), "8 showcase scenes and 22 older ones");
     const px = await W(() => { const c = document.getElementById("vp"); window.__wb.vp.draw(); const g = c.getContext("webgl2", { preserveDrawingBuffer: true }); const p = new Uint8Array(4); g.readPixels(c.width >> 1, c.height >> 1, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); return Array.from(p); });
     assert.ok(px[0] + px[1] + px[2] > 30, "the GPU view draws something: " + px);
@@ -360,6 +360,7 @@ async function uiTests() {
     const y0 = await W(() => window.__wb.st.scene.cam.yaw);
     assert.ok(!(await win.locator("#pad").isVisible()), "the pads wait until asked for");
     await W(() => [...document.querySelectorAll("#toolbar [role=button]")].find((n) => n.textContent === "Nudge pads").click());
+    await W(() => new Promise((q) => requestAnimationFrame(() => setTimeout(q, 0))));   // the view gives up its room for the pads in the next frame
     const covered = await W(() => [...document.querySelectorAll("#pad [role=button]")].filter((n) => { const r = n.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !e || !n.contains(e); }).map((n) => n.textContent));
     assert.deepStrictEqual(covered, [], "every pad button is in reach without scrolling"); const press = (l, box) => W(([l, box]) => [...document.querySelectorAll(box + " [role=button]")].filter((n) => n.textContent.includes(l)).slice(0, 1).forEach((n) => { for (const k of ["pointerdown", "pointerup"]) n.dispatchEvent(new PointerEvent(k, { bubbles: true, cancelable: true, pointerId: 1 })); n.click(); }), [l, box || "#pad"]);
     await press(">", ".wbpad:nth-of-type(2)");
