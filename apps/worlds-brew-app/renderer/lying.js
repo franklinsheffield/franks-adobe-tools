@@ -42,7 +42,7 @@ export function snowRays(material, k, leaves) {
 // the plain colours the noise filter works with
 export function snowColours(m, k) {
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 wbLieP; varying vec3 wbLieD;").replace("#include <project_vertex>", "#include <project_vertex>\nwbP = (modelMatrix * vec4(transformed, 1.0)).xyz; wbLieD = transpose(inverse(mat3(modelMatrix))) * normal;");
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 wbLieP; varying vec3 wbLieD;").replace("#include <project_vertex>", "#include <project_vertex>\nwbLieP = (modelMatrix * vec4(transformed, 1.0)).xyz; wbLieD = transpose(inverse(mat3(modelMatrix))) * normal;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 wbLieP; varying vec3 wbLieD;\n" + SNOW).replace("#include <specularmap_fragment>", `vec3 wbLieU = normalize(wbLieD) * (gl_FrontFacing ? 1.0 : -1.0); diffuseColor.rgb = mix(diffuseColor.rgb, wbLieC, wbSnow(wbLieP, wbLieU, ${k.toFixed(4)}));\n#include <specularmap_fragment>`);
   };
   m.customProgramCacheKey = () => "settled " + k.toFixed(4); return m;
