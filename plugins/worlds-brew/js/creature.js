@@ -135,7 +135,7 @@ function breathe(S, C, t, k) {
   S.p[0] += 0.05 * life * drift(t * 0.5, 1); S.p[2] += 0.035 * life * drift(t * 0.45, 2); S.r[2] += 0.028 * life * drift(t * 0.5 + 0.4, 1); S.r[1] += 0.045 * life * drift(t * 0.42, 3); S.r[0] += 0.02 * life * drift(t * 0.6, 4);
   C.limbs.forEach((q, i) => { const n = q.n, s = q.sd || 1;
     if (q.role === "neck") { const a = glance(t, 3, 1.9) * 0.8 * life, b = glance(t + 0.2, 5, 2.3) * 0.32 * life; for (let j = 0; j < n; j++) { S.c[i][j][1] += a * (0.3 + 1.4 * j / n) / n; S.c[i][j][0] += b * (j < n / 2 ? -0.8 : 1.2) / n; } }
-    else if (q.role === "claw" || q.role === "arm") { S.c[i][0][0] += 0.13 * life * glance(t, 7 + i, 1.3); S.c[i][0][1] += s * 0.12 * life * glance(t, 17 + i, 1.7); if (n > 1) S.c[i][1][0] += 0.16 * life * glance(t, 27 + i, 1.1); if (n > 2) S.c[i][2][1] += s * 0.14 * life * Math.max(0, glance(t, 37 + i, 0.8)); }
+    else if (q.role === "claw" || q.role === "arm") { S.c[i][0][0] += 0.13 * life * (glance(t, 7 + i, 1.3) - 0.7); S.c[i][0][1] += s * 0.12 * life * glance(t, 17 + i, 1.7); if (n > 1) S.c[i][1][0] += 0.16 * life * glance(t, 27 + i, 1.1); if (n > 2) S.c[i][2][1] += s * 0.14 * life * Math.max(0, glance(t, 37 + i, 0.8)); }
     else if (q.role === "wing") { S.w[i][0] += 0.05 * life * drift(t * 0.7, 8) + 0.03 * k * w; S.w[i][1] += 0.07 * life * drift(t * 0.5, 9 + s); } });
   C.legs.forEach((i, j) => { const q = t / 1.9 + j * 0.29, n = Math.floor(q), u = (q - n) * 1.9 / (many ? 0.3 : 0.55); if (u < 1 && chance(n, j + 60) < (many ? 0.3 : 0.16) * life) { S.feet[i][1] += (many ? 0.13 : 0.09) * Math.sin(Math.PI * u); S.feet[i][3] += 0.3 * Math.sin(TAU * u); } });   // now and then a foot is lifted and put down again
   sway(S, C, t / 4.6, 0.5 * k);
@@ -170,7 +170,7 @@ const gait = (g) => (S, C, t0) => {
   const n = S.b.length; for (let j = 0; j < n; j++) { S.b[j][1] += (many ? 0 : 0.11) * Math.sin(w * TAU - j * 1.1) * sw; S.b[j][0] += (many ? 0 : 0.03) * Math.sin(w * TAU * 2 - j); } sway(S, C, w, g.sway);
   each(C, "neck", (q, i) => { const e = 0.16 * Math.sin(w * TAU * 2 + 0.4) * Math.min(1, g.cycle) + 0.08 * heavy * blow.all, a = glance(t0, 3, 1.6) * 0.3 * C.rig.life; for (let j = 0; j < q.n; j++) { const u = j / q.n; S.c[i][j][0] += (u < 0.5 ? e : -e) * 2 / q.n; S.c[i][j][1] += (a * 1.6 * u - 0.12 * Math.sin(w * TAU + 0.8) * sw) / q.n * 1.4; } });   // the head pumps with the steps, and looks about
   each(C, "wing", (q, i, s) => { S.w[i][0] += 0.07 * sw * Math.sin(w * TAU * 2 + 0.9) + s * 0.05 * Math.sin(w * TAU); S.w[i][1] += 0.08 * Math.sin(w * TAU * 2 + 2.2); });
-  each(C, "claw", (q, i, s) => { S.c[i][0][0] += -0.16 + 0.12 * Math.sin(w * TAU + s) + 0.16 * C.rig.life * glance(t0, 7 + i, 0.9); S.c[i][0][1] += s * (0.1 + 0.14 * C.rig.life * glance(t0, 17 + i, 1.1)); if (q.n > 1) S.c[i][1][0] += 0.14 * Math.sin(w * TAU * 1.5 + s * 2); }); S.grab += Math.max(0, drift(t0 * 2.4, 14)) * 0.7;
+  each(C, "claw", (q, i, s) => { S.c[i][0][0] += -0.3 + 0.12 * Math.sin(w * TAU + s) + 0.16 * C.rig.life * glance(t0, 7 + i, 0.9); S.c[i][0][1] += s * (0.1 + 0.14 * C.rig.life * glance(t0, 17 + i, 1.1)); if (q.n > 1) S.c[i][1][0] += 0.14 * Math.sin(w * TAU * 1.5 + s * 2); }); S.grab += Math.max(0, drift(t0 * 2.4, 14)) * 0.7;
 };
 const hit = (t, a, b, c, d) => (t < a ? 0 : t < b ? smooth((t - a) / (b - a)) : t < c ? 1 : 1 - smooth((t - c) / (d - c)));   // up between a and b, down between c and d
 const each = (C, role, fn) => C.limbs.forEach((q, i) => { if (q.role === role) fn(q, i, q.sd || 1); });
@@ -280,12 +280,13 @@ function load(mesh, rig0) {
     for (let j = mid - 1; j >= 0; j--) { Q[j] = qmul(Q[j + 1], turnR(-S.b[j][0], -S.b[j][1], 0)); const e = add(P[j + 1], [0, 0, 0]); P[j] = add(e, qrot(Q[j], sub(B[j], B[j + 1]))); }
     C.limbs.forEach((q, i) => {
       const up = Q[q.up]; if (q.role === "leg") { reach(q, i, S, P, Q, joint); return; }
-      const s = q.sd || 1; let turn = up;
-      for (let j = 0; j < q.n; j++) {
-        const k = q.first + j, c = S.c[i][j]; let r = turnR(c[0], c[1], c[2]); if (q.bend) r = qmul(axis(X.u, -rig.straight * q.bend[j]), r);
+      const s = q.sd || 1, hand = q.role === "claw" || q.role === "arm"; let turn = up, lift = 0;
+      for (let j = 0, pass = 0; j < q.n; j++) {
+        if (!j) turn = up; const k = q.first + j, c = S.c[i][j]; let r = turnR(c[0] - (j ? 0 : lift), c[1], c[2]); if (q.bend) r = qmul(axis(X.u, -rig.straight * q.bend[j]), r);
         if (q.role === "wing") { const w = S.wj && S.wj[i] ? S.wj[i][j] : S.w[i], u = q.n > 1 ? j / (q.n - 1) : 0; r = qmul(axis(X.f, s * (j ? w[0] * 0.28 : w[0])), qmul(axis(X.u, -s * w[1] * (j ? (j % 2 ? 0.8 : -0.5) : 0.35)), axis(X.r, w[2] * (0.4 + u)))); r = qmul(r, turnR(c[0], c[1], c[2])); }
         if (q.role === "jaw") r = qmul(axis(X.r, S.jaw * 0.6), r);
         turn = qmul(turn, r); Q[k] = turn; P[k] = joint(k);
+        if (hand && j === q.n - 1 && pass < 4) { const b = bones[k], tip = add(P[k], qrot(turn, sub(b.b, b.a))), low = ground + 0.07 * LEG - Math.min(tip[1], P[k][1]); if (low > 1e-4) { lift += low / Math.max(0.2 * LEG, Math.abs(dot(sub(tip, P[q.first]), X.f))); pass++; j = -1; } }   // a hanging claw is held up, clear of the ground
       }
     });
     return { P, Q };
