@@ -61,3 +61,7 @@ Documents/Lab/
 Edit here, then `node tools/sync-lab-link.js` (copies into the five apps). `tests/lab-link.js` runs with the suite and fails on stale copies.
 `tests/lab-link-apps.js` drives the five real apps through every route; how to run it is at its top.
 `LAB_DOCS=<folder>` stands in for Documents and keeps apps from opening each other.
+
+## Checks on a computer in use
+
+`LAB_HIDDEN=1` starts any of the five apps with no window and no Dock icon. `tests/lab-link-apps.js` and `tests/shared-looks-apps.js` set it by themselves on a Mac (`LAB_SHOW=1` shows the windows).

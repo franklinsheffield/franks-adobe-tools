@@ -6,13 +6,14 @@ const assert = require("assert"), fs = require("fs"), os = require("os"), path =
 const ROOT = path.resolve(__dirname, ".."), OUT = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "shared-looks-pics-")), { _electron } = require("playwright");
 const DOCS = fs.mkdtempSync(path.join(os.tmpdir(), "shared-looks-docs-")), LOOKS = path.join(DOCS, "Lab", "Looks"), read = (n) => JSON.parse(fs.readFileSync(path.join(LOOKS, n + ".json"), "utf8"));
 const GL = process.platform === "linux" ? ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [];
+const HIDE = process.platform === "darwin" && !process.env.LAB_SHOW ? { LAB_HIDDEN: "1" } : {};   // on a Mac nothing shows and nothing takes the keyboard (LAB_SHOW=1 shows the windows)
 let failed = 0; const step = async (name, fn) => { try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.stack || e)); } };
 async function open(dir, own) {
   const A = path.join(ROOT, "apps", dir), user = fs.mkdtempSync(path.join(os.tmpdir(), "shared-looks-user-")); if (own) fs.writeFileSync(path.join(user, "my-looks.json"), JSON.stringify(own));
-  const app = await _electron.launch({ executablePath: require(path.join(A, "node_modules/electron")), args: [A, "--user-data-dir=" + user, ...GL], env: Object.assign({}, process.env, { LAB_DOCS: DOCS, LAB_NO_LAUNCH: "1", LS_USERDATA: user, ML_USERDATA: user }) }), win = await app.firstWindow(), errors = [];
+  const app = await _electron.launch({ executablePath: require(path.join(A, "node_modules/electron")), args: [A, "--user-data-dir=" + user, ...GL], env: Object.assign({}, process.env, { LAB_DOCS: DOCS, LAB_NO_LAUNCH: "1", ...HIDE, LS_USERDATA: user, ML_USERDATA: user }) }), win = await app.firstWindow(), errors = [];
   win.on("pageerror", (e) => errors.push(e.message)); await win.waitForSelector("#myLooks", { state: "attached", timeout: 60000 }); await win.evaluate(() => { document.getElementById("myLooks").open = true; });
   const names = () => win.evaluate(() => [...document.querySelectorAll("#myLook option")].map((o) => o.textContent).slice(1));
-  return { win, errors, names, save: async (n) => { await win.fill("#myName", n); await win.click("#mySave"); }, until: async (ok) => { for (let i = 0; i < 60; i++) { if (ok(await names())) return; await win.waitForTimeout(100); } throw new Error("still " + JSON.stringify(await names())); }, pic: (n) => win.screenshot({ path: path.join(OUT, n + ".png") }), close: () => app.evaluate(({ app }) => app.exit(0)).catch(() => {}) };
+  return { win, errors, names, save: async (n) => { await win.fill("#myName", n); await win.click("#mySave"); }, until: async (ok) => { for (let i = 0; i < 60; i++) { if (ok(await names())) return; await win.waitForTimeout(100); } throw new Error("still " + JSON.stringify(await names())); }, pic: async (n) => fs.writeFileSync(path.join(OUT, n + ".png"), Buffer.from(await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined, { stayHidden: true })).toPNG().toString("base64")), "base64")), close: () => app.evaluate(({ app }) => app.exit(0)).catch(() => {}) };
 }
 (async () => {
   fs.mkdirSync(OUT, { recursive: true }); fs.mkdirSync(LOOKS, { recursive: true });

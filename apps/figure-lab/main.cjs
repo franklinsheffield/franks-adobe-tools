@@ -7,13 +7,16 @@ const fs = require("fs");
 const { pathToFileURL } = require("url");
 
 let win = null;
+// LAB_HIDDEN=1 (checks on a computer in use): no window, no Dock icon, the keyboard stays with the person
+const QUIET = !!process.env.LAB_HIDDEN;
+if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680, backgroundColor: "#000000", title: "Figure Lab", show: false,
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  win.once("ready-to-show", () => win.show());
+  if (!QUIET) win.once("ready-to-show", () => win.show());
   // container / packaged-build check: FL_SELFTEST=<out.png> [FL_TAB=draw|build|motion] [FL_ENGINE=inflate|turnaround]
   // [FL_LOOK=solid|glow|bones|hidden] [FL_CLIP=walk] [FL_TIME=0.3] [FL_EXPORT=<dir>] [FL_DOCS=<Documents folder to send to Pixel Scape in>] [FL_IMAGE=<photo>] [FL_SHEET=<sheet> FL_CHECK=1] [FL_CLEAN=1 FL_CLEANSYM=both] saves a screenshot and quits
   if (process.env.FL_SELFTEST) win.webContents.once("did-finish-load", async () => {

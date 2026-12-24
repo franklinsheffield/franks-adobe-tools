@@ -10,7 +10,7 @@ const IMAGES = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }];
 const IMG_RE = /\.(png|jpe?g|webp)$/i;
 let win = null;
 // a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
-const QUIET = !!process.env.LS_SELFTEST;
+const QUIET = !!(process.env.LS_SELFTEST || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: tests/lab-link-apps.js and shared-looks-apps.js on a computer in use
 if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 if (process.env.LS_USERDATA) app.setPath("userData", process.env.LS_USERDATA);   // checks keep their saved looks apart
 

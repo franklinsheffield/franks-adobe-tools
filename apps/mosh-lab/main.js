@@ -7,7 +7,7 @@ const fs = require("fs");
 const VIDEOS = [{ name: "Video or GIF", extensions: ["mp4", "mov", "m4v", "webm", "mkv", "gif"] }];
 let win = null;
 // a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
-const QUIET = !!process.env.ML_SELFTEST;
+const QUIET = !!(process.env.ML_SELFTEST || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: tests/lab-link-apps.js and shared-looks-apps.js on a computer in use
 if (QUIET && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 require("./src/stems-main.js").mount(() => win);
 if (process.env.ML_USERDATA) app.setPath("userData", process.env.ML_USERDATA);   // checks keep their saved looks apart

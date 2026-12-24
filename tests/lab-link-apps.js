@@ -9,15 +9,16 @@ const { _electron } = require("playwright");
 const DOCS = fs.mkdtempSync(path.join(os.tmpdir(), "lab-link-docs-")), L = require("../shared/lab-link/lab-link.js");
 const GL = process.platform === "linux" ? ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [];
 const FILM = process.env.ONLY === "film";   // ONLY=film: skip the character and material routes
+const HIDE = process.platform === "darwin" && !process.env.LAB_SHOW ? { LAB_HIDDEN: "1" } : {};   // on a Mac nothing shows and nothing takes the keyboard (LAB_SHOW=1 shows the windows)
 let failed = 0;
 const step = async (name, fn) => { try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.stack || e)); } };
 async function open(dir, hook, userDir) {
   const A = path.join(ROOT, "apps", dir), user = userDir || fs.mkdtempSync(path.join(os.tmpdir(), "lab-link-user-"));
-  const env = Object.assign({}, process.env, { LAB_DOCS: DOCS, LAB_NO_LAUNCH: "1", LS_USERDATA: user, ML_USERDATA: user });
+  const env = Object.assign({}, process.env, { LAB_DOCS: DOCS, LAB_NO_LAUNCH: "1", ...HIDE, LS_USERDATA: user, ML_USERDATA: user });
   const app = await _electron.launch({ executablePath: require(path.join(A, "node_modules/electron")), args: [A, "--user-data-dir=" + user, ...GL], env }), win = await app.firstWindow(), errors = [];
   win.on("pageerror", (e) => errors.push(e.message)); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
   await win.waitForFunction((h) => !!window[h], hook, { timeout: 60000 }); await win.waitForTimeout(500);
-  return { win, errors, run: (fn, a) => win.evaluate(fn, a), pic: (n) => win.screenshot({ path: path.join(OUT, n + ".png") }), close: () => app.evaluate(({ app }) => app.exit(0)).catch(() => {}), until: (fn, a, ms) => win.waitForFunction(fn, a, { timeout: ms || 60000 }) };
+  return { win, errors, run: (fn, a) => win.evaluate(fn, a), pic: async (n) => fs.writeFileSync(path.join(OUT, n + ".png"), Buffer.from(await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined, { stayHidden: true })).toPNG().toString("base64")), "base64")), close: () => app.evaluate(({ app }) => app.exit(0)).catch(() => {}), until: (fn, a, ms) => win.waitForFunction(fn, a, { timeout: ms || 60000 }) };
 }
 const text = (id, s) => ({ id, s });
 const has = ({ id, s }) => document.getElementById(id) && document.getElementById(id).textContent.includes(s);
