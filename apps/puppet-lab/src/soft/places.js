@@ -78,7 +78,7 @@ function toysFront({ a, b }) {
 }
 
 // ---------- up in the clouds ----------
-const puff = () => std("#ffffff", 0.95, { sheen: 1, sheenColor: C("#ffffff"), emissive: C("#cfd8ff"), emissiveIntensity: 0.16 });
+const puff = () => { const m = std("#ffffff", 0.95, { sheen: 1, sheenColor: C("#ffffff"), emissive: C("#cfd8ff"), emissiveIntensity: 0.16 }); m.userData.one = true; /* 2D: puffs that touch are one cloud with one line round it */ return m; };
 function cloudsBack({ a, b }) {
   const g = new THREE.Group(), m = puff(); sky(g, [mixed(a, "#2450d0", 0.6), mixed(a, "#3f7cf0", 0.35), mixed(a, "#ff9fd0", 0.55), mixed(b, "#ff9fb8", 0.4)]); ["#ff8a8a", "#ffc27a", "#fff09a", "#a6eeb0", "#93cfff", "#c9a8ff"].forEach((c, i) => add(g, new THREE.TorusGeometry(4.5 - i * 0.26, 0.135, 12, 120, Math.PI), new THREE.MeshBasicMaterial({ color: c }), 0.2, -1.6, -9.3));
   for (const [x, y, s] of [[-3.5, 2.7, 0.9], [3.6, 3.7, 0.8], [3.4, -0.7, 1.15], [-3.8, -1.4, 1.2], [0.2, 4.9, 0.7]]) spheres(g, m, [[-0.9, 0, 0, 0.55], [-0.3, 0.3, 0.1, 0.75], [0.45, 0.2, 0, 0.65], [1.05, -0.05, 0, 0.45], [0, -0.15, 0.2, 0.6]].map(([X, Y, Z, r]) => [x + X * s, y + Y * s, -8.3 + Z, r * s])); add(g, new THREE.SphereGeometry(0.75, 40, 28), glow("#fff2b8", 1.3), -1.6, 4.2, -9); lamp(g, "#fff4e0", 34, 24, 0, 3, -2); return g;

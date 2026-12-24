@@ -70,7 +70,8 @@ void main() {
 let next = 0; // these numbers stay under 512, where a half float still holds the .5; puppets use 1 to 190 for their own parts
 /** One of Three's own materials -> its flat twin. ink: parts with the same number have no line between them. */
 function twin(m, mesh) {
-  const drawn = m.isMeshBasicMaterial, print = m.userData.print, map = m.map && !m.map.userData.grain ? m.map : null, hide = mesh.userData.hide, sway = m.userData.sway, soft = mesh.userData.fuzzy ? 0.5 : 0, glow = m.emissive && m.emissiveIntensity > 0.4 && m.emissive.r + m.emissive.g + m.emissive.b > 0.3;
+  const drawn = m.isMeshBasicMaterial, print = m.userData.print, map = m.map && !m.map.userData.grain ? m.map : null, hide = mesh.userData.hide, sway = m.userData.sway, soft = mesh.userData.fuzzy || m.userData.one ? 0.5 : 0, glow = m.emissive && m.emissiveIntensity > 0.4 && m.emissive.r + m.emissive.g + m.emissive.b > 0.3;
+  if (m.userData.one) mesh.userData.ink = m.userData.ink ??= 200 + (next++ % 300);
   const q = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, side: m.side, vertexColors: m.vertexColors, uniforms: {
     tint: { value: m.color.clone() }, id: { value: drawn || m.userData.plain ? -1 : (mesh.userData.ink ??= 200 + (next++ % 300)) + soft }, gloss: { value: (m.clearcoat || 0) > 0.55 && !drawn && !m.userData.hide ? 1 : 0 }, lit: { value: drawn || glow ? 0 : 1 }, see: { value: m.transparent || m.alphaTest > 0 || mesh.userData.leaf ? 0 : 1 }, far: { value: 0 },
     hasMap: { value: !!map }, map: { value: map }, hasArt: { value: !!print }, art: { value: print?.art.value || null }, spot: { value: print?.spot.value || new THREE.Vector4(0, 0, 1, 1) }, sun: { value: SUN },

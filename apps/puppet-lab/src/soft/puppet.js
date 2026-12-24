@@ -202,7 +202,7 @@ export class SoftPuppet {
   /** q: jaw 0..1, yaw / pitch / roll in degrees (yaw + = to the right on screen, pitch + = up, roll + = clockwise), blink 0..1, gazeX, gazeY -1..1, brow -1..1, lift (whole puppet up), lean, armL / armR { up, in, wave }. */
   pose(q, dt = 1 / 30) {
     const R = Math.PI / 180, b = this.bone, d = this.d, jaw = clamp(q.jaw || 0, 0, 1), yaw = q.yaw || 0, pitch = q.pitch || 0; this.t += dt;
-    b.root.position.y = (q.lift || 0) - (this.drop || 0) + jaw * 0.02; b.root.position.x = q.shift || 0; b.root.position.z = Math.min(0, q.lift || 0) * 0.3; /* comes up from behind the desk, not through it */ b.body.rotation.set((q.leanZ || 0) * R, yaw * 0.25 * R, -(q.lean || 0) * R);
+    b.root.position.y = (q.lift || 0) - (this.drop || 0) + jaw * 0.02; b.root.position.x = q.shift || 0; b.root.position.z = Math.min(0, q.lift || 0) * 0.45; /* comes up from behind the desk, not through it */ b.body.rotation.set((q.leanZ || 0) * R, yaw * 0.25 * R, -(q.lean || 0) * R);
     const open = (d.mouth?.open ?? 38) * jaw; // the hand in the head: the top half tips back as the jaw drops
     b.head.rotation.set((-pitch - open * 0.3) * R, yaw * 0.85 * R, -(q.roll || 0) * R, "YXZ"); b.jaw.rotation.x = (open * 0.9 - 2.5 * (1 - jaw)) * R;
     if (this.cute) poseCute(this, q, dt, jaw);
