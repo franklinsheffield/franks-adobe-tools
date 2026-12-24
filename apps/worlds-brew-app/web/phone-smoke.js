@@ -17,7 +17,7 @@ const BASE = process.argv[2] || "http://localhost:8787", SHOTS = process.argv[3]
     const vpH = await p.evaluate(() => document.getElementById("vpwrap").clientHeight); assert.ok(vpH > 400, "the 3D view fills the screen (" + vpH + ")");
     await shot(p, "phone");
     for (const t of ["lib", "insp", "bar", "menu"]) {
-      await p.tap('[data-tab="' + t + '"]'); await p.waitForTimeout(800);
+      await p.tap('[data-tab="' + t + '"]'); await p.waitForTimeout(800); await p.waitForFunction(() => { const el = document.querySelector(".ps-open"); return el && !el.getAnimations().length; }, null, { timeout: 15000 });   // measured once it has slid in: a slow computer needs longer
       const r = await p.evaluate((t) => { const el = document.querySelector(".ps-open"); const b = el && el.getBoundingClientRect(); return el && b.top < innerHeight - 60 && b.bottom <= innerHeight - 50 ? el.id || el.className : JSON.stringify([!!el, b && b.top, b && b.bottom, innerHeight]); }, t);
       assert.ok(r && r[0] !== "[", t + " drawer opens on screen " + r); await shot(p, "phone-" + t); await p.tap('[data-tab="' + t + '"]');
     }
