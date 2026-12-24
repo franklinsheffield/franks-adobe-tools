@@ -37,6 +37,23 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
     }
   });
 
+  await t("settings panel: direction dials have the same travel as in the Photoshop panels", () => {
+    const fs = require("fs"), path = require("path"), DIAL = /(?:angle|sliderRow)\("[^"]*", "([\w.]*(?:angle|phase|rot|dir|texture\.light))", (-?\d+), (-?\d+),/g;
+    let n = 0;
+    for (const tool of T.TOOLS) {
+      const main = path.join(__dirname, "../../../plugins", tool.id, "main.js"), D = T.defaults(tool.id);
+      for (const [, id, min, max] of fs.readFileSync(main, "utf8").matchAll(DIAL)) {
+        if (!id.includes(".")) continue;                                  // Dithers' dot angle keeps the general range
+        Schema.set(D, id.split("."), 0);
+        const it = Schema.build(tool.id, D).flatMap((g) => g.items).find((i) => i.path.join(".") === id);
+        if (!it) continue;                                                // hidden in this style
+        assert.deepStrictEqual([it.min, it.max], [Number(min), Number(max)], tool.name + " " + id);
+        n++;
+      }
+    }
+    assert.ok(n >= 12, "only " + n + " dials checked");
+  });
+
   await t("Illusion Lab settings: every setting shows in the styles that use it, and changes the picture there", async () => {
     const S = T.load("illusion-lab").state, small = T.demoImage(96, 72), seen = new Set();
     for (const style of T.load("illusion-lab").engine.STYLES) for (const paint of ["inks", "depth", "photo"]) {

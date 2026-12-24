@@ -20,7 +20,20 @@ function choicesAt(id, path) {
   for (const p of S.PRESETS) add(S.merge(S.DEFAULTS, p.p || {}));
   return Array.from(seen);
 }
-function numRange(def, cur) {
+// Direction dials: the same travel as in the Photoshop panels. Their defaults are often 0, which says nothing about the range.
+const ANGLES = {
+  "chrometone": { "bands.phase": [0, 360], "relief.angle": [0, 360], "extrude.angle": [0, 360], "shine.sweep.angle": [0, 180], "shine.glints.rot": [0, 90] },
+  "depthtone": { "light.angle": [0, 360] },
+  "mobglow": { "shine.angle": [-90, 90], "chroma.angle": [-180, 180] },
+  "decompressor": { "mosh.dir": [0, 360] },
+  "crt-phaser": { "phase.angle": [0, 180] },
+  "paint-brew": { "texture.light": [0, 360], "pastel.angle": [0, 180] },
+  "ascii-lab": { "map.angle": [0, 360] },
+  "illusion-lab": { "stripes.angle": [0, 360], "grid.angle": [0, 360] }
+};
+function numRange(id, path, def, cur) {
+  const turn = (ANGLES[id] || {})[path.join(".")];
+  if (turn) return { min: Math.min(turn[0], cur), max: Math.max(turn[1], cur), step: 1 };
   const m = Math.max(Math.abs(def), Math.abs(cur));
   const integer = Number.isInteger(def) && Number.isInteger(cur);
   let max = m <= 1 && !integer ? 2 : m <= 10 ? (integer ? 20 : 10) : m <= 100 ? 100 : m <= 360 ? 360 : Math.ceil(m * 2 / 100) * 100;
@@ -38,7 +51,7 @@ function build(id, P) {
       const top = String(p[0]), gname = top.charAt(0).toUpperCase() + top.slice(1);
       let g = groups.find((x) => x.group === gname);
       const push = (item) => { if (!g) { g = { group: gname, items: [] }; groups.push(g); } g.items.push(item); };
-      if (typeof v === "number") push(Object.assign({ path: p, label: label(p), kind: "number" }, numRange(typeof d === "number" ? d : v, v)));
+      if (typeof v === "number") push(Object.assign({ path: p, label: label(p), kind: "number" }, numRange(id, p, typeof d === "number" ? d : v, v)));
       else if (typeof v === "boolean") push({ path: p, label: label(p), kind: "bool" });
       else if (typeof v === "string" && HEX.test(v)) push({ path: p, label: label(p), kind: "color" });
       else if (typeof v === "string") { const options = choicesAt(id, p); if (options.length > 1) push({ path: p, label: label(p), kind: "choice", options }); }
