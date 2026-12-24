@@ -20,7 +20,7 @@ export class Film {
     const bg = (this.back = document.createElement("canvas")); bg.width = W; bg.height = H; const g = bg.getContext("2d");
     if (set === "podcast") { const wall = backWall({ a: colour, b: accent }); this.stage.scene.add(wall); this.stage.look([0, -0.55, 0], 17); this.stage.draw(); g.filter = `blur(${(15 * W) / 1080}px)`; g.drawImage(this.gl, -W * 0.03, -H * 0.03, W * 1.06, H * 1.06); g.filter = "none"; this.stage.scene.remove(wall); wall.traverse((m) => { m.geometry?.dispose(); m.material?.map?.dispose(); m.material?.dispose(); }); this.stage.scene.add(desk({ b: accent })); }
     else { const q = g.createRadialGradient(W / 2, H * 0.4, 0, W / 2, H * 0.45, H * 0.7); q.addColorStop(0, `color-mix(in srgb, ${colour} 80%, white)`); q.addColorStop(1, `color-mix(in srgb, ${colour} 70%, black)`); g.fillStyle = q; g.fillRect(0, 0, W, H); }
-    this.puppet = await makeSoft(design, density); this.stage.scene.add(this.puppet.group); this.now = -1; return this;
+    this.puppet = await makeSoft(design, density); if (set === "podcast" && this.puppet.cute) this.puppet.drop += 0.75; /* short legs: behind the desk, not in the air above it */ this.stage.scene.add(this.puppet.group); this.now = -1; return this;
   }
   words(text) { this.o.text = text; this.caps = captions(text, this.ph); }
   frame(t, step = 1 / 24) {
