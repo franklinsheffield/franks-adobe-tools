@@ -6,11 +6,12 @@ const path = require("path"), SRC = path.join(__dirname, "..", "src");
 const Tone = require(path.join(SRC, "tone.js")), Mask = require(path.join(SRC, "mask.js")), Motion = require(path.join(SRC, "motion.js")), Vary = require(path.join(SRC, "vary.js"));
 const Stack = require(path.join(SRC, "stack.js")), Raster = require(path.join(SRC, "raster.js")), Tools = require(path.join(SRC, "tools.js")), Formats = require(path.join(SRC, "formats.js")), Clip = require(path.join(SRC, "clip.js"));
 const { el, dial, card, choice } = require(path.join(__dirname, "dials.js"));
+const Render = require(path.join(__dirname, "render.js"));
 const $ = (id) => document.getElementById(id);
 const FULL_MAX = 10000, PLAY_MAX = 480, PLAY_FRAMES = 300, HAND = 384;
 
 // the parts of the app's state this file adds
-function state() { return { tone: { pre: Tone.defaults(), post: Tone.defaults() }, motion: { secs: 3, fps: 24 }, clip: null, pos: 0, out: { format: "png", quality: 92, scale: 1, dpi: 300, max: 1080, sound: true, from: 0, to: 0, span: 0 }, view: { zoom: 0, split: false, at: 0.5, quality: 1100, mask: false }, vary: { what: "dials", amount: 50, colours: true } }; }
+function state() { return { tone: { pre: Tone.defaults(), post: Tone.defaults() }, motion: { secs: 3, fps: 24 }, clip: null, pos: 0, out: { format: "png", clear: true, quality: 92, scale: 1, dpi: 300, max: 1080, sound: true, from: 0, to: 0, span: 0 }, view: { zoom: 0, split: false, at: 0.5, quality: 1100, mask: false }, vary: { what: "dials", amount: 50, colours: true } }; }
 
 // c: { st, cur, status, tick, schedule, whenIdle, touch, showStep, draw, setImage, decode, fxName, fxSlug }
 function createPlus(c) {
@@ -58,7 +59,7 @@ function createPlus(c) {
     try { await useMask(f[0]); } catch (e) { status("Could not use that mask: " + e.message, "err"); }
   }
   async function useMask(file) {
-    const s = c.cur(), p = Raster.fit(await c.decode(await ipcRenderer.invoke("fs:read", file)), HAND), g = Buffer.alloc(p.w * p.h);
+    const s = c.cur(), p = Raster.fit(await c.decode(file), HAND), g = Buffer.alloc(p.w * p.h);
     for (let i = 0; i < g.length; i++) g[i] = Math.round((p.data[i * 4] * 0.2126 + p.data[i * 4 + 1] * 0.7152 + p.data[i * 4 + 2] * 0.0722) * p.data[i * 4 + 3] / 255);
     s.mask = Mask.clean(Object.assign({}, s.mask, { kind: "picture", picture: { w: p.w, h: p.h, b64: g.toString("base64"), name: path.basename(file) } })); buildMask(); schedule();
   }
@@ -111,7 +112,9 @@ function createPlus(c) {
   // ---------- motion, clips and playback ----------
   let play = null, run = 0, films = null;   // play = the running preview loop, films = its ready frames (dropped on any change)
   function changed() { stop(); films = null; }
-  function stop() { run++; if (play) { cancelAnimationFrame(play.raf); play = null; } $("playBtn").textContent = "Play"; }
+  // stopping keeps the frame that was on screen and renders it properly, so an export of it matches what you saw
+  function halt() { run++; $("playBtn").textContent = "Play"; const at = play ? play.at : -1; if (play) cancelAnimationFrame(play.raf); play = null; return at; }
+  function stop() { const at = halt(); if (at >= 0) setPos(at); }
   async function setPos(i) { st.pos = Math.max(0, Math.min(total() - 1, i)); showPos(); schedule("position"); }
   function showPos() { $("pos").max = total() - 1; $("pos").value = st.pos; $("posOut").textContent = (st.pos + 1) + " / " + total(); }
   // the picture for st.pos, when a clip is open (called by the render loop)
@@ -135,8 +138,8 @@ function createPlus(c) {
         if (still) { while (i < n) if (!(await add(still))) return; } else for await (const f of st.clip.src.each(0, n, PLAY_MAX)) if (!(await add(f))) return;
         films = got;
       }
-      const cv = $("view"), p = (play = { raf: 0 }), t0 = performance.now(), rate = fps(); cv.width = films[0].width; cv.height = films[0].height;
-      const show = () => { const i = Math.floor((performance.now() - t0) / 1000 * rate) % films.length; cv.getContext("2d").drawImage(films[i], 0, 0); $("pos").value = i; $("posOut").textContent = (i + 1) + " / " + total(); p.raf = requestAnimationFrame(show); }; show(); zoom();
+      const cv = $("view"), p = (play = { raf: 0, at: 0 }), t0 = performance.now(), rate = fps(); cv.width = films[0].width; cv.height = films[0].height;
+      const show = () => { const i = Math.floor((performance.now() - t0) / 1000 * rate) % films.length; p.at = i; cv.getContext("2d").drawImage(films[i], 0, 0); $("pos").value = i; $("posOut").textContent = (i + 1) + " / " + total(); p.raf = requestAnimationFrame(show); }; show(); zoom();
       status("Playing a small preview" + (n < total() ? " of the first " + n + " frames" : "") + ". Export renders every frame at full quality.", "ok");
     } catch (e) { console.error(e); stop(); status("Preview failed: " + e.message, "err"); }
   }
@@ -158,8 +161,9 @@ function createPlus(c) {
   }
   // called by app.js whenever another picture or clip is opened
   function opened(clip) {
+    halt();
     if (st.clip && st.clip !== clip) st.clip.src.close();
-    st.clip = clip || null; if (!clip) st.pos = 0; st.out.from = 0; st.out.to = st.out.span = total(); changed(); closeGrid();
+    st.clip = clip || null; st.pos = 0; st.out.from = 0; st.out.to = st.out.span = total(); changed(); closeGrid();
     if (clip && !isMoving(st.out.format)) st.out.format = "mp4"; if (!animated() && isMoving(st.out.format)) st.out.format = "png";
     buildTime();
   }
@@ -170,7 +174,7 @@ function createPlus(c) {
   function paint(rgb, prev) {
     const w = prev.w, h = prev.h; let px = rgb; const v = st.view, s = c.cur();
     if (v.mask && s.mask) { const m = steps(st.pos)[st.cur].mask, key = JSON.stringify(m); if (!maskSeen || maskSeen.img !== prev || maskSeen.key !== key) maskSeen = { img: prev, key, M: Mask.make(prev, m) }; const M = maskSeen.M; if (M) { px = new Uint8Array(rgb); for (let i = 0; i < M.length; i++) { const k = (1 - M[i]) * 0.65; px[i * 3] += (255 - px[i * 3]) * k; px[i * 3 + 1] *= 1 - k; px[i * 3 + 2] *= 1 - k; } } }
-    c.draw(px, w, h);
+    c.draw(px, w, h, keepsClear() ? prev : null);
     if (v.split) {
       const x = Math.round(v.at * w), g = $("view").getContext("2d"), d = new ImageData(new Uint8ClampedArray(prev.data), w, h);
       if (x > 0) g.putImageData(d, 0, 0, 0, 0, x, h);
@@ -220,14 +224,20 @@ function createPlus(c) {
   }
 
   // ---------- export ----------
+  // transparent artwork stays transparent in the files that can hold it
+  const holdsClear = (f) => ["png", "webp", "tiff", "pngs", "sheet"].includes(f), keepsClear = () => !!(st.img && st.img.clear && st.out.clear && holdsClear(st.out.format));
   const isMoving = (f) => Clip.MOVING.some((m) => m[0] === f);
   let busy = null;
   function buildExport() {
     const o = st.out, box = $("exportCard"), was = box.querySelector("details"), can = animated(); if (!can && isMoving(o.format)) o.format = "png";
     const k = card("exportBox", "Export settings", "What the Export button makes.", was ? was.open : false); box.innerHTML = ""; box.append(k.d);
     const sel = el("select"); for (const [title, list, off] of [["Picture", Formats.STILL, false], ["Animation" + (can ? "" : " (needs a clip or a moving dial)"), Clip.MOVING, !can]]) { const g = el("optgroup"); g.label = title; for (const [v, n] of list) { const x = new Option(n, v); x.disabled = off; g.append(x); } sel.append(g); }
-    sel.id = "outFormat"; sel.value = o.format; sel.onchange = () => { o.format = sel.value; buildExport(); };
+    sel.id = "outFormat"; sel.value = o.format; sel.onchange = () => { o.format = sel.value; buildExport(); redraw(); };
     k.body.append(field("Format", "The kind of file to save.", sel));
+    if (st.img && st.img.clear) {
+      if (holdsClear(o.format)) k.body.append(dial({ label: "Transparent", help: "Keeps the empty parts of your artwork empty. An effect that reaches past the edge, like a glow, is cut off there. Off puts it on white.", kind: "bool", def: true, get: () => o.clear, set: (v) => { o.clear = v; redraw(); } }));
+      else k.body.append(el("div", "hint-line", "This format can't be transparent: the artwork is saved on white."));
+    }
     if (isMoving(o.format)) {
       if (o.span !== total()) { if (o.to === o.span || o.to > total()) o.to = total(); if (o.from >= o.to) o.from = 0; o.span = total(); }   // a whole-length export stays whole when the length changes
       k.body.append(field("Longest side", "Pixels on the longer side. It never makes a clip larger than it is.", choice(String(o.max), [["320", "320"], ["480", "480"], ["720", "720"], ["1080", "1080"], ["1920", "1920"], ["3840", "3840"], ["10000", "Full size"]], "Longest side", (v) => { o.max = +v; })));
@@ -243,30 +253,32 @@ function createPlus(c) {
   // one picture through the whole stack at the chosen size. src: a full-size image
   async function still(src, file, onStep) {
     const o = st.out, k = Math.min(o.scale, FULL_MAX / Math.max(src.w, src.h)), work = k === 1 ? src : Raster.resize(src, Math.max(1, Math.round(src.w * k)), Math.max(1, Math.round(src.h * k)));
-    const r = await Stack.render(steps(st.pos), work, src, Object.assign({ onStep }, options()));
-    await ipcRenderer.invoke("fs:write", file, Buffer.from(await Formats.encode(r.rgb, work.w, work.h, { format: stillExt(), quality: o.quality, dpi: o.dpi })));
+    const cut = o.clear && holdsClear(stillExt()) && !st.clip && Raster.clear(src), r = await Render.render({ steps: steps(st.pos), src: work, full: src, tone: options().tone }, onStep);
+    await ipcRenderer.invoke("fs:write", file, Buffer.from(await Formats.encode(r.rgb, work.w, work.h, { format: stillExt(), quality: o.quality, dpi: o.dpi, cut: cut ? work : null })));
     return { w: work.w, h: work.h };
   }
   async function animation(file) {
-    const o = st.out, cache = [], full = st.img.full; busy = { stop: false }; const me = busy, t0 = performance.now(); let last = 0;
-    $("exportBtn").textContent = "Stop export";
-    try {
+    const o = st.out, cache = [], full = st.img.full, clear = keepsClear(), me = busy, t0 = performance.now(); let last = 0;
       return await Clip.save({
         clip: st.clip && st.clip.src, still: st.clip ? null : full, format: o.format, from: o.from, to: o.to, fps: fps(), max: o.max, sound: o.sound, file, write: (f, b) => ipcRenderer.invoke("fs:write", f, b),
-        render: async (img, i) => Raster.rgbToRgba((await Stack.render(steps(o.from + i), img, full, Object.assign({ cache }, options()))).rgb, img.w, img.h),
+        render: async (img, i) => { const { rgb } = await Stack.render(steps(o.from + i), img, full, Object.assign({ cache }, options())); return clear ? Raster.cutOut(rgb, img) : Raster.rgbToRgba(rgb, img.w, img.h); },
         stopped: () => me.stop,
         onFrame: async (i, n) => { const now = performance.now(); if (now - last > 150 || i === n) { last = now; const left = Math.round((now - t0) / i * (n - i) / 1000); status("Exporting frame " + i + "/" + n + (left > 2 ? ", about " + left + " s left" : "") + "...", "busy"); await c.tick(); } }
       });
-    } finally { busy = null; $("exportBtn").textContent = "Export"; }
+  }
+  // one long export at a time: the Export button stops it, and closing the window asks first
+  async function job(work) {
+    if (busy) throw new Error("an export is still running"); busy = { stop: false }; $("exportBtn").textContent = "Stop export"; ipcRenderer.invoke("app:working", "An export");
+    try { return await work(); } finally { busy = null; $("exportBtn").textContent = "Export"; ipcRenderer.invoke("app:working", ""); }
   }
   async function doExport(given) {
-    if (busy) { busy.stop = true; return; }
+    if (busy) { busy.stop = true; Render.stop(); return; }
     const o = st.out, move = isMoving(o.format); stop(); await c.whenIdle();
     const file = given || await ipcRenderer.invoke("dlg:save", { title: move ? "Export animation" : "Export image", name: st.img.name + "-" + c.fxSlug() + "." + ext(), filters: [{ name: (Clip.MOVING.concat(Formats.STILL).find((f) => f[0] === o.format) || [])[1], extensions: [ext()] }] });
     if (!file) return;
     try {
-      if (move) { const r = await animation(file); status("Saved " + path.basename(file) + ": " + r.frames + " frames, " + r.w + " x " + r.h + (r.sound ? ", with sound" : ""), "ok"); }
-      else { status("Rendering full size...", "busy"); await c.tick(); const r = await still(st.img.full, file, c.onStep); status("Saved " + path.basename(file) + " (" + r.w + " x " + r.h + ")", "ok"); }
+      if (move) { const r = await job(() => animation(file)); status("Saved " + path.basename(file) + ": " + r.frames + " frames, " + r.w + " x " + r.h + (r.sound ? ", with sound" : ""), "ok"); }
+      else { status("Rendering full size...", "busy"); const { full } = st.img, r = await job(() => still(full, file, c.onStep)); status("Saved " + path.basename(file) + " (" + r.w + " x " + r.h + ")", "ok"); }
       const made = o.format === "pngs" ? file.replace(/\.png$/i, "") + "-0001.png" : file; if (!given) ipcRenderer.invoke("shell:show", made);
       return made;
     } catch (e) { if (e.message === "stopped") return status(o.format === "pngs" ? "Export stopped. The pictures made so far were kept." : "Export stopped. Nothing was saved.", ""); throw e; }
@@ -276,6 +288,6 @@ function createPlus(c) {
   function sync() { buildMask(); buildTone(); buildTime(); $("viewbar").hidden = st.mode !== "effects"; if (st.mode !== "effects") { stop(); closeGrid(); } zoom(); }
   buildVary(); buildView(); wirePicture();
   $("playBtn").onclick = toggle; $("pos").oninput = () => { stop(); setPos(+$("pos").value); };
-  return { steps, options, frameIn, paint, redraw, changed, stop, opened, openClip, animOf, buildMask, buildTime, sync, still, stillExt, doExport, useMask, grid, varied, useSteps, toggle, setTool, animated, total, get tiles() { return tiles; }, get playing() { return !!play; }, get exporting() { return !!busy; } };
+  return { job, steps, options, frameIn, paint, redraw, changed, stop, opened, openClip, animOf, buildMask, buildTime, sync, still, stillExt, doExport, useMask, grid, varied, useSteps, toggle, setTool, animated, total, get tiles() { return tiles; }, get playing() { return !!play; }, get exporting() { return !!busy; } };
 }
 module.exports = { state, createPlus };
