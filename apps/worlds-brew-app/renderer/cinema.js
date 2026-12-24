@@ -327,7 +327,7 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
   const alive = () => { if (!gl.isContextLost()) return; if (R === r) { R = null; canvas = null; } throw new Error("The graphics card stopped during this render. Try again with a smaller size or the Draft quality."); };
   try {
     say("Preparing the scene..."); await breathe();
-    r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.waveT = opt.t || 0; world.noWeather = true;   /* painted over the finished picture */ world.sync(data, r);
+    r.setSize(W, H, false); r.toneMapping = THREE.NoToneMapping; world.waveT = opt.t || 0; world.noWeather = world.ownMirror = true;   /* painted over the finished picture */ world.sync(data, r);
     const flat = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000); placeCamera(flat, cam, W / H);
     // guides: distance + object id, surface direction, and the sky on its own
     const pb = passBuffers(r, world, data, flat, W, H); r.setSize(W, H, false);

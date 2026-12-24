@@ -13,6 +13,11 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.26.0: metals look right while you work**
+
+- **Gold, chrome and lacquer** show the ground and the water while you edit and in Draft pictures, as they do in a Final picture. They used to mirror only the sky, so gold looked yellow until it was rendered.
+- **No more black metals:** in a Final picture or film with water, the sun's glint could turn every metal black.
+
 **0.25.0: playable scenes, GLB export and longer Cinema films**
 
 - **Play:** a seventh step turns the scene you built into a small game. Walk around in it, and give objects a role: solid, push, collect, goal, danger, bounce, gate, checkpoint, message or player. There is a shelf of ready-made game pieces. Desktop only.

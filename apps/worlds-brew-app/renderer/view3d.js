@@ -214,6 +214,10 @@ void main(){ vec3 d = normalize(vDir); float y = max(d.y, 0.0), k = pow(y, 0.45)
 const toLin = (a) => { const c = col3(a); return new THREE.Vector3(c.r, c.g, c.b); };
 
 // terrain = how the mountains are drawn: "live" (best one ready, the rest is worked out in pauses), "quick" (thumbnails), 512 or 1024 (renders)
+// The sun's glint on water or lacquer can be brighter than a reflection picture can hold (65504). It then counts as endless, and one such dot
+// turns every metal in the picture black. 1000 is still far above white
+THREE.ShaderChunk.opaque_fragment += "\ngl_FragColor.rgb = min(gl_FragColor.rgb, vec3(1000.0));\n";
+export const shiny = (m) => !!(m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5));   // shows its surroundings
 export class World {
   constructor(terrain) {
     this.terrain = terrain || "live"; this.pending = [];
@@ -357,11 +361,26 @@ export class World {
     u.pl = u.bulb = null;
   }
   drop(rec) { const n = rec.node; dropFur(n); this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
-  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); this.nearShadows(); }
+  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); this.nearShadows(); this.metalEnv(sc, renderer); }
+  // Metals and lacquer mirror the lit ground and water as well as the sky, so gold looks the same while you work as in a Final picture
+  // (which mirrors the objects too, see gpurender.js: ownMirror). With the sky alone the lower half of everything shiny was blue
+  metalEnv(sc, renderer) {
+    if (!renderer || this.ownMirror) return; const mine = this.metalRT && this.metalRT.texture, all = []; for (const rec of this.nodes.values()) { const m = rec.node.material; if (shiny(m)) all.push(m); else if (m && mine && m.envMap === mine) { m.envMap = null; m.needsUpdate = true; } }
+    if (!all.length || !(sc.ground || sc.water)) { for (const m of all) if (mine && m.envMap === mine) { m.envMap = null; m.needsUpdate = true; } return; }
+    const key = Object.keys(sc).filter((k) => typeof sc[k] !== "object").map((k) => k + sc[k]).join("|");
+    if (key !== this.metalKey || !mine) {
+      const keep = new Set([this.sun, this.sun.target, this.hemi, this.sky, this.ground, this.water]), hid = this.scene.children.filter((n) => n.visible && !keep.has(n)), was = this.metalRT; hid.forEach((n) => { n.visible = false; }); this.mirror.off();
+      // only what is in the picture is placed anew: the move handles may still hold an object that was just deleted
+      const auto = this.scene.matrixWorldAutoUpdate; this.scene.matrixWorldAutoUpdate = false; keep.forEach((n) => { if (n) n.updateMatrixWorld(); });
+      try { this.metalRT = this.pm.fromScene(this.scene, 0, 0.1, 1200, { position: new THREE.Vector3(0, (sc.water ? sc.waterLvl || 0 : 0) + 1.5, 0) }); this.metalKey = key; } finally { this.scene.matrixWorldAutoUpdate = auto; hid.forEach((n) => { n.visible = true; }); }
+      if (was) { for (const m of all) if (m.envMap === was.texture) m.envMap = this.metalRT.texture; was.dispose(); }
+    }
+    for (const m of all) if (m.envMap !== this.metalRT.texture) { const first = !m.envMap; m.envMap = this.metalRT.texture; if (first) m.needsUpdate = true; }
+  }
   // Shadows are drawn from the side of a solid that faces the light. Drawn from its far side (what three.js does by itself) the ground just
   // under a ball counted as inside the ball and so as lit: a bright ring between the ball and its shadow
   nearShadows() { for (const rec of this.nodes.values()) rec.node.traverse((n) => { const m = n.isMesh && n.material; if (m && m.shadowSide === null && m.side === THREE.FrontSide) m.shadowSide = THREE.FrontSide; }); }
-  dispose() { this.scene.traverse((l) => { if (l.isLight && l.shadow) l.shadow.dispose(); }); this.mirror.dispose(); for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
+  dispose() { this.scene.traverse((l) => { if (l.isLight && l.shadow) l.shadow.dispose(); }); this.mirror.dispose(); for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.metalRT) this.metalRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
 
 // add-ons that take part in every World: sync(world, scene) after its objects are placed (physics), moving(scene) -> true while the live view
