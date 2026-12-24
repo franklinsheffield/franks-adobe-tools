@@ -1,0 +1,29 @@
+AI-use sheet: Self-test piece
+
+Wording to post
+AI was used for parts of the picture in this piece. Background made with a local model.
+
+What each platform asks for (rules read 2026-12-21)
+
+YouTube: Label it
+YouTube asks for this when AI-made or altered content looks real.
+Where: YouTube Studio, on upload: Attributes, AI use, Yes.
+https://support.google.com/youtube/answer/14328491
+
+TikTok: Label it
+TikTok asks for a label on AI-generated content with realistic images, audio or video.
+Where: Before posting: More options (Post settings for photos), AI-generated content, on.
+https://support.tiktok.com/en/using-tiktok/creating-videos/ai-generated-content
+
+Instagram and Facebook: Label it
+Instagram asks for a label when someone could mistake AI content for a real photo, video or recording (photos since December 2026). Meta's help page still lists only video and sound.
+Where: Before sharing: Label as made with AI, on.
+https://help.instagram.com/761121959519495
+
+Etsy: Label it
+Etsy asks sellers to say so in the listing description when an item is created with AI. AI work cannot be sold as handmade, AI-made patterns, recipes and instructions are not allowed, and each listing needs one unedited photo of the real item.
+Where: Put the wording above in the listing description.
+https://www.etsy.com/legal/creativity
+
+This is the artist's own statement. Proof Lab does not check it.
+This is a plain-language summary, not legal advice. Platforms change their rules, so open the page before you post.
