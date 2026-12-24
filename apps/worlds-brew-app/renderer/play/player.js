@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { createMirror } from "../mirror.js";
+import * as BITS from "../particledraw.js";
+import PT from "../../engine/particles.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), D2R = Math.PI / 180, STEP = 1 / 60, SKIN = 0.02;
 const GAME = { view: "Eyes", speed: 4, jump: 1.2, gravity: 15, loop: "There and back", goal: "Reach the goal", title: "", win: "You made it", start: null };
@@ -59,7 +61,7 @@ export async function start(root, bytes, opt) {
 
   // ---- solid things
   const world = new RAPIER.World({ x: 0, y: -G.gravity, z: 0 }); world.timestep = STEP;
-  const things = [], byCollider = new Map(), T = V(), Q = new THREE.Quaternion(), S = V(), M = new THREE.Matrix4(), bounds = new THREE.Box3(); let hero = null, water = env.water ? env.water.level : null, sea = null, ground = null;
+  const things = [], byCollider = new Map(), T = V(), Q = new THREE.Quaternion(), S = V(), M = new THREE.Matrix4(), NM = new THREE.Matrix4(), ONE = V(1, 1, 1), bounds = new THREE.Box3(); let hero = null, water = env.water ? env.water.level : null, sea = null, ground = null;
   for (const n of [...model.children]) {
     const x = n.userData.pixelScape || {}; if (x.light || n.isLight || n.isCamera) continue; const role = x.role || "Solid";
     if (role === "Water") { n.traverse((o) => { o.castShadow = false; if (o.isMesh) sea = o; }); if (water == null) water = new THREE.Box3().setFromObject(n).max.y; continue; }
@@ -71,9 +73,9 @@ export async function start(root, bytes, opt) {
   const pond = sea && { scene, waterMat: sea.material, water: sea, ground: ground || { visible: false }, waveScene: { ripple: env.water && env.water.ripple != null ? env.water.ripple : 1 }, waveT: 0 }, mirror = pond ? createMirror(pond) : null;
   if (bounds.isEmpty()) bounds.set(V(-5, 0, -5), V(5, 2, 5));
   function solid(th) {
-    const n = th.node; n.matrixWorld.decompose(T, Q, S); if (th.role === "Ground") Q.identity(); M.compose(T, Q, V(1, 1, 1)).invert(); const push = th.role === "Push", pts = []; let bones = false; n.traverse((o) => { if (o.isSkinnedMesh) bones = true; });
+    const n = th.node; n.matrixWorld.decompose(T, Q, S); if (th.role === "Ground") Q.identity(); M.compose(T, Q, V(1, 1, 1)).invert(); const push = th.role === "Push", pts = []; let bones = false; n.traverse((o) => { if (o.isSkinnedMesh) bones = true; }); if (bones && th.x.creature) th.limbs = [];
     const body = th.body = world.createRigidBody((push ? RAPIER.RigidBodyDesc.dynamic().setCanSleep(true).setLinearDamping(0.05).setAngularDamping(0.2) : th.moves ? RAPIER.RigidBodyDesc.kinematicVelocityBased() : RAPIER.RigidBodyDesc.fixed()).setTranslation(T.x, T.y, T.z).setRotation(Q)), list = [];
-    if (bones) { const b = th.box, c = b.getCenter(V()).applyMatrix4(M), h = b.getSize(V()).multiplyScalar(0.5), r = Math.min(h.x, h.z); list.push(RAPIER.ColliderDesc.capsule(Math.max(0.01, h.y - r), Math.max(0.05, r)).setTranslation(c.x, c.y, c.z)); }
+    if (th.limbs) n.traverse((o) => { if (o.isSkinnedMesh) for (const [bone, d] of flesh(o)) { th.limbs.push({ bone }); list.push(d); } }); else if (bones) { const b = th.box, c = b.getCenter(V()).applyMatrix4(M), h = b.getSize(V()).multiplyScalar(0.5), r = Math.min(h.x, h.z); list.push(RAPIER.ColliderDesc.capsule(Math.max(0.01, h.y - r), Math.max(0.05, r)).setTranslation(c.x, c.y, c.z)); }
     else n.traverse((o) => {
       if (!o.isMesh) return; const g = o.geometry, P = g.getAttribute("position"), U = g.getAttribute("uv"), I = g.index, K = M.clone().multiply(o.matrixWorld), p = new Float32Array(P.count * 3), v = V(); for (let i = 0; i < P.count; i++) v.fromBufferAttribute(P, i).applyMatrix4(K).toArray(p, i * 3);
       if (push || th.role === "Collect") { for (const f of p) pts.push(f); return; }
@@ -82,8 +84,16 @@ export async function start(root, bytes, opt) {
     });
     if (pts.length) { const h = RAPIER.ColliderDesc.convexHull(thinned(pts)), s = th.box.getSize(V()).multiplyScalar(0.5); list.push(h || RAPIER.ColliderDesc.cuboid(Math.max(0.01, s.x), Math.max(0.01, s.y), Math.max(0.01, s.z))); }
     for (const d of list) { d.setFriction(0.8).setRestitution(0.1); if (push) d.setMass((th.x.power || 10) / list.length); if (th.role === "Collect") d.setSensor(true); const c = world.createCollider(d, body); th.colliders.push(c); byCollider.set(c.handle, th); }
+    if (th.limbs) { th.limbs.forEach((l, i) => { l.c = th.colliders[i]; }); limbs(th); }
     th.last = { p: V().copy(T), q: Q.clone() };
   }
+  // a creature is as solid as its body, not as the box round it: one simple shape for every bone, and they move with the bones
+  function flesh(o) {
+    const P = o.geometry.getAttribute("position"), I = o.geometry.getAttribute("skinIndex"), W = o.geometry.getAttribute("skinWeight"), by = o.skeleton.bones.map(() => []), v = V(), z = V(), out = [];
+    for (let i = 0; i < P.count; i++) for (let c = 0; c < 4; c++) if (W.getComponent(i, c) > 0.35) { const k = I.getComponent(i, c); v.fromBufferAttribute(P, i).applyMatrix4(o.skeleton.boneInverses[k]).multiply(o.skeleton.bones[k].getWorldScale(z)); by[k].push(v.x, v.y, v.z); }
+    by.forEach((p, k) => { if (p.length < 12) return; const b = new THREE.Box3().setFromArray(p), s = b.getSize(V()), m = b.getCenter(V()); if (Math.max(s.x, s.y, s.z) < 0.02) return; out.push([o.skeleton.bones[k], (Math.min(s.x, s.y, s.z) > 0.01 && RAPIER.ColliderDesc.convexHull(thinned(p))) || RAPIER.ColliderDesc.cuboid(Math.max(0.01, s.x / 2), Math.max(0.01, s.y / 2), Math.max(0.01, s.z / 2)).setTranslation(m.x, m.y, m.z)]); }); return out;
+  }
+  function limbs(th) { th.node.matrixWorld.decompose(T, Q, S); NM.compose(T, Q, ONE).invert(); for (const l of th.limbs) { l.bone.matrixWorld.decompose(T, Q, S); M.compose(T, Q, ONE).premultiply(NM).decompose(T, Q, S); l.c.setTranslationWrtParent(T); l.c.setRotationWrtParent(Q); } }
   function trunks(p, idx) {   // of the bark only what stands on the ground: a branch at head height should not stop anybody
     const at = new Map(), up = [], same = new Uint32Array(p.length / 3), find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }; let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < same.length; i++) { const k = Math.round(p[i * 3] * 1e4) + "," + Math.round(p[i * 3 + 1] * 1e4) + "," + Math.round(p[i * 3 + 2] * 1e4); let j = at.get(k); if (j == null) { j = up.length; up.push(j); at.set(k, j); } same[i] = j; }
@@ -104,7 +114,7 @@ export async function start(root, bytes, opt) {
   if (hero) {   // it stands inside a holder: the holder has its feet at 0 and turns
     const n = hero.node; n.matrixWorld.decompose(T, Q, S); const own = new THREE.Box3().setFromObject(n, true); hero.at = V((own.min.x + own.max.x) / 2, own.min.y, (own.min.z + own.max.z) / 2); const size = own.getSize(V());
     if (!hero.extra) { H = clamp(size.y, 0.4, 4); R = clamp(Math.min(size.x, size.z) * 0.4, 0.12, H * 0.45); if (R > 0.35 * H / 1.8 && n.children.length) R = 0.3 * H / 1.8; }
-    const face = V(0, 0, 1).applyQuaternion(Q); hero.yaw = Math.atan2(-face.x, -face.z); seat = new THREE.Group(); scene.add(seat); seat.position.copy(hero.at); seat.rotation.y = hero.yaw + Math.PI; seat.updateMatrixWorld(true); seat.attach(n);
+    const way = (n.userData.pixelScape || {}).face || 0, face = V(Math.sin(way), 0, Math.cos(way)).applyQuaternion(Q); hero.yaw = Math.atan2(-face.x, -face.z); seat = new THREE.Group(); scene.add(seat); seat.position.copy(hero.at); seat.rotation.y = hero.yaw + Math.PI; seat.updateMatrixWorld(true); seat.attach(n);
     heroMix = new THREE.AnimationMixer(n); gltf.animations.forEach((a, i) => { const x = (gltf.parser.json.animations[i].extras || {}).pixelScape; if (!x || !x.move) return; const act = heroMix.clipAction(a); if (x.move === "jump") { act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; } act.play(); act.setEffectiveWeight(x.move === "idle" ? 1 : 0); acts[x.move] = { act, w: x.move === "idle" ? 1 : 0, speed: (x.speed || 0) * S.z }; });
   }
   const ball = Math.max(0.01, H / 2 - R), eye = H * 0.92, capsule = new RAPIER.Capsule(ball, R), feeler = new RAPIER.Capsule(ball, R + 0.08), body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()), me = world.createCollider(RAPIER.ColliderDesc.capsule(ball, R), body);
@@ -143,7 +153,7 @@ export async function start(root, bytes, opt) {
   const dir = V(), delta = V(), q2 = new THREE.Quaternion();
   function follow(dt) {   // movers are carried by the film, pushed things by the physics
     for (const t of things) {
-      if (!t.body || !t.on) continue;
+      if (!t.body || !t.on) continue; if (t.limbs && t.role !== "Push") limbs(t);
       if (t.moves && t.role !== "Push") { t.node.getWorldPosition(T); t.node.getWorldQuaternion(Q); t.last.p.copy(t.body.translation()); t.last.q.copy(t.body.rotation()); T.sub(t.last.p).divideScalar(dt); if (T.length() > 60) { t.node.getWorldPosition(T); t.body.setTranslation(T, true); t.body.setRotation(Q, true); t.last.p.copy(T); t.last.q.copy(Q); T.set(0, 0, 0); }   // back to the beginning in one go: nobody is thrown
         t.body.setLinvel(T, true); q2.copy(t.last.q).invert().premultiply(Q); if (q2.w < 0) q2.set(-q2.x, -q2.y, -q2.z, -q2.w); const turn = 2 * Math.acos(Math.min(1, q2.w)), k = turn > 1e-5 ? turn / Math.sqrt(1 - q2.w * q2.w) / dt : 0; t.body.setAngvel({ x: q2.x * k, y: q2.y * k, z: q2.z * k }, true); }
       else if (t.role === "Push" && !t.body.isSleeping()) { const p = t.body.translation(); t.node.position.copy(p); t.node.quaternion.copy(t.body.rotation()); if (water != null && p.y < water) { const m = t.body.mass(); t.body.applyImpulse({ x: 0, y: m * G.gravity * STEP * clamp((water - p.y) * 2, 0, 1.6), z: 0 }, true); t.body.setLinearDamping(2); } }
@@ -171,11 +181,36 @@ export async function start(root, bytes, opt) {
     // what is underfoot, and what is touched
     standing = null; if (state.grounded) { const hit = world.castShape(mid(pos), NOROT, { x: 0, y: -1, z: 0 }, new RAPIER.Ball(R * 0.9), 0, H, true, SOLIDS, undefined, me); if (hit) standing = byCollider.get(hit.collider.handle) || null; }
     const hits = new Set(); world.intersectionsWithShape(mid(pos), NOROT, feeler, (c) => { const t = byCollider.get(c.handle); if (t && t.on) hits.add(t); return true; }, undefined, undefined, me);
-    for (const t of hits) { if (t.moves && t !== standing && t.body && t.role !== "Collect") { carry(t); delta.y = 0; if (delta.lengthSq() > 1e-8 && delta.length() < 1) { if (delta.dot(V(pos.x - T.x, 0, pos.z - T.z)) > 0) pos.add(delta); } } if (TOUCH.includes(t.role)) touch(t); if (state.dead) break; }
+    for (const t of hits) { if (t.limbs && t !== standing && t.role !== "Collect" && t.role !== "Push") shove(t); if (t.moves && t !== standing && t.body && t.role !== "Collect") { carry(t); delta.y = 0; if (delta.lengthSq() > 1e-8 && delta.length() < 1) { if (delta.dot(V(pos.x - T.x, 0, pos.z - T.z)) > 0) pos.add(delta); } } if (TOUCH.includes(t.role)) touch(t); if (state.dead) break; }
     if (state.dead) { state.dead = false; die(); } else if (pos.y < Math.min(bounds.min.y, 0) - 25) die();
     // signs
     let text = ""; for (const t of things) if (t.role === "Message" && t.on) { if (t.moves) t.box.setFromObject(t.node); if (t.box.distanceToPoint(T.set(pos.x, pos.y + H / 2, pos.z)) < 1.8) text = t.x.text || ""; } if (text !== state.text) { state.text = text; hud(); }
-    act(dt, went);
+    act(dt, went); track();
+  }
+  // ---- fire, smoke, sparks: worked out from the time by the same engine as in the editor. It asks where the source was when a particle
+  // left it, so the places of everything that moves are kept for as long as its particles live
+  BITS.use(PT); const film = Math.max(onTime ? onTime.length : 0, onFoot ? onFoot.length : 0), emitters = [];
+  function placeOf(n, plain) { const p = V(), q = new THREE.Quaternion(), s = V(); n.matrixWorld.decompose(p, q, s); const e = M.makeRotationFromQuaternion(q).elements; return { t: state.clock, x: p.x, y: p.y, z: p.z, s: 1, sx: plain ? 1 : s.x, sy: plain ? 1 : s.y, sz: plain ? 1 : s.z, m: [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]] }; }
+  scene.traverse((n) => {
+    const x = n.userData.pixelScape, e = x && x.emit; if (!e || !PT.KINDS[e.kind]) return; let mount = null, skin = null, mesh = null; n.traverse((o) => { if ((o.userData.pixelScape || {}).emitter) mount = o; if (o.isSkinnedMesh) skin = skin || o; if (o.isMesh) mesh = mesh || o; });
+    const th = things.find((t) => t.node === n), on = e.from === "Limb" && mount ? mount : e.from === "Surface" && mesh ? mesh : x.creature ? n.children[0] : n, moves = on === mount || !!skin || (th ? th.moves || th.role === "Push" : moved.has(n) || !!(hero && hero.node === n)), E = { e, on, th, past: [], moves, base: 0 }, o = E.o = { id: emitters.length + 1, emit: e };
+    if (e.from === "Surface" && mesh) { const g = mesh.geometry, P = g.getAttribute("position"); o.mesh = { v: Float32Array.from({ length: P.count * 3 }, (_, i) => P.getComponent(Math.floor(i / 3), i % 3)), f: g.index ? g.index.array : Uint32Array.from({ length: P.count }, (_, i) => i) };
+      if (skin === mesh) { const v = V(), now = new Float32Array(P.count * 3); let at = -1; E.body = () => ({ get positions() { if (at !== state.clock) { at = state.clock; for (let i = 0; i < P.count; i++) skin.getVertexPosition(i, v).toArray(now, i * 3); } return now; } }); } }
+    o.where = (t) => { t += E.base; const L = E.past; let a = 0, b = L.length - 1; if (t <= L[0].t) return L[0]; if (t >= L[b].t) return L[b]; while (b - a > 1) { const k = (a + b) >> 1; if (L[k].t <= t) a = k; else b = k; } const p = L[a], q = L[b], u = (t - p.t) / (q.t - p.t || 1); return Object.assign({}, u < 0.5 ? p : q, { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u, z: p.z + (q.z - p.z) * u }); };
+    emitters.push(E); E.past.push(placeOf(on, on === mount)); E.draw = BITS.build(e.count); scene.add(E.draw);
+  });
+  function track() { for (const E of emitters) { if (!E.moves) continue; const L = E.past; L.push(placeOf(E.on, E.o.emit.from === "Limb")); if (L.length > 400 && L[200].t < state.clock - E.e.life * 1.4 - 1) L.splice(0, 200); } }
+  const weather = env.air || { objs: [], ground: !!ground, water: water != null, waterLvl: water || 0, air: { wind: { x: 1, z: 0, push: 0.3 }, light: [0.8, 0.8, 0.8] } }; let rest = 0;
+  function sparkle(force) {
+    if (!emitters.length) return; const t0 = performance.now(); if (!force && t0 < rest) return;
+    for (const E of emitters) {
+      const e = E.e; if (E.th && !E.th.on) { E.draw.visible = false; continue; } let t = state.clock;   // a stream runs on. What has its moment in the film has it every time round; a burst without a film goes off again and again
+      if (e.burst || e.start > 0 || e.stop > e.start) { const round = film ? (G.loop === "There and back" ? 2 * film : film) : e.burst ? e.start + e.life * 1.35 + 1 : 0; if (round) t %= round; } E.base = state.clock - t; BITS.show(E.draw, PT.system(weather, E.o, t, E.body), PT.floorOf(weather));
+    } rest = performance.now() + (performance.now() - t0) * 2;
+  }
+  function shove(t) {   // a leg or a tail that swings into the player pushes them aside
+    let x = 0, z = 0; for (const c of t.colliders) { const k = me.contactCollider(c, 0); if (!k || k.distance >= 0) continue; const l = Math.hypot(k.normal1.x, k.normal1.z); if (l < 0.2) continue; const d = Math.min(0.12, -k.distance) / l; if (Math.abs(k.normal1.x * d) > Math.abs(x)) x = -k.normal1.x * d; if (Math.abs(k.normal1.z * d) > Math.abs(z)) z = -k.normal1.z * d; }
+    if (x || z) { pos.x += x; pos.z += z; body.setTranslation(mid(pos), true); world.propagateModifiedBodyPositionsToColliders(); }
   }
   function touch(t) {
     if (t.role === "Collect") { show(t, false); state.got++; beep([660, 990], 0.06); if (state.got >= state.all) { openGates(); if (G.goal === "Collect everything") win(); } hud(); }
@@ -187,7 +222,7 @@ export async function start(root, bytes, opt) {
   // the character: turn towards where it goes, and fade between standing, walking, running and jumping
   function act(dt, went) {
     if (!seat) return; seat.position.copy(pos); if (went > 0.2 && dir.lengthSq() > 0) { const to = Math.atan2(dir.x, dir.z); let d = (to - heading) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; heading += d * (1 - Math.exp(-dt * 12)); } seat.rotation.y = heading; seat.visible = state.view !== "Eyes";
-    if (!acts.idle) return; const w = acts.walk ? acts.walk.speed || 1.4 : 1.4, r = acts.run ? acts.run.speed || 3 : 3, up = !state.grounded && !state.swimming && air > 0.12, run = clamp((went - w) / Math.max(0.1, r - w), 0, 1), want = { jump: up ? 1 : 0, run: up ? 0 : went > w ? run : 0, walk: up ? 0 : went > w ? 1 - run : clamp(went / w, 0, 1), idle: 0 }; want.idle = up ? 0 : Math.max(0, 1 - want.run - want.walk);
+    if (!acts.idle) return; const w = acts.walk ? acts.walk.speed || 1.4 : 1.4, r = acts.run ? acts.run.speed || 3 : 3, up = !!acts.jump && !state.grounded && !state.swimming && air > 0.12, run = clamp((went - w) / Math.max(0.1, r - w), 0, 1), want = { jump: up ? 1 : 0, run: up ? 0 : went > w ? run : 0, walk: up ? 0 : went > w ? 1 - run : clamp(went / w, 0, 1), idle: 0 }; want.idle = up ? 0 : Math.max(0, 1 - want.run - want.walk);
     for (const k in acts) { const a = acts[k]; a.w += (want[k] - a.w) * (1 - Math.exp(-dt * 12)); a.act.setEffectiveWeight(a.w); if (k === "walk" || k === "run") a.act.setEffectiveTimeScale(clamp(went / (a.speed || 1), 0.5, 2.2)); } heroMix.update(dt);
   }
 
@@ -255,9 +290,9 @@ export async function start(root, bytes, opt) {
   let ratio = Math.min(window.devicePixelRatio || 1, 2), slow = 0, last = 0, raf = 0, over = false; renderer.setPixelRatio(ratio);
   function size() { const w = Math.max(1, root.clientWidth), h = Math.max(1, root.clientHeight); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = clamp((state.view === "Eyes" ? 68 : 55) * (w < h ? 1.25 : 1), 30, 90); camera.updateProjectionMatrix(); }
   const watch = new ResizeObserver(size); watch.observe(root);
-  function paint() { if (mirror) { pond.waveT = state.clock; if (ratio > 0.8) mirror.update(renderer, camera, canvas.width / 2, canvas.height / 2); else mirror.off(); } renderer.render(scene, camera); }
+  function paint(now) { sparkle(now); if (mirror) { pond.waveT = state.clock; if (ratio > 0.8) mirror.update(renderer, camera, canvas.width / 2, canvas.height / 2); else mirror.off(); } renderer.render(scene, camera); }
   function step(seconds) { const n = Math.max(1, Math.round(seconds / STEP)); for (let i = 0; i < n; i++) one(STEP); aim(seconds); }
-  function draw() { size(); aim(STEP); paint(); }
+  function draw() { size(); aim(STEP); paint(true); }
   function frame(t) {
     if (over) return; raf = requestAnimationFrame(frame); const real = Math.min(0.1, (t - last) / 1000 || STEP); last = t; pad(real); if (noteT > 0 && (noteT -= real) <= 0) hud();
     if (!state.paused && !state.won) { const n = Math.max(1, Math.ceil(real / 0.02)); for (let i = 0; i < n; i++) one(real / n); } aim(real); paint();
@@ -265,5 +300,5 @@ export async function start(root, bytes, opt) {
   }
   if (!state.all) openGates(); size(); hud(); aim(1); await renderer.compileAsync(scene, camera); if (!opt.still) raf = requestAnimationFrame(frame);
   function stop() { over = true; cancelAnimationFrame(raf); watch.disconnect(); off.forEach((f) => f()); if (document.pointerLockElement === canvas) document.exitPointerLock(); if (audio) audio.close(); if (mirror) mirror.dispose(); world.free(); renderer.dispose(); renderer.forceContextLoss(); root.textContent = ""; }
-  return { paint, mirror, state, keys, stick, things, step, draw, begin, pause, restart, view, place: (x, y, z) => place(V(x, y, z)), stop, scene, camera, renderer, env, game: G, size: { height: H, radius: R }, acts, get standing() { return standing; }, floor, spawn };
+  return { paint, mirror, emitters, state, keys, stick, things, step, draw, begin, pause, restart, view, place: (x, y, z) => place(V(x, y, z)), stop, scene, camera, renderer, env, game: G, size: { height: H, radius: R }, acts, get standing() { return standing; }, floor, spawn };
 }

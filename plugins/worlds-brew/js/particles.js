@@ -57,13 +57,14 @@ const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l
 
 /* Every particle of one object's effect at the time t:
      { n, look, pos (3), vel (3), size, spin, col (3, 0..1), alpha, seed, age (0..1) }
-   body(o, t) -> { travel: { x, z }, positions, limb(i) -> { at, dir } } in the object's own space, for characters and creatures; null for the rest */
+   body(o, t) -> { travel: { x, z }, positions, limb(i) -> { at, dir } } in the object's own space, for characters and creatures; null for the rest
+   A game has no scene to ask: there sc.air = { wind, light } and o.where(t) = the place at a moment, like placeAt (renderer/play/player.js) */
 function system(sc, o, t, body) {
   const e = o.emit, N = e.count, L = look(e), out = { n: 0, look: L, glow: e.glow, pos: new Float32Array(N * 3), vel: new Float32Array(N * 3), size: new Float32Array(N), spin: new Float32Array(N), col: new Float32Array(N * 3), alpha: new Float32Array(N), seed: new Float32Array(N), age: new Float32Array(N) };
-  const id = (o.id || 1) * 13 + 5, w = WX.wind(sc), blow = w.push * 4 * e.wind, c0 = rgb(e.col), c1 = rgb(e.col2), floor = floorOf(sc), stop = e.stop > e.start ? e.stop : Infinity, ambient = !e.burst && e.start <= 0;
-  const lit = L === "puff" || L === "flake" || L === "chunk" ? WX.light(sc) : null, lamps = lit ? sc.objs.filter((q) => q.type === "light" && !q.hide && q.pow > 2).map((q) => ({ x: q.x, y: q.y, z: q.z, far: q.range || 10, pow: q.pow / 30, c: rgb(q.col || "#FFFFFF") })) : [], glare = [0, 0, 0], STEP = 1 / 48, seen = new Map();   // the source is looked up on a fine time grid and mixed between
+  const id = (o.id || 1) * 13 + 5, w = sc.air ? sc.air.wind : WX.wind(sc), blow = w.push * 4 * e.wind, c0 = rgb(e.col), c1 = rgb(e.col2), floor = floorOf(sc), stop = e.stop > e.start ? e.stop : Infinity, ambient = !e.burst && e.start <= 0;
+  const lit = L === "puff" || L === "flake" || L === "chunk" ? (sc.air ? sc.air.light : WX.light(sc)) : null, lamps = lit ? sc.objs.filter((q) => q.type === "light" && !q.hide && q.pow > 2).map((q) => ({ x: q.x, y: q.y, z: q.z, far: q.range || 10, pow: q.pow / 30, c: rgb(q.col || "#FFFFFF") })) : [], glare = [0, 0, 0], STEP = 1 / 48, seen = new Map();   // the source is looked up on a fine time grid and mixed between
   const at = (k) => {
-    if (seen.has(k)) return seen.get(k); const T = Math.max(0, k * STEP), p = placeAt(sc, o, T), b = body ? body(o, T) : null, tr = b && b.travel && !o.stay ? b.travel : null; if (tr) { const m = out3(p, [tr.x, 0, tr.z], false); p.x += m[0]; p.y += m[1]; p.z += m[2]; }
+    if (seen.has(k)) return seen.get(k); const T = Math.max(0, k * STEP), p = o.where ? o.where(T) : placeAt(sc, o, T), b = body ? body(o, T) : null, tr = b && b.travel && !o.stay ? b.travel : null; if (tr) { const m = out3(p, [tr.x, 0, tr.z], false); p.x += m[0]; p.y += m[1]; p.z += m[2]; }
     const r = { p, b, at: [p.x, p.y, p.z], dir: unit(out3(p, [0, 0, 1], false)) }; if (e.from === "Limb" && b && b.limb) { const q = b.limb(e.limb); if (q) { r.at = out3(p, q.at, true); r.dir = unit(out3(p, q.dir, false)); } } seen.set(k, r); return r;
   };
   const now = Math.round(t / STEP), mesh = o.mesh, skin = e.from === "Surface" && mesh && !mesh.bad ? mesh : null, scale = 1;

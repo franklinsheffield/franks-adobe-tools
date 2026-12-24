@@ -134,9 +134,10 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Role card:** what the selected object does: Solid, Walk through, Push, Collect, Goal, Danger, Bounce, Gate (opens when everything is collected), Checkpoint, Message, Player. Anything with movement keys is a moving platform.
 - **Game pieces:** ready-made coins, finish, crates, ball, trampoline, spikes, gate, checkpoint, sign and character, in the Library of the Play step.
 - **Save the game:** one `.html` file that plays in a modern browser, also without internet. A forest scene such as Pine Ridge is about 43 MB; a simple scene about 9 MB.
-- **Export GLB:** the whole scene for three.js, Unity, Godot, Unreal or Blender: shapes, materials, lamps, camera, movement, characters with their bones. Each object's role is in its `extras.pixelScape`.
-- **Known limits:** leaves and branches do not stop the player, only trunks do. Physics results, liquids, smoke and fire are not in the game. Swimming, gamepad and touch controls are written but not tried on real devices yet. Desktop app only.
-- **Code:** `plugins/worlds-brew/js/game.js` (the rules), `glb.js` (the writer); `renderer/game-app.js` (cards, Play, the saved page), `renderer/play/player.js` (the player, bundled to `renderer/vendor/player.js` by `npm run sync`).
+- **Export GLB:** the whole scene for three.js, Unity, Godot, Unreal or Blender: shapes, materials, lamps, camera, movement, characters and creatures with their bones. Each object's role, and its particle effect, is in its `extras.pixelScape`.
+- **Creatures** (from the Creature card) play their timeline moves, are solid along their bones, and can be the Player: they stand, walk and run in their own way. **Particle effects** run in the game as in the editor, also out of a creature's mouth. Other programs get the effect's settings in the `.glb`, not a picture of it.
+- **Known limits:** leaves and branches do not stop the player, only trunks do. Physics results, simulated liquids, smoke and fire, footprints, and rain and snow are not in the game. A creature has no jump move of its own. Swimming, gamepad and touch controls are written but not tried on real devices yet. Desktop app only.
+- **Code:** `plugins/worlds-brew/js/game.js` (the rules), `glb.js` (the writer); `renderer/game-app.js` (cards, Play, the saved page), `renderer/play/player.js` (the player, with `particledraw.js` and the particle engine, bundled to `renderer/vendor/player.js` by `npm run sync`).
 
 ### Studio file formats (USD, FBX, EXR)
 

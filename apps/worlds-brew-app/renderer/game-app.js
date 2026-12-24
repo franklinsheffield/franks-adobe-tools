@@ -103,6 +103,6 @@ export const GAME_HELP = {
   "game.speed": "Walking speed in metres a second. Shift goes nearly twice as fast.", "game.jump": "How high a jump goes, in metres. 0 turns jumping off.", "game.gravity": "How strongly everything is pulled down. Earth is 9.8; games usually feel better with more.",
   "btn:Start here": "The player starts at the middle of the view, looking the way you look now.", "btn:Start at camera": "The player starts where the scene's camera stands, or on the nearest dry ground.",
   "game.loop": "What moving things do at the end of the film: go back the way they came, or jump to the beginning.", "game.title": "Shown before the game starts. Left empty, the scene's name is used.", "game.win": "Shown when the player wins.",
-  "btn:Export GLB...": "Saves the scene as a .glb for three.js, Unity, Godot, Unreal or Blender: shapes, materials, lamps, camera, movement, characters with their bones, and every object's role.",
+  "btn:Export GLB...": "Saves the scene as a .glb for three.js, Unity, Godot, Unreal or Blender: shapes, materials, lamps, camera, movement, characters and creatures with their bones, and every object's role.",
   "shelf.piece": "Adds a ready-made game piece next to what you look at. Change its look and role like any object.", "shelf.role": "Gives the selected object this role in the game."
 };

@@ -62,7 +62,7 @@ function skyPlain(r, world, w) {
    hooks = { status(text), stop() -> true to cancel }. Returns the exchange scene, or null when cancelled */
 export async function buildScene(data0, cam0, opt, hooks) {
   opt = Object.assign({ looks: true, mountains: 512, pictures: 2048, ground: true, sky: true, lights: true, camera: true, motion: true, repeat: true, aspect: 16 / 9 }, opt); hooks = hooks || {};
-  const say = (t) => hooks.status && hooks.status(t), film = opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, data = film ? MO.sceneAt(data0, 0) : data0, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
+  const say = (t) => hooks.status && hooks.status(t), film = opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, whole = film ? MO.sceneAt(data0, 0) : data0, herd = opt.gltf ? beasts(data0, whole, opt) : new Map(), data = herd.size ? Object.assign({}, whole, { objs: whole.objs.map((o) => (herd.has(o.id) ? Object.assign({}, o, { rig: undefined }) : o)) }) : whole, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
   const G = !!opt.gltf, GAME = G ? load("../engine/game.js") : null, names = objectNames(data), canvas = document.createElement("canvas"), r = new THREE.WebGLRenderer({ canvas, antialias: false }), world = new World(opt.mountains), trash = [];
   r.setPixelRatio(1); r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
   const sc = { name: data0.name || "Pixel Scape scene", app: "Pixel Scape", meshes: [], materials: [], pictures: [], lights: [], camera: null, sky: null, ids: {} }, folk = G ? cast(data0, data, opt) : new Map(), picNames = new Set(), size = Math.min(opt.pictures, r.capabilities.maxTextureSize), seen = new Map();
@@ -131,9 +131,9 @@ export async function buildScene(data0, cam0, opt, hooks) {
         if (!opt.lights) continue; const u = n.userData, pl = u.pl; if (!pl || !(pl.intensity > 0)) continue;
         const l = { name, kind: u.kind, t: n.position.toArray(), q: [0, 0, 0, 1], color: pl.color.toArray(), power: pl.intensity, percent: o.pow == null ? 100 : o.pow, radius: u.kind === "Spot" ? Math.max(0.01, o.s || 0.25) * 0.5 : Math.max(0.02, o.s || 0.25), shadow: o.shadow !== false };
         if (u.kind !== "Bulb") l.q = aim(o); if (u.kind === "Spot") { l.angle = 2 * pl.angle / D2R; l.soft = pl.penumbra; } if (u.kind === "Area") { if (G) { l.angle = 2 * pl.angle / D2R; l.soft = pl.penumbra; } l.w = Math.max(0.05, o.lw || 2); l.h = Math.max(0.05, o.lh || 2); }
-        l.range = pl.distance; sc.lights.push(l); made.set(o.id, l); continue;
+        l.range = pl.distance; if (G) l.extras = sparks(o); sc.lights.push(l); made.set(o.id, l); continue;
       }
-      const who = folk.get(o); if (who) { n.matrixWorld.decompose(T, Q, Z); Object.assign(who, { name, t: T.toArray(), q: Q.toArray(), s: Z.toArray(), extras: GAME.extras(o) }); made.set(o.id, who); continue; }
+      const who = folk.get(o); if (who) { n.matrixWorld.decompose(T, Q, Z); Object.assign(who, { name, t: T.toArray(), q: Q.toArray(), s: Z.toArray(), extras: Object.assign(GAME.extras(o), sparks(o)) }); made.set(o.id, who); continue; }
       const m = n.material, g = n.geometry, L = plainPicture(n), colours = m.vertexColors && !!g.getAttribute("color"); let res;
       if (G && !isTerrain(n) && !L && !layersOf(n).length && !m.bumpMap) {   // glTF knows colours on the corners, so nothing has to be drawn into a picture
         let i; if (m.alphaTest > 0 && o.mesh && o.mesh.skin) i = await leaves(name, o, m); else i = await material(name, m); sc.materials[i].corner = colours; res = mesh(name, n, g, uvOf(g, m.map), i); }
@@ -145,7 +145,7 @@ export async function buildScene(data0, cam0, opt, hooks) {
       else if (opt.looks && (layersOf(n).length || m.bumpMap || (m.map && colours))) { const b = bake(r, n, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.geometry, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "layers"), true); }
       else if (colours && !m.map) { const p = await palette(name, g), i = await material(name, m); sc.materials[i].maps.base = p.pic; res = mesh(name, n, g, p.uv, i); }
       else res = mesh(name, n, g, uvOf(g, m.map), await material(name, m));
-      if (res) { if (G) res.extras = GAME.extras(o); made.set(o.id, res); sc.ids[res.name] = o.id; }
+      if (res) { if (G) { res.extras = Object.assign(GAME.extras(o), sparks(o)); if (herd.has(o.id)) dress(res, herd.get(o.id), o); } made.set(o.id, res); sc.ids[res.name] = o.id; }
     }
     if (opt.ground && world.ground.visible) mesh("Ground", world.ground, world.ground.geometry, uvOf(world.ground.geometry, world.ground.material.map), await material("Ground", world.ground.material));
     if (opt.ground && world.water.visible) mesh("Water", world.water, world.waterGeo, null, await material("Water", world.waterMat));
@@ -153,12 +153,13 @@ export async function buildScene(data0, cam0, opt, hooks) {
     if (G) {
       for (const m of sc.meshes) if (m.name === "Ground" || m.name === "Water") if (!Object.values(sc.ids).length || !sc.ids[m.name]) m.extras = { role: m.name };
       const f = world.scene.fog, h = world.hemi, e = sc.env = { version: 1, look: data.camLook || "Natural", exposure: LENS.exposure(data), fog: f ? { color: f.color.toArray(), density: f.density } : null, ambient: { sky: h.color.toArray(), ground: h.groundColor.toArray(), power: h.intensity }, water: data.water ? { level: data.waterLvl || 0, ripple: data.ripple == null ? 1 : data.ripple } : null, game: GAME.settings(data0.game) };
+      if (data.objs.some((o) => sparks(o))) { const WX = load("../engine/weather.js"); e.air = { water: !!data.water, waterLvl: data.waterLvl || 0, ground: !!data.ground, air: { wind: WX.wind(data), light: WX.light(data) }, objs: data.objs.filter((o) => o.type === "light" && !o.hide).map((o) => ({ type: "light", x: o.x, y: o.y, z: o.z, pow: o.pow, range: o.range, col: o.col })) }; }   // what the particles need to know
       if (opt.sky) { say("Sky..."); await breathe(); const p = skyPlain(r, world, 2048), at = await addPicture("sky", p, true); e.sky = { picture: at, power: p.power, layout: "equirectangular" }; }
     } else if (opt.sky) { say("Sky..."); await breathe(); sc.pictures.push({ name: X.unique("sky", picNames, true) + ".exr", bytes: skyPicture(r, world, 2048), srgb: false }); sc.sky = { picture: sc.pictures.length - 1, power: (data.ambPow == null ? 100 : data.ambPow) / 100 }; }
     const shot = (scene, c) => { const pc = new THREE.PerspectiveCamera(); placeCamera(pc, c, opt.aspect); const filmH = 2 * LENS.fovToMM(c.fov, scene.camSensor) * Math.tan(c.fov * D2R / 2), mini = Math.max(0.1, scene.camMini || 1); return { name: "Camera", t: pc.position.toArray(), q: pc.quaternion.toArray(), mm: LENS.fovToMM(c.fov, scene.camSensor), filmH, filmW: filmH * opt.aspect, near: pc.near, far: pc.far, fStop: scene.camDof ? Math.max(0.5, scene.camF || 2.8) / mini : 0, focus: LENS.focusDist(scene, c) }; };
     if (opt.camera) sc.camera = shot(data, cam);
     if (film) { say("Motion..."); await breathe(); animate(sc, data0, film, made, shot); }
-    if (folk.size) perform(sc, data0, film, folk, opt);
+    if (folk.size || herd.size) perform(sc, data0, film, folk, opt, herd);
     return sc;
   } finally { trash.forEach((t) => t.dispose()); world.dispose(); r.dispose(); r.forceContextLoss(); }
 }
@@ -173,19 +174,48 @@ function cast(data0, data, opt) {
   });
   return out;
 }
-function perform(sc, data0, film, folk, opt) {
+function perform(sc, data0, film, folk, opt, herd) {
   const B = load("../engine/glb.js"); sc.characters = []; sc.clips = [];
-  for (const c of folk.values()) {
-    if (!c.t) continue; sc.characters.push(c); if (c.hero) { moves(sc, c, B); continue; } if (!film) continue;
-    c.clip = B.bake(c.rig, c.strips, (sc.frames - 1) / sc.fps, sc.fps); const far = c.clip.travel; if (c.o.stay || !far.some((v) => Math.abs(v) > 1e-6)) continue;
-    const a = c.anim = c.anim || {}, n = sc.frames, was = a.t, V = new THREE.Vector3(), Q = new THREE.Quaternion(), t = new Float64Array(n * 3);   // a walk carries the character forward
-    for (let f = 0; f < n; f++) { if (a.q) Q.fromArray(a.q, f * 4); else Q.fromArray(c.q); V.set(0, 0, far[f] * c.s[2] * (a.s ? a.s[f * 3 + 2] : 1)).applyQuaternion(Q); for (let k = 0; k < 3; k++) t[f * 3 + k] = (was ? was[f * 3 + k] : c.t[k]) + V.getComponent(k); } a.t = t;
-  }
+  for (const c of folk.values()) { if (!c.t) continue; sc.characters.push(c); if (c.hero) moves(sc, c, B); else if (film) act(sc, c, c.rig, c.strips, c.o, B); }
+  for (const c of herd.values()) { const m = c.mesh; if (!m || !m.skin) continue; if (c.hero) prowl(sc, c, B); else if (film && c.strips.length) act(sc, m, c.rig, c.strips, c.o, B); }
   if (opt.game && opt.hero && ![...folk.values()].some((c) => c.hero) && !data0.objs.some((o) => o.type !== "light" && load("../engine/game.js").role(o) === "Player")) {   // nobody chosen: the sample character
     const c = load("../engine/charmotion.js").loadCharacter(opt.hero), who = { name: "Player", t: [0, 0.9, 0], q: [0, 0, 0, 1], s: [0.9, 0.9, 0.9], glb: opt.hero, centre: c.centre, half: c.half, rig: c, extras: { role: "Player", extra: true } }; sc.characters.push(who); moves(sc, who, B);
   }
 }
+function act(sc, x, rig, strips, o, B) {   // the moves on the timeline as bone keys. A walk carries its character forward
+  x.clip = B.bake(rig, strips, (sc.frames - 1) / sc.fps, sc.fps); const { travel, side } = x.clip; if (o.stay || !(travel.some((v) => Math.abs(v) > 1e-6) || side.some((v) => Math.abs(v) > 1e-6))) return;
+  const a = x.anim = x.anim || {}, n = sc.frames, was = a.t, V = new THREE.Vector3(), Q = new THREE.Quaternion(), t = new Float64Array(n * 3);
+  for (let f = 0; f < n; f++) { if (a.q) Q.fromArray(a.q, f * 4); else Q.fromArray(x.q); V.set(side[f] * x.s[0] * (a.s ? a.s[f * 3] : 1), 0, travel[f] * x.s[2] * (a.s ? a.s[f * 3 + 2] : 1)).applyQuaternion(Q); for (let k = 0; k < 3; k++) t[f * 3 + k] = (was ? was[f * 3 + k] : x.t[k]) + V.getComponent(k); } a.t = t;
+}
 function moves(sc, c, B) { const all = load("../engine/charmotion.js").allMoves(); for (const [name, id] of PLAY) { const m = all.find((q) => q.id === id), k = B.bake(c.rig, [{ clip: id, start: 0, length: m.length + 1, from: 0, speed: 1, blend: 0 }], m.length, 30); sc.clips.push({ name: "Player " + name, character: c, times: k.times, bones: k.bones, extras: { move: name, speed: m.speed * c.rig.scale / c.half } }); } }
+
+// ---- .glb: creatures (0.24). Their bones were made here, so there is no file to put in: the skin and bones are written from the rig
+function beasts(data0, data, opt) {
+  const out = new Map(), GAME = load("../engine/game.js"), CR = load("../engine/creature.js"); let hero = null;
+  data.objs.forEach((o) => {
+    const me = o.type !== "light" && !hero && GAME.role(o) === "Player", strips = data0.motion && opt.motion ? MO.strips(data0.motion, o.id) : []; if (me) hero = o; if (o.type !== "mesh" || !o.rig || !o.rig.creature || (o.sim && o.sim.on !== false) || !(me || strips.length || (sparks(o) && o.emit.from === "Limb"))) return;
+    let c = null; try { c = CR.creatureOf(o.mesh, o.rig.creature); } catch (e) { return; } const Q = new THREE.Quaternion(), P = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const bonesAt = (S, t) => { const r = c.bonesAt(S, t), M = r.lines.map((l) => new THREE.Matrix4().compose(P.fromArray(l.a), Q.fromArray(l.turn), one).elements); return { travel: r.travel, bones: c.bones.map((b, k) => ({ node: k, m: M[k], parent: b.up < 0 ? null : M[b.up] })) }; };
+    out.set(o.id, { c, o, strips, hero: me, rig: { half: 1, bonesAt } });
+  });
+  return out;
+}
+function dress(m, who, o) {
+  const { c } = who, F = o.mesh.f, n = F.length, sub = (a, b) => a.map((v, i) => v - b[i]); if (m.index || m.points.length !== n * 3) return;   // its corners were rearranged: it goes in as an ordinary model
+  const joints = new Uint16Array(n * 4), weights = new Float32Array(n * 4), { J, K } = c.weights; for (let i = 0; i < n; i++) { const g = c.map[F[i]] * 4; for (let e = 0; e < 4; e++) { joints[i * 4 + e] = J[g + e]; weights[i * 4 + e] = K[g + e]; } }
+  m.skin = { joints, weights, mounts: [], bones: c.bones.map((b) => ({ name: m.name + " " + (b.limb < 0 ? "spine" : c.rig.limbs[b.limb].role + " " + (b.limb + 1)) + " bone " + (b.j + 1), up: b.up, t: b.up < 0 ? Array.from(b.a) : sub(b.a, c.bones[b.up].a) })) };
+  const e = m.extras.emit, q = e && e.from === "Limb" ? load("../engine/creature.js").limbAt(c, [], 0, e.limb) : null; if (q) { const L = c.rig.limbs[e.limb], l = c.limbs[L.role === "jaw" && L.on != null ? L.on : e.limb], k = l.first + l.n - 1; m.skin.mounts.push({ name: m.name + " " + e.kind, bone: k, t: sub(q.at, c.bones[k].a), q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...q.dir).normalize()).toArray(), extras: { emitter: true } }); }
+  m.extras.creature = true; who.mesh = m;
+}
+function prowl(sc, who, B) {   // a creature you play: its own ways to stand, walk and run
+  const m = who.mesh, can = new Map(load("../engine/creature.js").movesFor(who.c.rig).map((q) => [q.id.slice(9), q])), side = who.c.rig.side, fade = 0.4;
+  for (const [name, list] of [["idle", ["idle"]], ["walk", side ? ["sidle", "walk", "slither"] : ["walk", "slither"]], ["run", side ? ["scuttle", "run"] : ["run"]]]) {
+    const id = list.find((k) => can.has(k)); if (!id) continue; const L = can.get(id).length, long = B.bake(who.rig, [{ clip: "creature:" + id, start: 0, length: L + fade + 1, from: 0, speed: 1, blend: 0 }], L + Math.min(fade, L * 0.4), 30), n = Math.round(L * 30), x = long.side[n], z = long.travel[n], k = B.round(long, n / 30);
+    if (name === "walk") m.extras.face = Math.atan2(x, z); sc.clips.push({ name: "Player " + name, character: m, times: k.times, bones: k.bones, extras: { move: name, speed: Math.hypot(x, z) / (n / 30) } });
+  }
+}
+// ---- .glb: what comes off a thing, for the game: engine/particles.js runs there too. null = nothing
+function sparks(o) { const e = o.emit && o.emit.on !== false ? load("../engine/particles.js").clean(o.emit) : null; if (!e) return null; if (e.from === "Surface" && (o.type !== "mesh" || !o.mesh || o.mesh.bad)) e.from = "Middle"; return { emit: e }; }
 
 // a lamp's turn: it shines along its own -Z
 function aim(o) { const d = new THREE.Vector3(...LENS.lightDir(o)), up = Math.abs(d.y) > 0.999 ? new THREE.Vector3(Math.sin((o.ry || 0) * D2R), 0, Math.cos((o.ry || 0) * D2R)) : new THREE.Vector3(0, 1, 0); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, up)).toArray(); }
