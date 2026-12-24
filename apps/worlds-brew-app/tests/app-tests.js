@@ -1023,6 +1023,22 @@ async function uiTests() {
     });
     assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
   });
+  await t("app 0.24: a ball on the ground touches its own shadow, and a surface in full sun stays clean", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, G = await import("./gpurender.js"), was = w.vp.paused; w.vp.paused = true;
+      const shot = async (sun, cam) => { const sc = S.withDefaults({ sky: "Noon", ground: true, water: false, haze: 0, clouds: 0, cloud3d: 0, name: "Ball", sunAlt: 38, sunAz: sun, cam: { yaw: 0, pitch: 4, dist: 7, fov: 30, tx: 0, ty: 0.7, tz: 0, ...cam }, objs: [S.obj("sphere", 0, 1, 0, 1, "Matte")] }); const x = await G.renderGPU(sc, sc.cam, 200, 200, { quality: "draft" }, {}); return (px, py) => { const i = (py * 200 + px) * 4; return x.rgba[i] + x.rgba[i + 1] + x.rgba[i + 2]; }; };
+      try {
+        // the sun behind the ball: straight below it the ground goes from the ball right into the shadow
+        const back = await shot(180), front = await shot(0), far = await shot(0, { dist: 60, fov: 3.6 }), foot = []; for (let y = 90; y < 199; y++) foot.push(back(100, y));
+        const grain = (at) => { let worst = 0; for (let y = 70; y < 100; y++) for (let x = 85; x < 115; x++) worst = Math.max(worst, Math.abs(at(x, y) - at(x + 1, y))); return worst; };
+        return { foot, lit: back(8, 190), front: grain(front), far: grain(far), sunny: front(100, 80), shady: back(100, 80) };
+      } finally { w.vp.paused = was; }
+    });
+    const dark = r.foot.findIndex((v, i) => i > 20 && v < r.lit * 0.75), end = r.foot.findIndex((v, i) => i > dark && v > r.lit * 0.9);
+    // without the fix five rows of sunlit ground lie between the ball and its shadow
+    const ring = r.foot.slice(30, end).filter((v) => v > r.lit * 0.93).length;
+    if (dark < 30 || end - dark < 20 || ring || r.front > 6 || r.far > 6 || r.sunny < r.shady * 1.3) throw new Error(JSON.stringify({ dark, end, ring, ...r }));
+  });
   await t("app 0.23: the Showcase scenes come first, open with a click and survive saving; water mirrors what stands over it; flakes catch lamp light", async () => {
     const r = await W(async () => {
       const w = window.__wb, S = w.S, G = await import(new URL("./gpurender.js", location.href)), X = window.require("../engine/showcase.js"), WX = window.require("../engine/weather.js"), out = {}, was = w.vp.paused; w.vp.paused = true;

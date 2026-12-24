@@ -249,7 +249,7 @@ export class World {
     const lv = Math.max(...sunC) || 1; this.sun.color.copy(col3([sunC[0] / lv, sunC[1] / lv, sunC[2] / lv])); this.sun.intensity = Math.PI * lv * sunK * (sc.sunAlt < 0 ? 0 : 1) * 0.95;
     const cx = sc.cam ? sc.cam.tx : 0, cz = sc.cam ? sc.cam.tz : 0;
     this.sun.target.position.set(cx, 0, cz); this.sun.position.set(cx + L.x * 90, Math.max(2, L.y * 90), cz + L.z * 90);
-    const ext = Math.min(90, Math.max(18, (sc.cam ? sc.cam.dist : 20) * 1.3)), scam = this.sun.shadow.camera; scam.left = -ext; scam.right = ext; scam.top = ext; scam.bottom = -ext; scam.updateProjectionMatrix();
+    const ext = Math.min(90, Math.max(18, (sc.cam ? sc.cam.dist : 20) * 1.3)), scam = this.sun.shadow.camera; scam.left = -ext; scam.right = ext; scam.top = ext; scam.bottom = -ext; scam.updateProjectionMatrix(); this.sun.shadow.normalBias = Math.max(0.03, 4 * ext / this.sun.shadow.mapSize.x);   /* two dots of the shadow picture: less leaves grain on sunlit surfaces */
     this.hemi.color.copy(col3(sk.amb)); this.hemi.groundColor.copy(col3(sk.amb.map((v) => v * 0.45))); this.hemi.intensity = Math.PI * ambK * 0.9;
     const hor = col3(sk.hor), dens = (sc.haze || 0) / 100 * 0.035 + (sc.fog || 0) / 100 * 0.05;
     this.scene.fog = dens > 0.0005 ? new THREE.FogExp2(hor, dens) : null;
@@ -357,7 +357,10 @@ export class World {
     u.pl = u.bulb = null;
   }
   drop(rec) { const n = rec.node; dropFur(n); this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
-  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); }
+  sync(sc, renderer) { this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); this.nearShadows(); }
+  // Shadows are drawn from the side of a solid that faces the light. Drawn from its far side (what three.js does by itself) the ground just
+  // under a ball counted as inside the ball and so as lit: a bright ring between the ball and its shadow
+  nearShadows() { for (const rec of this.nodes.values()) rec.node.traverse((n) => { const m = n.isMesh && n.material; if (m && m.shadowSide === null && m.side === THREE.FrontSide) m.shadowSide = THREE.FrontSide; }); }
   dispose() { this.mirror.dispose(); for (const rec of this.nodes.values()) this.drop(rec); this.nodes.clear(); this.old.splice(0).forEach(disposeMat); if (this.envRT) this.envRT.dispose(); if (this.pm) { this.pm.dispose(); this.dome.geometry.dispose(); } this.skyMat.dispose(); this.sky.geometry.dispose(); this.ground.material.dispose(); this.waterGeo.dispose(); this.waterMat.dispose(); }
 }
 
