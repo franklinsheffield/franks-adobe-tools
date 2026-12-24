@@ -841,8 +841,9 @@ function wire() {
   for (const [id, label] of Stack.MODES) $("blend").appendChild(new Option(label, id));
   $("blend").onchange = () => { cur().blend.mode = $("blend").value; schedule(); };
   const cmp = $("compareBtn");
-  cmp.onmousedown = () => { plus.stop(); drawOriginal(); };
-  const back = () => plus.redraw();
+  let held = false;
+  cmp.onmousedown = async () => { held = true; plus.stop(); await whenIdle(); if (held) drawOriginal(); };
+  const back = () => { held = false; plus.redraw(); };
   cmp.onmouseup = back; cmp.onmouseleave = back;
   // drag and drop anywhere
   window.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
