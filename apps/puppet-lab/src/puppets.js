@@ -6,7 +6,7 @@ import { checkRig, ID, FILE, MAX_PNG, MAX_TOTAL, slug } from "./puppetfile.js";
 import { checkDesign } from "./soft/design.js";
 
 export const READY = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "puppets");
-export const SOFT = ["soft-moxie", "soft-gus", "soft-dot", "soft-ollie"];
+export const SOFT = ["soft-moxie", "soft-gus", "soft-dot", "soft-ollie", "soft-kiki", "soft-rex", "soft-grub", "soft-viper", "soft-lumen", "soft-nox", "soft-mochi", "soft-axi", "soft-shroom", "soft-ribbit"];
 export const ORDER = [...SOFT, "oracle", "alchemist", "observatory", "parlour", "scriptorium", "neon", "bolt", "boo", "hoot", "jack", "zib"];
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), isPng = (b) => b.length > 45 && b.length <= MAX_PNG && b.subarray(0, 8).equals(PNG) && b.readUInt32BE(16) <= 4096 && b.readUInt32BE(20) <= 4096;
 const there = (p) => access(p).then(() => true, () => false);
@@ -18,9 +18,9 @@ const soft = (d) => d?.format === "puppet-soft/1", clean = (d) => (soft(d) ? che
 /** Where a puppet lives, or null. The user's own ones always start with "my-", so they never hide a ready-made one. */
 export const folderOf = (own, id) => (mine(id) ? own && path.join(own, id) : ID.test(id || "") ? path.join(READY, id) : null);
 
-/** [{ id, name, own, rev }]: ready-made ones first, then the user's by name. A damaged folder is left out. */
+/** [{ id, name, own, soft, kind, rev }]: ready-made ones first, then the user's by name. A damaged folder is left out. */
 export async function listPuppets(own) {
-  const read = async (id, isOwn) => { try { const rig = JSON.parse(await readFile(path.join(folderOf(own, id), "puppet.json"), "utf8")); return { id, name: String(rig.name || id).slice(0, 40), own: isOwn, soft: soft(rig), rev: Number(rig.rev) || 0 }; } catch { return null; } };
+  const read = async (id, isOwn) => { try { const rig = JSON.parse(await readFile(path.join(folderOf(own, id), "puppet.json"), "utf8")); return { id, name: String(rig.name || id).slice(0, 40), own: isOwn, soft: soft(rig), kind: soft(rig) ? checkDesign(rig).kind : "drawn", rev: Number(rig.rev) || 0 }; } catch { return null; } };
   const names = own ? await readdir(own).catch(() => []) : [];
   const custom = (await Promise.all(names.filter(mine).map((id) => read(id, true)))).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
   return [...(await Promise.all(ORDER.map((id) => read(id, false)))).filter(Boolean), ...custom];

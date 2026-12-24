@@ -1,10 +1,17 @@
 {
  "format": "puppet-soft/1",
+ "kind": "puppet",
  "name": "Gus",
  "shape": "tall",
  "coat": "felt",
  "noseKind": "felt",
  "hair": "mop",
+ "eyes": "two",
+ "pupilKind": "round",
+ "teeth": "none",
+ "ears": "none",
+ "glance": "shine",
+ "mouthKind": "smile",
  "lids": "cool",
  "extras": [
   "glasses",
@@ -22,7 +29,9 @@
   "mouth": "#5a1420",
   "tongue": "#f2687f",
   "shirt": "#2f8f9d",
-  "accent": "#1d1b22"
+  "accent": "#1d1b22",
+  "iris": "#d98a1e",
+  "blush": "#ff7f9e"
  },
  "size": 1,
  "length": 0.5,
@@ -36,5 +45,13 @@
  "mouth": -0.24,
  "smile": 0.3,
  "jaw": 0.08,
- "hairSize": 0.6
+ "hairSize": 0.6,
+ "shine": 0.5,
+ "snout": 0,
+ "rough": 0.5,
+ "wet": 0.5,
+ "blotch": 0.5,
+ "chub": 1,
+ "blush": 0.7,
+ "mouthSize": 1
 }

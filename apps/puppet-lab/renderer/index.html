@@ -90,7 +90,8 @@
     <div class="mk-side">
       <div class="card"><h2>Your puppet</h2>
         <label class="field"><span>Name</span><input type="text" id="stName" maxlength="40"></label>
-        <div class="row"><button id="stSurprise" data-help="A new puppet every press.">Surprise me</button><button id="stPicture" data-help="Use a logo or a photo: the puppet takes its colours and wears it on a shirt. You can also drop the picture here.">From a picture</button></div>
+        <div class="st-kinds" id="stKinds" role="group" aria-label="What to make"></div>
+        <div class="row"><button id="stSurprise" data-help="A new one every press, from the section you are in.">Surprise me</button><button id="stPicture" data-help="Use a logo or a photo: the puppet takes its colours and wears it on a shirt. You can also drop the picture here.">From a picture</button></div>
         <div class="row"><button id="stUndo">Undo</button><button id="stRedo">Redo</button></div>
         <div class="row"><button id="stCancel">Cancel</button><button id="stSave" class="go">Save puppet</button></div>
         <p class="mk-msg" id="stMsg" role="status"></p>

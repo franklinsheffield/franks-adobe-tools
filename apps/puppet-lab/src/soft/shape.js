@@ -38,10 +38,10 @@ export function tube(points, thick, w, { cols = 20, rows = 40 } = {}) {
 }
 
 // ---------- the head ----------
-/** d = the design's head numbers: w, h, z (half sizes), egg (-1 wide top .. 1 wide bottom), square (0 round .. 1 blocky), mouth (height, -1..1), smile, jaw (how far the chin sticks out) */
+/** d = the design's head numbers: w, h, z (half sizes), egg (-1 wide top .. 1 wide bottom), square (0 round .. 1 blocky), mouth (height, -1..1), smile, jaw (how far the chin sticks out), snout (0..1, a muzzle) */
 export function headShape(d) {
   const hinge = [d.mouth * d.h, -0.05 * d.z], pow = 1 - 0.35 * (d.square || 0), PI2 = Math.PI / 2;
-  const warp = ([x, y, z]) => { const k = y / d.h, e = 1 - (d.egg || 0) * 0.28 * k, chin = 1 + (d.jaw || 0) * smooth(0.1, -0.7, k) * smooth(-0.1, 0.6, z / d.z); return [x * e, y, z * e * chin]; };
+  const warp = ([x, y, z]) => { const k = y / d.h, e = 1 - (d.egg || 0) * 0.28 * k, chin = 1 + (d.jaw || 0) * smooth(0.1, -0.7, k) * smooth(-0.1, 0.6, z / d.z), nose = d.snout ? d.snout * 0.75 * Math.exp(-(((k - d.mouth) / 0.42) ** 2)) * Math.exp(-((x / (0.62 * d.w)) ** 2)) * smooth(0.15, 1, z / d.z) : 0; return [x * e, y, z * e * chin * (1 + nose)]; };
   const ray = (r, a) => { // from the hinge of this slice out to the skin
     const hy = hinge[0] * r, hz = hinge[1] * r, dy = Math.sin(a), dz = Math.cos(a), Y = d.h * r, Z = d.z * r, A = (dy / Y) ** 2 + (dz / Z) ** 2, Bq = 2 * ((hy * dy) / Y ** 2 + (hz * dz) / Z ** 2), C = (hy / Y) ** 2 + (hz / Z) ** 2 - 1, t = (-Bq + Math.sqrt(Math.max(0, Bq * Bq - 4 * A * C))) / (2 * A); return [hy + dy * t, hz + dz * t];
   };
@@ -51,14 +51,14 @@ export function headShape(d) {
   const skin = (u, t) => { const { x, r, s } = slice(u), a = lip(s) - t * TAU, [y, z] = ray(Math.max(r, 1e-3), a); return { p: warp([x, y, z]), w: two(B.head, B.jaw, jawAt(t, r)) }; };
   return { hinge: warp([0, hinge[0], hinge[1]]), skin, slice, warp, lip, jawAt, raw: hinge };
 }
-export function head(d) {
-  const S = headShape(d), skin = sheet(72, 110, (u, t) => S.skin(u, 0.004 + t * 0.992), { flip: true });
+export function head(d, { cols = 72, rows = 110 } = {}) {
+  const S = headShape(d), skin = sheet(cols, rows, (u, t) => S.skin(u, 0.004 + t * 0.992), { flip: true });
   // the lining: a felt plate behind each lip, meeting at the hinge
   const plate = (t, flip) => sheet(48, 16, (u, q) => { const l = S.skin(u, t), { x, r } = S.slice(u), h = S.warp([x, S.raw[0] * r, S.raw[1] * r]), k = 1 - q; return { p: add([0, 1, 2].map((i) => mix(l.p[i], h[i], k)), [0, (t < 0.5 ? -1 : 1) * 0.07 * Math.sin(k * Math.PI) * r, 0]), w: two(B.head, B.jaw, l.w[3]) }; }, { flip });
   const low = plate(0.004, false), top = plate(0.996, true);
   const L = S.skin(0.5, 0.004).p, H = S.hinge, reach = L[2] - H[2], tw = d.w * 0.42; // the tongue lies on the lower plate
   const tongue = sheet(24, 14, (u, t) => { const a = u * TAU, b = (t - 0.5) * Math.PI, x = Math.cos(b) * Math.sin(a), z = Math.cos(b) * Math.cos(a), y = Math.sin(b), q = z * 0.5 + 0.5, dip = 1 - 0.35 * Math.exp(-((x / 0.16) ** 2)) * smooth(-0.2, 1, y); return { p: [x * tw * (0.75 + 0.25 * q), mix(H[1], L[1], 0.12 + q * 0.7) - 0.035 + y * 0.075 * d.h * dip, H[2] + reach * (0.1 + 0.68 * q)], w: one(B.jaw) }; }, { ring: true });
-  return { skin, lining: join([low, top]), tongue, S };
+  return { skin, lining: join([low, top]), tongue, S, cols, rows };
 }
 /** Where a straight line from inside the head, in this direction, leaves the skin: { p, n }. */
 export function onSkin(mesh, dir, from = [0, 0, 0]) {
@@ -67,19 +67,19 @@ export function onSkin(mesh, dir, from = [0, 0, 0]) {
 }
 
 // ---------- body, arms, hands ----------
-export function body(d) { // d: w (half width), shoulder height top, belly
-  const top = d.top, low = d.top - 5.2; return sheet(64, 60, (u, t) => {
+export function body(d, { cols = 64, rows = 60 } = {}) { // d: w (half width), shoulder height top, belly
+  const top = d.top, low = d.top - 5.2; return sheet(cols, rows, (u, t) => {
     const a = u * TAU, y = mix(low, top, t), k = Math.max(0, top - y), neck = d.neck, r = k < 0.55 ? mix(neck * 0.35, neck, Math.sqrt(k / 0.55)) : mix(neck, d.w, smooth(0.35, 1.7, k)) * (1 + (d.belly || 0) * 0.3 * Math.exp(-(((k - 2.7) / 1.1) ** 2)));
     return { p: [Math.sin(a) * r, y, Math.cos(a) * r * 0.78], w: two(B.body, B.head, 0.55 * smooth(0.9, 0.1, k)) }; }, { ring: true });
 }
-/** side = -1 left on screen, 1 right. d: thick, x (shoulder), y, elbow [x, y, z], hand [x, y, z] */
+/** side = -1 left on screen, 1 right. d: thick, x (shoulder), y, elbow [x, y, z], hand [x, y, z], long: times the fingers' length. tips: where a claw would sit */
 export function arm(side, d) {
   const [a1, a2, h] = side < 0 ? [B.armL1, B.armL2, B.handL] : [B.armR1, B.armR2, B.handR], m = ([x, y, z]) => [x * side, y, z], S = m(d.shoulder), E = m(d.elbow), H = m(d.hand);
   const mid = (p, q, k) => add(p, sub(q, p), k);
   const sleeve = tube([S, mid(S, E, 0.5), E, mid(E, H, 0.5), H], [d.thick * 1.15, d.thick * 1.05, d.thick * 0.92, d.thick * 0.9, d.thick * 0.82], (t) => (t < 0.5 ? (t < 0.2 ? two(B.body, a1, smooth(-0.08, 0.2, t)) : two(a1, a2, smooth(0.36, 0.64, t))) : t < 0.72 ? two(a1, a2, smooth(0.36, 0.64, t)) : two(a2, h, smooth(0.86, 1, t))), { cols: 26, rows: 56 });
   // a mitt with three fingers and a thumb, like a foam puppet's
-  const out = unit(sub(H, E)), palm = unit(m(d.palm || [0, 0, 1])), across = unit(cross(out, palm)), face = cross(across, out), g = d.finger || 0.2, C = add(H, out, g * 1.5), parts = [ball(C, [g * 1.75, g * 1.95, g * 1.0], h, { axes: [across, out, face] })];
-  const finger = (o, spread, len, curl) => { const base = add(add(C, across, o * g * 1.15), out, g * 0.9), dir = unit(add(out, across, spread)), p1 = add(base, dir, len * 0.5), p2 = add(add(base, dir, len), face, curl); return tube([base, p1, p2], [g * 0.66, g * 0.68, g * 0.6], () => one(h), { cols: 16, rows: 22 }); };
-  parts.push(finger(-1, -0.32, g * 3.1, g * 0.7), finger(0, 0, g * 3.5, g * 0.55), finger(1, 0.32, g * 3.1, g * 0.7)); { const s = side * -1, base = add(add(C, across, s * g * 1.2), out, -g * 0.5), dir = unit(add(out, across, s * 1.25)); parts.push(tube([base, add(base, dir, g * 1.4), add(add(base, dir, g * 2.5), out, g * 0.5)], [g * 0.7, g * 0.7, g * 0.62], () => one(h), { cols: 16, rows: 22 })); }
-  return { sleeve, hand: join(parts), joints: [S, E, H] };
+  const out = unit(sub(H, E)), palm = unit(m(d.palm || [0, 0, 1])), across = unit(cross(out, palm)), face = cross(across, out), g = d.finger || 0.2, C = add(H, out, g * 1.5), long = d.long || 1, tips = [], parts = [ball(C, [g * 1.75, g * 1.95, g * 1.0], h, { axes: [across, out, face] })];
+  const finger = (o, spread, l, curl) => { const len = l * long, base = add(add(C, across, o * g * 1.15), out, g * 0.9), dir = unit(add(out, across, spread)), p1 = add(base, dir, len * 0.5), p2 = add(add(base, dir, len), face, curl); tips.push({ p: p2, d: unit(add(dir, face, 0.35)) }); return tube([base, p1, p2], [g * 0.66, g * 0.68, g * 0.6], () => one(h), { cols: 16, rows: 22 }); };
+  parts.push(finger(-1, -0.32, g * 3.1, g * 0.7), finger(0, 0, g * 3.5, g * 0.55), finger(1, 0.32, g * 3.1, g * 0.7)); { const s = side * -1, base = add(add(C, across, s * g * 1.2), out, -g * 0.5), dir = unit(add(out, across, s * 1.25)); parts.push(tube([base, add(base, dir, g * 1.4), add(add(base, dir, g * 2.5), out, g * 0.5)], [g * 0.7, g * 0.7, g * 0.62], () => one(h), { cols: 16, rows: 22 })); tips.push({ p: add(add(base, dir, g * 2.5), out, g * 0.5), d: unit(add(dir, out, 0.8)) }); }
+  return { sleeve, hand: join(parts), joints: [S, E, H], tips, g };
 }

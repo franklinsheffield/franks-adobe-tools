@@ -26,7 +26,9 @@ async function choose(id, quiet = false) {
   } catch (e) { say(`${p.name} could not be opened: ${e.message}.`); return false; }
 }
 function shelf() {
-  $("puppets").replaceChildren(...S.puppets.map((p) => { const b = document.createElement("button"), i = new Image(), t = document.createElement("span"); i.src = `/puppets/${p.id}/thumb.png?${p.rev}`; i.alt = ""; t.textContent = p.name; b.append(i, t); b.dataset.id = p.id; b.title = p.name; b.classList.toggle("on", p.id === S.id); b.setAttribute("aria-pressed", p.id === S.id); b.onclick = () => choose(p.id); return b; }));
+  const tile = (p) => { const b = document.createElement("button"), i = new Image(), t = document.createElement("span"); i.src = `/puppets/${p.id}/thumb.png?${p.rev}`; i.alt = ""; t.textContent = p.name; b.append(i, t); b.dataset.id = p.id; b.title = p.name; b.classList.toggle("on", p.id === S.id); b.setAttribute("aria-pressed", p.id === S.id); b.onclick = () => choose(p.id); return b; };
+  const rows = [["Yours", (p) => p.own], ["Puppets", (p) => p.kind === "puppet"], ["Creatures", (p) => p.kind === "creature"], ["Cute", (p) => p.kind === "cute"], ["Drawn", () => true]], left = [...S.puppets];
+  $("puppets").replaceChildren(...rows.flatMap(([title, mine]) => { const some = left.filter(mine); for (const p of some) left.splice(left.indexOf(p), 1); const h = document.createElement("h3"); h.textContent = title; return some.length ? [h, ...some.map(tile)] : []; }));
   const own = !!S.puppets.find((p) => p.id === S.id)?.own; const soft = isSoft(puppet?.rig); $("edit").disabled = !soft && (!own || !puppet?.rig.marks); $("edit").textContent = soft && !own ? "Copy" : "Edit"; $("clipBtn").disabled = !soft; $("remove").disabled = $("share").disabled = !own; $("remove").textContent = "Remove"; armed = false;
 }
 let armed = false;

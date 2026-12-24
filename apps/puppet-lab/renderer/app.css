@@ -80,8 +80,9 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .top .rack-right { justify-self: end; }
 
 /* the puppet shelf */
-.puppets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 76px; gap: 6px; max-height: 324px; overflow-y: auto; scrollbar-color: #555 transparent; }
+.puppets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 340px; overflow-y: auto; scrollbar-color: #555 transparent; }
 body .puppets button { height: 76px; display: grid; grid-template-rows: 54px auto; justify-items: center; gap: 2px; padding: 4px 2px; border-radius: 12px; font-size: 10.5px; line-height: 1.15; }
+.puppets h3 { grid-column: 1 / -1; margin: 4px 0 0; font-size: 10.5px; font-weight: 600; opacity: 0.7; }
 .puppets img { width: 100%; height: 54px; object-fit: contain; pointer-events: none; }
 .puppets span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 
@@ -106,6 +107,7 @@ body.core .maker .mk-dot { position: absolute; transform: translate(-50%, -50%);
 
 /* the puppet maker and the clip maker */
 .studio, .clip { grid-template-columns: 340px minmax(0, 1fr); }
+.st-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .studio [hidden] { display: none !important; }
 .st-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } body .st-pick button { padding: 4px 2px; font-size: 11.5px; }
 .st-colour input[type=color] { flex: 1; min-width: 0; height: 26px; padding: 2px; background: #000; border: 1px solid var(--soft); border-radius: 8px; cursor: pointer; } .field.st-colour input[type=text] { flex: 0 0 82px; font: 11px ui-monospace, Menlo, monospace; background: #000; border: 1px solid var(--soft); border-radius: 8px; min-height: 26px; padding: 2px 8px; }
 #stView { cursor: ew-resize; touch-action: none; }

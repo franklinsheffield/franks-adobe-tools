@@ -29,7 +29,7 @@ export function direct(ph, seed = 1, { popUp = true } = {}) {
 /** Where the camera is at time t: { y, d, side, tight }. A slow push in, and a close-up on some phrases. */
 export function shot(ph, t, length, seed = 1) {
   let close = false; ph.forEach(([a, b], i) => { if (i > 1 && i < ph.length - 1 && b - a < 4 && hash(seed * 7 + i) < 0.34 && !(i > 2 && hash(seed * 7 + i - 1) < 0.34) && t > a - 0.08 && t < b + 0.12) close = true; });
-  const k = ease(0, length || 1, t); return close ? { y: 0.1, d: 10.6, side: 0, tight: true } : { y: -0.75 + 0.35 * k, d: 17.2 - 2.4 * k, side: 0.05 - 0.1 * k, tight: false };
+  const k = ease(0, length || 1, t); return close ? { y: 0.1, d: 10.6, side: 0, tight: true } : { y: -0.5 + 0.1 * k, d: 17.2 - 2.4 * k, side: 0.05 - 0.1 * k, tight: false };
 }
 /** What is said, as typed -> captions of a few words, timed over the talking. One line per phrase fits exactly; anything else is spread out. */
 export function captions(text, ph) {

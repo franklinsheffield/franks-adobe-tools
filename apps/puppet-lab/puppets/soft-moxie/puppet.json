@@ -1,10 +1,17 @@
 {
  "format": "puppet-soft/1",
+ "kind": "puppet",
  "name": "Moxie",
  "shape": "round",
  "coat": "shaggy",
  "noseKind": "shiny",
  "hair": "mohawk",
+ "eyes": "two",
+ "pupilKind": "round",
+ "teeth": "none",
+ "ears": "none",
+ "glance": "shine",
+ "mouthKind": "smile",
  "lids": "awake",
  "extras": [
   "horns",
@@ -23,7 +30,9 @@
   "mouth": "#5a0f22",
   "tongue": "#f2687f",
   "shirt": "#f4f0e6",
-  "accent": "#ffe9b8"
+  "accent": "#ffe9b8",
+  "iris": "#d98a1e",
+  "blush": "#ff7f9e"
  },
  "size": 1,
  "length": 0.5,
@@ -37,5 +46,13 @@
  "mouth": -0.16,
  "smile": 0.5,
  "jaw": 0.08,
- "hairSize": 0.75
+ "hairSize": 0.75,
+ "shine": 0.5,
+ "snout": 0,
+ "rough": 0.5,
+ "wet": 0.5,
+ "blotch": 0.5,
+ "chub": 1,
+ "blush": 0.7,
+ "mouthSize": 1
 }

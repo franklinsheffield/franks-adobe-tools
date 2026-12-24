@@ -1,8 +1,8 @@
 # Puppet Lab (PU-17)
 
-Make your own fur and felt puppet, then use it two ways: perform it live by webcam or voice in OBS and Cast Spells, or drop in a voice recording and save a vertical video.
+Make your own puppet, creature or cute character, then use it two ways: perform it live by webcam or voice in OBS and Cast Spells, or drop in a voice recording and save a vertical video.
 
-**0.4** is the puppet maker. Four fur and felt puppets are ready to use or copy: Moxie, Gus, Dot and Ollie. The 11 drawn puppets of 0.3 are still here, and so is turning your own drawing into one. Cast Spells 0.7.0 works the app from its own Host dock.
+**0.5** has three sections: **Puppets** (fur, felt, and now feathers and scales), **Creatures** (bizarre, with realistic living skin) and **Cute** (smooth toy, plush or ink cartoon). 14 are ready to use or copy. The 11 drawn puppets of 0.3 are still here, and so is turning your own drawing into one. Cast Spells 0.7.0 works the app from its own Host dock.
 
 ## Use it
 
@@ -23,7 +23,10 @@ Press **Make a puppet**. The preview talks and turns while you work; drag it to 
 
 - **Surprise me** gives a new puppet every press. **Undo** and **Redo** cover every change.
 - **From a picture** takes a logo or a photo: the puppet gets its colours, wears it on a shirt, and a very wide or tall picture also picks the head. A plain background is ignored.
-- **By hand**: 6 heads, 6 coats (felt, short nap, soft fur, teddy, shaggy, wool), eyelids, 4 noses, 5 kinds of hair, a shirt with your picture on it, 9 extras (horns, ears, one tooth, glasses, bow tie, beanie, headphones, brows, beard), 14 sliders and 10 colours.
+- **Puppets, Creatures, Cute** at the top pick the section. Each has its own coats, parts and Surprise me, and remembers what you were making in it.
+- **Puppets**: 6 heads, 8 coats (felt, short nap, soft fur, teddy, shaggy, wool, feathers, scales), 5 noses with a beak, 6 kinds of hair with a feather crest, a shirt with your picture on it, 9 extras.
+- **Creatures**: bare skin, scales, feathers or fur; one, two, three or eight eyes; round, slit, goat or flower pupils; small, fanged, needle or human teeth; horns, spines, claws, tentacles, gills, antennae, a light lure and bat ears. Sliders for snout, wrinkles, wet and spots.
+- **Cute**: toy, plush or cartoon with an ink line; 9 kinds of ears; shining, starry, dot or happy eyes; 3 mouths; bow, crown, halo, wings, scarf, whiskers, sprout.
 
 **Copy** starts from a ready-made one. Saving, **Edit**, **Share** and **Remove** work as for drawn puppets, and the new puppet follows the camera, the voice, the expressions and the output page in the same way.
 
@@ -70,12 +73,14 @@ The camera picture and sound are read on this computer and dropped. **Record** i
 | Shows a drawn or a soft puppet on one page | `src/viewer.js` |
 | Soft puppets: the choices and their limits, picture colours, Surprise me | `src/soft/design.js` |
 | Their shapes and bones, then felt, fur, eyes and extras | `src/soft/shape.js`, `src/soft/puppet.js` |
+| Feathers and scales; living skin, eyes and teeth; the shapes of creatures | `src/soft/plates.js`, `src/soft/skin.js`, `src/soft/creature.js` |
+| Cute characters: smooth bodies and a face drawn on the head | `src/soft/cute.js` |
 | The fur itself: Pixel Scape's grower, copied in by `npm run vendor` | `plugins/worlds-brew/js/fur.js` |
 | Recording to performance, then gestures, cuts and captions | `src/soft/act.js`, `src/soft/direct.js` |
 | One clip, its podcast set, and the MP4 | `src/soft/film.js`, `src/soft/set.js`, `src/soft/mp4.js` |
 | The two windows | `renderer/studio.js`, `renderer/clips.js` |
 
-A soft puppet is a design of about 40 values (`puppet-soft/1`) in `puppet.json`, plus a shelf picture. After changing a ready-made one in `design.js`, run `node scripts/make-soft.mjs`. If frames come late, the coat gets thinner by itself, down to an eighth of the strands.
+A soft puppet is a design of about 50 values (`puppet-soft/1`) in `puppet.json`, plus a shelf picture. After changing a ready-made one in `design.js`, run `node scripts/make-soft.mjs`. If frames come late, the coat gets thinner by itself, down to an eighth of the strands.
 
 A drawn puppet is a folder: `puppet.json` plus one PNG per layer, listed back to front. Each layer has a box, `depth`, `bulge`, `follow` (0 = ignores the head), and optionally `clip`, `spring` and `moves` (iris, lidTop, lidBottom, brow, mouth, mouthLine, float, spin, pulse).
 
@@ -83,7 +88,7 @@ Talking is read from the measured gap between the lips, not MediaPipe's `jawOpen
 
 ## Tests
 
-`npm test` (30 tests, no camera or window). In a container, with a real window:
+`npm test` (33 tests, no camera or window). In a container, with a real window:
 
 ```
 PL_SELFTEST=out.png PL_VIDEO=face.webm PL_SECONDS=10 xvfb-run -a npx electron . --no-sandbox
