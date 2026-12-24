@@ -24,6 +24,7 @@ New in 2.4:
 - **Full-size work runs in the background**: the window keeps responding, and the Export button turns into **Stop export**. Closing the app
   during an export or a batch asks first.
 - **Batch folder** has a Stop button, keeps `photo.png` and `photo.jpg` apart, and names the files it could not save.
+- 3D models open in the built app again (earlier built copies were missing the loader).
 - Runs on Electron 45. It needs macOS 13 or later, or 64-bit Windows 10 or later.
 - An app menu with shortcuts (Open, Open Recent, Export, Undo, the four tabs), and one window instead of a second copy of the app.
 

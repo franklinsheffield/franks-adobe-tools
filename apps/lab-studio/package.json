@@ -26,8 +26,6 @@
       "src/**",
       "engines/**",
       "node_modules/three/build/**",
-      "node_modules/three/examples/jsm/loaders/GLTFLoader.js",
-      "node_modules/three/examples/jsm/utils/BufferGeometryUtils.js",
       "node_modules/three/package.json",
       "node_modules/three/LICENSE",
       "node_modules/gifenc/**",

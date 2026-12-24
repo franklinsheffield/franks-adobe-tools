@@ -73,6 +73,9 @@ fs.writeFileSync(at("mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBo
     assert.deepStrictEqual(await p.evaluate(() => ["batchBtn", "watchBtn", "moshBtn"].map((i) => document.getElementById(i).disabled).concat(document.getElementById("view").hidden)), [true, true, true, true]);
     assert.match(await text(), /Not recording/); await open(at("flat.tif")); assert.strictEqual(await p.evaluate(() => window.__ls.st.mode), "print"); await mode("effects");
   });
+  await t("a 3D model opens and turns into eight views", async () => {
+    await open(path.join(ROOT, "..", "worlds-brew-app", "characters", "pip.glb")); assert.match(await text(), /ok\|Pixel Lab.*8 frame/); await shot("6-model"); await mode("effects");
+  });
   await t("watch: files that land together are all rendered", async () => {
     await p.evaluate((d) => window.__ls.toggleWatch(d), at("watch")); for (const n of ["one", "two", "three"]) fs.copyFileSync(at("disc.png"), at("watch", n + ".png"));
     await until(() => fs.existsSync(at("watch", "Lab Studio")) && fs.readdirSync(at("watch", "Lab Studio")).length === 3, "three renders"); await p.evaluate(() => window.__ls.toggleWatch());
