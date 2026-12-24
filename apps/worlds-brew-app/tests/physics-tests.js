@@ -53,6 +53,15 @@ let failed = 0; const t = async (name, fn) => { try { await fn(); console.log("o
     });
     assert.ok(r.burning >= 1 && r.burning <= 2, "lamps: " + r.burning); assert.strictEqual(r.out, 0); assert.strictEqual(r.objs, 2); assert.strictEqual(r.clouds, 1); assert.ok(r.wet); assert.ok(r.drawn > 100, "pixels: " + r.drawn); assert.strictEqual(r.back, 0);
   });
+  await t("physics app: Cinema: a ball inside clear water is lit nearly as well as in the open", async () => {
+    const r = await W(async () => {
+      const { X, S, scene, look } = window.P, C = await import(new URL("./cinema.js", document.baseURI).href), sc = scene([S.obj("cube", 0, 0.7, 0, 0.7, "Matte", { sim: look("liquid", "Water block", { area: 3, tall: 2, detail: 24, push: 0 }) }), S.obj("sphere", 0, 0.45, 0, 0.4, "Matte"), S.obj("light", 0.6, 1.6, 2.6, 0.25, "Matte", { col: "#FFFFFF", pow: 100, range: 12 })], 0.1, { sky: "Night", cam: { yaw: 0, pitch: 10, dist: 4, fov: 40, tx: 0, ty: 0.5, tz: 0 } }), res = await X.bakeScene(sc, null, {});
+      const middle = async (s) => { const q = await C.renderCinema(s, s.cam, 64, 36, { quality: "draft", samples: 6 }); let v = 0; for (let y = 16; y < 21; y++) for (let x = 29; x < 35; x++) v += q.rgba[(y * 64 + x) * 4 + 1]; return Math.round(v / 30); };
+      X.setTime(res, 0); const wet = await middle(sc); X.setTime(null); const dry = await middle(Object.assign({}, sc, { objs: sc.objs.slice(1) }));
+      let changed = false; try { C.clearLiquid({ fragmentShader: "void main() {}" }); } catch (e) { changed = /path tracer has changed/.test(e.message); } return { wet, dry, changed };
+    });
+    console.log("   ", JSON.stringify(r)); assert.ok(r.dry > 40, "lit: " + r.dry); assert.ok(r.wet > r.dry * 0.6, "in water: " + r.wet + ", in the open: " + r.dry); assert.ok(r.changed);
+  });
   await t("physics app: no script errors", () => assert.deepStrictEqual(errors, []));
   await app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}); if (failed) console.log("\n" + failed + " failed"); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
