@@ -1090,6 +1090,22 @@ async function uiTests() {
     });
     assert.deepStrictEqual(r, { added: [true, 24, 24, "Bush"], high: true, draft: true, grown: [6, "Autumn", "Normal", true], windOnly: [true, 80], blows: [true, true], still: [true, true, true], film: [true, true], moved: true, fits: true, fixed: [true, false], undone: true, back: [2, 1] });
   });
+  await t("app 0.26: metals look the same while you work as in a Final picture: they mirror the ground and the water, not only the sky", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, G = await import("./gpurender.js"), was = w.vp.paused, out = {}; w.vp.paused = true;
+      const sc = (e) => S.withDefaults(Object.assign({ sky: "Noon", ground: true, water: false, haze: 0, clouds: 0, cloud3d: 0, sunAz: 200, sunAlt: 38, name: "Gold", cam: { yaw: 0, pitch: 2, dist: 7, fov: 30, tx: 0, ty: 0.8, tz: 0 } }, e, { objs: [S.obj("cube", 0, 0.8, 0, 0.8, "Gold")] }));
+      const at = async (s, quality) => { const x = await G.renderGPU(s, s.cam, 120, 120, { quality }, {}), i = (66 * 120 + 60) * 4; return Array.from(x.rgba.slice(i, i + 3)); };
+      try {
+        for (const [k, e] of [["day", {}], ["sea", { water: true, ground: false }]]) out[k] = [await at(sc(e), "draft"), await at(sc(e), "final")];
+        // in the live view: one mirror for all metals, drawn again only when the surroundings change, and gone with the metal
+        w.loadScene(sc({})); const W1 = w.vp.world, o = w.st.scene.objs[0], mat = () => W1.nodes.get(o).node.material, one = W1.metalRT; out.live = !!one && mat().envMap === one.texture;
+        o.x = 1; w.changed("scene"); out.kept = W1.metalRT === one; w.st.scene.sunAlt = 10; w.changed("scene"); out.again = W1.metalRT !== one && mat().envMap === W1.metalRT.texture;
+        o.mat = "Matte"; w.changed("scene"); out.gone = mat().envMap === null; return out;
+      } finally { w.vp.paused = was; }
+    });
+    for (const k of ["day", "sea"]) r[k][0].forEach((v, i) => assert.ok(Math.abs(v - r[k][1][i]) < 12, k + ": " + JSON.stringify(r[k])));   // 40 apart with the sky alone
+    assert.deepStrictEqual([r.live, r.kept, r.again, r.gone], [true, true, true, true], JSON.stringify(r));
+  });
   await t("app 0.24: a ball on the ground touches its own shadow, and a surface in full sun stays clean", async () => {
     const r = await W(async () => {
       const w = window.__wb, S = w.S, G = await import("./gpurender.js"), was = w.vp.paused; w.vp.paused = true;

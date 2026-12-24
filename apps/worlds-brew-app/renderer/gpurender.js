@@ -5,7 +5,7 @@
 // Passes (Depth, Object mask, Sky mask) come from one extra float pass that stores distance + object id per pixel,
 // in the same form as the ray tracer, so engine.layers() turns either result into the same pictures.
 import * as THREE from "three";
-import { World, placeCamera, applyLook } from "./view3d.js";
+import { World, shiny, placeCamera, applyLook } from "./view3d.js";
 import { Finisher, active } from "./moodfx.js";
 
 const E = window.require("../engine/engine.js");
@@ -51,11 +51,11 @@ export function openGPU(W, H, opt) {
   if (Math.max(W, H) > maxSide) throw new Error("This size is larger than the graphics card can draw (" + maxSide + " px). Try a smaller output or the ray tracer.");
   const world = new World(final ? 1024 : 512), camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 2000), out = document.createElement("canvas"); out.width = W; out.height = H;
   const g = out.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-  if (final) world.sun.shadow.mapSize.set(4096, 4096);
+  if (final) { world.sun.shadow.mapSize.set(4096, 4096); world.ownMirror = true; }
   let env = null, crt = null, cc = null, pm = null, mix = null, fx = null;
   // Final: metals and glossy surfaces reflect the scene itself (a cube map taken at the camera's aim point)
   const reflect = (data, cam) => {
-    const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (m && m.isMeshStandardMaterial && (m.metalness > 0.3 || m.clearcoat > 0.5)) { metals.push(m); if (rec.node.visible) hide.push(rec.node); } }
+    const metals = [], hide = []; for (const rec of world.nodes.values()) { const m = rec.node.material; if (shiny(m)) { metals.push(m); if (rec.node.visible) hide.push(rec.node); } }
     if (!metals.length) return;
     for (const m of airy(world)) if (m.visible) hide.push(m);   // rain, snow and particles right beside this camera would cover its whole view
     if (!crt) { crt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }); cc = new THREE.CubeCamera(0.1, 1200, crt); pm = new THREE.PMREMGenerator(r); }
