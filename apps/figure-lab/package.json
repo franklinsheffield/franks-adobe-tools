@@ -31,6 +31,7 @@
       "package.json",
       "renderer/**",
       "src/**",
+      "examples/**",
       "build/icon.png"
     ],
     "extraResources": [

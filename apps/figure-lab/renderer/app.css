@@ -102,3 +102,14 @@ input[type=checkbox] { accent-color: var(--select); width: 16px; height: 16px; }
 #looks { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
 .checks { margin: 0; padding: 0 0 0 14px; font-size: 11px; display: grid; gap: 3px; }
 .checks li.ok { color: var(--select); } .checks li.warn { color: #ffd23f; } .checks li.error { color: var(--err); } .checks li.info { color: var(--soft); }
+
+/* Example cast picker */
+.cast-sheet { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, 0.88); }
+.cast-sheet .cast-box { width: min(1180px, 94vw); max-height: 90vh; overflow: auto; display: grid; gap: 10px; background: #05080b; }
+.cast-sheet .cast-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.cast-sheet .cast-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; height: auto; min-height: 0; padding: 6px 6px 8px;
+  text-align: left; white-space: normal; overflow: hidden; }
+.cast-sheet .cast-card img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius); background: #05080b; }
+.cast-sheet .cast-card strong { margin-top: 4px; }
+.cast-sheet .cast-card span { font-size: 11px; line-height: 1.35; color: var(--soft); }
+.cast-sheet .cast-close { justify-self: end; }
