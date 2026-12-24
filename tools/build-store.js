@@ -16,7 +16,9 @@ const FOR_SALE = {
 };
 const APPS = ["lab-studio", "material-lab", "mosh-lab"];
 // names of other companies' products, in order (longest first)
-const WORDS = [["Aperture grille (Trinitron)", "Aperture grille"], ["Trinitron", "Aperture Grille"], ["Game Boy", "Handheld Green"], ["Commodore 64", "Home Computer 64"]];
+const WORDS = [["Aperture grille (Trinitron)", "Aperture grille"], ["Trinitron", "Aperture Grille"], ["Game Boy", "Handheld Green"], ["Commodore 64", "Home Computer 64"], ["Nokia 3310", "Old Phone Green"], ["Apple II", "Home Computer II"], ["ZX Spectrum", "8-Bit Spectrum"],
+  // old names of our own tools (close to another company's) and the maker's name in notes and sample text
+  ["Chrometone", "Chroma"], ["Depthtone", "Depth"], ["Mobglow", "Glow"], ["CRT Phaser", "Scanline"], ["FRANK", "GLYPH"], ["Frank", "Lab"]];
 
 function withKey(text, pem) {
   const slot = 'const PUBLIC_KEY_PEM = "";';
@@ -33,16 +35,25 @@ function walk(dir, out) {
   for (const f of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, f.name); if (f.isDirectory()) walk(p, out); else out.push(p); }
   return out;
 }
+// Puts the store words into every text file of a folder (also used for the packs: build-store.js --words <folder>).
+function words(dir) {
+  let n = 0;
+  for (const f of walk(dir, [])) {
+    if (/\.(js|json|html|css|md|txt|shader)$/.test(f)) {
+      const a = fs.readFileSync(f, "utf8"), b = WORDS.reduce((s, [from, to]) => s.split(from).join(to), a);
+      if (a !== b) { fs.writeFileSync(f, b); n++; }
+    }
+    if (/trinitron/i.test(path.basename(f))) { fs.renameSync(f, path.join(path.dirname(f), path.basename(f).replace(/trinitron/i, "aperture-grille"))); n++; }
+  }
+  return n;
+}
 // Copies one plugin into `dir` in its store form; returns its manifest.
 function stage(plugin, dir, pem) {
   const slug = FOR_SALE[plugin];
   fs.cpSync(path.join(ROOT, "plugins", plugin), dir, { recursive: true, filter: (s) => !/(^|\/)(legacy|README\.md|\.[^/]+)$/.test(path.relative(path.join(ROOT, "plugins", plugin), s) || "x") });
   const lic = path.join(dir, plugin === "proof-lab" ? "js" : "licence", "licence.js");
   fs.writeFileSync(lic, withKey(fs.readFileSync(lic, "utf8"), pem));
-  for (const f of walk(dir, [])) if (/\.(js|json|html|css)$/.test(f)) {
-    const a = fs.readFileSync(f, "utf8"), b = WORDS.reduce((s, [from, to]) => s.split(from).join(to), a);
-    if (a !== b) fs.writeFileSync(f, b);
-  }
+  words(dir);
   const mf = path.join(dir, "manifest.json"), man = JSON.parse(fs.readFileSync(mf, "utf8"));
   man.id = "com.stratnavmarketing.lab." + slug.replace(/-lab$/, "").replace(/-/g, "");
   fs.writeFileSync(mf, JSON.stringify(man, null, 2) + "\n");
@@ -71,8 +82,9 @@ function keyApps(pemText) {
 
 if (require.main === module) {
   const [a, b] = process.argv.slice(2);
-  if (!a || !b) { console.error("node tools/build-store.js <public-key.pem> <out folder>\nnode tools/build-store.js --apps <public-key.pem>"); process.exit(1); }
-  if (a === "--apps") console.log("licensing on in:\n  " + keyApps(fs.readFileSync(b, "utf8")).join("\n  "));
+  if (!a || !b) { console.error("node tools/build-store.js <public-key.pem> <out folder>\nnode tools/build-store.js --apps <public-key.pem>\nnode tools/build-store.js --words <folder>"); process.exit(1); }
+  if (a === "--words") console.log(words(b) + " files changed");
+  else if (a === "--apps") console.log("licensing on in:\n  " + keyApps(fs.readFileSync(b, "utf8")).join("\n  "));
   else for (const f of build(fs.readFileSync(a, "utf8"), b)) console.log(f.file.padEnd(32) + String(f.bytes).padStart(8) + "  " + f.id);
 }
-module.exports = { FOR_SALE, WORDS, stage, build, withKey, checkPem };
+module.exports = { FOR_SALE, WORDS, words, stage, build, withKey, checkPem };

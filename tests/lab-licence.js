@@ -180,7 +180,7 @@ module.exports = async function (t) {
         assert.ok(/^com\.stratnavmarketing\.lab\.[a-z]+$/.test(man.id), man.id); assert.ok(!/chrometone|mobglow|depthtone|crtphaser/.test(man.id));
         assert.ok(!fs.existsSync(path.join(dir, "legacy")) && fs.existsSync(path.join(dir, "main.js")), p);
         const lic = path.join(dir, p === "proof-lab" ? "js" : "licence", "licence.js"); assert.strictEqual(require(lic).PUBLIC_KEY_PEM.trim(), pem.trim());
-        const all = require("child_process").spawnSync("grep", ["-rlE", "Trinitron|Game Boy|Commodore", dir]).stdout.toString(); assert.strictEqual(all, "", p);
+        const all = require("child_process").spawnSync("grep", ["-rlE", "Trinitron|Game Boy|Commodore|Nokia|Chrometone|Mobglow|Frank", dir]).stdout.toString(); assert.strictEqual(all, "", p);
       } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     }
     assert.strictEqual(ids.size, 10);
