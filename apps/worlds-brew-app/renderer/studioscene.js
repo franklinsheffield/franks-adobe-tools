@@ -4,6 +4,8 @@
 import * as THREE from "three";
 import { World, placeCamera } from "./view3d.js";
 import { bake, bakeTerrain, plainPicture, pictureMesh, isTerrain, layersOf, skyEquirect } from "./cinema.js";
+import { lying } from "./lying.js";
+import { snowShape, snowGround, closed, WHITE, ROUGH } from "./snowshape.js";
 
 const load = window.require;   // desktop only: the web build bundles what "req" asks for
 const req = window.require, X = req("../engine/exchange.js"), LENS = req("../engine/lens.js"), EXR = req("../engine/exr.js"), MO = req("../engine/motion.js");
@@ -123,6 +125,22 @@ export async function buildScene(data0, cam0, opt, hooks) {
   };
   const uvOf = (g, map) => { const U = g.getAttribute("uv"); if (!U) return null; const a = new Float32Array(U.count * 2), rx = map ? map.repeat.x : 1, ry = map ? map.repeat.y : 1; for (let i = 0; i < U.count; i++) { a[i * 2] = U.getX(i) * rx; a[i * 2 + 1] = U.getY(i) * ry; } return a; };
   const made = new Map();
+  // settled snow: painted into mountains and the ground, a thin shape of its own on everything else. A game draws it with the app's own shader
+  const lie = G && opt.game ? 0 : lying(data), used = new Set([...names.values(), "Ground", "Water", "Sun", "Sky", "Camera"]), covers = []; let white = null;
+  const cover = async (name, n, res, o) => {
+    const m = n.material; if (res.skin || (m.defines && "WB_BARE" in m.defines)) return; const cut = m.alphaTest > 0 && !!(o.mesh && o.mesh.skin), g = snowShape(n, lie, { cut }); if (!g) return; let i = white;
+    if (cut) { const key = o.mesh.skin + " snow"; if (!seen.has(key)) { const k = load("../engine/plantskin.js").skin(o.mesh.skin), d = upright(k.rgba, k.w, k.h), c = WHITE.map((v) => Math.round(255 * (1.055 * Math.pow(v, 1 / 2.4) - 0.055))); for (let p = 0; p < d.length; p += 4) d.set(c, p); const at = await material("Snow_" + o.mesh.skin, new THREE.MeshStandardMaterial({ roughness: ROUGH, side: THREE.DoubleSide })), out = sc.materials[at]; out.maps.base = await addPicture(o.mesh.skin + "_snow", { w: k.w, h: k.h, d }, true); out.cut = m.alphaTest; seen.set(key, at); } i = seen.get(key); }
+    else if (i == null) i = white = await material("Snow", new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...WHITE), roughness: ROUGH }));
+    const s = mesh(X.unique(name + "_snow", used), n, g, cut ? g.getAttribute("uv").array : null, i, true); g.dispose(); if (!s) return; if (G) s.extras = { role: "Walk through" }; covers.push([res, s]);
+  };
+  // the ground: white all over, or patches in a picture that repeats every 40 m
+  const snowyGround = async () => {
+    const g = world.ground.geometry, was = world.ground.material, m = was.clone(); trash.push(m); m.roughness += (ROUGH - m.roughness) * Math.min(1, lie * 1.4);
+    if (closed(lie)) { m.map = m.normalMap = null; m.color.setRGB(...WHITE); return mesh("Ground", world.ground, g, null, await material("Ground", m)); }
+    const p = pixels(r, was.map, "colour", size), tint = was.color.toArray(), enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055), T = tint.map((k) => Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * enc(lin1(i / 255) * k)))); for (let i = 0; i < p.d.length; i += 4) for (let c = 0; c < 3; c++) p.d[i + c] = T[c][p.d[i + c]];
+    m.map = null; m.color.setRGB(1, 1, 1); const i = await material("Ground", m), out = sc.materials[i], rep = { repeat: { x: 40, y: 40 } }; out.maps.base = await addPicture("Ground_base", snowGround(lie, p, Math.round(was.map.repeat.x / 40), Math.min(2048, size)), true); if (out.maps.normal != null) out.reliefTile = m.normalMap.repeat.x / 40;
+    return mesh("Ground", world.ground, g, uvOf(g, rep), i);
+  };
   try {
     say("Preparing the scene..."); await breathe(); world.sync(data, r); world.scene.updateMatrixWorld(true);
     let k = 0; for (const o of data.objs) {
@@ -139,26 +157,26 @@ export async function buildScene(data0, cam0, opt, hooks) {
         let i; if (m.alphaTest > 0 && o.mesh && o.mesh.skin) i = await leaves(name, o, m); else i = await material(name, m); sc.materials[i].corner = colours; res = mesh(name, n, g, uvOf(g, m.map), i); }
       else if (m.alphaTest > 0 && m.normalMap && o.mesh && o.mesh.skin && colours) { const p = await plant(name, o, m, g); res = mesh(name, n, g, p.uv, p.i); }
       else if (isTerrain(n)) {
-        if (opt.looks) { const b = bakeTerrain(r, n, data, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "terrain")); }
+        if (opt.looks) { const b = bakeTerrain(r, n, data, size, THREE.HalfFloatType, lie); trash.push(b.rt, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "terrain")); }
         else res = mesh(name, n, g, null, await material(name, new THREE.MeshStandardMaterial({ color: 0x8a8178, roughness: 0.95 })));
       } else if (L) { const q = pictureMesh(n, L); trash.push(q.geometry, q.material); res = mesh(name, n, q.geometry, uvOf(q.geometry), await material(name, q.material)); }
       else if (opt.looks && (layersOf(n).length || m.bumpMap || (m.map && colours))) { const b = bake(r, n, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.geometry, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "layers"), true); }
       else if (colours && !m.map) { const p = await palette(name, g), i = await material(name, m); sc.materials[i].maps.base = p.pic; res = mesh(name, n, g, p.uv, i); }
       else res = mesh(name, n, g, uvOf(g, m.map), await material(name, m));
-      if (res) { if (G) { res.extras = Object.assign(GAME.extras(o), sparks(o)); if (herd.has(o.id)) dress(res, herd.get(o.id), o); } made.set(o.id, res); sc.ids[res.name] = o.id; }
+      if (res) { if (G) { res.extras = Object.assign(GAME.extras(o), sparks(o)); if (herd.has(o.id)) dress(res, herd.get(o.id), o); } made.set(o.id, res); sc.ids[res.name] = o.id; if (lie > 0 && !(isTerrain(n) && opt.looks)) await cover(name, n, res, o); }
     }
-    if (opt.ground && world.ground.visible) mesh("Ground", world.ground, world.ground.geometry, uvOf(world.ground.geometry, world.ground.material.map), await material("Ground", world.ground.material));
+    if (opt.ground && world.ground.visible && lie > 0) await snowyGround(); else if (opt.ground && world.ground.visible) mesh("Ground", world.ground, world.ground.geometry, uvOf(world.ground.geometry, world.ground.material.map), await material("Ground", world.ground.material));
     if (opt.ground && world.water.visible) mesh("Water", world.water, world.waterGeo, null, await material("Water", world.waterMat));
     if (opt.lights && world.sun.intensity > 0) { const d = world.sun.target.position.clone().sub(world.sun.position).normalize(); sc.lights.push({ name: "Sun", kind: "Sun", t: [0, 0, 0], q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, Math.abs(d.y) > 0.999 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0))).toArray(), color: world.sun.color.toArray(), power: world.sun.intensity, percent: 100 * world.sun.intensity / Math.PI, angle: 0.53 * (data.sunSoft == null ? 1 : data.sunSoft), shadow: true }); }
     if (G) {
       for (const m of sc.meshes) if (m.name === "Ground" || m.name === "Water") if (!Object.values(sc.ids).length || !sc.ids[m.name]) m.extras = { role: m.name };
-      const f = world.scene.fog, h = world.hemi, e = sc.env = { version: 1, name: sc.name, look: data.camLook || "Natural", exposure: LENS.exposure(data), fog: f ? { color: f.color.toArray(), density: f.density } : null, ambient: { sky: h.color.toArray(), ground: h.groundColor.toArray(), power: h.intensity }, water: data.water ? { level: data.waterLvl || 0, ripple: data.ripple == null ? 1 : data.ripple } : null, game: GAME.settings(data0.game) };
+      const f = world.scene.fog, h = world.hemi, e = sc.env = { version: 1, name: sc.name, look: data.camLook || "Natural", exposure: LENS.exposure(data), fog: f ? { color: f.color.toArray(), density: f.density } : null, ambient: { sky: h.color.toArray(), ground: h.groundColor.toArray(), power: h.intensity }, water: data.water ? { level: data.waterLvl || 0, ripple: data.ripple == null ? 1 : data.ripple } : null, game: GAME.settings(data0.game) }; if (opt.game && lying(data) > 0) e.snowOn = lying(data);
       if (data.objs.some((o) => sparks(o))) { const WX = load("../engine/weather.js"); e.air = { water: !!data.water, waterLvl: data.waterLvl || 0, ground: !!data.ground, air: { wind: WX.wind(data), light: WX.light(data) }, objs: data.objs.filter((o) => o.type === "light" && !o.hide).map((o) => ({ type: "light", x: o.x, y: o.y, z: o.z, pow: o.pow, range: o.range, col: o.col })) }; }   // what the particles need to know
       if (opt.sky) { say("Sky..."); await breathe(); const p = skyPlain(r, world, 2048), at = await addPicture("sky", p, true); e.sky = { picture: at, power: p.power, layout: "equirectangular" }; }
     } else if (opt.sky) { say("Sky..."); await breathe(); sc.pictures.push({ name: X.unique("sky", picNames, true) + ".exr", bytes: skyPicture(r, world, 2048), srgb: false }); sc.sky = { picture: sc.pictures.length - 1, power: (data.ambPow == null ? 100 : data.ambPow) / 100 }; }
     const shot = (scene, c) => { const pc = new THREE.PerspectiveCamera(); placeCamera(pc, c, opt.aspect); const filmH = 2 * LENS.fovToMM(c.fov, scene.camSensor) * Math.tan(c.fov * D2R / 2), mini = Math.max(0.1, scene.camMini || 1); return { name: "Camera", t: pc.position.toArray(), q: pc.quaternion.toArray(), mm: LENS.fovToMM(c.fov, scene.camSensor), filmH, filmW: filmH * opt.aspect, near: pc.near, far: pc.far, fStop: scene.camDof ? Math.max(0.5, scene.camF || 2.8) / mini : 0, focus: LENS.focusDist(scene, c) }; };
     if (opt.camera) sc.camera = shot(data, cam);
-    if (film) { say("Motion..."); await breathe(); animate(sc, data0, film, made, shot); }
+    if (film) { say("Motion..."); await breathe(); animate(sc, data0, film, made, shot); for (const [res, s] of covers) if (res.anim) s.anim = res.anim; }
     if (folk.size || herd.size) perform(sc, data0, film, folk, opt, herd);
     return sc;
   } finally { trash.forEach((t) => t.dispose()); world.dispose(); r.dispose(); r.forceContextLoss(); }

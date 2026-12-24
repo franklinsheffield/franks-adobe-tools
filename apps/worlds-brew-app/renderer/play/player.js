@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { createMirror } from "../mirror.js";
+import { settles, bare, follow as snowStays, homeOf } from "../lying.js";
 import * as BITS from "../particledraw.js";
 import PT from "../../engine/particles.js";
 
@@ -58,13 +59,16 @@ export async function start(root, bytes, opt) {
     if (onFoot) onFoot.m.setTime(t % onFoot.length); model.updateMatrixWorld(true);
   }
   clock(0);
+  // settled snow, drawn as in the app. It stays on what moves
+  const flakes = [], taken = new Set(); if (env.snowOn > 0) { settles(scene, () => env.snowOn); model.traverse((o) => { if (!o.isMesh) return; if (taken.has(o.material)) o.material = o.material.clone(); taken.add(o.material); flakes.push([o, o.matrixWorld.clone()]); }); }   // each its own material: where it moved to travels with that
+  const settle = () => { if (!flakes.length) return; scene.updateMatrixWorld(); for (const [o, rest] of flakes) snowStays(o, homeOf(rest, o.matrixWorld)); };
 
   // ---- solid things
   const world = new RAPIER.World({ x: 0, y: -G.gravity, z: 0 }); world.timestep = STEP;
   const things = [], byCollider = new Map(), T = V(), Q = new THREE.Quaternion(), S = V(), M = new THREE.Matrix4(), NM = new THREE.Matrix4(), ONE = V(1, 1, 1), bounds = new THREE.Box3(); let hero = null, water = env.water ? env.water.level : null, sea = null, ground = null;
   for (const n of [...model.children]) {
     const x = n.userData.pixelScape || {}; if (x.light || n.isLight || n.isCamera) continue; const role = x.role || "Solid";
-    if (role === "Water") { n.traverse((o) => { o.castShadow = false; if (o.isMesh) sea = o; }); if (water == null) water = new THREE.Box3().setFromObject(n).max.y; continue; }
+    if (role === "Water") { n.traverse((o) => { o.castShadow = false; if (o.isMesh) sea = o; }); if (sea && !Array.isArray(sea.material)) { bare(sea.material); sea.material.needsUpdate = true; } if (water == null) water = new THREE.Box3().setFromObject(n).max.y; continue; }
     if (role === "Player" && !hero) { hero = { node: n, extra: !!x.extra }; continue; }
     const th = { node: n, role, x, body: null, colliders: [], box: new THREE.Box3().setFromObject(n, true), moves: moved.has(n), on: true }; if (role !== "Ground") bounds.union(th.box); else ground = n; things.push(th);
     if (travels.has(n) && n.children.length) { let bones = false; n.traverse((o) => { if (o.isBone) bones = true; }); if (bones) walkers.push(n.children[0]); }
@@ -290,7 +294,7 @@ export async function start(root, bytes, opt) {
   let ratio = Math.min(window.devicePixelRatio || 1, 2), slow = 0, last = 0, raf = 0, over = false; renderer.setPixelRatio(ratio);
   function size() { const w = Math.max(1, root.clientWidth), h = Math.max(1, root.clientHeight); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = clamp((state.view === "Eyes" ? 68 : 55) * (w < h ? 1.25 : 1), 30, 90); camera.updateProjectionMatrix(); }
   const watch = new ResizeObserver(size); watch.observe(root);
-  function paint(now) { sparkle(now); if (mirror) { pond.waveT = state.clock; if (ratio > 0.8) mirror.update(renderer, camera, canvas.width / 2, canvas.height / 2); else mirror.off(); } renderer.render(scene, camera); }
+  function paint(now) { sparkle(now); settle(); if (mirror) { pond.waveT = state.clock; if (ratio > 0.8) mirror.update(renderer, camera, canvas.width / 2, canvas.height / 2); else mirror.off(); } renderer.render(scene, camera); }
   function step(seconds) { const n = Math.max(1, Math.round(seconds / STEP)); for (let i = 0; i < n; i++) one(STEP); aim(seconds); }
   function draw() { size(); aim(STEP); paint(true); }
   function frame(t) {

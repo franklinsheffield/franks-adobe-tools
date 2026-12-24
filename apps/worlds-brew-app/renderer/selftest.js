@@ -49,6 +49,10 @@ export async function run(dir) {
   const orbit = (secs) => { w.mot.camMove("Orbit"); w.mot.stop(); w.MO.ensure(st.scene).dur = secs; };
   const grove = () => { w.loadScene(scene({ sunAlt: 38, sunAz: 40, cloud3d: 0, cam: { yaw: 0, pitch: 1, dist: 5.5, fov: 42, tx: 0, ty: 1.7, tz: 0 } }, [])); for (const [k, x, z] of [["Oak", -1.9, 0], ["Birch", 1.6, 0.4], ["Pine", 4.6, -4], ["Fern", 0.2, 0.7], ["Bush", 0, -3], ["Palm", -7, -9]]) { w.plants.add(k); Object.assign(st.sel, { x, z }); } w.changed("val"); };
   await step("GPU final, settled snow", async () => { w.loadScene(scene({ snowOn: 60 }, things())); return picture("gpu-settled", "gpu", "final", HD); });
+  await step("settled snow on moving things, GPU and Cinema, and in a file", async () => {
+    const s = scene({ snowOn: 45 }, things()); w.loadScene(s); w.MO.ensure(st.scene).dur = 2; st.scene.objs.filter((o) => o.type !== "terrain" && o.type !== "light").forEach((o, i) => { w.MO.setKey(st.scene.motion, o.id, "x", 0, o.x); w.MO.setKey(st.scene.motion, o.id, "x", 2, o.x + 0.8); if (i === 1) { w.MO.setKey(st.scene.motion, o.id, "rz", 0, 0); w.MO.setKey(st.scene.motion, o.id, "rz", 2, 80); } }); w.commit(); w.changed("scene");
+    const glb = path.join(dir, "snow.glb"), usd = path.join(dir, "snow.usdz"); await w.exportScene(glb); await w.exportScene(usd); w.loadScene(w.MO.sceneAt(st.scene, 2)); await picture("cinema-snow-moved", "cinema", "draft", [1280, 720]); return Object.assign(await picture("gpu-snow-moved", "gpu", "final", HD), { glb: fs.statSync(glb).size, usd: fs.statSync(usd).size });
+  });
   await step("Cinema draft, settled snow", async () => { w.loadScene(scene({ snowOn: 60 }, things())); return picture("cinema-settled", "cinema", "draft", [1280, 720]); });
   await step("GPU final, plants up close", async () => { grove(); return picture("gpu-close", "gpu", "final", HD); });
   await step("Cinema draft, plants up close", async () => { grove(); return picture("cinema-close", "cinema", "draft", [1280, 720]); });

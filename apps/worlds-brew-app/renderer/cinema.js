@@ -11,7 +11,7 @@ import { cinemaFur } from "./furview.js";
 import { GLSL as TERRAIN, uniforms as terrainUniforms } from "./terrainlook.js";
 import { passBuffers } from "./gpurender.js";
 import { finishPicture } from "./moodfx.js";
-import { lying, snowRays, snowColours } from "./lying.js";
+import { SNOW, lying, snowRays, snowColours, snowHomes } from "./lying.js";
 import { WebGLPathTracer, PhysicalCamera, PhysicalSpotLight, ShapedAreaLight } from "./vendor/pathtracer.js";
 
 const LENS = window.require("../engine/lens.js"), SF = window.require("../engine/surface.js");
@@ -128,15 +128,17 @@ ${shine ? `  { vec3 b = max(diffuseColor.rgb, vec3(0.03)); totalEmissiveRadiance
   return { mesh: new THREE.Mesh(geo, out), rt };
 }
 // a mountain: its surface code drawn into maps, looking straight down, so one texel covers the same patch of ground everywhere
-function bakeTerrain(r, node, data, size, type) {
+function bakeTerrain(r, node, data, size, type, lie) {   // lie = with settled snow in the pictures (files for other programs)
   const g = node.geometry, P = g.getAttribute("position"), N = g.getAttribute("normal"), o = node.userData.obj, n = P.count, uv = new Float32Array(n * 2), T = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { uv[i * 2] = P.getX(i) / o.s * 0.5 + 0.5; uv[i * 2 + 1] = P.getZ(i) / o.s * 0.5 + 0.5; const x = N.getX(i), y = N.getY(i), l = Math.hypot(x, y) || 1; T[i * 4] = y / l; T[i * 4 + 1] = -x / l; T[i * 4 + 3] = 1; }
   const geo = new THREE.BufferGeometry(); geo.setIndex(g.index); geo.setAttribute("position", P); geo.setAttribute("normal", N); geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setAttribute("tangent", new THREE.BufferAttribute(T, 4)); geo.setAttribute("tinfo", g.getAttribute("tinfo"));
-  const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: terrainUniforms(o, data),
+  const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, uniforms: Object.assign(terrainUniforms(o, data), { lieM: { value: node.matrixWorld }, lieK: { value: lie || 0 } }),
     vertexShader: "in vec3 tinfo; in vec4 tangent; out vec3 tPos; out vec3 tInf; out vec3 tNo; out vec3 tTa; void main() { tPos = position; tInf = tinfo; tNo = normal; tTa = tangent.xyz; gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0); }",
-    fragmentShader: `layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oORM; layout(location = 2) out vec4 oNrm; in vec3 tPos; in vec3 tInf; in vec3 tNo; in vec3 tTa;
+    fragmentShader: `layout(location = 0) out vec4 oCol; layout(location = 1) out vec4 oORM; layout(location = 2) out vec4 oNrm; in vec3 tPos; in vec3 tInf; in vec3 tNo; in vec3 tTa; uniform mat4 lieM; uniform float lieK;
 ${TERRAIN}
+${SNOW}
 void main() { vec3 N = normalize(tNo), T = normalize(tTa), B = normalize(cross(N, T)), c; float ro; vec3 n = surf(tPos, tInf, N, c, ro);
+  float lie = wbSnow((lieM * vec4(tPos, 1.0)).xyz, normalize(mat3(lieM) * N), lieK); c = mix(c, wbLieC, lie); ro = mix(ro, 0.85, lie); n = normalize(mix(n, N, 0.7 * lie));
   oCol = vec4(c, 1.0); oORM = vec4(1.0, ro, 0.0, 1.0); oNrm = vec4(normalize(vec3(dot(n, T), dot(n, B), max(0.05, dot(n, N)))) * 0.5 + 0.5, 1.0); }` });
   const rt = new THREE.WebGLRenderTarget(size, size, { type: type || THREE.UnsignedByteType, count: 3, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); rt.textures.forEach((t) => { t.source = new THREE.Source(Object.assign({}, t.image)); });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; draw(r, mesh, rt); mat.dispose(); geo.deleteAttribute("tinfo");
@@ -212,7 +214,7 @@ export function prepareScene(r, data, world, final, camera) {
   const scene = new THREE.Scene(), rts = [], geos = [], mats = [], lamps = [], nodes = [...world.nodes.values()].map((x) => x.node), P3 = (v) => v.clone();
   world.scene.updateMatrixWorld(true);
   const keep = (m) => { geos.push(m.geometry); mats.push(m.material); return m; };
-  const place = (mesh, node) => { node.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale); scene.add(mesh); return mesh; };
+  const place = (mesh, node) => { node.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale); scene.add(mesh); return mesh; }, home = (mesh, n) => { if (n.userData.wbHome) mesh.material.wbHome = n.userData.wbHome; };
   // all pictures share one size in the path tracer: as sharp as the number of them allows (about 1 GB at most)
   const needsBake = nodes.filter((n) => n.isMesh && (!plainPicture(n) || glows(n)) && (isTerrain(n) || layersOf(n).length || glows(n) || n.material.bumpMap)), pics = needsBake.length * 4 + nodes.filter((n) => n.isMesh && plainPicture(n)).length + nodes.filter((n) => n.isMesh && n.material.alphaTest > 0).length * 2 + 3;
   const cap = Math.min(r.capabilities.maxTextureSize, final ? 4096 : 2048); let size = 4096; while (size > 512 && (size > cap || pics * size * size * 4 > 1.1e9)) size /= 2;
@@ -221,15 +223,15 @@ export function prepareScene(r, data, world, final, camera) {
   for (const n of nodes) {
     if (n.isMesh) {
       const L = glows(n) ? null : plainPicture(n);
-      if (L) place(keep(pictureMesh(n, L)), n);
-      else if (isTerrain(n)) { const b = bakeTerrain(r, n, data, size); keep(b.mesh); rts.push(b.rt); place(b.mesh, n); }
-      else if (needsBake.includes(n)) { const b = bake(r, n, size, null, camera && glows(n) ? { world, camera } : null); keep(b.mesh); rts.push(b.rt); scene.add(b.mesh); }
+      if (L) home(place(keep(pictureMesh(n, L)), n), n);
+      else if (isTerrain(n)) { const b = bakeTerrain(r, n, data, size); keep(b.mesh); rts.push(b.rt); home(place(b.mesh, n), n); }
+      else if (needsBake.includes(n)) { const b = bake(r, n, size, null, camera && glows(n) ? { world, camera } : null); keep(b.mesh); rts.push(b.rt); scene.add(b.mesh); home(b.mesh, n); }
       else { const m = n.material.clone(); m.onBeforeCompile = () => {}; m.userData = {}; if (m.alphaTest > 0) m.alphaTest = LEAF_CUT;   /* the faint rim of plantskin.js: fuller needles */
         // simulated liquid that is clear: the live view tints it as if it were half a metre thick, here light really crosses all of it. Lamps shine
         // through it (rays that aim at a lamp can't bend, so the ground under water came out black)
         if (n.material.userData.simLiquid && m.transmission > 0.5) { m.attenuationDistance *= 4; m.castShadow = false; liquid = true; }
-        mats.push(m); place(new THREE.Mesh(n.geometry, m), n); }
-      const fur = cinemaFur(n, world, data); if (fur) scene.add(keep(fur));
+        mats.push(m); home(place(new THREE.Mesh(n.geometry, m), n), n); }
+      const fur = cinemaFur(n, world, data); if (fur) { scene.add(keep(fur)); home(fur, n); }
       if (n.material.transmission > 0) glass = true;
       continue;
     }
@@ -339,13 +341,13 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const only = new THREE.Scene(); only.add(world.sky); world.sky.visible = true; r.setRenderTarget(sky); r.render(only, flat); r.setRenderTarget(null);
     prep = prepareScene(r, data, world, final, flat); await breathe();
     const alb = RT(W, H, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), plain = [];   // base colours on their own, for the noise filter
-    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side, alphaTest: k.alphaTest }); if (lie && k.castShadow !== false && k.ior !== 1.33) snowColours(bm, lie); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
+    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side, alphaTest: k.alphaTest }); if (lie && k.castShadow !== false && k.ior !== 1.33) snowColours(bm, lie, k.wbHome); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
     const bg = prep.scene.background; prep.scene.background = null; r.setRenderTarget(alb); r.render(prep.scene, flat); r.setRenderTarget(null); prep.scene.background = bg; plain.forEach(([m, k]) => { m.material.dispose(); m.material = k; });
     // the lens
     const pc = new PhysicalCamera(45, W / H, 0.1, 2000); placeCamera(pc, cam, W / H); pc.focusDistance = LENS.focusDist(data, cam); pc.fStop = 1; const A = LENS.aperture(data, cam); pc.bokehSize = Math.max(1e-6, A * 1000); pc.apertureBlades = data.fxBokShape === "Hexagon" ? 6 : 0; pc.anamorphicRatio = data.fxBokShape === "Oval" ? 0.5 : 1;
     pt = new WebGLPathTracer(r); if (lie) snowRays(pt._pathTracer.material, lie, prep.leaves); if (prep.leaves) thinLeaves(pt._pathTracer.material); if (prep.liquid) clearLiquid(pt._pathTracer.material); pt.renderToCanvas = false; pt.renderDelay = 0; pt.minSamples = 0; pt.rasterizeScene = false; pt.dynamicLowRes = false; pt.bounces = final ? 7 : 4; pt.transmissiveBounces = prep.liquid ? 30 : 10; /* a splash is many skins behind each other */ pt.filterGlossyFactor = 0.5; pt.textureSize.set(prep.size, prep.size); pt.multipleImportanceSampling = true;
     const tiles = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(W * H / 400000)))); pt.tiles.set(tiles, tiles);
-    say("Building the light tree..."); await breathe(); pt.setScene(prep.scene, pc);
+    say("Building the light tree..."); await breathe(); pt._generator.bvhOptions = { maxLeafTris: undefined, maxLeafSize: 1 };   /* the new name of the same setting */ pt.setScene(prep.scene, pc); if (lie) snowHomes(pt._pathTracer.material, pt._materials);
     // the finishing passes
     const comp = RT(W, H), a = RT(W, H), b = RT(W, H), w4 = Math.max(1, W >> 2), h4 = Math.max(1, H >> 2), w16 = Math.max(1, W >> 4), h16 = Math.max(1, H >> 4), s1 = RT(w4, h4), s2 = RT(w4, h4), l1 = RT(w16, h16), l2 = RT(w16, h16);
     const lensU = { value: new THREE.Vector3(A, LENS.focusDist(data, cam), H / (2 * Math.tan(cam.fov * Math.PI / 360)) / LENS.focusDist(data, cam)) };   // blur size in pixels = x * |z - y| / z * z
