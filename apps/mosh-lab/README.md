@@ -15,7 +15,7 @@ Tear, Pixel sort, and the 11 effects of 2.3 below. 28 looks; cut looks melt afte
 
 ## Use
 
-1. Open or drop a video (MP4, MOV, WebM, MKV, GIF). Cuts are found automatically (red ticks on the timeline).
+1. Open or drop a video (MP4, MOV, WebM, MKV, GIF), or send one from Pixel Scape or Lab Studio. Sent again, it updates here and your layers stay (`shared/lab-link/README.md`). Cuts are found automatically (red ticks on the timeline).
 2. Pick a look, or add layers. Drag a layer bar to move it, drag its ends to trim it.
 3. Export: MP4 (H.264, else HEVC/VP9), WebM (VP9), GIF, MOV, or PNG frames. Audio is copied (or re-encoded for WebM).
 

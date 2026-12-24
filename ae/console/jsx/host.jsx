@@ -217,6 +217,21 @@ function brew_loadSaved() {
 function brew_storeSaved(text) {
   try { return brewWrite(brewLooksFile(), text) ? brewOk() : brewErr("Could not write the saved looks file."); } catch (e) { return brewErr(e); }
 }
+// ---- the looks folder every Lab app shares: Documents/Lab/Looks/<tool>.json
+function brewLooksDir() { return new Folder(Folder.myDocuments.fsName + "/Lab/Looks"); }
+function brew_sharedRead(names) {
+  try {
+    var files = {}, d = brewLooksDir(); names = names.split(",");
+    for (var i = 0; i < names.length; i++) { var f = new File(d.fsName + "/" + names[i] + ".json"); if (f.exists) files[names[i]] = brewRead(f); }
+    return brewOk({ on: true, files: files });
+  } catch (e) { return brewErr(e); }
+}
+function brew_sharedWrite(name, text) {
+  try {
+    var d = brewLooksDir(); if (!d.parent.exists) d.parent.create(); if (!d.exists) d.create();
+    return brewWrite(new File(d.fsName + "/" + name + ".json"), text) ? brewOk() : brewErr("Could not write " + d.fsName + "/" + name + ".json");
+  } catch (e) { return brewErr(e); }
+}
 function brew_exportLooks(text, name) {
   try {
     var f = new File(Folder.desktop.fsName + "/" + name).saveDlg("Export Brew looks", "JSON:*.json");

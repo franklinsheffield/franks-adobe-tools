@@ -129,7 +129,11 @@ function customMaterial(o) {
   return mat;
 }
 function material(o) {
-  if (o.type === "terrain") return terrainMaterial(o);
+  if (o.type === "terrain") {   // the ground is painted first, then the surface layers go over it
+    const m = terrainMaterial(o); if (!SF.active(o)) return m;
+    const ground = m.onBeforeCompile, key = m.customProgramCacheKey(); attachLayers(m, o); const over = m.onBeforeCompile, key2 = m.customProgramCacheKey();
+    m.onBeforeCompile = (sh) => { ground(sh); over(sh); }; m.customProgramCacheKey = () => key + "|" + key2; return m;
+  }
   const custom = o.mat === "Custom", m = S.MATS[o.mat] || S.MATS.Matte, vc = o.type === "terrain" || (o.type === "mesh" && o.vc !== false && !!o.mesh.tc);
   const P = { Chrome: [1, 0.06], Gold: [1, 0.2], Glossy: [0, 0.18], Matte: [0, 0.92], Stone: [0, 1], Neon: [0, 0.5], Checker: [0, 0.4] }[o.mat] || [0, 0.8];
   const mat = custom ? customMaterial(o) : new THREE.MeshPhysicalMaterial({ color: vc ? new THREE.Color(1, 1, 1) : col3(hueCol(o, m)), metalness: P[0], roughness: P[1], vertexColors: vc, side: o.type === "mesh" ? THREE.DoubleSide : THREE.FrontSide });
@@ -167,7 +171,7 @@ function disposeMat(m) { if (!m) return; if (m.map) m.map.dispose(); if (m.norma
 
 // what has to change for an object's geometry / material to be rebuilt (anything else is just a transform)
 function texKey(o) { return o.img ? (o.img.name + o.img.w + "x" + o.img.h + "#" + (o.img.__k || (o.img.__k = Math.random().toString(36).slice(2)))) : ""; }
-function lookKey(o) { if (o.type === "terrain") return "terrain"; const textured = o.img || (o.pat && o.pat !== "None"); return [o.plant ? "leaf" : "", skinned(o) ? o.mesh.skin : "", o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
+function lookKey(o) { if (o.type === "terrain") return "terrain|" + layersKey(o); const textured = o.img || (o.pat && o.pat !== "None"); return [o.plant ? "leaf" : "", skinned(o) ? o.mesh.skin : "", o.mat, o.hue, o.refl, o.pat, texKey(o), o.ts, o.bump, o.vc, textured || (S.MATS[o.mat] || {}).tex ? o.s : "", layersKey(o), o.mat === "Custom" ? [o.pcol, o.pmet, o.prough, o.pglass, o.pior, o.pcoat, o.psheen, o.pglow, o.s, o.ptrans > 0].join() : ""].join("|"); }
 function geoKey(o, scene) {
   if (o.type === "mesh") return o.mesh.id + "|" + o.disp + "|" + o.smooth + "|" + (o.vc !== false) + (skinned(o) ? "|skin" : "");
   return o.type;

@@ -23,13 +23,14 @@ copyDir(path.join(AE, "css"), path.join(OUT, "css"));
 copyDir(path.join(AE, "icons"), path.join(OUT, "icons"));
 copyDir(path.join(AE, "thumbs"), path.join(OUT, "thumbs"));
 fs.mkdirSync(path.join(OUT, "js"), { recursive: true });
-for (const f of ["brewmap.js", "help.js", "convert.js", "main.js"]) fs.copyFileSync(path.join(AE, "js", f), path.join(OUT, "js", f));
+fs.copyFileSync(path.join(ROOT, "shared", "looks-folder.js"), path.join(OUT, "js", "looks-folder.js"));
+for (const f of ["brewmap.js", "help.js", "convert.js", "looks-shared.js", "main.js"]) fs.copyFileSync(path.join(AE, "js", f), path.join(OUT, "js", f));
 // Premiere parts (manifest, adapter, map, UXP CSS) on top
 copyDir(PR, OUT);
 // index.html: the AE page + Premiere CSS + adapter scripts before main.js
 let html = fs.readFileSync(path.join(AE, "index.html"), "utf8");
 html = html.replace('<link rel="stylesheet" href="css/console.css">', '<link rel="stylesheet" href="css/console.css">\n<link rel="stylesheet" href="css/ppro.css">')
-  .replace('<script src="js/main.js"></script>', '<script src="js/ppro-map.js"></script>\n<script src="js/ppro-host.js"></script>\n<script src="js/main.js"></script>')
+  .replace('<script src="js/main.js"></script>', '<script src="js/ppro-map.js"></script>\n<script src="js/looks-folder.js"></script>\n<script src="js/ppro-host.js"></script>\n<script src="js/main.js"></script>')
   .replace("LAB · AE CONSOLE", "LAB · PR CONSOLE");
 if (!/ppro-host\.js/.test(html) || !/ppro\.css/.test(html)) throw new Error("index.html injection failed");
 fs.writeFileSync(path.join(OUT, "index.html"), html);

@@ -14,6 +14,8 @@ if (CHECK) {
   if (process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
   ipcMain.handle("selftest:shot", async (e, name) => { fs.writeFileSync(path.join(CHECK, path.basename(name)), (await win.webContents.capturePage()).toPNG()); });
 }
+const QUIET = !!(CHECK || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: the same quiet for checks that drive the app from outside
+if (QUIET && !CHECK && process.platform === "darwin") { app.setActivationPolicy("accessory"); app.dock.hide(); }
 let win = null;
 let quitting = false;   // Quit (Cmd+Q) was chosen: once the renderer says it may close, the app ends too (macOS would keep it running)
 app.on("before-quit", () => { quitting = true; });
@@ -25,7 +27,7 @@ function createWindow() {
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false }
   });
   win.loadFile(path.join(__dirname, "renderer", "index.html"));
-  if (!CHECK) win.once("ready-to-show", () => win.show());
+  if (!QUIET) win.once("ready-to-show", () => win.show());
   if (CHECK) {
     const log = [], end = (note) => { try { fs.writeFileSync(path.join(CHECK, "log.txt"), note + "\n" + log.join("\n") + "\n"); } catch (err) { console.error(err); } win.__closeOk = true; app.exit(note === "true" ? 0 : 1); };
     win.webContents.on("console-message", (e) => { if (e.level === "error" || e.level === "warning") log.push(e.level + " " + e.message); });
@@ -79,8 +81,8 @@ function moveOldFolder(docs) {
     return newDir;
   } catch (e) { return null; }
 }
-ipcMain.handle("app:info", () => { const docs = app.getPath("documents"); return { version: app.getVersion(), docs, moved: moveOldFolder(docs), userData: app.getPath("userData") }; });
-ipcMain.handle("app:reveal", (e, file) => { shell.showItemInFolder(file); return true; });
+ipcMain.handle("app:info", () => { const docs = process.env.LAB_DOCS || app.getPath("documents"); return { version: app.getVersion(), docs, moved: moveOldFolder(docs), userData: app.getPath("userData") }; });
+ipcMain.handle("app:reveal", (e, file) => { if (!QUIET) shell.showItemInFolder(file); return true; });
 ipcMain.on("app:close-ok", () => { if (win) { win.__closeOk = true; win.close(); } if (quitting) app.quit(); });
 ipcMain.on("app:title", (e, t) => { if (win) win.setTitle(t); });
 

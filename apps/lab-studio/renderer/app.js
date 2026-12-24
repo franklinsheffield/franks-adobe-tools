@@ -14,6 +14,7 @@ const Pixel = require(path.join(SRC, "pixel.js"));
 const Stack = require(path.join(SRC, "stack.js")), Tone = require(path.join(SRC, "tone.js"));
 const StateUI = require(path.join(SRC, "state", "state-ui.js"));
 const { state: plusState, createPlus } = require(path.join(__dirname, "fxplus.js")), { dial } = require(path.join(__dirname, "dials.js"));
+const { createLink, itemOf } = require(path.join(__dirname, "link.js"));
 const { createProofMode } = require(path.join(__dirname, "proof.js"));
 
 const $ = (id) => document.getElementById(id);
@@ -54,7 +55,7 @@ async function openImage(file) {
 function openAny(file) { return /\.(glb|gltf)$/i.test(file) ? openModel(file) : /\.(mp4|m4v|mov|webm)$/i.test(file) || (/\.gif$/i.test(file) && (st.mode === "pixel" || st.mode === "effects")) ? (st.mode === "effects" ? plus.openClip(file) : openClip(file)) : openImage(file); }
 function setImage(full, name, file, clip) {
   if (hist) hist.commit();
-  st.img = { full, name, file, prev: Raster.fit(full, st.view.quality) };
+  st.img = { full, name, file, lab: itemOf(file), prev: Raster.fit(full, st.view.quality) };   // lab: the item it came in, when another Lab sent it
   if (plus) plus.opened(clip);
   // print size starts at the picture's size at 300 PPI (rounded to 1/4 in), so plates are a sensible size
   st.print.widthIn = Math.max(1, Math.round(full.w / 300 * 4) / 4); $("widthIn").value = st.print.widthIn;
@@ -880,13 +881,15 @@ function applyLook(e) {
   } else { st.fx[st.cur] = Object.assign(Stack.loadStep(e), { on: cur().on }); showStep(); }
   schedule();
 }
+// a look this app can use, with its tool named, or null
+function readLook(e) {
+  if (e.steps) return Stack.loadStack(e).length ? e : null;
+  if (e.tool !== "print" && e.tool !== "pixel") e.tool = Stack.toolOf(e);
+  return e.tool ? e : null;
+}
 function readLooks(text) {
   let odd = 0; const out = [];
-  for (const e of Looks.parse(text)) {
-    if (!e.steps && e.tool !== "print" && e.tool !== "pixel") { e.tool = Stack.toolOf(e); if (!e.tool) continue; if (Stack.lossy(e)) odd++; }
-    if (e.steps && !Stack.loadStack(e).length) continue;
-    out.push(e);
-  }
+  for (const e of Looks.parse(text)) { if (!readLook(e)) continue; if (!e.steps && kindOf(e) === "effects" && Stack.lossy(e)) odd++; out.push(e); }
   return { looks: out, note: odd ? odd + " used the Colour Deck or switched-off cards, which only the Photoshop panels have, so they may look different here." : "" };
 }
 // one file per tool, in the Photoshop panels' own format, so a look can go back into Photoshop too
@@ -896,8 +899,11 @@ async function writeLooks(list, dir) {
   for (const [f, l] of files) await ipcRenderer.invoke("fs:write", path.join(dir, f + "-looks.json"), JSON.stringify(l, null, 2));
   return files.size;
 }
-const ready = ipcRenderer.invoke("app:userData").then((dir) => {
+// Documents/Lab/Looks: the Photoshop, After Effects and Premiere panels use the same files
+const LOOK_FILES = Object.assign({ stacks: undefined, "print-lab": "print", "pixel-lab": "pixel" }, Object.fromEntries(Tools.TOOLS.map((t) => [t.id, t.id])));
+const ready = Promise.all([ipcRenderer.invoke("app:userData"), ipcRenderer.invoke("app:documents")]).then(([dir, docs]) => {
   looks = StateUI.mountLooks({
+    shared: { dir: path.join(docs, "Lab", "Looks"), app: "Lab Studio", files: LOOK_FILES, fileOf: (e) => (e.steps ? "stacks" : e.tool === "print" || e.tool === "pixel" ? e.tool + "-lab" : e.tool), check: readLook },
     parent: $("shared"), file: path.join(dir, "my-looks.json"), status, show: (e) => kindOf(e) === st.mode, current: currentLook, apply: applyLook,
     group: (e) => (e.steps ? "Stacks" : kindOf(e) === "effects" ? Tools.tool(e.tool).name : ""),
     async doExport(list) { const d = await ipcRenderer.invoke("dlg:dir", { title: "Export looks: choose a folder" }); if (!d) return ""; const out = path.join(d, "Lab Studio looks"), n = await writeLooks(list, out); ipcRenderer.invoke("shell:show", out); return "Saved " + list.length + " look(s) in " + n + " file(s) to " + out; },
@@ -978,8 +984,10 @@ async function maxSelftest(o) {
   return "ok max\n" + out.join("\n");
 }
 
+const link = createLink({ st, plus, status, schedule, whenIdle, setMode, openImage });   // films and pictures from and to the other Labs
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
+  link, plus, whenIdle,
   st, Proof,
   async selftest(o) {
     await ready;

@@ -93,7 +93,7 @@ input[type=checkbox] { accent-color: var(--select); width: 16px; height: 16px; }
 .track .key.cur { background: var(--select); box-shadow: 0 0 8px var(--select); }
 .track .head { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--accent); box-shadow: 0 0 8px var(--accent); pointer-events: none; }
 #timeOut { font: 11px ui-monospace, Menlo, monospace; text-align: right; }
-.statusbar { padding: 5px 12px; border-top: 1px solid var(--faint); color: var(--soft); font-size: 11px; }
+.statusbar { display: grid; grid-template-columns: 276px 1fr; gap: 16px; align-items: center; padding: 5px 12px; border-top: 1px solid var(--faint); color: var(--soft); font-size: 11px; }
 .statusbar .err { color: var(--err); }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: #000; }

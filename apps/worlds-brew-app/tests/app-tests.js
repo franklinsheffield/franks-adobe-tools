@@ -283,6 +283,19 @@ const { writeTIFF, writePNG, checker } = require("./pictures.js");   // tiny Geo
 })();
 function done() { console.log(failed ? failed + " failed" : "all passed"); process.exit(failed ? 1 : 0); }
 
+// four square tiles facing the camera, each its own material: relief leaning up, down, right, and right on a mirrored texture; the last one also glows a little
+function skinGLB(edit) {
+  const PNG = require("../engine/kit/png.js"), pic = (r, g, b) => { const d = new Uint8Array(16 * 16 * 4); for (let i = 0; i < d.length; i += 4) d.set([r, g, b, 255], i); return Buffer.from(PNG.encodePNG(d, 16, 16, 4)); };
+  const bin = [], views = [], put = (b) => { const at = bin.reduce((n, x) => n + x.length, 0); bin.push(b, Buffer.alloc((4 - b.length % 4) % 4)); views.push({ buffer: 0, byteOffset: at, byteLength: b.length }); return views.length - 1; }, f32 = (a) => Buffer.from(new Float32Array(a).buffer);
+  const J = { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [] }], materials: [], textures: [], images: [], accessors: [], bufferViews: views }, tex = (b) => { J.images.push({ bufferView: put(b), mimeType: "image/png" }); J.textures.push({ source: J.images.length - 1 }); return { index: J.textures.length - 1 }; }, acc = (b, type, count, componentType, more) => { J.accessors.push(Object.assign({ bufferView: put(b), type, count, componentType }, more)); return J.accessors.length - 1; };
+  const grey = tex(pic(150, 150, 150)), rm = tex(pic(0, 230, 10)), lean = { up: tex(pic(128, 210, 220)), down: tex(pic(128, 46, 220)), right: tex(pic(210, 128, 220)) };
+  [["up", -1, 0], ["down", 0, 0], ["right", -1, -1], ["right", 0, -1, true]].forEach(([k, x, y, flip], i) => {
+    const u = flip ? [1, 0, 0, 1] : [0, 1, 1, 0]; J.materials.push({ pbrMetallicRoughness: { baseColorTexture: grey, metallicRoughnessTexture: rm }, normalTexture: lean[k], emissiveFactor: i === 3 ? [0.02, 0.02, 0.02] : [0, 0, 0] });
+    J.meshes[0].primitives.push({ material: i, attributes: { POSITION: acc(f32([x, y, 0, x + 1, y, 0, x + 1, y + 1, 0, x, y + 1, 0]), "VEC3", 4, 5126, { min: [x, y, 0], max: [x + 1, y + 1, 0] }), TEXCOORD_0: acc(f32([u[0], 1, u[1], 1, u[2], 0, u[3], 0]), "VEC2", 4, 5126) }, indices: acc(Buffer.from(new Uint16Array([0, 1, 2, 0, 2, 3]).buffer), "SCALAR", 6, 5123) });
+  });
+  if (edit) edit(J); const B = Buffer.concat(bin); J.buffers = [{ byteLength: B.length }]; let js = Buffer.from(JSON.stringify(J)); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 32)]); const H = Buffer.alloc(12), c1 = Buffer.alloc(8), c2 = Buffer.alloc(8);
+  H.writeUInt32LE(0x46546C67, 0); H.writeUInt32LE(2, 4); H.writeUInt32LE(28 + js.length + B.length, 8); c1.writeUInt32LE(js.length, 0); c1.writeUInt32LE(0x4E4F534A, 4); c2.writeUInt32LE(B.length, 0); c2.writeUInt32LE(0x004E4942, 4); return Buffer.concat([H, c1, js, c2, B]);
+}
 async function uiTests() {
   if (process.argv.includes("--ui-only")) failed = 0;
   const { _electron: electron } = require("playwright");
@@ -491,6 +504,19 @@ async function uiTests() {
     await win.screenshot({ path: path.join(OUT, "app-surfaces.png") });
     await W(() => window.__wb.undo()); assert.ok(!(await W(() => (window.__wb.st.sel.layers || []).length)), "undo takes the layer off");
   });
+  await t("app: surface layers cover a mountain too: the live view and a GPU render show the material, a new picture replaces it, hiding it brings the ground back", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, SF = window.require("../engine/surface.js"), flat = (r, g, b) => { const d = new Uint8Array(8 * 8 * 4); for (let i = 0; i < d.length; i += 4) { d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255; } return { w: 8, h: 8, d }; };
+      w.loadScene(S.withDefaults({ sky: "Noon", ground: true, clouds: 0, haze: 0, fog: 0, cam: { yaw: 0, pitch: 35, dist: 14, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [S.obj("terrain", 0, 0, 0, 8, "Stone", { h: 2 })] }));
+      const o = w.st.scene.objs[0]; Object.assign(w.st.out, { engine: "gpu", quality: "draft", w: 160, h: 90 });
+      const mean = (p, W, H) => { const m = [0, 0, 0]; let n = 0; for (let y = H * 0.4 | 0; y < H * 0.6; y++) for (let x = W * 0.4 | 0; x < W * 0.6; x++) { const i = (y * W + x) * 4; for (let k = 0; k < 3; k++) m[k] += p[i + k]; n++; } return m.map((v) => v / n); };
+      const live = () => { w.vp.draw(); const c = document.getElementById("vp"), g = c.getContext("webgl2"), p = new Uint8Array(c.width * c.height * 4); g.readPixels(0, 0, c.width, c.height, g.RGBA, g.UNSIGNED_BYTE, p); return mean(p, c.width, c.height); };
+      const both = async () => { w.changed("val"); const a = live(); await w.renderNow(); const R = w.refs.lastRender; document.getElementById("shot").hidden = true; return [a, mean(R.rgba, R.w, R.h)]; };
+      const cells = () => w.vp.world.nodes.get(o).node.geometry.getAttribute("position").count; w.changed("val"); w.vp.draw(); for (let k = 0; k < 600 && cells() !== 512 * 512; k++) await new Promise((q) => setTimeout(q, 100));   // the mountain sharpens first, so before and after show the same ground
+      const plain = await both(), L = SF.layer({ img: flat(220, 30, 20) }); o.layers = [L]; const red = await both(); L.img = flat(20, 40, 220); const blue = await both(); L.on = false; const off = await both(); w.loadScene(S.loadPreset("Chrome Garden")); return { plain, red, blue, off };
+    });
+    for (const k of [0, 1]) { const at = (k ? "GPU render" : "live view") + " " + JSON.stringify(r); assert.ok(r.red[k][0] > r.red[k][2] * 2, at); assert.ok(r.blue[k][2] > r.blue[k][0] * 2, at); assert.ok(r.off[k].every((v, i) => Math.abs(v - r.plain[k][i]) < 6), at); }
+  });
   await t("app: GPU render (Draft and Final) with Depth, Object mask and Sky mask passes; ray tracer still works", async () => {
     for (const [engine, quality] of [["gpu", "draft"], ["gpu", "final"], ["ray", "draft"]]) {
       await W(([e, q]) => { const w = window.__wb; Object.assign(w.st.out, { engine: e, quality: q, w: e === "gpu" ? 320 : 96, h: e === "gpu" ? 180 : 54 }); return w.renderNow(); }, [engine, quality]);
@@ -676,6 +702,20 @@ async function uiTests() {
       w.vp.tc.axis = null; w.vp.hooks.onGizmoDrag(false, o); return { s0, tiny, up, down };
     });
     assert.ok(Math.abs(r.tiny / r.s0 - 1) < 0.02, "1 px is a tiny change: " + JSON.stringify(r)); assert.ok(Math.abs(r.up / r.s0 - 2) < 0.01, "150 px up doubles"); assert.ok(Math.abs(r.down / r.s0 - 0.5) < 0.01, "150 px down halves");
+  });
+  await t("app: a model's whole surface: relief leans the right way (mirrored textures too), roughness, metal, glow and several materials arrive, save and stay when the model is unwrapped for paint", async () => {
+    const glb = skinGLB(); await W(() => { const w = window.__wb; w.loadScene(w.S.withDefaults({ sky: "Noon", ground: false, water: false, clouds: 0, haze: 0, fog: 0, sunAlt: 35, sunAz: 60, cam: { yaw: 0, pitch: 0, dist: 4, fov: 40, tx: 0, ty: 0, tz: 0 }, objs: [] })); });
+    const r = await W(async (b) => {
+      const w = window.__wb, S = w.S, sc = w.st.scene, o = await w.importModelData("Skin.glb", new Uint8Array(b).buffer); Object.assign(o, { x: 0, y: 0, z: 0, s: 1 }); w.select(null); Object.assign(w.st.out, { engine: "gpu", quality: "draft", w: 120, h: 120 });
+      const quads = async () => { w.changed("val"); w.changed("view"); await w.renderNow(); const R = w.refs.lastRender, at = (x, y) => { let s = 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const q = ((y + j) * R.w + x + i) * 4; s += R.rgba[q] + R.rgba[q + 1] + R.rgba[q + 2]; } return s / 243; }; document.getElementById("shot").hidden = true; const a = 45, c = 75; return { up: at(a, a), down: at(c, a), right: at(a, c), mirrored: at(c, c), sun: w.vp.world.sun.position.x }; };
+      const out = { msg: w.refs.status.textContent, layers: o.layers.map((L) => [L.name, L.img.w, !!L.nrm, L.bump, L.glow]), one: null, two: null }; const side = (s) => { for (let az = 0; az < 360; az += 15) { sc.sunAz = az; w.changed("val"); w.vp.draw(); const p = w.vp.world.sun.position.clone().normalize(); if (p.x * s > 0.4 && p.z > 0.4) return; } throw new Error("no sun there"); };   // the sun in front, on this side
+      side(1); out.one = await quads(); side(-1); out.two = await quads();
+      const back = S.fromJSON(JSON.parse(JSON.stringify(S.toJSON(sc)))).objs[0].layers; out.same = back[0].nrm === true && back[0].pbr.d.every((v, i) => v === o.layers[0].pbr.d[i]) && back[0].img.d.every((v, i) => v === o.layers[0].img.d[i]);
+      const P = window.require("../engine/paint.js"), a = await quads(); P.prepare(o, { force: true, size: 512 }); w.commit(); out.before = a; out.after = await quads(); return out;
+    }, Array.from(glb));
+    const j = JSON.stringify(r); assert.ok(/4 materials/.test(r.msg), j); assert.deepStrictEqual(r.layers.map((l) => l[0]), ["Model texture", "Model glow"], j); assert.ok(r.layers[0][2] && r.layers[0][3] === 1 && r.layers[1][4] > 0.5, j); assert.ok(r.same, "saved and opened the same");
+    for (const q of [r.one, r.two, r.after]) { assert.ok(q.up > q.down * 1.1, "leans up = brighter under a high sun: " + j); assert.ok(q.sun > 0 ? q.right > q.mirrored * 1.1 : q.mirrored > q.right * 1.1, "leans to the sun = brighter: " + j); }
+    assert.ok(r.one.sun * r.two.sun < 0, "the sun was on both sides: " + j); for (const k of ["up", "down", "right", "mirrored"]) assert.ok(Math.abs(r.before[k] - r.after[k]) < 12, k + " keeps its look after unwrapping: " + j);
   });
   await t("app: a .glb with a JPEG texture imports with its picture; a folder of several PBR sets imports each set", async () => {
     const r = await W(async () => {
