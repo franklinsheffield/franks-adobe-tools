@@ -1,7 +1,7 @@
 {
   "name": "lab-studio",
   "productName": "Lab Studio",
-  "version": "2.0.0",
+  "version": "2.3.0",
   "description": "Lab Studio (LS-11): the Lab effects as a standalone app, plus Print Lab separations",
   "main": "main.js",
   "private": true,
@@ -29,7 +29,11 @@
       "node_modules/three/examples/jsm/loaders/GLTFLoader.js",
       "node_modules/three/examples/jsm/utils/BufferGeometryUtils.js",
       "node_modules/three/package.json",
-      "node_modules/three/LICENSE"
+      "node_modules/three/LICENSE",
+      "node_modules/gifenc/**",
+      "node_modules/mediabunny/dist/bundles/mediabunny.cjs",
+      "node_modules/mediabunny/package.json",
+      "node_modules/mediabunny/LICENSE"
     ],
     "mac": {
       "category": "public.app-category.graphics-design",
@@ -54,6 +58,8 @@
     "publish": []
   },
   "dependencies": {
+    "gifenc": "1.0.3",
+    "mediabunny": "1.66.8",
     "three": "0.180.0"
   }
 }

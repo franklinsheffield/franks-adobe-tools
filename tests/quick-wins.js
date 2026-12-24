@@ -7,7 +7,7 @@ const assert = require("assert");
 const path = require("path");
 const fs = require("fs");
 
-const TOOLS = ["chrometone", "crt-phaser", "decompressor", "depthtone", "mobglow", "paint-brew", "ascii-lab"];
+const TOOLS = ["chrometone", "crt-phaser", "decompressor", "depthtone", "mobglow", "paint-brew", "ascii-lab", "illusion-lab"];
 // tools on the 3.0 layout get the same checks in tests/brew3.js (Before/After button, LCD boxes)
 const LAYOUT2 = TOOLS.filter((x) => !require("./brew3.js").UI3.includes(x));
 const ROOT = path.join(__dirname, "..");
@@ -116,6 +116,12 @@ module.exports = async function (t) {
       const tok = T.color.glow[p];
       assert.ok(tok && tok.$type === "color", p + " has a glow token");
       assert.strictEqual(m && m[1].toLowerCase(), tok.$value.hex.toLowerCase(), p + " styles.css glow = token");
+      // the second colour (Glass Rack): styles.css, token and shared/glass-apps.js agree, and it reads on black
+      const two = /--glow2:\s*(#[0-9a-fA-F]{6})/.exec(fs.readFileSync(css, "utf8")), brew = tok.$extensions.brew, app = require("../shared/glass-apps.js").APPS[brew.code];
+      assert.ok(two && app, p + " has a second colour and a row in glass-apps.js");
+      assert.strictEqual(two[1].toLowerCase(), brew.second, p + " styles.css glow2 = token second");
+      assert.deepStrictEqual([app.lead, app.second], [tok.$value.hex.toLowerCase(), brew.second], p + " glass-apps.js colours = tokens");
+      assert.ok((lum(brew.second) + 0.05) / 0.05 >= 4.5, p + " second colour reads on black");
       const ratio = (lum(tok.$value.hex) + 0.05) / 0.05;
       assert.ok(ratio >= 4.5, p + " glow contrast on black " + ratio.toFixed(1));
     }

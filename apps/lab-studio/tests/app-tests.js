@@ -3,9 +3,10 @@
 // Lab Studio tests (no Electron needed):  npm test   (run npm run sync first)
 const assert = require("assert");
 const T = require("../src/tools.js"), Schema = require("../src/schema.js"), Raster = require("../src/raster.js");
-const Pixel = require("../src/pixel.js"), Print = require("../src/print.js"), Riso = require("../src/riso.js"), { art } = require("./art.js");
+const Pixel = require("../src/pixel.js"), Print = require("../src/print.js"), Riso = require("../src/riso.js"), Garment = require("../src/garment.js"), { art } = require("./art.js");
 let failed = 0;
-async function t(name, fn) { try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.stack || e).split("\n").slice(0, 4).join("\n     ")); } }
+const only = process.env.TEST_ONLY && new RegExp(process.env.TEST_ONLY);
+async function t(name, fn) { if (only && !only.test(name)) return; try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + String(e.stack || e).split("\n").slice(0, 4).join("\n     ")); } }
 
 (async () => {
   await t("engines/ matches the plugin engines (npm run sync)", () => assert.deepStrictEqual(require("../tools/sync-engines.js").sync(true), []));
@@ -22,12 +23,12 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
       total++;
     }
   });
-  await t("202 looks in total (Glow 4.0; ASCII looks moved from Dithers into ASCII Lab)", () => assert.strictEqual(total, 202));
+  await t("225 looks in total (202 + 23 in Illusion Lab)", () => assert.strictEqual(total, 225));
 
   await t("settings panel: every tool gets controls, and set/get round-trips", () => {
     for (const tool of T.TOOLS) {
       const P = T.settingsFor(tool.id, 0), groups = Schema.build(tool.id, P), items = groups.flatMap((g) => g.items);
-      assert.ok(items.length >= 15, tool.name + " has only " + items.length + " controls");
+      assert.ok(items.length >= (T.load(tool.id).state.shows ? 8 : 15), tool.name + " has only " + items.length + " controls");
       for (const it of items) {
         if (it.kind === "number") { assert.ok(it.max > it.min, it.label); Schema.set(P, it.path, it.min); assert.strictEqual(Schema.get(P, it.path), it.min); }
         if (it.kind === "choice") assert.ok(it.options.includes(Schema.get(P, it.path)), tool.name + " " + it.label);
@@ -36,6 +37,43 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     }
   });
 
+  await t("Illusion Lab settings: every setting shows in the styles that use it, and changes the picture there", async () => {
+    const S = T.load("illusion-lab").state, small = T.demoImage(96, 72), seen = new Set();
+    for (const style of T.load("illusion-lab").engine.STYLES) for (const paint of ["inks", "depth", "photo"]) {
+      const P = S.merge(S.DEFAULTS, { style, look: { paint }, depth: { auto: false } }); P.scale = 1; P.fullW = 96; P.fullH = 72;
+      if (style === "bulge") P.bulge.gap = 10; if (style === "droste") P.droste.rim = 60; if (style === "grid") P.grid.pattern = "lines";
+      const key = async (Q) => Buffer.from((await T.render("illusion-lab", small, Q)).rgb).toString("base64"), was = await key(P);
+      for (const it of Schema.build("illusion-lab", P).flatMap((g) => g.items)) {
+        const id = it.path.join("."); seen.add(id);
+        if (["style", "scale", "fullW", "fullH"].includes(id)) continue;
+        const Q = S.clone(P), v = Schema.get(P, it.path);
+        Schema.set(Q, it.path, it.kind === "bool" ? !v : it.kind === "color" ? "#00FF7F" : it.kind === "choice" ? it.options.find((o) => o !== v) : v > (it.max + it.min) / 2 ? Math.round(v * 0.6) : Math.round((v + it.max) / 2));
+        if (id === "depth.auto") continue;                  // Auto and a manual 0-100% range can agree
+        assert.notStrictEqual(await key(Q), was, style + " / " + paint + ": " + id + " does nothing");
+      }
+    }
+    const all = []; (function walk(o, p) { for (const k of Object.keys(o)) { if (!p.length && (k === "view" || k === "out")) continue; const v = o[k]; if (v && typeof v === "object") walk(v, p.concat(k)); else all.push(p.concat(k).join(".")); } })(S.DEFAULTS, []);
+    const hidden = all.filter((k) => !seen.has(k) && !/^depth\.(source|pop|horizon|detail|layer)/.test(k));
+    assert.deepStrictEqual(hidden, [], "settings nobody can reach");
+  });
+
+  await t("watch folder: a save the system never reports is still found, once; old files are left alone", async () => {
+    const fs = require("fs"), path = require("path"), { watchFolder } = require("../src/folder-watch.js"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "ls-watch-")), f = (n) => path.join(dir, n), got = []; let event;
+    fs.writeFileSync(f("old.kra"), "before");
+    const w = watchFolder(dir, { settle: 60, every: 40, accept: (n) => n.endsWith(".kra"), onFile: (p) => got.push(path.basename(p)), watch: (d, cb) => { event = cb; return { close() {} }; } });
+    try {
+      event("change", "old.kra");                                   // late news of a save made before the start
+      fs.writeFileSync(f("new.kra"), "1"); fs.writeFileSync(f("notes.txt"), "x"); await wait(400);
+      assert.deepStrictEqual(got, ["new.kra"]);
+      fs.writeFileSync(f("new.kra"), "22"); event("change", "new.kra"); event("change", "new.kra"); await wait(400);
+      assert.deepStrictEqual(got, ["new.kra", "new.kra"]);
+      for (let i = 0; i < 6; i++) { fs.appendFileSync(f("old.kra"), "part"); await wait(25); } await wait(400);
+      assert.deepStrictEqual(got, ["new.kra", "new.kra", "old.kra"], "a file written in parts is one save");
+    } finally { w.close(); }
+    fs.writeFileSync(f("new.kra"), "after close"); await wait(200); assert.strictEqual(got.length, 3);
+    fs.rmSync(dir, { recursive: true });
+  });
   await t("Proof mode: synced Proof Lab engine records, signs and verifies; Verify page is bundled", () => {
     const path = require("path"), fs = require("fs"), E = path.join(__dirname, "..", "engines", "proof-lab");
     const R = require(path.join(E, "record.js")), key = R.newKey(new Uint8Array(32).fill(4));
@@ -54,6 +92,13 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     assert.strictEqual(m0[0], a.data[0]); assert.strictEqual(m100, rgb);
   });
 
+  await t("raster: transparent edges keep their colour when resized", () => {
+    const d = new Uint8Array(8 * 8 * 4); for (let p = 0; p < 64; p++) if (p % 8 >= 4) d.set([255, 255, 255, 255], p * 4);
+    for (const r of [Raster.resize({ w: 8, h: 8, c: 4, data: d }, 21, 21), Raster.fit({ w: 8, h: 8, c: 4, data: d }, 3)]) {
+      let soft = 0; for (let p = 0; p < r.w * r.h; p++) { const a = r.data[p * 4 + 3]; if (a) assert.strictEqual(r.data[p * 4], 255, "white stays white"); if (a && a < 255) soft++; }
+      assert.ok(soft > 0);
+    }
+  });
   await t("riso: names unique, colours valid, sets use real inks", () => {
     assert.strictEqual(new Set(Riso.INKS.map((i) => i.name)).size, Riso.INKS.length);
     for (const i of Riso.INKS.concat(Riso.PAPERS)) assert.ok(/^#[0-9A-F]{6}$/i.test(i.hex), i.name);
@@ -112,6 +157,110 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     assert.ok(/Blue #0078BF\s+angle 75/.test(n) && /01-blue\.png/.test(n) && /! x/.test(n));
   });
 
+
+  // ---------- Print Lab on shirts ----------
+  const RYB = Garment.SETS[0].inks.map((n, i) => ({ name: n, hex: Riso.byName(n).hex, angle: Print.ANGLES[3][i], density: 100 }));
+  const shirt = (o) => Object.assign({ on: "shirt", garment: { name: "Black", hex: "#1A1A1A" }, inks: RYB, base: { density: 100, angle: null }, choke: 0, trap: 0, knock: 28, screen: "round", lpi: 45, dpi: 300, scale: 1 }, o);
+  // picture from a function (x, y) -> [r, g, b] or null (transparent)
+  const pic = (w, h, fn) => { const d = new Uint8Array(w * h * 4); for (let p = 0; p < w * h; p++) { const c = fn(p % w, (p / w) | 0); if (c) d.set([c[0], c[1], c[2], 255], p * 4); } return { w, h, c: 4, data: d }; };
+  const RED = [241, 80, 96], WHITE = [255, 255, 255];
+  await t("shirt: garments, ink sets and base angles are valid", () => {
+    for (const g of Garment.GARMENTS) assert.ok(/^#[0-9A-F]{6}$/.test(g.hex), g.name);
+    for (const s of Garment.SETS) for (const n of s.inks) assert.ok(Riso.byName(n), n);
+    for (let n = 1; n <= 4; n++) {
+      const inks = Print.ANGLES[n].map((angle, i) => ({ name: "I" + i, hex: "#FF0000", angle }));
+      assert.deepStrictEqual(Garment.check(shirt({ inks, choke: 0.5, dpi: 600 })), [], n + " inks are warning-free with the default base angle");
+    }
+  });
+  await t("shirt: base goes under colour and white, never under shirt-coloured, black or transparent art", () => {
+    const s = Garment.separate(pic(5, 1, (x) => [[26, 26, 26], [0, 0, 0], null, RED, WHITE][x]), shirt());
+    assert.deepStrictEqual(Array.from(s.base.subarray(0, 3)), [0, 0, 0]);
+    for (const pl of s.planes) assert.deepStrictEqual(Array.from(pl.subarray(0, 3)), [0, 0, 0], "no ink on bare shirt");
+    assert.deepStrictEqual([s.base[3], s.planes[0][3]], [255, 255], "an ink's own colour = solid ink on solid white");
+    assert.strictEqual(s.base[4], 255); assert.ok(s.planes.every((pl) => pl[4] < 8), "white art = base only");
+  });
+  await t("shirt: neutral greys on black use white only, so white lettering has no stray colour dots", () => {
+    const s = Garment.separate(pic(256, 1, (x) => [x, x, x]), shirt());
+    for (const pl of s.planes) for (let x = 0; x < 256; x++) assert.ok(pl[x] < 6, "grey " + x + " gets ink " + pl[x]);
+  });
+  await t("shirt: black on a red shirt prints straight on the shirt; knock out drops near-shirt darks", () => {
+    const inks = RYB.concat({ name: "Black", hex: "#000000", angle: 0, density: 100 }), red = { name: "Red", hex: "#B3202C" };
+    const s = Garment.separate(pic(2, 1, (x) => (x ? [179, 32, 44] : [0, 0, 0])), shirt({ garment: red, inks }));
+    assert.strictEqual(s.base[0], 0); assert.ok(s.planes[3][0] > 200, "black " + s.planes[3][0]); assert.ok(s.planes.every((pl) => pl[1] === 0));
+    const navy = { name: "Navy", hex: "#1B2440" }, k = (knock) => Garment.separate(pic(1, 1, () => [0, 0, 0]), shirt({ garment: navy, inks, knock })).planes.some((pl) => pl[0] > 60);
+    assert.ok(k(28)); assert.ok(!k(70));
+  });
+  await t("shirt: the unscreened plates rebuild in-gamut colours on every shirt (linear light)", () => {
+    const cols = [WHITE, RED, [255, 232, 0], [50, 85, 164], [128, 128, 128], [200, 60, 60]];
+    for (const garment of Garment.GARMENTS) {
+      const inks = RYB.concat({ name: "Black", hex: "#000000", angle: 0, density: 100 }), s = Garment.separate(pic(6, 1, (x) => cols[x]), shirt({ garment, inks, knock: 8 }));
+      const out = Garment.proof(s.base, s.planes, inks.map((k) => k.hex), garment.hex, 6, 1);
+      cols.forEach((c, x) => { for (let i = 0; i < 3; i++) assert.ok(Math.abs(Math.pow(out[x * 3 + i] / 255, 2.2) - Math.pow(c[i] / 255, 2.2)) < 0.06, garment.name + " " + c + " -> " + Array.from(out.subarray(x * 3, x * 3 + 3))); });
+    }
+  });
+  const box = (c) => pic(80, 80, (x, y) => (x >= 20 && x < 60 && y >= 20 && y < 60 ? c : null));
+  const width = (m, w, y) => { let n = 0; for (let x = 0; x < w; x++) if (m[y * w + x] >= 128) n++; return n; };
+  const pt = (px) => px * 72 / 300;   // points for a pixel count at 300 DPI
+  await t("shirt: choke pulls the base in by the asked amount, only under ink; colour keeps its size", async () => {
+    const r = await Garment.run(box(RED), shirt({ choke: pt(4), screen: "b4" })), c = Garment._internal.choke;
+    const w = Garment.separate(box(WHITE), shirt()).base, before = Uint8Array.from(w); c(w, 80, 80, 4, (p) => before[p] > 10, () => 0);
+    assert.deepStrictEqual(w, before, "plain white keeps its shape");
+    const b = Uint8Array.from(before), lost = c(b, 80, 80, 4, (p) => before[p] > 10, () => 1);
+    assert.strictEqual(width(b, 80, 40), 32); assert.ok(Math.abs(lost - (1 - 32 * 32 / 1600)) < 0.01, "lost " + lost);
+    assert.strictEqual(r.plates[0].name, "White underbase"); assert.strictEqual(r.plates[0].mask[40 * 80 + 22], 0, "bare edge"); assert.ok(width(r.plates[1].mask, 80, 40) >= 36);
+    const edge = new Uint8Array(400).fill(255); c(edge, 20, 20, 2, () => true, () => 1);
+    assert.strictEqual(width(edge, 20, 10), 16, "art that runs off the picture is choked there too");
+  });
+  await t("shirt: with a choke, a base shifted by less than the choke never shows outside the colour", () => {
+    const s = Garment.separate(box(RED), shirt()), top = s.planes[0], c = Uint8Array.from(s.base);
+    const peek = (m, dx, dy) => { let n = 0; for (let y = 4; y < 76; y++) for (let x = 4; x < 76; x++) if (m[(y - dy) * 80 + x - dx] > 128 && top[y * 80 + x] < 128) n++; return n; };
+    Garment._internal.choke(c, 80, 80, 4, (p) => s.base[p] > 10, () => 1);
+    assert.ok(peek(s.base, 3, 0) > 0, "unchoked base peeks out");
+    for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3], [3, 3], [-4, 4]]) assert.strictEqual(peek(c, dx, dy), 0, dx + "," + dy);
+  });
+  await t("shirt: trap spreads the lighter ink under the darker one only, not onto shirt or white", () => {
+    const Y = RYB[1], B = RYB[2], w = 60, y = new Uint8Array(w * 9), b = new Uint8Array(w * 9);
+    for (let p = 0; p < y.length; p++) { const x = p % w; if (x >= 10 && x < 30) y[p] = 255; if (x >= 30 && x < 50) b[p] = 255; }
+    const [y2, b2] = Garment._internal.trap([y, b], [Y, B], w, 9, 3);
+    assert.deepStrictEqual([width(y2, w, 4), y2[4 * w + 32], y2[4 * w + 33], y2[4 * w + 9]], [23, 255, 0, 0]);
+    assert.deepStrictEqual(b2, b);
+  });
+  await t("shirt: full job order, white only, white shirt, strength 0, blank art", async () => {
+    const a = art(160, 120), names = async (o, img) => { const r = await Garment.run(img || a, shirt(o)); return [r.plates.map((k) => k.name), r]; };
+    assert.deepStrictEqual((await names({}))[0], ["White underbase", "Bright Red", "Yellow", "Medium Blue"]);
+    const [wo, r] = await names({ inks: [] }); assert.deepStrictEqual(wo, ["White underbase"]);
+    for (let p = 0; p < 160 * 120; p++) assert.ok(r.proofRGB[p * 3] === r.proofRGB[p * 3 + 2], "white on black is neutral");
+    for (const m of r.plates) assert.ok(m.mask.every((v) => v === 0 || v === 255), "film has no greys");
+    assert.ok(!(await names({ garment: { name: "White", hex: "#FFFFFF" } }))[0].includes("White underbase"));
+    const [off, r0] = await names({ base: { density: 0, angle: null } }); assert.strictEqual(off.length, 3); assert.ok(r0.warnings.some((w) => /Underbase is off/.test(w)));
+    const [, blank] = await names({}, pic(20, 20, () => [20, 20, 20])); assert.ok(blank.warnings.some((w) => /Nothing to print/.test(w)));
+  });
+  await t("dtf: hard transparency, choked white stays inside the art, knocked-out shirt colour", async () => {
+    const src = pic(80, 80, (x, y) => (x >= 20 && x < 60 && y >= 20 && y < 60 ? (x < 40 ? RED : WHITE) : [26, 26, 26]));
+    for (const screen of ["solid", "round"]) {
+      const r = await Garment.run(src, shirt({ on: "dtf", screen, lpi: 25, choke: pt(3) })), al = (x, y) => r.colour[(y * 80 + x) * 4 + 3], wh = r.plates[0].mask;
+      for (let p = 0; p < 6400; p++) { const v = r.colour[p * 4 + 3]; assert.ok(v === 0 || v === 255); if (wh[p]) assert.strictEqual(v, 255, "white outside the art"); }
+      assert.strictEqual(al(5, 5), 0); assert.strictEqual(al(50, 40), 255);
+      assert.strictEqual(wh[40 * 80 + 59], 255, "plain white is not choked");
+      if (screen === "solid") { assert.deepStrictEqual(Array.from(r.colour.subarray((40 * 80 + 30) * 4, (40 * 80 + 30) * 4 + 4)), RED.concat(255)); assert.strictEqual(wh[40 * 80 + 21], 0); assert.strictEqual(wh[40 * 80 + 24], 255); }
+    }
+    const soft = pic(4, 1, () => RED); soft.data[3] = 60; soft.data[7] = 200;
+    const r = await Garment.run(soft, shirt({ on: "dtf", screen: "solid" })); assert.deepStrictEqual([0, 1, 2].map((p) => r.colour[p * 4 + 3]), [0, 255, 255]);
+    assert.deepStrictEqual(Array.from(r.colour.subarray(4, 7)), RED, "soft edge keeps the art colour");
+  });
+  await t("shirt: saved looks are cleaned, looks from before shirts are paper setups", () => {
+    assert.deepStrictEqual(Garment.clean({ lpi: 45 }), { on: "paper", garment: Garment.GARMENTS[0], base: { density: 100, angle: null }, choke: 0.5, trap: 0.3, knock: 28 });
+    const odd = Garment.clean({ on: "shirt", garment: { hex: "red" }, base: { density: 999, angle: "x" }, choke: -4, trap: NaN, knock: 50 });
+    assert.deepStrictEqual([odd.on, odd.garment.name, odd.base.density, odd.base.angle, odd.choke, odd.trap, odd.knock], ["shirt", "Black", 150, null, 0, 0.3, 50]);
+    const navy = { on: "dtf", garment: Garment.GARMENTS[2], base: { density: 80, angle: 20 }, choke: 1, trap: 0, knock: 0 }; assert.deepStrictEqual(Garment.clean(navy), navy);
+  });
+  await t("dtf and shirt checks, notes", () => {
+    const has = (o, re) => Garment.check(shirt(Object.assign({ choke: 0.5, dpi: 600 }, o))).some((w) => re.test(w));
+    assert.ok(has({ on: "dtf", lpi: 45 }, /0\.5 mm/)); assert.ok(!has({ on: "dtf", lpi: 25 }, /0\.5 mm/)); assert.ok(!has({ on: "dtf", screen: "solid" }, /0\.5 mm/)); assert.ok(has({ on: "dtf", screen: "fs" }, /Solid/));
+    assert.ok(has({ choke: 0 }, /No choke/)); assert.ok(has({ choke: 0.1 }, /under one pixel/)); assert.ok(has({ lpi: 80, dpi: 1200 }, /65 LPI/)); assert.ok(!has({ lpi: 90, dpi: 1200 }, /Riso/));
+    const n = Garment.notes({ w: 3000, h: 3000, job: shirt(), warnings: [], plates: [{ name: "White underbase", hex: "#FFFFFF", white: true, angle: 0, density: 100, file: "01-white-underbase.png" }, { name: "Yellow", hex: "#FFE800", angle: 75, density: 100, file: "02-yellow.png" }] });
+    assert.ok(/1\. White underbase.*flash/.test(n) && /02-yellow\.png/.test(n) && /180-225/.test(n));
+  });
 
   // ---------- Pixel Lab ----------
   await t("pixel: palettes are valid, unique ids, community palettes credited", () => {
@@ -214,6 +363,119 @@ async function t(name, fn) { try { await fn(); console.log("ok   " + name); } ca
     assert.strictEqual(ase.frames.length, 3); assert.strictEqual(ase.frames[0].duration, 125); assert.deepStrictEqual(ase.meta.frameTags[0], { name: "walk", from: 0, to: 2, direction: "forward" });
     const tres = Pixel.godotTres(sh.json, tags, 8, "s.png", 2);
     assert.ok(/type="SpriteFrames"/.test(tres) && (tres.match(/AtlasTexture/g) || []).length === 3 && /&"walk"/.test(tres) && /speed": 8.0/.test(tres));
+  });
+
+  // ---------- 2.1: effect stack and My looks ----------
+  const Stack = require("../src/stack.js"), full = { w: 144, h: 96 };
+  const bytes = (r) => Buffer.from(r.rgb), differ = (a, b) => Buffer.compare(bytes(a), bytes(b)) !== 0;
+  await t("stack: one step gives exactly the picture the tool gives on its own", async () => {
+    for (const tool of T.TOOLS) {
+      const s = Stack.step(tool.id, 1), P = T.settingsFor(tool.id, 1); P.scale = 0.5; P.fullW = full.w; P.fullH = full.h; if (tool.id === "dithers-brew") P.ppi = P.ppi || 300;
+      assert.ok(!differ(await Stack.render([s], src, full), await T.render(tool.id, src, P)), tool.name);
+    }
+  });
+  await t("stack: order matters, switched-off steps are skipped, an empty stack is the picture", async () => {
+    const [x, y] = [Stack.step(T.TOOLS[0].id, 0), Stack.step(T.TOOLS[1].id, 0)];
+    const xy = await Stack.render([x, y], src, full), yx = await Stack.render([y, x], src, full), only = await Stack.render([x], src, full);
+    assert.ok(differ(xy, yx)); assert.ok(differ(xy, only));
+    y.on = false; assert.ok(!differ(await Stack.render([x, y], src, full), only));
+    x.on = false; const none = await Stack.render([x, y], src, full);
+    assert.strictEqual(none.rgb[0], src.data[0]); assert.strictEqual(none.rgb.length, src.w * src.h * 3);
+  });
+  await t("stack: strength 0 leaves the picture alone and Multiply only darkens", async () => {
+    const s = Stack.step("dithers-brew", 0); s.blend.opacity = 0;
+    const plain = await Stack.render([], src, full); assert.ok(!differ(await Stack.render([s], src, full), plain));
+    s.blend = { mode: "MULTIPLY", opacity: 100 }; const m = await Stack.render([s], src, full); assert.ok(differ(m, plain));
+    for (let i = 0; i < m.rgb.length; i++) assert.ok(m.rgb[i] <= plain.rgb[i] + 1, "brighter at " + i);
+  });
+  await t("stack: the cache gives the same picture and renders only what changed", async () => {
+    const steps = [0, 1, 2].map((i) => Stack.step(T.TOOLS[i].id, 2)), cache = []; let ran = [];
+    const go = () => { ran = []; return Stack.render(steps, src, full, { cache, onStep: (i) => ran.push(i) }); };
+    await go(); assert.deepStrictEqual(ran, [0, 1, 2]); await go(); assert.deepStrictEqual(ran, []);
+    steps[2].blend.opacity = 40; await go(); assert.deepStrictEqual(ran, [], "blending the last step needs no effect render");
+    steps[1].blend.opacity = 40; const r = await go(); assert.deepStrictEqual(ran, [2]);
+    assert.ok(!differ(r, await Stack.render(steps, src, full)), "cached and fresh pictures match");
+  });
+  await t("looks: every built-in look survives save, file and load, and renders the same", async () => {
+    for (const tool of T.TOOLS) for (const l of T.looks(tool.id)) {
+      const s = Stack.step(tool.id, l.i), e = JSON.parse(JSON.stringify(Stack.saveStep("mine", s))), back = Stack.loadStep(e);
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(Stack.saveStep("mine", back))), e, tool.name + " / " + l.name);
+    }
+    const s = Stack.step(T.TOOLS[3].id, 4); s.blend = { mode: "SCREEN", opacity: 60 };
+    assert.ok(!differ(await Stack.render([Stack.loadStep(JSON.parse(JSON.stringify(Stack.saveStep("n", s))))], src, full), await Stack.render([s], src, full)));
+  });
+  await t("looks: Photoshop panel looks have no tool name; the settings say which tool they are for", () => {
+    for (const tool of T.TOOLS) for (const l of T.looks(tool.id)) assert.strictEqual(Stack.toolOf({ name: l.name, p: T.settingsFor(tool.id, l.i) }), tool.id, tool.name + " / " + l.name);
+    assert.strictEqual(Stack.toolOf({ name: "x", p: { nothing: 1 } }), null);
+  });
+  await t("looks: a stack keeps order, off steps and blending; unknown tools and extra steps are left out", () => {
+    const steps = [Stack.step(T.TOOLS[0].id, 1), Stack.step(T.TOOLS[2].id, 3)]; steps[1].on = false; steps[1].blend.mode = "SCREEN";
+    const e = JSON.parse(JSON.stringify(Stack.saveStack("s", steps))); e.steps.push({ tool: "nope", p: {} }, null);
+    const back = Stack.loadStack(e); assert.deepStrictEqual(back.map((s) => [s.tool, s.on, s.blend.mode]), steps.map((s) => [s.tool, s.on, s.blend.mode]));
+    e.steps = Array(20).fill(e.steps[0]); assert.strictEqual(Stack.loadStack(e).length, Stack.MAX);
+  });
+
+  // ---------- 2.2: tone, masks, motion, variations, formats ----------
+  const Tone = require("../src/tone.js"), Mask = require("../src/mask.js"), Motion = require("../src/motion.js"), Vary = require("../src/vary.js"), Formats = require("../src/formats.js");
+  const avg = (d, n, c) => { let s = 0; for (let i = 0; i < n; i++) s += d[i * 4 + c]; return s / n; };
+  await t("tone: all dials at 0 leave the picture untouched; every dial changes it and stays in range", () => {
+    const a = art(80, 60), n = 80 * 60; assert.strictEqual(Tone.apply(a, Tone.defaults(), a), a);
+    for (const d of Tone.DIALS) for (const v of [Tone.range(d).min, Tone.range(d).max]) { if (!v) continue; const r = Tone.apply(a, Object.assign(Tone.defaults(), { [d.k]: v }), a); assert.ok(r.data.some((x, i) => x !== a.data[i]), d.label + " " + v); assert.ok(r.data.every((x, i) => i % 4 !== 3 || x === a.data[i]), d.label + " keeps alpha"); }
+    const up = Tone.apply(a, Object.assign(Tone.defaults(), { exposure: 40 }), a), warm = Tone.apply(a, Object.assign(Tone.defaults(), { warmth: 60 }), a), bw = Tone.apply(a, Object.assign(Tone.defaults(), { saturation: -100 }), a);
+    assert.ok(avg(up.data, n, 1) > avg(a.data, n, 1) + 5); assert.ok(avg(warm.data, n, 0) - avg(warm.data, n, 2) > avg(a.data, n, 0) - avg(a.data, n, 2) + 5);
+    for (let i = 0; i < n; i++) assert.ok(Math.abs(bw.data[i * 4] - bw.data[i * 4 + 2]) <= 1);
+    const twice = Tone.apply(Tone.apply(a, Object.assign(Tone.defaults(), { invert: true }), a), Object.assign(Tone.defaults(), { invert: true }), a); assert.ok(twice.data.every((x, i) => Math.abs(x - a.data[i]) <= 1));
+    assert.deepStrictEqual(Tone.clean({ exposure: 999, contrast: "x", blur: -5, invert: 1, nope: 3 }), Object.assign(Tone.defaults(), { exposure: 100, invert: true }));
+  });
+  await t("tone: a preview looks like the full-size picture", () => {
+    const a = art(600, 400), T1 = Object.assign(Tone.defaults(), { clarity: 60, vignette: -80, blur: 40, contrast: 30 }), big = Raster.fit(Tone.apply(a, T1, a), 200), small = Tone.apply(Raster.fit(a, 200), T1, a); let e = 0;
+    for (let i = 0; i < big.data.length; i++) e += Math.abs(big.data[i] - small.data[i]); assert.ok(e / big.data.length < 6, "mean difference " + e / big.data.length);
+  });
+  await t("masks: every kind gives 0..1, shapes sit where they should, Swap sides is the opposite", () => {
+    const a = art(120, 80);
+    for (const [k] of Mask.KINDS) {
+      const pic = { w: 2, h: 1, b64: Buffer.from([0, 255]).toString("base64") }, M = Mask.make(a, { kind: k, picture: pic }); if (k === "none") { assert.strictEqual(M, null); continue; }
+      const N = Mask.make(a, { kind: k, picture: pic, invert: true }); let lo = 1, hi = 0; M.forEach((v, i) => { lo = Math.min(lo, v); hi = Math.max(hi, v); assert.ok(Math.abs(v + N[i] - 1) < 1e-5); });
+      assert.ok(lo >= 0 && hi <= 1 && hi - lo > 0.5, k + " " + lo + ".." + hi);
+    }
+    const at = (M, x, y) => M[y * 120 + x], oval = Mask.make(a, { kind: "oval", x: 25, y: 50, w: 30, h: 50, soft: 5 }), g = Mask.make(a, { kind: "linear", soft: 50 });
+    assert.ok(at(oval, 30, 40) > 0.99 && at(oval, 100, 40) < 0.01); assert.ok(at(g, 60, 2) > 0.95 && at(g, 60, 77) < 0.05, "gradient covers the top");
+    assert.strictEqual(Mask.clean({ kind: "picture", picture: { w: 9, h: 9, b64: "AA==" } }), null); assert.strictEqual(Mask.clean({ kind: "nope" }), null);
+  });
+  await t("stack: a mask keeps the effect inside it, on and off the first row", async () => {
+    const a = T.demoImage(80, 60), s = Stack.step("dithers-brew", 0), free = await Stack.render([s], a, a, {}); s.mask = { kind: "box", x: 25, y: 50, w: 50, h: 200, soft: 0 };
+    const r = await Stack.render([s], a, a, {}), px = (d, c, x, y) => [0, 1, 2].map((k) => d[(y * 80 + x) * c + k]);
+    for (let y = 0; y < 60; y += 7) { assert.deepStrictEqual(px(r.rgb, 3, 70, y), px(a.data, 4, 70, y)); assert.deepStrictEqual(px(r.rgb, 3, 8, y), px(free.rgb, 3, 8, y)); }
+  });
+  await t("stack: tone before and after, with a cache, gives the same picture as without one", async () => {
+    const a = T.demoImage(80, 60), steps = [Stack.step("crt-phaser", 0), Stack.step("mobglow", 0)], cache = [], tone = { pre: Tone.defaults(), post: Tone.defaults() }, seen = [];
+    for (const [slot, k, v] of [["pre", "exposure", 0], ["pre", "exposure", 40], ["post", "invert", true], ["pre", "exposure", 0]]) { tone[slot][k] = v; const x = await Stack.render(steps, a, a, { cache, tone }), y = await Stack.render(steps, a, a, { tone }); assert.deepStrictEqual(Buffer.from(x.rgb), Buffer.from(y.rgb)); seen.push(Buffer.from(x.rgb).toString("base64")); }
+    assert.strictEqual(new Set(seen).size, 4);
+  });
+  await t("motion: every movement loops, starts at the set value and stays between the two", () => {
+    for (const [w] of Motion.WAVES) for (let i = 0; i <= 200; i++) { const v = Motion.wave(w, i / 200, 3, 0); assert.ok(v >= 0 && v <= 1, w + " " + v); }
+    for (const w of ["sine", "triangle", "wander"]) assert.ok(Math.abs(Motion.wave(w, 0, 2, 30) - Motion.wave(w, 1, 2, 30)) < 1e-6, w);
+    const s = Stack.step("mobglow", 0), num = Schema.build("mobglow", s.P).flatMap((g) => g.items).find((i) => i.kind === "number" && Number.isInteger(Schema.get(s.P, i.path))), key = num.path.join("."), from = Schema.get(s.P, num.path);
+    s.mask = Mask.clean({ kind: "oval" }); s.anim = { [key]: { to: from + 10, wave: "sine", cycles: 1, phase: 0 }, "@mix": { to: 0, wave: "ramp", cycles: 1, phase: 0 }, "@mask.x": { to: 90, wave: "sine", cycles: 1, phase: 0 } };
+    const half = Motion.at([s], 0.5)[0]; assert.strictEqual(Schema.get(Motion.at([s], 0)[0].P, num.path), from); assert.strictEqual(Schema.get(half.P, num.path), from + 10); assert.strictEqual(half.blend.opacity, 50); assert.strictEqual(half.mask.x, 90);
+    assert.strictEqual(Schema.get(s.P, num.path), from); assert.strictEqual(s.blend.opacity, 100); assert.strictEqual(s.mask.x, 50);
+    assert.strictEqual(Motion.between("#000000", "#ffffff", 0.5), "#808080");
+  });
+  await t("looks: masks, moving dials, tone and loop length are saved; damaged ones are left out", () => {
+    const s = Stack.step("mobglow", 0); s.mask = Mask.clean({ kind: "bright", level: 70 }); s.anim = { "@mix": { to: 20, wave: "pulse", cycles: 2, phase: 10 } };
+    const tone = { pre: Tone.clean({ blur: 10 }), post: Tone.defaults() }, e = JSON.parse(JSON.stringify(Stack.saveStack("x", [s], { tone, motion: { secs: 2, fps: 12 } }))), back = Stack.loadStack(e)[0];
+    assert.deepStrictEqual([back.mask, back.anim, Stack.loadTone(e), e.motion], [s.mask, s.anim, tone, { secs: 2, fps: 12 }]);
+    e.steps[0].anim = { "nope.x": { to: 1 }, "@mix": { to: "a" }, "__proto__.x": { to: 1 } }; e.steps[0].mask = { kind: "??" }; const bad = Stack.loadStack(e)[0]; assert.ok(!bad.mask && !bad.anim);
+  });
+  await t("variations: the same seed repeats, different seeds differ, every result renders", async () => {
+    const a = T.demoImage(48, 32);
+    for (const what of ["dials", "looks", "stack"]) { const seen = new Set(); for (let n = 1; n <= 6; n++) { const o = { what, amount: 80, max: Stack.MAX }, base = [Stack.step(T.TOOLS[n].id, 1)], v = Vary.vary(base, Stack.step, n, o); assert.deepStrictEqual(v, Vary.vary(base, Stack.step, n, o)); seen.add(JSON.stringify(v)); await Stack.render(v, a, a, {}); } assert.strictEqual(seen.size, 6, what); }
+    const s = Stack.step("mobglow", 2), cols = (P) => JSON.stringify(P).match(/#[0-9a-f]{6}/gi); assert.deepStrictEqual(cols(Vary.vary([s], Stack.step, 5, { what: "dials", amount: 100, colours: false })[0].P), cols(s.P));
+  });
+  await t("formats: TIFF and JPEG carry the print size", () => {
+    const b = Formats.tiff(new Uint8Array(5 * 3 * 3).fill(7), 5, 3, 300), tag = (id) => { for (let i = 0; i < b.readUInt16LE(8); i++) { const o = 10 + i * 12; if (b.readUInt16LE(o) === id) return b.readUInt16LE(o + 2) === 3 ? b.readUInt16LE(o + 8) : b.readUInt32LE(o + 8); } };
+    assert.deepStrictEqual([tag(256), tag(257), b.readUInt32LE(tag(282)), b.length - tag(273)], [5, 3, 300, 45]);
+    const j = Formats.jpegDpi(Uint8Array.from([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1]), 600); assert.deepStrictEqual([j[13], j[14] * 256 + j[15]], [1, 600]);
   });
 
   console.log(failed ? "\n" + failed + " failed" : "\nall passed");

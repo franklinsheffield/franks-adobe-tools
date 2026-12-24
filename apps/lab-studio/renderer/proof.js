@@ -10,6 +10,7 @@ const ENG = path.join(__dirname, "..", "engines", "proof-lab");
 const R = require(path.join(ENG, "record.js"));
 const SHA = require(path.join(ENG, "sha256.js"));
 const Card = require(path.join(ENG, "card.js"));
+const AI = require(path.join(ENG, "aiuse.js"));
 const Replay = require(path.join(ENG, "replay.js"));
 const IMG = /\.(png|jpe?g|webp)$/i;
 const $ = (id) => document.getElementById(id);
@@ -70,7 +71,7 @@ function createProofMode(env) {
     dir = typeof dir === "string" ? dir : await ipcRenderer.invoke("dlg:dir", { title: "Choose the folder your drawing app saves this piece to" });
     if (!dir) return;
     st.dir = dir; st.finished = null;
-    st.session = R.createSession({ key: st.key, title: $("proofTitle").value.trim() || path.basename(dir), app: "Lab Studio Proof", appVersion: "2.0.0", host: "Lab Studio " + process.platform, onStep });
+    st.session = R.createSession({ key: st.key, title: $("proofTitle").value.trim() || path.basename(dir), app: "Lab Studio Proof", appVersion: "2.1.0", host: "Lab Studio " + process.platform, onStep });
     st.session.step({ name: "Started watching " + path.basename(dir) });
     st.startedMs = Date.now();
     await ipcRenderer.invoke("proofwatch:start", dir);
@@ -84,13 +85,14 @@ function createProofMode(env) {
   }
   async function finish(artFile, outFile) {
     const s = st.session; if (!s) return null;
+    if (aiMissing()) { env.status("Tick what AI did in the AI use card, or set it to Not stated. Still recording.", "err"); return null; }
     artFile = typeof artFile === "string" ? artFile : await ipcRenderer.invoke("dlg:openAny", { title: "Pick the finished image you will post", filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "tif", "tiff", "gif"] }] });
     if (!artFile) return null;
     const art = new Uint8Array(fs.readFileSync(artFile));
     let w = 0, h = 0;
     try { const bm = await createImageBitmap(new Blob([art])); w = bm.width; h = bm.height; } catch (e) { /* tiff etc. */ }
     if (s.paused) s.resume();
-    s.finish(art, { w, h });
+    s.finish(art, { w, h, aiUse: aiUse() });
     const proof = s.pack();
     outFile = typeof outFile === "string" ? outFile : await ipcRenderer.invoke("dlg:save", { title: "Save the process record", name: path.basename(artFile).replace(/\.[^.]+$/, "") + ".proof", filters: [{ name: "Proof Lab record", extensions: ["proof"] }] });
     if (!outFile) { env.status("The record is signed but not saved: press Finish again to choose where.", "err"); return null; }
@@ -99,10 +101,34 @@ function createProofMode(env) {
     await journalClear();
     const res = R.verify(proof, art);
     st.finished = { proof, res, outFile };
-    st.session = null;
+    st.session = null; clearAI();
     env.status((res.ok ? "Saved and checked: " : "Saved, but the self-check failed: ") + path.basename(outFile) + ". Share it with the image; anyone can check it on the Verify page.", res.ok ? "ok" : "err");
     refresh();
     return res;
+  }
+  // 2.1: the AI-use sheet, for one piece at a time (cleared after Finish)
+  function aiUse() {
+    const mode = $("proofAiMode").value; if (mode === "unset") return null;
+    const on = (id) => $("proofAi_" + id).checked;
+    return AI.clean({ uses: mode === "none" ? [] : AI.USES.map((u) => u.id).filter(on), realistic: on("realistic"), note: $("proofAiNote").value });
+  }
+  const aiMissing = () => $("proofAiMode").value === "some" && !AI.USES.some((u) => $("proofAi_" + u.id).checked);
+  function refreshAI() {
+    const mode = $("proofAiMode").value, v = aiMissing() ? null : aiUse();
+    $("proofAiSome").hidden = mode !== "some"; $("proofAiNoteRow").hidden = mode === "unset";
+    $("proofAiText").textContent = v ? AI.wording(v) : mode === "some" ? "Tick what AI did." : "Optional. Choose an answer to add a signed AI-use sheet to the record.";
+    $("proofAiList").textContent = v && v.uses.length ? AI.advice(v).map((p) => p.name + ": " + AI.ASK[p.ask].toLowerCase()).join("\n") : "";
+    $("proofAiSave").disabled = !v;
+  }
+  function clearAI() { $("proofAiMode").value = "unset"; $("proofAiNote").value = ""; $("proofAiSome").querySelectorAll("input").forEach((i) => (i.checked = false)); refreshAI(); }
+  async function saveAI(outFile) {
+    const v = aiMissing() ? null : aiUse(); if (!v) return;
+    const title = st.session ? st.session.manifest.title : $("proofTitle").value.trim();
+    outFile = typeof outFile === "string" ? outFile : await ipcRenderer.invoke("dlg:save", { title: "Save AI-use sheet", name: (title || "piece").replace(/[\\/:*?"<>|]+/g, "-") + "-ai-use.txt", filters: [{ name: "Text", extensions: ["txt"] }] });
+    if (!outFile) return;
+    fs.writeFileSync(outFile, AI.sheet(v, title));
+    env.status("Saved " + path.basename(outFile) + ". Check each platform's page before you post.", "ok");
+    return outFile;
   }
   async function saveCard(outFile) {
     if (!st.finished) return env.status("Finish a record first.", "err");
@@ -163,6 +189,12 @@ function createProofMode(env) {
     $("proofStart").onclick = () => start(); $("proofPause").onclick = pause; $("proofFinish").onclick = () => finish();
     $("proofCard").onclick = () => saveCard(); $("proofReplay").onclick = () => saveReplay(); $("proofVerify").onclick = () => ipcRenderer.invoke("proof:verifyWindow");
     $("proofContinue").onclick = continueJournal; $("proofDiscard").onclick = discardJournal;
+    for (const u of AI.USES.concat([{ id: "realistic", label: "Looks or sounds real", help: "Turn on when someone could mistake the AI part for a real photo, video or recording. Most platforms ask for a label only then." }])) {
+      const l = document.createElement("label"), i = document.createElement("input"); l.className = "proof-tick"; l.title = u.help; i.type = "checkbox"; i.id = "proofAi_" + u.id;
+      l.append(i, u.label); $("proofAiSome").appendChild(l);
+    }
+    $("proofAiFine").textContent = "Your own statement, signed with the record. Rules read " + AI.RULES_READ + ". " + AI.NOT_ADVICE;
+    ["proofAiMode", "proofAiSome", "proofAiNote"].forEach((id) => $(id).addEventListener("input", refreshAI)); $("proofAiSave").onclick = () => saveAI(); refreshAI();
     $("proofSize").onchange = () => { st.maxPx = +$("proofSize").value; };
     $("proofKeyOut").onclick = async () => {
       const f = await ipcRenderer.invoke("dlg:save", { title: "Back up artist key", name: "proof-lab-artist-key-" + R.artistId(st.key.publicKey) + ".json", filters: [{ name: "Key", extensions: ["json"] }] });
@@ -181,6 +213,6 @@ function createProofMode(env) {
     setInterval(() => { if (st.session && !st.session.paused) refresh(); }, 1000);
     refresh();
   }
-  return { st, init, start, pause, finish, saveCard, saveReplay, onFile, refresh };
+  return { st, init, start, pause, finish, saveCard, saveReplay, saveAI, aiUse, refreshAI, onFile, refresh };
 }
 module.exports = { createProofMode };

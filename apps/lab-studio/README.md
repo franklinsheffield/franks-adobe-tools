@@ -1,17 +1,48 @@
-# Lab Studio 2.0 (LS-11)
+# Lab Studio 2.3 (LS-11)
 
 The Lab effects as a standalone desktop app (Mac + Windows), for artists who work in Affinity, Procreate, Krita or
 Clip Studio and can't run Photoshop plugins. Spec: https://claude.ai/artifact/BXxogwPBuyKRk1oi5tvNHW
 
 ## Modes
 
-**Effects:** Dithers, Chroma, Depth, Halo, Decompressor, Scanline and Paint Lab (183 built-in looks). Open or drop an image,
-pick a tool and look, tweak the auto-built Settings panel, set Mix, then:
+**Effects:** Dithers, Chroma, Depth, Glow, Decompressor, Scanline, Paint, ASCII and Illusion Lab (225 built-in looks). Open or drop an image,
+pick a tool and look, tweak the auto-built Settings panel, set Blend and Mix, then:
 
-- **Export**: full-size PNG.
+- **Export**: the format picked under Export settings.
 - **Export layers**: each effect layer as its own PNG.
 - **Batch folder**: every image in a folder, saved to `<folder>/Lab Studio/`.
 - **Watch folder**: point it at the folder your drawing app exports to. Every new export renders straight into `Lab Studio/`.
+
+New in 2.3:
+
+- **Print Lab prints on shirts**: a white underbase with choke and trap for screen print, and DTF film files. See Print Lab below.
+  **Not yet tested on real film or fabric.** Print a test piece first.
+- Transparent artwork keeps its edge colours when it is resized (hidden black no longer darkens them).
+
+New in 2.2:
+
+- **Mask on every effect**: bright, dark, middle, colour, strong colours, detailed or smooth areas, oval, box, gradient, stripes,
+  a mask picture, or paint one by hand. Masks read the original picture. Show mask tints what is left alone.
+- **Tone and colour**: 18 dials and Invert, once before the effects (Prepare) and once after them (Finish).
+- **Stacks up to 16 effects.** Every dial takes a typed value; double-click its name to reset it.
+- **Surprise me / 9 variations**: new settings, looks or whole stacks, drawn from the values the built-in looks use.
+- **Moving dials**: `~` beside a dial makes it travel to a second value and back (7 movements, repeats, offset). Works on every number and
+  colour of an effect, its Mix and its mask. Not on the tone cards. Loop length 0.5 to 20 s, 8 to 60 frames per second.
+- **Video and GIF clips** (MP4, MOV, WebM, GIF) go through the whole stack. In Effects mode they open here; in Pixel Lab mode, there.
+- **Export**: PNG, JPEG, WebP, TIFF at 25 to 400%; MP4, WebM, GIF, numbered PNGs or a sprite sheet with JSON for clips and moving
+  dials, with first and last frame. MP4 and WebM keep the clip's sound. Batch folder uses the picture format (PNG when an animation is picked).
+- **View**: Fit, 100, 200, 400%, a before / after split to drag, and four preview sizes. 100% is one preview pixel per screen
+  pixel; pick a sharper Preview to see more detail.
+
+New in 2.1:
+
+- **Effect stack**: several effects on one picture, each working on the result of the one above. Add, copy, remove, reorder
+  or switch off a step; every step has its own look, settings, Blend mode and Mix. Batch and Watch folder use the whole stack.
+- **Undo / Redo**: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y), or the two buttons at the top. One drag is one step, 200 steps.
+  Pixel Lab settings that read a clip or model again (frames, start) are not undo steps.
+- **My looks**: save one effect, a whole stack, a Print Lab setup or a Pixel Lab look under a name; export and import them as a JSON file. Looks exported from the
+  Photoshop panels can be imported too (the app works out which tool they belong to). Colour Deck and switched-off cards
+  exist only in Photoshop, so those parts are left out and the app says so.
 
 **Print Lab:** Riso and screen-print separations from colour artwork.
 
@@ -22,6 +53,19 @@ pick a tool and look, tweak the auto-built Settings panel, set Mix, then:
   that tend to fill in on Riso drums.
 - **Export plates**: one greyscale PNG per ink (black = ink), with margins, registration marks and the ink name,
   plus `proof.png` and `print-notes.txt`. PNGs carry the DPI.
+
+**Print Lab on shirts** (Print on: Shirt / DTF film), engine `src/garment.js`:
+
+- **Shirt colour** (11 presets or your own) shows in the proof. Artwork in the shirt colour is left bare; **Knock out** sets
+  how close a dark has to be.
+- **Shirt** makes a **white underbase** plate first, only where the shirt is too dark for the artwork, then one plate per ink
+  separated against that base. Strength, Angle, **Choke** (pulls the white in from the edge, only under ink, so plain white
+  lettering keeps its shape) and **Trap** (spreads the lighter ink under a darker neighbour), both in points. "White only" is
+  an ink set too. Films come out like the paper plates, in print order, black = ink.
+- **DTF film** exports `dtf-artwork.png` (full colour, every pixel fully solid or fully clear) and `dtf-white.png` (choked
+  white plate). Solid by default; a halftone screen lets the shirt show through shading. Not mirrored.
+- Checks cover moiré, fabric-friendly LPI, choke that is off, too small or eats thin lines, and DTF dots under 0.5 mm.
+- **Not yet tested on real film or fabric.** The colours assume transparent inks on white; real plastisol is more opaque.
 
 **Pixel Lab (PX-12):** photos, artwork and 3D models to pixel art. Spec: https://claude.ai/artifact/4sTsPL3NPjJFFqG1jeJTwD
 
@@ -52,6 +96,9 @@ app saves to and press Start; every save becomes a step (images also keep a smal
 image, signs the record and saves a `.proof` file. **Save process card** makes a share image; **Verify a .proof** opens
 the offline Verify page. Details: [plugins/proof-lab/README.md](../../plugins/proof-lab/README.md).
 
+Files: `src/tone.js`, `src/mask.js`, `src/motion.js`, `src/vary.js`, `src/formats.js` (pure JS), `src/clip.js` (WebCodecs through
+Mediabunny), `renderer/dials.js` (dial rows), `renderer/fxplus.js` (these panels).
+
 ## Develop
 
 ```
@@ -61,10 +108,14 @@ npm start          # syncs engines/ from plugins/*/js and opens the app
 npm test           # every look of every tool, separations, checks, sheets, PNG, Pixel Lab
 ```
 
+Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/sync-lab-state.js` (repo root).
+
 `engines/` is generated by `tools/sync-engines.js` (same code as the Photoshop plugins); never edit it.
 
-Headless check (container): `LS_SELFTEST=out.png [LS_IMAGE=file] [LS_MODE=effects|print|plates|pixel|proof] [LS_MODEL=model.glb] [LS_M3='{"directions":4,"frames":6}'] [LS_TOOL=paint] [LS_LOOK=oil]
+Headless check (container): `LS_SELFTEST=out.png [LS_IMAGE=file] [LS_MODE=effects|print|plates|pixel|proof] [LS_MODEL=model.glb] [LS_M3='{"directions":4,"frames":6}'] [LS_PRINT='{"on":"shirt","garment":"Navy"}'] [LS_TOOL=paint] [LS_LOOK=oil]
 [LS_EXPORT=dir] [LS_BATCH=dir] [LS_WATCH=dir] xvfb-run -a npx electron . --no-sandbox` saves a screenshot and quits.
+`LS_STATE=1` also checks undo, My looks and the stack; set `LS_USERDATA=dir` with it so your own saved looks are not touched.
+`LS_MAX=dir [LS_CLIP=video or gif]` checks masks, tone, variations, motion, clips and every export format, and writes the files to `dir`.
 
 ## Build
 
@@ -75,4 +126,4 @@ Headless check (container): `LS_SELFTEST=out.png [LS_IMAGE=file] [LS_MODE=effect
 
 Pixel Lab: a drawing canvas, AI upscaling, tile-map export, lit sprites (normal maps), video file export (GIF and sheets only).
 
-Screen-print underbase / choke / trap, video and GIF export, PSD export, licence check (the selling plan's licence module is on hold).
+Print Lab: a second highlight white, mixing opaque inks. Video and GIF export, PSD export, licence check (the selling plan's licence module is on hold).

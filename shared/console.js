@@ -83,6 +83,7 @@ function createConsoleKit(env) {
     const led = el("div", { class: "led" });
     const ledTxt = el("span", { class: "ledtxt", text: "READY" });
     const node = el("div", { class: "rack" }, [
+      env.glass ? el("img", { class: "gorb", src: env.glass.orb(env.glassIcon), alt: "" }) : null,
       screw("tl"), screw("tr", true), screw("bl", true), screw("br"),
       el("div", { class: "rackl" }, [
         el("div", { class: "sub rackcode", text: (env.lcd ? "LAB " : "LAB  -  ") + (cfg.code || "") }),
@@ -116,7 +117,14 @@ function createConsoleKit(env) {
     let me = null;
     const img = el("img", { class: "knob" });
     me = C.numeric({ label, path, min, max, step, unit, kind: "knob", cls: "dial",
-      visual: () => ({ node: img, draw: (v, sel) => { const u = dialImage((v - min) / (max - min || 1), glow(), sel); if (img.__u !== u) { img.__u = u; img.src = u; } } }) });
+      // glass: the value sits under the sphere, the look's own value is a notch on the ring, and
+      // a knob that runs from minus to plus lights up from its middle
+      layout: env.glass ? (vis, box, lab, kids) => [vis, lab, el("div", { class: "dialrow" }, [box, kids[2]])] : null,
+      visual: (m) => ({ node: img, draw: (v, sel) => {
+        const at = (x) => (x - min) / (max - min || 1);
+        const u = env.glass ? env.glass.knob(at(v), { sel, zero: min < 0 && max > 0 ? at(0) : 0, base: at(m.baseline()) }) : dialImage(at(v), glow(), sel);
+        if (img.__u !== u) { img.__u = u; img.src = u; }
+      } }) });
     // pressing the knob selects it and focuses its box so the arrow keys reach it
     const focusBox = () => { const i = me.node.querySelector(".dialval"); try { if (document.activeElement !== i) i.focus(); } catch (e) { /* host without focus() */ } };
     let drag = null, lastTap = 0;

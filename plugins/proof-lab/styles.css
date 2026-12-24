@@ -7,5 +7,9 @@
 .led.rec { background: var(--glow); box-shadow: 0 0 8px var(--glow); }
 .pl-limits { font-size: 10px; opacity: 0.75; line-height: 1.4; }
 /* Plugin neon (rose): title text and every glow use this colour. */
-:root { --glow: #ff7eb6; --glowbg: #2e0a1e; }
+:root { --glow: #ff7eb6; --glowbg: #2e0a1e; --glow2: #4dffa6;
+  --lead-line: rgba(255, 126, 182, 0.55); --lead-haze: rgba(255, 126, 182, 0.22); --second-line: rgba(77, 255, 166, 0.5); --second-haze: rgba(77, 255, 166, 0.16); }
 .pl-key { width: 100%; box-sizing: border-box; background: #050505; color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; padding: 4px 6px; font-family: monospace; font-size: 11px; margin: 6px 0; }
+.pl-ai { white-space: pre-line; }
+#app.glass .pl-snap { border-radius: 14px; border-color: var(--lead-line); }
+#app.glass .pl-key { border-radius: 11px; padding-left: 10px; }

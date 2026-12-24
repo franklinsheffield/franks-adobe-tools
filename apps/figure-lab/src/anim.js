@@ -1,4 +1,4 @@
-// Figure Lab motion: poses, keyframed clips, forward kinematics, IK helpers and the built-in motion library.
+// Figure Lab motion: poses, keyframed clips, forward kinematics and IK helpers.
 // A pose is { rot: { jointName: quat }, root: [x, y, z] } (root = hips offset in metres from rest).
 // A clip is { name, length, loop, keys: [{ t, pose, ease: "ease"|"linear"|"hold" }] }.
 import { quat, mat4, v3, smooth } from "./geom.js";
@@ -106,59 +106,10 @@ export function reduceKeys(clip, tol = 0.03) {
   return clip;
 }
 
-// ---------- motion library ----------
-const R = (rig, role) => rig.joints.findIndex((j) => j.role === role);
-const rotX = (a) => quat.axisAngle([1, 0, 0], a), rotZ = (a) => quat.axisAngle([0, 0, 1], a);
-function setLocal(rig, pose, role, q) { const i = R(rig, role); if (i >= 0) pose.rot[rig.joints[i].name] = q; }
-function aimRole(rig, pose, role, dir) { const i = R(rig, role); if (i >= 0) aim(rig, pose, i, dir); }
-// rotate a world direction about the X axis (forward / back swing)
-const swing = (dir, a) => quat.rotate(rotX(a), dir);
-
+// ---------- motion for any rig ----------
+// Ready-made human moves live in ./motion. This one needs no arms or legs, so creatures and props can move too.
+const rotZ = (a) => quat.axisAngle([0, 0, 1], a);
 const LIB = {
-  idle: { length: 2.4, n: 6, f(rig, p, ph) {
-    setLocal(rig, p, "chest", rotX(0.03 * Math.sin(ph)));
-    setLocal(rig, p, "head", rotZ(0.05 * Math.sin(ph + 1)));
-    aimRole(rig, p, "leftUpperArm", [0.22, -1, 0.04]); aimRole(rig, p, "rightUpperArm", [-0.22, -1, 0.04]);
-    setLocal(rig, p, "leftLowerArm", rotX(-0.15)); setLocal(rig, p, "rightLowerArm", rotX(-0.15));
-    p.root = [0, -0.006 * (1 + Math.sin(ph)), 0];
-  } },
-  walk: { length: 1.0, n: 8, f(rig, p, ph) {
-    const s = Math.sin(ph);
-    setLocal(rig, p, "spine", quat.axisAngle([0, 1, 0], 0.08 * s));
-    setLocal(rig, p, "leftUpperLeg", rotX(-0.45 * s)); setLocal(rig, p, "rightUpperLeg", rotX(0.45 * s));
-    setLocal(rig, p, "leftLowerLeg", rotX(0.7 * Math.max(0, s))); setLocal(rig, p, "rightLowerLeg", rotX(0.7 * Math.max(0, -s)));
-    aimRole(rig, p, "leftUpperArm", swing([0.15, -1, 0], -0.5 * s)); aimRole(rig, p, "rightUpperArm", swing([-0.15, -1, 0], 0.5 * s));
-    setLocal(rig, p, "leftLowerArm", rotX(-0.35)); setLocal(rig, p, "rightLowerArm", rotX(-0.35));
-    p.root = [0, 0.025 * Math.abs(Math.cos(ph)) - 0.02, 0];
-  } },
-  wave: { length: 1.6, n: 8, f(rig, p, ph) {
-    aimRole(rig, p, "rightUpperArm", [-0.75, 0.65, 0.12]);
-    setLocal(rig, p, "rightLowerArm", rotZ(-0.6 + 0.45 * Math.sin(ph * 2)));
-    aimRole(rig, p, "leftUpperArm", [0.2, -1, 0.05]);
-    setLocal(rig, p, "head", rotZ(-0.08));
-  } },
-  jump: { length: 1.2, n: 12, f(rig, p, ph) {
-    const t = ph / (Math.PI * 2), crouch = Math.max(0, Math.sin(Math.min(1, t / 0.3) * Math.PI)) * (t < 0.3 ? 1 : 0) + (t > 0.8 ? Math.sin(((t - 0.8) / 0.2) * Math.PI) * 0.7 : 0);
-    const air = t > 0.3 && t < 0.8 ? Math.sin(((t - 0.3) / 0.5) * Math.PI) : 0;
-    setLocal(rig, p, "leftUpperLeg", rotX(-0.7 * crouch - 0.2 * air)); setLocal(rig, p, "rightUpperLeg", rotX(-0.7 * crouch - 0.2 * air));
-    setLocal(rig, p, "leftLowerLeg", rotX(1.3 * crouch + 0.5 * air)); setLocal(rig, p, "rightLowerLeg", rotX(1.3 * crouch + 0.5 * air));
-    const up = air > 0.05;
-    aimRole(rig, p, "leftUpperArm", up ? [0.35, 1, 0.1] : [0.3, -1, 0.3 * crouch]); aimRole(rig, p, "rightUpperArm", up ? [-0.35, 1, 0.1] : [-0.3, -1, 0.3 * crouch]);
-    setLocal(rig, p, "chest", rotX(0.25 * crouch));
-    p.root = [0, -0.14 * crouch + 0.38 * air, 0];
-  } },
-  cast: { length: 1.8, n: 9, f(rig, p, ph) {
-    const t = ph / (Math.PI * 2), lift = smooth(Math.min(1, t / 0.45)), fall = t > 0.75 ? smooth((t - 0.75) / 0.25) : 0, k = lift * (1 - fall);
-    aimRole(rig, p, "leftUpperArm", v3.lerp([0.25, -1, 0.1], [0.3, 0.55, 0.8], k)); aimRole(rig, p, "rightUpperArm", v3.lerp([-0.25, -1, 0.1], [-0.3, 0.55, 0.8], k));
-    setLocal(rig, p, "leftLowerArm", rotX(-0.2 * (1 - k))); setLocal(rig, p, "rightLowerArm", rotX(-0.2 * (1 - k)));
-    setLocal(rig, p, "chest", rotX(-0.15 * k)); setLocal(rig, p, "head", rotX(-0.18 * k));
-    p.root = [0, 0.03 * k, 0];
-  } },
-  bow: { length: 2.0, n: 8, f(rig, p, ph) {
-    const k = (1 - Math.cos(ph)) / 2;
-    setLocal(rig, p, "spine", rotX(0.35 * k)); setLocal(rig, p, "chest", rotX(0.4 * k)); setLocal(rig, p, "head", rotX(0.25 * k));
-    aimRole(rig, p, "leftUpperArm", [0.1, -1, 0.35 * k]); aimRole(rig, p, "rightUpperArm", [-0.1, -1, 0.35 * k]);
-  } },
   // works on any rig (creatures, props): every bone sways with a ripple down the chain
   wiggle: { length: 1.6, n: 8, any: true, f(rig, p, ph) {
     rig.joints.forEach((j, i) => { if (j.parent >= 0) p.rot[j.name] = rotZ(0.22 * Math.sin(ph - i * 0.7)); });
@@ -166,8 +117,6 @@ const LIB = {
   } }
 };
 export const LIBRARY = Object.keys(LIB);
-const NEEDS = { walk: ["leftUpperLeg", "rightUpperLeg"], wave: ["rightUpperArm"], jump: ["leftUpperLeg"], cast: ["leftUpperArm", "rightUpperArm"], bow: ["chest"], idle: ["chest"] };
-export const canUse = (rig, name) => (NEEDS[name] || []).every((r) => R(rig, r) >= 0);
 
 export function libraryClip(rig, name) {
   const L = LIB[name]; if (!L) throw new Error("no clip " + name);

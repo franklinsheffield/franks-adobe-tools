@@ -1,0 +1,144 @@
+// Pixel Scape app: a scene -> the plain "exchange scene" the USD and FBX writers take (format: engine/exchange.js).
+// Uses the live view's own world, so shapes match what is on screen. Things only Pixel Scape can draw (mountain paint, surface
+// layers, relief) are drawn into ordinary pictures: colour, roughness, metal, normal and glow, with the Cinema render's baking.
+import * as THREE from "three";
+import { World, placeCamera } from "./view3d.js";
+import { bake, bakeTerrain, plainPicture, pictureMesh, isTerrain, layersOf, skyEquirect } from "./cinema.js";
+
+const load = window.require;   // desktop only: the web build bundles what "req" asks for
+const req = window.require, X = req("../engine/exchange.js"), LENS = req("../engine/lens.js"), EXR = req("../engine/exr.js"), MO = req("../engine/motion.js");
+const breathe = () => new Promise((res) => setTimeout(res, 0)), D2R = Math.PI / 180;
+const title = (o) => { const n = o.name || (o.type === "mesh" ? String((o.mesh && o.mesh.name) || "Model").replace(/\.(glb|gltf|obj|stl|fbx|usd[acz]?)$/i, "") : o.type === "light" ? (o.kind || "Bulb") + " light" : o.type === "terrain" ? "Mountain" : o.type); return n.charAt(0).toUpperCase() + n.slice(1); };
+// one unique name per object, the same in USD, FBX and the EXR masks
+export function objectNames(data) { const used = new Set(["Ground", "Water", "Sun", "Sky", "Camera"]); return new Map(data.objs.map((o) => [o, X.unique(title(o), used)])); }
+
+// ---- pictures: draw a texture into plain bytes (top row first), then PNG
+const VERT = "varying vec2 vUv; void main() { vUv = vec2(uv.x, 1.0 - uv.y); gl_Position = vec4(position.xy, 0.0, 1.0); }";
+const FRAG = `varying vec2 vUv; uniform sampler2D src; uniform float mode;
+void main() { vec4 c = texture2D(src, vUv); vec3 o = clamp(c.rgb, 0.0, 1.0);
+  if (mode < 0.5) o = mix(o * 12.92, 1.055 * pow(max(o, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, o));   // colour: linear light -> sRGB
+  else if (mode < 1.5) o = o.ggg; else if (mode < 2.5) o = o.bbb; else if (mode > 3.5) o.g = 1.0 - o.g;
+  gl_FragColor = vec4(o, 1.0); }`;
+const MODE = { colour: 0, rough: 1, metal: 2, normal: 3, normalFlip: 4 };
+const quad = new THREE.PlaneGeometry(2, 2), flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+function pixels(r, tex, how, max) {
+  const k = Math.min(1, max / Math.max(tex.image.width, tex.image.height)), w = Math.max(1, Math.round(tex.image.width * k)), h = Math.max(1, Math.round(tex.image.height * k));
+  const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { src: { value: tex }, mode: { value: MODE[how] } }, depthTest: false, depthWrite: false, toneMapped: false }), mesh = new THREE.Mesh(quad, m), s = new THREE.Scene(), rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); s.add(mesh); mesh.frustumCulled = false;
+  r.setRenderTarget(rt); r.render(s, flatCam); r.setRenderTarget(null); const d = new Uint8Array(w * h * 4); r.readRenderTargetPixels(rt, 0, 0, w, h, d); rt.dispose(); m.dispose(); return { w, h, d };
+}
+const flatPic = ({ d }) => { for (let i = 4; i < d.length; i += 4) if (Math.abs(d[i] - d[0]) > 1 || Math.abs(d[i + 1] - d[1]) > 1 || Math.abs(d[i + 2] - d[2]) > 1) return false; return true; };
+async function png(p) { const c = new OffscreenCanvas(p.w, p.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(p.d.buffer), p.w, p.h), 0, 0); return new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()); }
+const lin1 = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+
+// the colours of a model's triangles as a few shades: the widest group is split in two until there are enough. at = shade of each triangle
+function shades(C, want) {
+  const at = new Uint8Array(C.count / 3), v = (t, c) => Math.sqrt(C.array[t * 9 + c]), groups = [Uint32Array.from({ length: at.length }, (_, t) => t)], span = (G) => { let best = [0, -1]; for (let c = 0; c < 3; c++) { let a = 9, b = -9; for (const t of G) { const q = v(t, c); if (q < a) a = q; if (q > b) b = q; } if (b - a > best[1]) best = [c, b - a, (a + b) / 2]; } return best; };
+  const S = [span(groups[0])]; while (groups.length < want) { let k = 0; S.forEach((s, i) => { if (s[1] * Math.sqrt(groups[i].length) > S[k][1] * Math.sqrt(groups[k].length)) k = i; }); if (S[k][1] < 0.004) break; const [c, , mid] = S[k], G = groups[k], a = G.filter((t) => v(t, c) <= mid), b = G.filter((t) => v(t, c) > mid); if (!a.length || !b.length) { S[k][1] = 0; continue; } groups[k] = a; S[k] = span(a); groups.push(b); S.push(span(b)); }
+  return { at, list: groups.map((G, i) => { const m = [0, 0, 0]; for (const t of G) { at[t] = i; for (let c = 0; c < 3; c++) m[c] += C.array[t * 9 + c] / G.length; } return m; }) };
+}
+
+// ---- the sky as a round-the-world EXR, turned to the direction USD and OpenEXR expect
+function skyPicture(r, world, w) {
+  const t = skyEquirect(r, world, w), h = w / 2, src = t.image.data, out = new Float32Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {   // ours: u = atan2(z, x) / 2pi + 0.5, bottom row first. Theirs: centre = +Z, left quarter = +X, top row first
+    const lon = (0.5 - (x + 0.5) / w) * 2 * Math.PI, u = (((Math.atan2(Math.cos(lon), Math.sin(lon)) / (2 * Math.PI) + 0.5) % 1) + 1) % 1, s = ((h - 1 - y) * w + Math.min(w - 1, Math.floor(u * w))) * 4, p = (y * w + x) * 4; out[p] = src[s]; out[p + 1] = src[s + 1]; out[p + 2] = src[s + 2]; out[p + 3] = 1; }
+  t.dispose(); const ch = (name, off) => ({ name, type: "half", data: out, step: 4, off }); return EXR.encode(w, h, [ch("R", 0), ch("G", 1), ch("B", 2)], { software: "Pixel Scape" });
+}
+
+/* opt = { looks: true (bake paint and layers into pictures; false = plain materials, untouched triangles), mountains: 256 | 512 | 1024,
+           pictures: 2048 (longest side), ground: true, sky: true, lights: true, camera: true, motion: true, repeat: true (false = no repeated pictures, for FBX), aspect: 16 / 9 }
+   hooks = { status(text), stop() -> true to cancel }. Returns the exchange scene, or null when cancelled */
+export async function buildScene(data0, cam0, opt, hooks) {
+  opt = Object.assign({ looks: true, mountains: 512, pictures: 2048, ground: true, sky: true, lights: true, camera: true, motion: true, repeat: true, aspect: 16 / 9 }, opt); hooks = hooks || {};
+  const say = (t) => hooks.status && hooks.status(t), film = opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, data = film ? MO.sceneAt(data0, 0) : data0, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
+  const names = objectNames(data), canvas = document.createElement("canvas"), r = new THREE.WebGLRenderer({ canvas, antialias: false }), world = new World(opt.mountains), trash = [];
+  r.setPixelRatio(1); r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+  const sc = { name: data0.name || "Pixel Scape scene", app: "Pixel Scape", meshes: [], materials: [], pictures: [], lights: [], camera: null, sky: null, ids: {} }, picNames = new Set(), size = Math.min(opt.pictures, r.capabilities.maxTextureSize), seen = new Map();
+  const addPicture = async (name, p, srgb) => { sc.pictures.push({ name: X.unique(name, picNames, true) + ".png", bytes: await png(p), srgb: !!srgb }); return sc.pictures.length - 1; };
+  // a Three.js material -> plain numbers and pictures. baked = its maps came from the baking
+  const material = async (name, m, baked) => {
+    const out = { name, base: m.color.toArray(), metal: m.metalness || 0, rough: m.roughness == null ? 1 : m.roughness, ior: m.ior || 1.5, coat: m.clearcoat || 0, coatRough: m.clearcoatRoughness || 0, opacity: m.transmission > 0 ? 1 - 0.85 * m.transmission : m.transparent ? m.opacity : 1, emissive: m.emissive ? m.emissive.toArray() : [0, 0, 0], glow: m.emissiveIntensity == null ? 1 : m.emissiveIntensity, maps: {} };
+    if (m.transmission > 0 && m.attenuationColor) out.base = m.attenuationColor.toArray();   // tinted glass: apps without real glass need the tint as its colour
+    const take = async (key, tex, how, flat) => { if (!tex) return; const id = tex.uuid + how + (baked ? "" : (tex.source && tex.source.uuid)), was = !baked && seen.get((tex.source ? tex.source.uuid : tex.uuid) + how); if (was != null && was !== false) { out.maps[key] = was; return; }
+      const p = pixels(r, tex, how, size); if (flatPic(p)) { flat([p.d[0] / 255, p.d[1] / 255, p.d[2] / 255]); return; } out.maps[key] = await addPicture(name + "_" + key, p, how === "colour"); if (!baked && tex.source) seen.set(tex.source.uuid + how, out.maps[key]); };
+    const tint = out.base.slice(); if (m.map && tint.some((v) => v < 0.995)) await tinted(name, m.map, tint, out); else await take("base", m.map, "colour", (v) => { out.base = v.map(lin1); });
+    if (baked) { await take("rough", m.roughnessMap, "rough", (v) => { out.rough = v[0]; }); await take("metal", m.metalnessMap, "metal", (v) => { out.metal = v[0]; }); await take("normal", m.normalMap, baked === "terrain" ? "normalFlip" : "normal", () => {}); await take("emissive", m.emissiveMap, "colour", (v) => { out.emissive = v.map(lin1); }); }
+    sc.materials.push(out); return sc.materials.length - 1;
+  };
+  // colour x picture: not every app multiplies the two, so the picture gets the colour in it
+  const tinted = async (name, tex, tint, out) => { const p = pixels(r, tex, "colour", size), enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055), T = tint.map((k) => Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * Math.min(1, enc(lin1(i / 255) * k))))); for (let i = 0; i < p.d.length; i += 4) for (let c = 0; c < 3; c++) p.d[i + c] = T[c][p.d[i + c]]; out.maps.base = await addPicture(name + "_base", p, true); out.base = [1, 1, 1]; };
+  // the colours of a model's triangles as a small picture: one 4 x 4 square per colour, every triangle points at its own
+  const palette = async (name, g) => {
+    const C = g.getAttribute("color"), n = C.count, at = new Map(), uv = new Float32Array(n * 2), slot = new Uint32Array(n / 3), enc = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
+    let step = 1, key; const pick = () => { at.clear(); for (let t = 0; t < n; t += 3) { key = [C.getX(t), C.getY(t), C.getZ(t)].map((v) => Math.min(255, Math.round(enc(v) / step) * step)); const k = (key[0] << 16) | (key[1] << 8) | key[2]; if (!at.has(k)) at.set(k, at.size); slot[t / 3] = at.get(k); } };
+    pick(); while (at.size > 65536) { step *= 2; pick(); }
+    const G = Math.ceil(Math.sqrt(at.size)), w = G * 4, d = new Uint8Array(w * w * 4).fill(255); for (const [k, i] of at) for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const p = ((Math.floor(i / G) * 4 + y) * w + (i % G) * 4 + x) * 4; d[p] = k >> 16; d[p + 1] = (k >> 8) & 255; d[p + 2] = k & 255; }
+    for (let t = 0; t < n; t++) { const i = slot[Math.floor(t / 3)]; uv[t * 2] = ((i % G) + 0.5) / G; uv[t * 2 + 1] = 1 - (Math.floor(i / G) + 0.5) / G; }
+    return { uv, pic: await addPicture(name + "_colours", { w, h: w, d }, true) };
+  };
+  // a plant (0.21): its leaf and bark picture once for each of 16 shades of its colours, side by side in one picture that also cuts
+  // the leaves out. The relief is one picture, repeated under every shade
+  const GRID = 4, plant = async (name, o, m, g) => {
+    const SK = load("../engine/plantskin.js"), k = SK.skin(o.mesh.skin), C = g.getAttribute("color"), U = g.getAttribute("uv"), n = C.count, enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055), tints = shades(C, GRID * GRID), W = Math.min(size * 2, k.w * GRID, r.capabilities.maxTextureSize), step = Math.max(1, Math.round(k.w * GRID / W)), w = k.w / step, h = k.h / step, d = new Uint8Array(w * GRID * h * GRID * 4), uv = new Float32Array(n * 2), base = m.color.toArray();
+    const small = (src) => { if (step === 1) return src; const q = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) { let t = 0; for (let b = 0; b < step; b++) for (let a = 0; a < step; a++) t += src[((y * step + b) * k.w + x * step + a) * 4 + c]; q[(y * w + x) * 4 + c] = Math.round(t / step / step); } return q; }, pic = small(k.rgba), rel = small(k.normal);
+    tints.list.forEach((t, i) => { const T = [0, 1, 2].map((c) => Uint8Array.from({ length: 256 }, (_, v) => Math.round(255 * Math.min(1, enc(lin1(v / 255) * t[c] * base[c]))))), gx = i % GRID * w, gy = Math.floor(i / GRID) * h; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = (y * w + x) * 4, b = ((h * GRID - 1 - gy - y) * w * GRID + gx + x) * 4; d[b] = T[0][pic[a]]; d[b + 1] = T[1][pic[a + 1]]; d[b + 2] = T[2][pic[a + 2]]; d[b + 3] = pic[a + 3]; } });
+    for (let i = 0; i < n; i++) { const t = tints.at[Math.floor(i / 3)]; uv[i * 2] = (t % GRID + (U.getX(i) * (w - 2) + 1) / w) / GRID; uv[i * 2 + 1] = (Math.floor(t / GRID) + (U.getY(i) * (h - 2) + 1) / h) / GRID; }
+    const i = await material(name, new THREE.MeshStandardMaterial({ roughness: m.roughness, metalness: m.metalness })), out = sc.materials[i], key = o.mesh.skin + step; out.maps.base = await addPicture(name + "_leaves", { w: w * GRID, h: h * GRID, d }, true); out.cut = m.alphaTest; if (opt.repeat) out.reliefTile = GRID;
+    if (!seen.has(key)) {   // FBX programs disagree on what "repeated 4 times" means, so there the picture holds the copies itself, at half the detail
+      const c = opt.repeat ? 1 : GRID, z = opt.repeat ? 1 : 2, a = w / z, b = h / z, f = new Uint8Array(a * c * b * c * 4); for (let y = 0; y < b * c; y++) for (let x = 0; x < a * c; x++) { const s = ((b * c - 1 - y) % b * z * w + x % a * z) * 4, q = (y * a * c + x) * 4; f[q] = rel[s]; f[q + 1] = rel[s + 1]; f[q + 2] = rel[s + 2]; f[q + 3] = 255; }
+      seen.set(key, await addPicture(o.mesh.skin + "_relief", { w: a * c, h: b * c, d: f }, false)); } out.maps.normal = seen.get(key); return { i, uv };
+  };
+  const T = new THREE.Vector3(), Q = new THREE.Quaternion(), Z = new THREE.Vector3(), V = new THREE.Vector3();
+  // geometry in the node's own space -> size put into the points, place and turn kept apart (what studios call frozen scale)
+  const mesh = (name, node, g, uvs, mat, inWorld) => {
+    node.matrixWorld.decompose(T, Q, Z); const inv = Q.clone().invert(), P = g.getAttribute("position"), N = g.getAttribute("normal"), p = new Float32Array(P.count * 3), nn = new Float32Array(P.count * 3);
+    for (let i = 0; i < P.count; i++) { V.fromBufferAttribute(P, i); if (inWorld) V.sub(T).applyQuaternion(inv); else V.multiply(Z); V.toArray(p, i * 3); V.fromBufferAttribute(N, i); if (inWorld) V.applyQuaternion(inv); else V.divide(Z); V.normalize().toArray(nn, i * 3); }
+    const w = X.weld(p, nn, uvs, g.index ? g.index.array : null); if (w.index.length) sc.meshes.push(Object.assign({ name, t: T.toArray(), q: Q.toArray(), mat }, w)); return w.index.length ? sc.meshes[sc.meshes.length - 1] : null;
+  };
+  const uvOf = (g, map) => { const U = g.getAttribute("uv"); if (!U) return null; const a = new Float32Array(U.count * 2), rx = map ? map.repeat.x : 1, ry = map ? map.repeat.y : 1; for (let i = 0; i < U.count; i++) { a[i * 2] = U.getX(i) * rx; a[i * 2 + 1] = U.getY(i) * ry; } return a; };
+  const made = new Map();
+  try {
+    say("Preparing the scene..."); await breathe(); world.sync(data, r); world.scene.updateMatrixWorld(true);
+    let k = 0; for (const o of data.objs) {
+      if (hooks.stop && hooks.stop()) return null; const rec = world.nodes.get(o), n = rec && rec.node, name = names.get(o); if (!n) continue; say(name + " (" + ++k + " / " + data.objs.length + ")"); await breathe();
+      if (o.type === "light") {
+        if (!opt.lights) continue; const u = n.userData, pl = u.pl; if (!pl || !(pl.intensity > 0)) continue;
+        const l = { name, kind: u.kind, t: n.position.toArray(), q: [0, 0, 0, 1], color: pl.color.toArray(), power: pl.intensity, percent: o.pow == null ? 100 : o.pow, radius: u.kind === "Spot" ? Math.max(0.01, o.s || 0.25) * 0.5 : Math.max(0.02, o.s || 0.25), shadow: o.shadow !== false };
+        if (u.kind !== "Bulb") l.q = aim(o); if (u.kind === "Spot") { l.angle = 2 * pl.angle / D2R; l.soft = pl.penumbra; } if (u.kind === "Area") { l.w = Math.max(0.05, o.lw || 2); l.h = Math.max(0.05, o.lh || 2); }
+        sc.lights.push(l); made.set(o.id, l); continue;
+      }
+      const m = n.material, g = n.geometry, L = plainPicture(n), colours = m.vertexColors && !!g.getAttribute("color"); let res;
+      if (m.alphaTest > 0 && m.normalMap && o.mesh && o.mesh.skin && colours) { const p = await plant(name, o, m, g); res = mesh(name, n, g, p.uv, p.i); }
+      else if (isTerrain(n)) {
+        if (opt.looks) { const b = bakeTerrain(r, n, data, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "terrain")); }
+        else res = mesh(name, n, g, null, await material(name, new THREE.MeshStandardMaterial({ color: 0x8a8178, roughness: 0.95 })));
+      } else if (L) { const q = pictureMesh(n, L); trash.push(q.geometry, q.material); res = mesh(name, n, q.geometry, uvOf(q.geometry), await material(name, q.material)); }
+      else if (opt.looks && (layersOf(n).length || m.bumpMap || (m.map && colours))) { const b = bake(r, n, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.geometry, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "layers"), true); }
+      else if (colours && !m.map) { const p = await palette(name, g), i = await material(name, m); sc.materials[i].maps.base = p.pic; res = mesh(name, n, g, p.uv, i); }
+      else res = mesh(name, n, g, uvOf(g, m.map), await material(name, m));
+      if (res) { made.set(o.id, res); sc.ids[res.name] = o.id; }
+    }
+    if (opt.ground && world.ground.visible) mesh("Ground", world.ground, world.ground.geometry, uvOf(world.ground.geometry, world.ground.material.map), await material("Ground", world.ground.material));
+    if (opt.ground && world.water.visible) mesh("Water", world.water, world.waterGeo, null, await material("Water", world.waterMat));
+    if (opt.lights && world.sun.intensity > 0) { const d = world.sun.target.position.clone().sub(world.sun.position).normalize(); sc.lights.push({ name: "Sun", kind: "Sun", t: [0, 0, 0], q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, Math.abs(d.y) > 0.999 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0))).toArray(), color: world.sun.color.toArray(), power: world.sun.intensity, percent: 100 * world.sun.intensity / Math.PI, angle: 0.53 * (data.sunSoft == null ? 1 : data.sunSoft), shadow: true }); }
+    if (opt.sky) { say("Sky..."); await breathe(); sc.pictures.push({ name: X.unique("sky", picNames, true) + ".exr", bytes: skyPicture(r, world, 2048), srgb: false }); sc.sky = { picture: sc.pictures.length - 1, power: (data.ambPow == null ? 100 : data.ambPow) / 100 }; }
+    const shot = (scene, c) => { const pc = new THREE.PerspectiveCamera(); placeCamera(pc, c, opt.aspect); const filmH = 2 * LENS.fovToMM(c.fov, scene.camSensor) * Math.tan(c.fov * D2R / 2), mini = Math.max(0.1, scene.camMini || 1); return { name: "Camera", t: pc.position.toArray(), q: pc.quaternion.toArray(), mm: LENS.fovToMM(c.fov, scene.camSensor), filmH, filmW: filmH * opt.aspect, near: pc.near, far: pc.far, fStop: scene.camDof ? Math.max(0.5, scene.camF || 2.8) / mini : 0, focus: LENS.focusDist(scene, c) }; };
+    if (opt.camera) sc.camera = shot(data, cam);
+    if (film) { say("Motion..."); await breathe(); animate(sc, data0, film, made, shot); }
+    return sc;
+  } finally { trash.forEach((t) => t.dispose()); world.dispose(); r.dispose(); r.forceContextLoss(); }
+}
+// a lamp's turn: it shines along its own -Z
+function aim(o) { const d = new THREE.Vector3(...LENS.lightDir(o)), up = Math.abs(d.y) > 0.999 ? new THREE.Vector3(Math.sin((o.ry || 0) * D2R), 0, Math.cos((o.ry || 0) * D2R)) : new THREE.Vector3(0, 1, 0); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, up)).toArray(); }
+// every frame of the film as place, turn and size, so keyframes, baked physics and camera moves all come across the same way
+function animate(sc, data0, film, made, shot) {
+  const n = MO.frames(film) + 1, rec = new Map(), track = () => ({ t: new Float64Array(n * 3), q: new Float64Array(n * 4), s: new Float64Array(n * 3).fill(1) }); let first = null; const size = (o) => (o.type === "terrain" ? [o.s, o.h, o.s] : [o.s * (o.sx || 1), o.s * (o.sy || 1), o.s * (o.sz || 1)]), cam = sc.camera ? Object.assign(track(), { mm: new Float64Array(n), focus: new Float64Array(n) }) : null;
+  for (let f = 0; f < n; f++) {
+    const at = f / film.fps, p = MO.sceneAt(data0, at); if (!first) first = new Map(p.objs.map((o) => [o.id, size(o)]));
+    for (const o of p.objs) { const x = made.get(o.id); if (!x) continue; let a = rec.get(x); if (!a) rec.set(x, a = track()); a.t.set([o.x, o.y, o.z], f * 3); a.q.set(o.type === "light" ? (x.kind === "Bulb" ? [0, 0, 0, 1] : aim(o)) : o.type === "terrain" ? [0, Math.sin((o.ry || 0) * D2R / 2), 0, Math.cos((o.ry || 0) * D2R / 2)] : MO.degQuat(o), f * 4); if (o.type !== "light") { const s = size(o), b = first.get(o.id); a.s.set(s.map((v, i) => (b[i] ? v / b[i] : 1)), f * 3); } }
+    if (cam) { const c = shot(p, MO.cameraAt(p, at)); cam.t.set(c.t, f * 3); cam.q.set(c.q, f * 4); cam.mm[f] = c.mm; cam.focus[f] = c.focus; }
+  }
+  if (cam) rec.set(sc.camera, cam); sc.fps = film.fps; sc.frames = n;
+  const still = (A, w) => { for (let i = w; i < A.length; i++) if (Math.abs(A[i] - A[i % w]) > 1e-6) return false; return true; };
+  for (const [x, a] of rec) { const anim = {}; for (let f = 1; f < n; f++) { let d = 0; for (let c = 0; c < 4; c++) d += a.q[f * 4 + c] * a.q[f * 4 - 4 + c]; if (d < 0) for (let c = 0; c < 4; c++) a.q[f * 4 + c] *= -1; } for (const [k, w] of [["t", 3], ["q", 4], ["s", 3], ["mm", 1], ["focus", 1]]) if (a[k] && !still(a[k], w)) anim[k] = a[k]; if (Object.keys(anim).length) x.anim = anim; }
+}

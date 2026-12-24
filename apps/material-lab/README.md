@@ -1,4 +1,4 @@
-# Material Lab 2.0 (ML-14)
+# Material Lab 2.2 (ML-14)
 
 One photo of a surface in, a full tileable PBR material out: albedo, normal, height, roughness, metallic and ambient
 occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approved 2026-12-16): https://claude.ai/artifact/JMWQATZrELa8B5ivC97VEb
@@ -8,7 +8,7 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 1. **Open photo** (or drop one): a surface shot straight on in even light. PNG, JPEG or WebP.
 2. Pick a **Material look** (Stone, Brick, Concrete, Plaster, Wood, Bark, Soil, Sand, Fabric, Leather, Metal plate, Tiles).
 3. Tune the cards: **Photo clean-up** (crop to square, make tileable, break up repeats, remove lighting, remove shine, even out colour, colour), **Height**, **Normal**,
-   **Roughness**, **Metallic**, **Ambient occlusion**, **Curvature**. Height is guessed from brightness: if gaps look raised, turn on Invert.
+   **Roughness**, **Metallic**, **Ambient occlusion**, **Curvature**. **Height from** Brightness is a quick guess (if gaps look raised, turn on Invert); **AI depth** works out the real shapes, see below.
 4. Check it: **Maps** grid, each map full size, **Tile 3x3** (seams and repeats; the status bar shows a seam score, 1.0 = invisible), **Sphere** and **Lit tile** (drag to move the light).
 5. **Export maps** for an app, at source size, 512, 1K, 2K or 4K. Height is always a 16-bit PNG. A `material.json` with
    the settings goes alongside.
@@ -24,6 +24,27 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 
 **Batch folder** makes a material for every photo in a folder with the current settings, into `<folder>/Material Lab/`.
 
+## New in 2.2
+
+- **Straighten and frame**: drag four corners in the **Photo** view onto a flat square, or use turn, rotate, lean, zoom,
+  move and mirror. It belongs to the photo: looks keep it, a batch uses the dials but not the corners.
+- **Age and weather**: cracks, scratches, worn edges (or bare metal), rust, dirt, moss, snow and water. Each one changes
+  colour, height, roughness and metal together, and still tiles. For dirt, moss and snow, Amount is the share covered.
+- **Colour** (hue, warmth, contrast, tint, patchy tone, shaded cracks), **levels** for height, **output limits** for
+  roughness, fine grain and red flip for normals.
+- **Glow**, **cut-out** and **wear mask** maps. Engine targets write them only when the material uses them.
+- **Surprise me** and **9 variations**, with a wildness dial. Click the one you like; undo works.
+- Every dial has a box for an exact value; double-click its name to reset it.
+- **3D view**: sphere, cube, cylinder, floor; turn it, repeat, light strength and real depth.
+- **Six more targets**: Roblox, Minecraft (LabPBR), specular / gloss, every map, one 3D model (.glb), and **custom packing**
+  (up to 12 files, any map in any channel, 8 or 16-bit). Export sizes from 16 to 4096.
+- Fixed: the "Break up repeats" pattern came out different in the export than in the preview.
+
+## New in 2.1
+
+- **Undo / Redo**: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y), or the two buttons at the top. One drag is one step, 200 steps.
+- **My looks**: save the settings of every card under a name, and export or import them as a JSON file.
+
 ## New in 2.0
 
 - **Remove shine**: pulls glare and flash hotspots down to their surroundings, so shine comes from the roughness map.
@@ -34,8 +55,27 @@ occlusion, plus curvature (2.0). Mac + Windows desktop app. Spec (gate 1, approv
 - **Curvature** map (edges light, cavities dark) for wear and dirt masks; in every engine export.
 - **Unity HDRP** target with a packed MaskMap.
 
-Not in 2.0: AI depth (Smart depth needs Photoshop's subject mask, so it cannot run in the standalone app), multi-light
-capture, a material-ball .glb export. Pixel Scape's folder is unchanged.
+## AI depth
+
+**Height > Height from > AI depth** gets the shapes from a depth model on this computer and adds the fine detail from
+brightness. It also works out whether light parts are high or low, so light mortar no longer comes out raised. Photos are
+never uploaded. The first use downloads the model once (50 MB, checked against a pinned checksum); after that it works offline.
+Each photo is read once (a few seconds), then every dial and export reuses it. If it can't run, the app says why and goes
+back to Brightness.
+
+- Model: Depth Anything V2 **Small**, code and weights Apache-2.0, so it can ship in a paid app. Base, Large and Giant are
+  non-commercial: never swap them in. Notices: `THIRD-PARTY.md`.
+- Checked on 14 ambientCG scans kept out of the tuning, relit from one side like a photo: match with the true height map
+  0.35, against 0.25 for brightness (1.0 = perfect), better on 10 of 14. On the flat, shadow-free scan colours: 0.25 against
+  0.21, better on 8 of 14. Best on brick, stone, roof tiles and wicker. Little or no gain on fine flat surfaces (bark, gravel,
+  concrete, wood floors, smooth leather), so Brightness stays the default.
+- `src/depth.js` (input, clean-up, download), `src/depth-host.js` (runs the model in its own process, one thread on
+  purpose), `depthHeight` in `src/material.js` (removes the model's false bowl shape, then blends).
+- Headless: `ML_MODELS=dir` sets the model folder, `ML_SET='{"height":{"from":"AI depth"}}'` turns it on.
+
+- With **Straighten and frame**, the model reads the framed photo, so shapes and colours stay lined up.
+
+Not in the app: multi-light capture. Pixel Scape's folder is unchanged.
 
 ## How it works
 
@@ -54,11 +94,15 @@ bricks, fabric, ground). Height from a colour photo is a guess, as in every sing
 cd apps/material-lab
 npm install
 npm start
-npm test        # 12 tests: looks, height, normals (GL / DX), tiling, de-lighting, dials, PNG 8/16, targets, Pixel Scape names, sphere, help text
+npm test        # AI depth, 2.2 layers, framing, packing, GLB, shapes, and: looks, height, normals (GL / DX), tiling, de-lighting, dials, PNG 8/16, targets, Pixel Scape names, sphere, help text
 ```
 
 Headless check: `ML_SELFTEST=out.png ML_IMAGE=photo.png [ML_LOOK=Brick] [ML_VIEW=maps|sphere|flat|tile|albedo|normal|height|rough|metal|ao]
 [ML_EXPORT=dir ML_TARGET=unreal] [ML_DOCS=dir] [ML_BATCH=dir] xvfb-run -a npx electron . --no-sandbox` saves a screenshot and quits.
+
+`ML_STATE=1` also checks undo and My looks; set `ML_USERDATA=dir` with it so your own saved looks are not touched.
+`ML_MAX=dir` checks the 2.2 controls and writes every export target into `dir`.
+Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/sync-lab-state.js` (repo root).
 
 ## Build
 
@@ -67,4 +111,4 @@ Headless check: `ML_SELFTEST=out.png ML_IMAGE=photo.png [ML_LOOK=Brick] [ML_VIEW
 
 ## 0.2 list
 
-AI depth from a single photo, multi-photo (light direction) capture, a Material mode in Lab Studio, licence check.
+Multi-photo (light direction) capture, a Material mode in Lab Studio, licence check.

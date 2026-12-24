@@ -1,7 +1,7 @@
 {
   "name": "material-lab",
   "productName": "Material Lab",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "Material Lab (ML-14): one photo of a surface to tileable PBR maps (albedo, normal, height, roughness, metallic, AO)",
   "main": "main.js",
   "private": true,
@@ -11,6 +11,9 @@
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win zip --x64 --publish never"
   },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1"
+  },
   "devDependencies": {
     "electron": "38.2.0",
     "electron-builder": "26.0.12"
@@ -18,7 +21,12 @@
   "build": {
     "appId": "com.franks.materiallab.app",
     "productName": "Material Lab",
-    "files": ["main.js", "renderer/**", "src/**"],
+    "files": [
+      "main.js", "renderer/**", "src/**", "THIRD-PARTY.md",
+      "!node_modules/onnxruntime-web/{lib,docs}/**", "!node_modules/onnxruntime-web/dist/**",
+      "node_modules/onnxruntime-web/dist/ort.node.min.js", "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}"
+    ],
+    "asarUnpack": ["node_modules/onnxruntime-web/**"],
     "mac": {
       "category": "public.app-category.graphics-design",
       "icon": "build/icon.png",
