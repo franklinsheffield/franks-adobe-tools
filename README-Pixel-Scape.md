@@ -13,6 +13,15 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.25.0: playable scenes, GLB export and longer Cinema films**
+
+- **Play:** a seventh step turns the scene you built into a small game. Walk around in it, and give objects a role: solid, push, collect, goal, danger, bounce, gate, checkpoint, message or player. There is a shelf of ready-made game pieces. Desktop only.
+- **Save the game** as one `.html` file that plays offline in a browser.
+- **Export scene as GLB** for game engines and other 3D programs, with materials, lamps, camera, movement, characters and creatures.
+- Not in games yet: simulated liquids, physics results, smoke and fire simulations, footprints, rain and snow.
+- **Long Cinema films** no longer stop partway with a memory error.
+- **Dust of a breaking wall** stays in films made from saved physics.
+
 **0.24.0: creatures, particles and grounded shadows**
 
 - **Creatures:** the Creature card finds the bones of any closed model (animals, monsters, robots), or you click the joints yourself. About 20 moves play on the timeline: walk, strike, roar, fly and more. Weight sets how late tails, necks and wings swing.
@@ -127,6 +136,17 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 - **Licences:** collisions use Rapier (`@dimforge/rapier3d-compat` 0.21.0, Apache 2.0); `npm run sync` copies it and its licence. Everything else is our own code. No Blender code.
 - **Known limits:** the Water kind is a height surface made for terrain; use Liquid for anything that splashes or pours. Liquid does not push objects. Cinema and the ray tracer can't trace smoke; `overSmoke` lays it and its shadow over the finished picture, so it does not show in reflections or bend through water. Each fire adds up to two lamps. Make permanent leaves out the sea, smoke and dust.
 - **Tests:** `TEST_ONLY=Physics node tests/run.js`, and in the app `npm run test:physics`.
+
+### Games (the Play step)
+
+- **Step 7, Play:** press Play in the Game card and walk around in the scene you built. W A S D or the arrows walk, the mouse looks, Space jumps, Shift runs, V switches between your eyes and from behind, R starts again. A gamepad and touch controls are built in. Esc twice, or "Back to editing", brings you back.
+- **Role card:** what the selected object does: Solid, Walk through, Push, Collect, Goal, Danger, Bounce, Gate (opens when everything is collected), Checkpoint, Message, Player. Anything with movement keys is a moving platform.
+- **Game pieces:** ready-made coins, finish, crates, ball, trampoline, spikes, gate, checkpoint, sign and character, in the Library of the Play step.
+- **Save the game:** one `.html` file that plays in a modern browser, also without internet. A forest scene such as Pine Ridge is about 43 MB; a simple scene about 9 MB.
+- **Export GLB:** the whole scene for three.js, Unity, Godot, Unreal or Blender: shapes, materials, lamps, camera, movement, characters and creatures with their bones. Each object's role, and its particle effect, is in its `extras.pixelScape`.
+- **Creatures** (from the Creature card) play their timeline moves, are solid along their bones, and can be the Player: they stand, walk and run in their own way. **Particle effects** run in the game as in the editor, also out of a creature's mouth. Other programs get the effect's settings in the `.glb`, not a picture of it.
+- **Known limits:** leaves and branches do not stop the player, only trunks do. Physics results, simulated liquids, smoke and fire, footprints, and rain and snow are not in the game. A creature has no jump move of its own. Swimming, gamepad and touch controls are written but not tried on real devices yet. Desktop app only.
+- **Code:** `plugins/worlds-brew/js/game.js` (the rules), `glb.js` (the writer); `renderer/game-app.js` (cards, Play, the saved page), `renderer/play/player.js` (the player, with `particledraw.js` and the particle engine, bundled to `renderer/vendor/player.js` by `npm run sync`).
 
 ### Studio file formats (USD, FBX, EXR)
 

@@ -388,7 +388,7 @@ async function uiTests() {
     assert.strictEqual(await W(() => window.__wb.st.scene.cam.yaw), y1); await W(() => { window.__wb.st.view.camLock = false; });
     await W(() => window.__wb.CT.camView(window.__wb.st.scene.cam, "three")); await W(() => window.__wb.changed("view")); await W(() => window.__wb.space.showPads(false));
   });
-  await t("app: six steps: every card has one, the step stays when the selection changes, tools switch it, Find reaches every control", async () => {
+  await t("app: seven steps: every card has one, the step stays when the selection changes, tools switch it, Find reaches every control", async () => {
     const r = await W(async () => {
       const w = window.__wb, sp = w.space, out = {}, wait = (ms) => new Promise((q) => setTimeout(q, ms)), seen = (n) => !!n.offsetParent;
       w.loadScene(w.S.loadPreset("Chrome Garden")); const o = w.st.scene.objs.find((q) => q.type === "sphere"); w.select(o);
@@ -404,7 +404,7 @@ async function uiTests() {
       sp.go("Surface"); [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Copper").click(); out.finish = o.mat; w.select(null);
       [...document.querySelectorAll("#lib .btn")].find((b) => b.textContent === "Steel").click(); out.none = document.querySelector("#bar .status").textContent; sp.go("Scene"); return out;
     });
-    assert.deepStrictEqual(r.lost, [], "a card has no step: add it to STEPS in workspace.js"); assert.deepStrictEqual(r.steps, ["Scene", "Build", "Surface", "Light", "Animate", "Render"]); assert.deepStrictEqual(r.bare, [], "steps with nothing open");
+    assert.deepStrictEqual(r.lost, [], "a card has no step: add it to STEPS in workspace.js"); assert.deepStrictEqual(r.steps, ["Scene", "Build", "Surface", "Light", "Animate", "Render", "Play"]); assert.deepStrictEqual(r.bare, [], "steps with nothing open");
     assert.strictEqual(r.stays, "Light"); assert.strictEqual(r.keys, "Build"); assert.deepStrictEqual(r.paint, ["paint", "Surface"]); assert.strictEqual(r.left, "move"); assert.deepStrictEqual(r.line, [true, false]);
     assert.deepStrictEqual(r.unfound, []); assert.deepStrictEqual(r.find, ["Render", true]); assert.ok(r.finish, "a finish"); assert.match(r.none, /Select an object/);
   });
@@ -935,6 +935,72 @@ async function uiTests() {
     assert.deepStrictEqual(r.usdz.files, ["studio.usdz"]); assert.deepStrictEqual(r.fbx.files, ["studio.fbx"]); assert.ok(r.usda.files[0] === "studio.usda" && r.usda.files.length > 1 && r.usda.files.slice(1).every((f) => f.startsWith("studio_textures/")), r.usda.files.join());
     for (const e of ["usdz", "fbx"]) { const m = r[e].models, box = m.find((q) => q.name.startsWith("Cube")), ball = m.find((q) => q.name.startsWith("Sphere")); assert.deepStrictEqual(r[e].notes, []); assert.ok(box && box.pic, e + ": the bricks came back " + JSON.stringify(m)); assert.ok(box.uv.every((v) => v > 0.5), e + ": the picture is spread over the box, not one flat colour " + box.uv); assert.ok(ball && Math.abs(ball.at[0] - 2) < 0.01 && Math.abs(ball.at[1] - 1) < 0.01, e + ": the ball is where it was " + JSON.stringify(ball)); }
     assert.deepStrictEqual(r.exr.magic, [0x76, 0x2f, 0x31, 0x01]); assert.strictEqual(r.exr.channels.length, 4, r.exr.channels.join()); assert.ok(r.exr.near > 4 && r.exr.near < 9, "depth in metres: " + r.exr.near); assert.ok(r.exr.far > 1e9, "sky is far away"); assert.strictEqual(r.exr.linear, 96 * 54 * 4); assert.ok(/ray tracer/i.test(r.exr.ray));
+  });
+  await t("app: games: a scene saves as .glb with lamps, movement and every object's role, and undo takes a role back", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pxglb-"));
+    const r = await W(async (dir) => {
+      const w = window.__wb, S = w.S, P = w.play, fs = window.require("fs"), out = {};
+      w.loadScene(S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 50, haze: 0, ground: true, water: false, cam: { yaw: 0, pitch: 10, dist: 9, fov: 45, tx: 0, ty: 1, tz: 0 }, name: "Game", objs: [S.obj("cube", -1.5, 1, 0, 1, "Matte"), S.light(0, 4, 3, "#FFFFFF", 200, 6)] }));
+      const o = w.st.scene.objs[0]; w.MO.ensure(w.st.scene); w.MO.setKey(w.st.scene.motion, o.id, "y", 0, 1); w.MO.setKey(w.st.scene.motion, o.id, "y", 2, 3); w.select(o); w.commit(); P.useRole("Collect"); out.role = [P.game.role, w.st.scene.objs[0].game.role]; w.undo(); out.undone = !w.st.scene.objs[0].game; w.redo(); out.redone = w.st.scene.objs[0].game.role;
+      w.select(w.st.scene.objs[1]); P.useRole("Goal"); out.lamp = !w.st.scene.objs[1].game; await w.exportScene(dir + "/a.glb"); out.status = w.refs.status.textContent; return out;
+    }, dir);
+    assert.deepStrictEqual(r.role, ["Collect", "Collect"]); assert.ok(r.undone); assert.strictEqual(r.redone, "Collect"); assert.ok(r.lamp, "a lamp has no role"); assert.match(r.status, /^Exported a\.glb/);
+    const b = fs.readFileSync(path.join(dir, "a.glb")), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n).toString()); assert.strictEqual(b.toString("latin1", 0, 4), "glTF"); assert.strictEqual(b.readUInt32LE(8), b.length); assert.strictEqual(j.asset.version, "2.0");
+    assert.ok(j.nodes.some((q) => q.extras && q.extras.pixelScape && q.extras.pixelScape.role === "Collect"), "the role travels with the object: " + JSON.stringify(j.nodes.map((q) => q.extras))); assert.ok(j.animations && j.animations.length, "movement"); assert.ok(j.extensionsUsed.includes("KHR_lights_punctual") && j.cameras.length, "lamps and camera"); fs.rmSync(dir, { recursive: true });
+  });
+  await t("app: games: Play opens the scene, and the saved .html plays by the rules: walk, jump, gate, sign, danger, ride, collect, win", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pxgame-"));
+    const r = await W(async (dir) => {
+      const w = window.__wb, S = w.S, P = w.play, out = {}, wait = (ms) => new Promise((q) => setTimeout(q, ms));
+      w.loadScene(S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 50, haze: 0, ground: true, water: false, cam: { yaw: 0, pitch: 10, dist: 9, fov: 45, tx: 0, ty: 1, tz: 0 }, name: "Course", objs: [] })); const sc = w.st.scene;
+      const put = (n, x, z) => { const o = P.piece(n); o.x = x; o.z = z; return o; }; put("Coin", 0, -4); put("Gate", 6, -4); put("Spikes", -6, -4); put("Sign", 12, -4); put("Trampoline", -12, -4); put("Checkpoint", 0, 12); put("Finish", 20, -4);
+      const lift = put("Crate", -18, 0); lift.name = "Lift"; lift.game = { role: "Solid" }; w.MO.ensure(sc).dur = 4; w.MO.setKey(sc.motion, lift.id, "y", 0, 0.45, "linear"); w.MO.setKey(sc.motion, lift.id, "y", 4, 2.45, "linear"); w.MO.setKey(sc.motion, lift.id, "x", 0, -18, "linear"); w.MO.setKey(sc.motion, lift.id, "x", 4, -14, "linear");
+      P.game.goal = "Reach the goal"; P.game.start = { x: 0, y: 1, z: 2, yaw: 0 }; w.commit(); w.changed("scene"); out.saved = w.S.fromJSON(JSON.parse(JSON.stringify(w.S.toJSON(sc)))).game.goal;
+      await P.saveGame(dir + "/course"); out.status = w.refs.status.textContent; out.playing = await P.play({ quiet: true, mute: true, still: true }); out.paused = w.vp.paused; return out;
+    }, dir);
+    assert.strictEqual(r.saved, "Reach the goal", "the rules are saved with the scene"); assert.match(r.status, /^Saved course\.html/); assert.ok(r.playing && r.paused);
+    const html = fs.readFileSync(path.join(dir, "course.html"), "latin1"); assert.ok(html.startsWith("<!DOCTYPE html>") && /<title>Course<\/title>/.test(html)); assert.ok(!/<(script|link|img)[^>]+(src|href)=/i.test(html.replace(/<script>[\s\S]*?<\/script>/g, "")), "one file, nothing fetched"); fs.rmSync(dir, { recursive: true });
+    const frame = win.frames().find((f) => /play\/index\.html/.test(f.url()));
+    const g = await frame.evaluate(() => {
+      const g = window.__game, s = g.state, o = { node: typeof window.require }, T = (r) => g.things.find((t) => t.role === r), mid = (t) => ({ x: (t.box.min.x + t.box.max.x) / 2, z: (t.box.min.z + t.box.max.z) / 2 }), go = (r, sec, far) => { const m = mid(T(r)); g.place(m.x, 0.05, m.z + (far || 3)); g.step(0.3); s.yaw = 0; g.keys.f = true; g.step(sec); g.keys.f = false; };
+      g.begin(); g.step(0.5); o.stands = [s.pos.x, s.pos.y, s.pos.z].map((v) => Math.round(v * 100) / 100 + 0); o.grounded = s.grounded; g.keys.f = true; g.step(0.5); g.keys.f = false; o.walked = 2 - s.pos.z;
+      g.keys.jump = true; g.keys.jump = false; o.top = 0; for (let i = 0; i < 60; i++) { g.step(1 / 60); o.top = Math.max(o.top, s.pos.y); }   // a tap shorter than one picture
+      go("Gate", 2, 1.5); o.gate = s.pos.z - mid(T("Gate")).z; go("Message", 0.1, 1.5); o.text = s.text; const f = s.falls; go("Danger", 1, 1.5); o.danger = s.falls - f;
+      const m = mid(T("Bounce")); g.place(m.x, 1.5, m.z); o.bounce = 0; for (let i = 0; i < 90; i++) { g.step(1 / 60); if (i > 30) o.bounce = Math.max(o.bounce, s.pos.y); }
+      const L = g.things.find((t) => /Lift/.test(t.node.name)); g.place(L.node.position.x, L.node.position.y + 0.6, L.node.position.z); g.step(0.5); const dx = s.pos.x - L.node.position.x, x0 = s.pos.x; let off = 0, far = 0; for (let i = 0; i < 40; i++) { g.step(0.1); off = Math.max(off, Math.abs(s.pos.x - L.node.position.x - dx)); far = Math.max(far, Math.abs(s.pos.x - x0)); } o.ride = [off, far];
+      go("Collect", 1.2); o.got = [s.got, s.all, T("Gate").on, !!s.won]; go("Goal", 1.5); o.won = !!s.won; return o;
+    });
+    const after = await W(async () => { const w = window.__wb; w.play.stop(); return [w.play.playing, w.vp.paused, !!document.querySelector(".gameplay")]; }); console.log("   ", JSON.stringify(g));
+    assert.strictEqual(g.node, "undefined", "a game cannot reach the computer"); assert.deepStrictEqual(g.stands, [0, 0, 2]); assert.ok(g.grounded && g.walked > 1 && g.walked < 3, "walks"); assert.ok(g.top > 1 && g.top < 1.4, "jumps 1.2 m: " + g.top); assert.ok(g.gate > 0.2, "a closed gate stops you: " + g.gate); assert.strictEqual(g.text, "Write something here"); assert.strictEqual(g.danger, 1); assert.ok(g.bounce > 3, "thrown up: " + g.bounce);
+    assert.ok(g.ride[0] < 0.05 && g.ride[1] > 2, "a moving platform carries you, exactly once: " + g.ride); assert.deepStrictEqual(g.got, [1, 1, false, false], "the last coin opens the gate"); assert.ok(g.won); assert.deepStrictEqual(after, [false, false, false]);
+  });
+  await t("app 0.25: games: a ball touches its own shadow in the game too, and the title keeps its spaces", async () => {
+    const ok = await W(async () => { const w = window.__wb, S = w.S; w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, haze: 0, clouds: 0, cloud3d: 0, name: "Red Ball", sunAlt: 38, sunAz: 180, cam: { yaw: 0, pitch: 4, dist: 7, fov: 30, tx: 0, ty: 0.7, tz: 0 }, objs: [S.obj("sphere", 0, 1, 0, 1, "Matte")] })); return w.play.play({ quiet: true, mute: true, still: true }); });
+    assert.ok(ok); const frame = win.frames().find((f) => /play\/index\.html/.test(f.url()));
+    const r = await frame.evaluate(() => {
+      const g = window.__game, gl = g.renderer.getContext(), c = g.camera.clone(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight; g.draw(); c.fov = 30; c.aspect = W / H; c.position.set(0, 1.2, 7); c.lookAt(0, 0.7, 0); c.updateProjectionMatrix(); c.updateMatrixWorld();
+      g.renderer.setRenderTarget(null); g.renderer.render(g.scene, c); const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const at = (x, y) => { const i = ((H - 1 - Math.round(y * H)) * W + Math.round(x * W)) * 4; return px[i] + px[i + 1] + px[i + 2]; }, foot = []; for (let i = 0; i < 200; i++) foot.push(at(0.5, 0.45 + 0.54 * i / 200)); return { foot, lit: at(0.03, 0.95), title: document.querySelector("h1").textContent };
+    });
+    await W(() => window.__wb.play.stop()); assert.strictEqual(r.title, "Red Ball");
+    const dark = r.foot.findIndex((v) => v < r.lit * 0.75), end = r.foot.findIndex((v, i) => i > dark && v > r.lit * 0.9);
+    const ring = r.foot.slice(60, end).filter((v) => v > r.lit * 0.95).length; if (dark < 60 || end - dark < 20 || ring) throw new Error(JSON.stringify({ dark, end, ring, ...r }));
+  });
+  await t("app: games: creatures move, are solid along their bones and can be played, and particles run", async () => {
+    const m = require("../../../tests/creature.js").beast(), r = await W(async (d) => {
+      const w = window.__wb, S = w.S, P = w.play, M = window.require("../engine/models.js"), PT = window.require("../engine/particles.js"), CR = window.require("../engine/creature.js"), out = {};
+      w.loadScene(S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 50, haze: 0, ground: true, water: false, cam: { yaw: 0, pitch: 10, dist: 9, fov: 45, tx: 0, ty: 1, tz: 0 }, name: "Zoo", objs: [] })); const sc = w.st.scene;
+      const beast = (n, x, z) => { const o = S.obj("mesh", x, 0.9, z, 1, "Clay", { mesh: M.finishMesh("Beast", d.v, d.f, null, null) }); o.name = n; o.rig = { creature: CR.guess(o.mesh, {}) }; sc.objs.push(o); return o; }, a = beast("Walker", 0, -5), b = beast("Roarer", 5, -5), c = beast("Me", 0, 3); c.game = { role: "Player" };
+      w.MO.ensure(sc).dur = 4; for (const [o, id] of [[a, "walk"], [b, "roar"]]) w.MO.setStrips(sc.motion, o.id, [{ clip: "creature:" + id, start: 0, length: 4, from: 0, speed: 1, blend: 0 }]); b.emit = PT.make("Fire breath", { limb: b.rig.creature.limbs.findIndex((q) => q.role === "neck") });
+      const cube = S.obj("cube", -4, 0.45, -4, 0.45, "Matte"); cube.name = "Fire"; cube.emit = PT.make("Campfire"); const lamp = S.light(-4, 2.5, -3, "#FFAA66", 120, 6); lamp.emit = PT.make("Sparks"); sc.objs.push(cube, lamp); w.commit(); w.changed("scene"); w.mot.stop(); w.mot.seek(1.7);
+      const K = CR.creatureOf(a.mesh, a.rig.creature), p = K.poseAt(w.MO.strips(sc.motion, a.id), 2), box = [9, 9, 9, -9, -9, -9]; for (let i = 0; i < p.positions.length; i++) { const k = i % 3, v = p.positions[i] + [p.travel.x + a.x, a.y, p.travel.z + a.z][k]; box[k] = Math.min(box[k], v); box[k + 3] = Math.max(box[k + 3], v); } out.box = box; out.play = await P.play({ quiet: true, mute: true, still: true }); return out;
+    }, { v: Array.from(m.v), f: Array.from(m.f) }); assert.ok(r.play);
+    const frame = win.frames().find((f) => /play\/index\.html/.test(f.url())), g = await frame.evaluate(() => {
+      const g = window.__game, s = g.state, o = {}, T = (n) => g.things.find((t) => t.node.name === n), a = T("Walker"), b = T("Roarer"); g.begin(); g.place(-9, 0.05, 6); g.step(2); const box = a.box.clone().setFromObject(a.node, true); o.box = [...box.min.toArray(), ...box.max.toArray()]; g.draw(); o.bits = g.emitters.map((e) => [e.e.kind, e.draw.userData.sys.n > 20]);
+      const f = g.emitters.find((e) => e.e.kind === "Fire breath"), h = f.on.getWorldPosition(g.scene.position.clone()); o.mouth = [h.x, h.y, h.z]; o.limbs = b.limbs.length > 8; g.place(5, 3, -5); g.step(1.5); o.on = s.pos.y; g.place(5, 0.05, 0); g.step(0.2); s.yaw = 0; g.keys.f = true; o.aside = 0; o.inside = false; for (let i = 0; i < 90; i++) { g.step(1 / 30); o.aside = Math.max(o.aside, Math.abs(s.pos.x - 5)); if (Math.abs(s.pos.x - 5) < 0.25 && s.pos.z < -4.5 && s.pos.z > -5.5) o.inside = true; } g.keys.f = false; o.moves = Object.keys(g.acts).sort(); g.place(-9, 0.05, 6); s.yaw = 0; g.keys.f = true; g.step(0.6); o.gait = Math.max(g.acts.walk.w, g.acts.run.w); g.keys.f = false; return o;
+    });
+    await W(() => window.__wb.play.stop()); console.log("   ", JSON.stringify(g)); g.box.forEach((v, k) => assert.ok(Math.abs(v - r.box[k]) < 0.03, "stands as in the editor, side " + k + ": " + v + " / " + r.box[k]));
+    assert.deepStrictEqual(g.bits.map((q) => q[0]).sort(), ["Campfire", "Fire breath", "Sparks"]); assert.ok(g.bits.every((q) => q[1]), "they all burn"); assert.ok(Math.abs(g.mouth[0] - 5) < 0.6 && g.mouth[1] > 1 && g.mouth[2] > -4.8, "fire comes from the head"); assert.ok(g.limbs); assert.ok(g.on > 0.6 && g.on < 1.7, "you can stand on its back: " + g.on); assert.ok(!g.inside && g.aside > 0.4, "you go round it, not through it: " + g.aside); assert.deepStrictEqual(g.moves, ["idle", "run", "walk"]); assert.ok(g.gait > 0.8);
   });
   await t("app 0.18: Export scene writes the files, FBX and USD come back in place as one undo step, Save EXR writes the shot, sculpting ends first", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pxstudio-"));

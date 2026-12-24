@@ -317,7 +317,7 @@ function load(mesh, rig0) {
   const travel = (st) => { const v = add(mul(X.r, st.x), mul(X.f, st.z)); return { x: v[0], z: v[2], turn: 0 }; };
   function poseAt(strips, t) { const st = state(strips, t); if (!strips.length) return { positions: Float32Array.from(P0), normals: N0, travel: { x: 0, z: 0, turn: 0 } }; skin(pose(st.S)); return { positions, normals: nrm, travel: travel(st) }; }
   // the bones as lines, for drawing them over the model; ends(i) = the tip of limb i and the way it points, for fire and sparks from a mouth
-  function bonesAt(strips, t) { const st = state(strips, t), { P, Q } = strips.length ? pose(st.S) : { P: bones.map((b) => b.a), Q: bones.map(() => [0, 0, 0, 1]) }; return { lines: bones.map((b, k) => ({ a: P[k], b: add(P[k], qrot(Q[k], sub(b.b, b.a))), limb: b.limb, role: b.limb < 0 ? "body" : rig.limbs[b.limb].role })), travel: travel(st) }; }
+  function bonesAt(strips, t) { const st = state(strips, t), { P, Q } = strips.length ? pose(st.S) : { P: bones.map((b) => b.a), Q: bones.map(() => [0, 0, 0, 1]) }; return { lines: bones.map((b, k) => ({ a: P[k], turn: Q[k], b: add(P[k], qrot(Q[k], sub(b.b, b.a))), limb: b.limb, role: b.limb < 0 ? "body" : rig.limbs[b.limb].role })), travel: travel(st) }; }
   // the feet alone, for footprints: the tips of the legs, with the way each foot points
   const soles = rig.limbs.map((q, i) => (q.role === "leg" ? i : -1)).filter((i) => i >= 0);
   function feetAt(strips, t) {

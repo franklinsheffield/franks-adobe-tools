@@ -1,21 +1,22 @@
 // Pixel Scape app: studio file formats, the part the window talks to. Loaded only when used.
-//   exportScene(scene, "x.usdz" | "x.usda" | "x.fbx", opt, hooks)   -> [{ name, bytes }] to write next to each other
+//   exportScene(scene, "x.glb" | "x.usdz" | "x.usda" | "x.fbx", opt, hooks)   -> [{ name, bytes }] to write next to each other
 //   importStudio("x.fbx" | "x.usd" ..., buffer, folder, { join })   -> { models: [{ name: "Chair.glb", buf, at: { x, y, z, s } }], notes }
 //        one model per object in the file (join = all in one). Give name + buf to the app's normal model import, then copy `at`
 //        onto the new object: it lands where it was in the file, at its real size in metres
 //   renderEXR(scene, cam, W, H, { engine, quality, samples }, hooks) -> { bytes, res }, or null when cancelled
 import * as THREE from "three";
 const req = window.require, LENS = req("../engine/lens.js");
-export const EXPORTS = [{ name: "USD, one file (.usdz)", extensions: ["usdz"] }, { name: "USD text with a pictures folder (.usda)", extensions: ["usda"] }, { name: "FBX (.fbx)", extensions: ["fbx"] }], IMPORTS = ["fbx", "usd", "usda", "usdc", "usdz"];
+export const EXPORTS = [{ name: "GLB for games and the web (.glb)", extensions: ["glb"] }, { name: "USD, one file (.usdz)", extensions: ["usdz"] }, { name: "USD text with a pictures folder (.usda)", extensions: ["usda"] }, { name: "FBX (.fbx)", extensions: ["fbx"] }], IMPORTS = ["fbx", "usd", "usda", "usdc", "usdz"];
 // the file readers come from a newer Three.js, which can put downloads in order of importance. Nothing is downloaded here, so that is a no-op
 for (const k of ["setPriority", "setCache"]) if (!THREE.Loader.prototype[k]) THREE.Loader.prototype[k] = function () { return this; };
 const extOf = (f) => String(f).split(".").pop().toLowerCase(), baseOf = (f) => String(f).split(/[\\/]/).pop().replace(/\.\w+$/, "");
 
 export async function exportScene(data, file, opt, hooks) {
-  const ext = extOf(file), base = baseOf(file); if (!["usdz", "usda", "fbx"].includes(ext)) throw new Error("Pixel Scape saves scenes as .usdz, .usda or .fbx");
-  const sc = await (await import("./studioscene.js")).buildScene(data, data.cam, Object.assign({}, opt, ext === "fbx" ? { sky: false, repeat: false } : null), hooks); if (!sc) return null; if (hooks && hooks.scene) hooks.scene(sc);
+  const ext = extOf(file), base = baseOf(file); if (!["glb", "usdz", "usda", "fbx"].includes(ext)) throw new Error("Pixel Scape saves scenes as .glb, .usdz, .usda or .fbx");
+  const sc = await (await import("./studioscene.js")).buildScene(data, data.cam, Object.assign({}, opt, ext === "fbx" ? { sky: false, repeat: false } : ext === "glb" ? Object.assign({ mountains: 256 }, opt, { gltf: true }) : null), hooks); if (!sc) return null; if (hooks && hooks.scene) hooks.scene(sc);
   hooks && hooks.status && hooks.status("Writing ." + ext + "..."); await new Promise((r) => setTimeout(r, 0));
   if (ext === "fbx") return [{ name: base + ".fbx", bytes: req("../engine/fbx.js").fbx(sc) }];
+  if (ext === "glb") return [{ name: base + ".glb", bytes: window.require("../engine/glb.js").glb(sc) }];
   const U = req("../engine/usd.js"); if (ext === "usdz") return [{ name: base + ".usdz", bytes: U.usdz(sc) }];
   const dir = base.replace(/[^\w\-]+/g, "_") + "_textures/"; return [{ name: base + ".usda", bytes: new TextEncoder().encode(U.usda(sc, { dir })) }].concat(sc.pictures.map((p) => ({ name: dir + p.name, bytes: p.bytes })));
 }

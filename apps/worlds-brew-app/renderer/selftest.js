@@ -83,6 +83,11 @@ export async function run(dir) {
   await step("forty renders in a row", async () => { w.loadScene(scene({}, things())); for (let i = 0; i < Math.max(3, 40 * K); i++) await picture("again", "gpu", "draft", [1280, 720]); return {}; });
   document.getElementById("shot").hidden = true; w.loadScene(scene({}, things())); w.select(st.scene.objs[1]);
   for (const b of document.querySelectorAll(".wsstep")) await step("window, " + b.textContent, async () => { b.click(); await wait(900); const f = "step-" + b.textContent + ".png"; await window.require("electron").ipcRenderer.invoke("selftest:shot", f); return { file: f }; });
+  await step("game, played and saved", async () => {
+    const f = path.join(dir, "game.html"), glb = path.join(dir, "game.glb"); w.loadScene(K < 1 ? scene({}, things()) : SHOW.make("Pine Ridge")); w.play.piece("Coin"); w.play.piece("Finish"); w.play.game.goal = "Reach the goal"; w.commit(); w.changed("scene");
+    await w.play.saveGame(f); await w.exportScene(glb); if (!(await w.play.play({ quiet: true, mute: true }))) throw new Error("the game did not start: " + w.refs.status.textContent);
+    try { await wait(2500); await window.require("electron").ipcRenderer.invoke("selftest:shot", "game.png"); } finally { w.play.stop(); } return { file: "game.png", html: fs.statSync(f).size, glb: fs.statSync(glb).size };
+  });
   out.done = true; save(); return out.ok;
 }
 

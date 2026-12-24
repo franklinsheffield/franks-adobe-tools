@@ -16,6 +16,7 @@ export function bundle() {
     "// Rigged characters (.glb from Figure Lab, VRM, Mixamo or Unreal bone names) and the ready-made moves they can play.",
     "//   const c = loadCharacter(glbBytes)            c.humanoid, c.count (vertices), c.clips (names of clips saved in the file)",
     "//   c.poseAt(strips, seconds)                    { positions, normals, travel: { x, z, turn } }; same vertex order as models.js, arrays reused",
+    "//   c.bonesAt(strips, seconds)                   { bones: [{ node, m, parent }], travel }: the same as bone matrices, for animation files",
     "//   allMoves()                                   [{ id, name, group, length, loop, speed, source, licence }]",
     "// A strip's clip is a move id (\"walk\", \"wave:mirrored\") or \"file:Take 1\" for a clip saved in the character's own file."];
   for (const f of FILES) {

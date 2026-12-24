@@ -1,4 +1,4 @@
-// Pixel Scape app: a scene -> the plain "exchange scene" the USD and FBX writers take (format: engine/exchange.js).
+// Pixel Scape app: a scene -> the plain "exchange scene" the USD, FBX and GLB writers take (format: engine/exchange.js).
 // Uses the live view's own world, so shapes match what is on screen. Things only Pixel Scape can draw (mountain paint, surface
 // layers, relief) are drawn into ordinary pictures: colour, roughness, metal, normal and glow, with the Cinema render's baking.
 import * as THREE from "three";
@@ -19,7 +19,7 @@ void main() { vec4 c = texture2D(src, vUv); vec3 o = clamp(c.rgb, 0.0, 1.0);
   if (mode < 0.5) o = mix(o * 12.92, 1.055 * pow(max(o, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, o));   // colour: linear light -> sRGB
   else if (mode < 1.5) o = o.ggg; else if (mode < 2.5) o = o.bbb; else if (mode > 3.5) o.g = 1.0 - o.g;
   gl_FragColor = vec4(o, 1.0); }`;
-const MODE = { colour: 0, rough: 1, metal: 2, normal: 3, normalFlip: 4 };
+const MODE = { colour: 0, rough: 1, metal: 2, normal: 3, normalFlip: 4, orm: 3 };   // orm = as it is
 const quad = new THREE.PlaneGeometry(2, 2), flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 function pixels(r, tex, how, max) {
   const k = Math.min(1, max / Math.max(tex.image.width, tex.image.height)), w = Math.max(1, Math.round(tex.image.width * k)), h = Math.max(1, Math.round(tex.image.height * k));
@@ -28,6 +28,10 @@ function pixels(r, tex, how, max) {
 }
 const flatPic = ({ d }) => { for (let i = 4; i < d.length; i += 4) if (Math.abs(d[i] - d[0]) > 1 || Math.abs(d[i + 1] - d[1]) > 1 || Math.abs(d[i + 2] - d[2]) > 1) return false; return true; };
 async function png(p) { const c = new OffscreenCanvas(p.w, p.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(p.d.buffer), p.w, p.h), 0, 0); return new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer()); }
+// .glb pictures: JPEG where nothing shows through (a tenth of the size), else a PNG that keeps the colour under see-through edges
+async function small(p) { let clear = false; for (let i = 3; i < p.d.length && !clear; i += 4) clear = p.d[i] < 255; if (clear) return { bytes: new Uint8Array(load("../engine/kit/png.js").encodePNG(p.d, p.w, p.h, 4)), mime: "image/png" };
+  const c = new OffscreenCanvas(p.w, p.h); c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(p.d.buffer), p.w, p.h), 0, 0); return { bytes: new Uint8Array(await (await c.convertToBlob({ type: "image/jpeg", quality: 0.92 })).arrayBuffer()), mime: "image/jpeg" }; }
+const upright = (d, w, h) => { const o = new Uint8Array(d.length), n = w * 4; for (let y = 0; y < h; y++) o.set(d.subarray((h - 1 - y) * n, (h - y) * n), y * n); return o; };
 const lin1 = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 
 // the colours of a model's triangles as a few shades: the widest group is split in two until there are enough. at = shade of each triangle
@@ -45,24 +49,34 @@ function skyPicture(r, world, w) {
   t.dispose(); const ch = (name, off) => ({ name, type: "half", data: out, step: 4, off }); return EXR.encode(w, h, [ch("R", 0), ch("G", 1), ch("B", 2)], { software: "Pixel Scape" });
 }
 
+// the sky for a game: an ordinary picture, top row first, u = atan2(z, x) / 2pi + 0.5 (three.js's own layout). Its brightest parts are scaled into range: power undoes that
+function skyPlain(r, world, w) {
+  const t = skyEquirect(r, world, w), h = w / 2, src = t.image.data, d = new Uint8Array(w * h * 4), v = []; for (let i = 0; i < src.length; i += 4 * 37) v.push(Math.max(src[i], src[i + 1], src[i + 2])); v.sort((a, b) => a - b); const k = Math.min(6, Math.max(1, v[Math.floor(v.length * 0.995)])), enc = (x) => (x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = ((h - 1 - y) * w + x) * 4, p = (y * w + x) * 4, n = ((x * 73 + y * 151) % 17 / 17 - 0.5); for (let c = 0; c < 3; c++) d[p + c] = Math.max(0, Math.min(255, Math.round(255 * enc(Math.max(0, src[s + c]) / k) + n))); d[p + 3] = 255; }
+  t.dispose(); return { w, h, d, power: k };
+}
+
 /* opt = { looks: true (bake paint and layers into pictures; false = plain materials, untouched triangles), mountains: 256 | 512 | 1024,
-           pictures: 2048 (longest side), ground: true, sky: true, lights: true, camera: true, motion: true, repeat: true (false = no repeated pictures, for FBX), aspect: 16 / 9 }
+           pictures: 2048 (longest side), ground: true, sky: true, lights: true, camera: true, motion: true, repeat: true (false = no repeated pictures, for FBX), aspect: 16 / 9,
+           gltf: false (true = the shape engine/glb.js takes: joined pictures, real glass, corner colours, bones), game: false (true = with a character to play) }
    hooks = { status(text), stop() -> true to cancel }. Returns the exchange scene, or null when cancelled */
 export async function buildScene(data0, cam0, opt, hooks) {
   opt = Object.assign({ looks: true, mountains: 512, pictures: 2048, ground: true, sky: true, lights: true, camera: true, motion: true, repeat: true, aspect: 16 / 9 }, opt); hooks = hooks || {};
-  const say = (t) => hooks.status && hooks.status(t), film = opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, data = film ? MO.sceneAt(data0, 0) : data0, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
-  const names = objectNames(data), canvas = document.createElement("canvas"), r = new THREE.WebGLRenderer({ canvas, antialias: false }), world = new World(opt.mountains), trash = [];
+  const say = (t) => hooks.status && hooks.status(t), film = opt.motion && data0.motion && MO.moves(data0) ? data0.motion : null, whole = film ? MO.sceneAt(data0, 0) : data0, herd = opt.gltf ? beasts(data0, whole, opt) : new Map(), data = herd.size ? Object.assign({}, whole, { objs: whole.objs.map((o) => (herd.has(o.id) ? Object.assign({}, o, { rig: undefined }) : o)) }) : whole, cam = film ? MO.cameraAt(data, 0) : cam0 || data0.cam;
+  const G = !!opt.gltf, GAME = G ? load("../engine/game.js") : null, names = objectNames(data), canvas = document.createElement("canvas"), r = new THREE.WebGLRenderer({ canvas, antialias: false }), world = new World(opt.mountains), trash = [];
   r.setPixelRatio(1); r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
-  const sc = { name: data0.name || "Pixel Scape scene", app: "Pixel Scape", meshes: [], materials: [], pictures: [], lights: [], camera: null, sky: null, ids: {} }, picNames = new Set(), size = Math.min(opt.pictures, r.capabilities.maxTextureSize), seen = new Map();
-  const addPicture = async (name, p, srgb) => { sc.pictures.push({ name: X.unique(name, picNames, true) + ".png", bytes: await png(p), srgb: !!srgb }); return sc.pictures.length - 1; };
+  const sc = { name: data0.name || "Pixel Scape scene", app: "Pixel Scape", meshes: [], materials: [], pictures: [], lights: [], camera: null, sky: null, ids: {} }, folk = G ? cast(data0, data, opt) : new Map(), picNames = new Set(), size = Math.min(opt.pictures, r.capabilities.maxTextureSize), seen = new Map();
+  const addPicture = async (name, p, srgb) => { if (G) { sc.pictures.push(Object.assign({ name: X.unique(name, picNames, true) + ".img", srgb: !!srgb }, srgb ? await small(p) : { bytes: await png(p) })); return sc.pictures.length - 1; } sc.pictures.push({ name: X.unique(name, picNames, true) + ".png", bytes: await png(p), srgb: !!srgb }); return sc.pictures.length - 1; };
   // a Three.js material -> plain numbers and pictures. baked = its maps came from the baking
   const material = async (name, m, baked) => {
     const out = { name, base: m.color.toArray(), metal: m.metalness || 0, rough: m.roughness == null ? 1 : m.roughness, ior: m.ior || 1.5, coat: m.clearcoat || 0, coatRough: m.clearcoatRoughness || 0, opacity: m.transmission > 0 ? 1 - 0.85 * m.transmission : m.transparent ? m.opacity : 1, emissive: m.emissive ? m.emissive.toArray() : [0, 0, 0], glow: m.emissiveIntensity == null ? 1 : m.emissiveIntensity, maps: {} };
+    if (G) { Object.assign(out, { opacity: m.transparent && !(m.transmission > 0) ? m.opacity : 1, glass: m.transmission || 0, thickness: m.thickness || 0, double: m.side === THREE.DoubleSide, cut: m.alphaTest || 0 }); if (m.alphaTest > 0) out.opacity = 1; }
     if (m.transmission > 0 && m.attenuationColor) out.base = m.attenuationColor.toArray();   // tinted glass: apps without real glass need the tint as its colour
     const take = async (key, tex, how, flat) => { if (!tex) return; const id = tex.uuid + how + (baked ? "" : (tex.source && tex.source.uuid)), was = !baked && seen.get((tex.source ? tex.source.uuid : tex.uuid) + how); if (was != null && was !== false) { out.maps[key] = was; return; }
       const p = pixels(r, tex, how, size); if (flatPic(p)) { flat([p.d[0] / 255, p.d[1] / 255, p.d[2] / 255]); return; } out.maps[key] = await addPicture(name + "_" + key, p, how === "colour"); if (!baked && tex.source) seen.set(tex.source.uuid + how, out.maps[key]); };
-    const tint = out.base.slice(); if (m.map && tint.some((v) => v < 0.995)) await tinted(name, m.map, tint, out); else await take("base", m.map, "colour", (v) => { out.base = v.map(lin1); });
-    if (baked) { await take("rough", m.roughnessMap, "rough", (v) => { out.rough = v[0]; }); await take("metal", m.metalnessMap, "metal", (v) => { out.metal = v[0]; }); await take("normal", m.normalMap, baked === "terrain" ? "normalFlip" : "normal", () => {}); await take("emissive", m.emissiveMap, "colour", (v) => { out.emissive = v.map(lin1); }); }
+    const tint = out.base.slice(); if (!G && m.map && tint.some((v) => v < 0.995)) await tinted(name, m.map, tint, out); else await take("base", m.map, "colour", (v) => { out.base = G ? v.map((x, i) => lin1(x) * tint[i]) : v.map(lin1); });
+    if (G) { if (baked) await take("orm", m.roughnessMap, "orm", (v) => { out.rough = v[1]; out.metal = v[2]; }); if (m.normalMap) { await take("normal", m.normalMap, baked === "terrain" ? "normalFlip" : "normal", () => {}); out.normalScale = m.normalScale ? m.normalScale.x : 1; if (!baked && m.map) out.reliefTile = m.normalMap.repeat.x / m.map.repeat.x; } if (m.emissiveMap) await take("emissive", m.emissiveMap, "colour", (v) => { out.emissive = v.map(lin1); }); }
+    else if (baked) { await take("rough", m.roughnessMap, "rough", (v) => { out.rough = v[0]; }); await take("metal", m.metalnessMap, "metal", (v) => { out.metal = v[0]; }); await take("normal", m.normalMap, baked === "terrain" ? "normalFlip" : "normal", () => {}); await take("emissive", m.emissiveMap, "colour", (v) => { out.emissive = v.map(lin1); }); }
     sc.materials.push(out); return sc.materials.length - 1;
   };
   // colour x picture: not every app multiplies the two, so the picture gets the colour in it
@@ -88,9 +102,21 @@ export async function buildScene(data0, cam0, opt, hooks) {
       const c = opt.repeat ? 1 : GRID, z = opt.repeat ? 1 : 2, a = w / z, b = h / z, f = new Uint8Array(a * c * b * c * 4); for (let y = 0; y < b * c; y++) for (let x = 0; x < a * c; x++) { const s = ((b * c - 1 - y) % b * z * w + x % a * z) * 4, q = (y * a * c + x) * 4; f[q] = rel[s]; f[q + 1] = rel[s + 1]; f[q + 2] = rel[s + 2]; f[q + 3] = 255; }
       seen.set(key, await addPicture(o.mesh.skin + "_relief", { w: a * c, h: b * c, d: f }, false)); } out.maps.normal = seen.get(key); return { i, uv };
   };
+  // a plant for .glb: its leaf and bark picture as it is, coloured by the corners
+  const leaves = async (name, o, m) => {
+    const k = load("../engine/plantskin.js").skin(o.mesh.skin), key = o.mesh.skin + " glb"; if (!seen.has(key)) seen.set(key, [await addPicture(o.mesh.skin + "_leaves", { w: k.w, h: k.h, d: upright(k.rgba, k.w, k.h) }, true), await addPicture(o.mesh.skin + "_relief", { w: k.w, h: k.h, d: upright(k.normal, k.w, k.h) }, false)]);
+    const i = await material(name, new THREE.MeshStandardMaterial({ color: m.color, roughness: m.roughness, metalness: m.metalness, side: THREE.DoubleSide })), out = sc.materials[i]; [out.maps.base, out.maps.normal] = seen.get(key); out.cut = m.alphaTest; return i;
+  };
   const T = new THREE.Vector3(), Q = new THREE.Quaternion(), Z = new THREE.Vector3(), V = new THREE.Vector3();
   // geometry in the node's own space -> size put into the points, place and turn kept apart (what studios call frozen scale)
   const mesh = (name, node, g, uvs, mat, inWorld) => {
+    if (G) {   // the size stays on the object, so copies can share one shape
+      const c = sc.materials[mat], C = c && c.corner ? g.getAttribute("color") : null, col = C ? new Float32Array(C.count * 3) : null; if (C) for (let i = 0; i < C.count; i++) { col[i * 3] = C.getX(i); col[i * 3 + 1] = C.getY(i); col[i * 3 + 2] = C.getZ(i); }
+      node.matrixWorld.decompose(T, Q, Z); const raw = (a) => (a.isInterleavedBufferAttribute || a.array.length !== a.count * 3 ? Float32Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3)) : a.array.slice()), n = g.index ? g.index.count : g.getAttribute("position").count; if (!n) return null;
+      const m = { name, t: inWorld ? [0, 0, 0] : T.toArray(), q: inWorld ? [0, 0, 0, 1] : Q.toArray(), s: inWorld ? [1, 1, 1] : Z.toArray(), points: raw(g.getAttribute("position")), normals: raw(g.getAttribute("normal")), uvs, colors: col, index: g.index ? g.index.array : null, mat };
+      if (inWorld) { const inv = Q.clone().invert(), z = Z.clone(), P = m.points, N = m.normals; m.t = T.toArray(); m.q = Q.toArray(); m.s = z.toArray(); for (let i = 0; i < P.length; i += 3) { V.fromArray(P, i).sub(T).applyQuaternion(inv).divide(z).toArray(P, i); V.fromArray(N, i).applyQuaternion(inv).multiply(z).normalize().toArray(N, i); } }
+      sc.meshes.push(m); return m;
+    }
     node.matrixWorld.decompose(T, Q, Z); const inv = Q.clone().invert(), P = g.getAttribute("position"), N = g.getAttribute("normal"), p = new Float32Array(P.count * 3), nn = new Float32Array(P.count * 3);
     for (let i = 0; i < P.count; i++) { V.fromBufferAttribute(P, i); if (inWorld) V.sub(T).applyQuaternion(inv); else V.multiply(Z); V.toArray(p, i * 3); V.fromBufferAttribute(N, i); if (inWorld) V.applyQuaternion(inv); else V.divide(Z); V.normalize().toArray(nn, i * 3); }
     const w = X.weld(p, nn, uvs, g.index ? g.index.array : null); if (w.index.length) sc.meshes.push(Object.assign({ name, t: T.toArray(), q: Q.toArray(), mat }, w)); return w.index.length ? sc.meshes[sc.meshes.length - 1] : null;
@@ -100,15 +126,18 @@ export async function buildScene(data0, cam0, opt, hooks) {
   try {
     say("Preparing the scene..."); await breathe(); world.sync(data, r); world.scene.updateMatrixWorld(true);
     let k = 0; for (const o of data.objs) {
-      if (hooks.stop && hooks.stop()) return null; const rec = world.nodes.get(o), n = rec && rec.node, name = names.get(o); if (!n) continue; say(name + " (" + ++k + " / " + data.objs.length + ")"); await breathe();
+      if (hooks.stop && hooks.stop()) return null; const rec = world.nodes.get(o), n = rec && rec.node, name = names.get(o); if (!n || (G && !n.visible)) continue; say(name + " (" + ++k + " / " + data.objs.length + ")"); await breathe();
       if (o.type === "light") {
         if (!opt.lights) continue; const u = n.userData, pl = u.pl; if (!pl || !(pl.intensity > 0)) continue;
         const l = { name, kind: u.kind, t: n.position.toArray(), q: [0, 0, 0, 1], color: pl.color.toArray(), power: pl.intensity, percent: o.pow == null ? 100 : o.pow, radius: u.kind === "Spot" ? Math.max(0.01, o.s || 0.25) * 0.5 : Math.max(0.02, o.s || 0.25), shadow: o.shadow !== false };
-        if (u.kind !== "Bulb") l.q = aim(o); if (u.kind === "Spot") { l.angle = 2 * pl.angle / D2R; l.soft = pl.penumbra; } if (u.kind === "Area") { l.w = Math.max(0.05, o.lw || 2); l.h = Math.max(0.05, o.lh || 2); }
-        sc.lights.push(l); made.set(o.id, l); continue;
+        if (u.kind !== "Bulb") l.q = aim(o); if (u.kind === "Spot") { l.angle = 2 * pl.angle / D2R; l.soft = pl.penumbra; } if (u.kind === "Area") { if (G) { l.angle = 2 * pl.angle / D2R; l.soft = pl.penumbra; } l.w = Math.max(0.05, o.lw || 2); l.h = Math.max(0.05, o.lh || 2); }
+        l.range = pl.distance; if (G) l.extras = sparks(o); sc.lights.push(l); made.set(o.id, l); continue;
       }
+      const who = folk.get(o); if (who) { n.matrixWorld.decompose(T, Q, Z); Object.assign(who, { name, t: T.toArray(), q: Q.toArray(), s: Z.toArray(), extras: Object.assign(GAME.extras(o), sparks(o)) }); made.set(o.id, who); continue; }
       const m = n.material, g = n.geometry, L = plainPicture(n), colours = m.vertexColors && !!g.getAttribute("color"); let res;
-      if (m.alphaTest > 0 && m.normalMap && o.mesh && o.mesh.skin && colours) { const p = await plant(name, o, m, g); res = mesh(name, n, g, p.uv, p.i); }
+      if (G && !isTerrain(n) && !L && !layersOf(n).length && !m.bumpMap) {   // glTF knows colours on the corners, so nothing has to be drawn into a picture
+        let i; if (m.alphaTest > 0 && o.mesh && o.mesh.skin) i = await leaves(name, o, m); else i = await material(name, m); sc.materials[i].corner = colours; res = mesh(name, n, g, uvOf(g, m.map), i); }
+      else if (m.alphaTest > 0 && m.normalMap && o.mesh && o.mesh.skin && colours) { const p = await plant(name, o, m, g); res = mesh(name, n, g, p.uv, p.i); }
       else if (isTerrain(n)) {
         if (opt.looks) { const b = bakeTerrain(r, n, data, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "terrain")); }
         else res = mesh(name, n, g, null, await material(name, new THREE.MeshStandardMaterial({ color: 0x8a8178, roughness: 0.95 })));
@@ -116,18 +145,78 @@ export async function buildScene(data0, cam0, opt, hooks) {
       else if (opt.looks && (layersOf(n).length || m.bumpMap || (m.map && colours))) { const b = bake(r, n, size, THREE.HalfFloatType); trash.push(b.rt, b.mesh.geometry, b.mesh.material); res = mesh(name, n, b.mesh.geometry, uvOf(b.mesh.geometry), await material(name, b.mesh.material, "layers"), true); }
       else if (colours && !m.map) { const p = await palette(name, g), i = await material(name, m); sc.materials[i].maps.base = p.pic; res = mesh(name, n, g, p.uv, i); }
       else res = mesh(name, n, g, uvOf(g, m.map), await material(name, m));
-      if (res) { made.set(o.id, res); sc.ids[res.name] = o.id; }
+      if (res) { if (G) { res.extras = Object.assign(GAME.extras(o), sparks(o)); if (herd.has(o.id)) dress(res, herd.get(o.id), o); } made.set(o.id, res); sc.ids[res.name] = o.id; }
     }
     if (opt.ground && world.ground.visible) mesh("Ground", world.ground, world.ground.geometry, uvOf(world.ground.geometry, world.ground.material.map), await material("Ground", world.ground.material));
     if (opt.ground && world.water.visible) mesh("Water", world.water, world.waterGeo, null, await material("Water", world.waterMat));
     if (opt.lights && world.sun.intensity > 0) { const d = world.sun.target.position.clone().sub(world.sun.position).normalize(); sc.lights.push({ name: "Sun", kind: "Sun", t: [0, 0, 0], q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, Math.abs(d.y) > 0.999 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0))).toArray(), color: world.sun.color.toArray(), power: world.sun.intensity, percent: 100 * world.sun.intensity / Math.PI, angle: 0.53 * (data.sunSoft == null ? 1 : data.sunSoft), shadow: true }); }
-    if (opt.sky) { say("Sky..."); await breathe(); sc.pictures.push({ name: X.unique("sky", picNames, true) + ".exr", bytes: skyPicture(r, world, 2048), srgb: false }); sc.sky = { picture: sc.pictures.length - 1, power: (data.ambPow == null ? 100 : data.ambPow) / 100 }; }
+    if (G) {
+      for (const m of sc.meshes) if (m.name === "Ground" || m.name === "Water") if (!Object.values(sc.ids).length || !sc.ids[m.name]) m.extras = { role: m.name };
+      const f = world.scene.fog, h = world.hemi, e = sc.env = { version: 1, name: sc.name, look: data.camLook || "Natural", exposure: LENS.exposure(data), fog: f ? { color: f.color.toArray(), density: f.density } : null, ambient: { sky: h.color.toArray(), ground: h.groundColor.toArray(), power: h.intensity }, water: data.water ? { level: data.waterLvl || 0, ripple: data.ripple == null ? 1 : data.ripple } : null, game: GAME.settings(data0.game) };
+      if (data.objs.some((o) => sparks(o))) { const WX = load("../engine/weather.js"); e.air = { water: !!data.water, waterLvl: data.waterLvl || 0, ground: !!data.ground, air: { wind: WX.wind(data), light: WX.light(data) }, objs: data.objs.filter((o) => o.type === "light" && !o.hide).map((o) => ({ type: "light", x: o.x, y: o.y, z: o.z, pow: o.pow, range: o.range, col: o.col })) }; }   // what the particles need to know
+      if (opt.sky) { say("Sky..."); await breathe(); const p = skyPlain(r, world, 2048), at = await addPicture("sky", p, true); e.sky = { picture: at, power: p.power, layout: "equirectangular" }; }
+    } else if (opt.sky) { say("Sky..."); await breathe(); sc.pictures.push({ name: X.unique("sky", picNames, true) + ".exr", bytes: skyPicture(r, world, 2048), srgb: false }); sc.sky = { picture: sc.pictures.length - 1, power: (data.ambPow == null ? 100 : data.ambPow) / 100 }; }
     const shot = (scene, c) => { const pc = new THREE.PerspectiveCamera(); placeCamera(pc, c, opt.aspect); const filmH = 2 * LENS.fovToMM(c.fov, scene.camSensor) * Math.tan(c.fov * D2R / 2), mini = Math.max(0.1, scene.camMini || 1); return { name: "Camera", t: pc.position.toArray(), q: pc.quaternion.toArray(), mm: LENS.fovToMM(c.fov, scene.camSensor), filmH, filmW: filmH * opt.aspect, near: pc.near, far: pc.far, fStop: scene.camDof ? Math.max(0.5, scene.camF || 2.8) / mini : 0, focus: LENS.focusDist(scene, c) }; };
     if (opt.camera) sc.camera = shot(data, cam);
     if (film) { say("Motion..."); await breathe(); animate(sc, data0, film, made, shot); }
+    if (folk.size || herd.size) perform(sc, data0, film, folk, opt, herd);
     return sc;
   } finally { trash.forEach((t) => t.dispose()); world.dispose(); r.dispose(); r.forceContextLoss(); }
 }
+// ---- .glb: characters keep their bones when they have moves to play or are the one you play. The others go in as ordinary models
+const PLAY = [["idle", "idle"], ["walk", "walk"], ["run", "jog"], ["jump", "jump"]];
+function cast(data0, data, opt) {
+  const out = new Map(), CM = load("../engine/charmotion.js"), GAME = load("../engine/game.js"); let hero = null;
+  data.objs.forEach((o) => {
+    const role = o.type === "light" ? "" : GAME.role(o), strips = data0.motion && opt.motion ? MO.strips(data0.motion, o.id) : [], me = role === "Player" && !hero; if (me) hero = o; if (o.type !== "mesh" || !o.rig || (o.sim && o.sim.on !== false) || !(me || strips.length)) return;
+    let c = null; try { c = CM.loadCharacter(o.rig.glb); } catch (e) { return; } if (!c.humanoid || c.count * 3 !== o.mesh.v.length) return; const rest = c.poseAt([], 0).positions; for (let i = 0; i < rest.length; i++) if (Math.abs(rest[i] - o.mesh.v[i]) > 1e-3) return;   // sculpted since: its own shape matters more than its bones
+    out.set(o, { glb: o.rig.glb, centre: c.centre, half: c.half, rig: c, strips, o, hero: me });
+  });
+  return out;
+}
+function perform(sc, data0, film, folk, opt, herd) {
+  const B = load("../engine/glb.js"); sc.characters = []; sc.clips = [];
+  for (const c of folk.values()) { if (!c.t) continue; sc.characters.push(c); if (c.hero) moves(sc, c, B); else if (film) act(sc, c, c.rig, c.strips, c.o, B); }
+  for (const c of herd.values()) { const m = c.mesh; if (!m || !m.skin) continue; if (c.hero) prowl(sc, c, B); else if (film && c.strips.length) act(sc, m, c.rig, c.strips, c.o, B); }
+  if (opt.game && opt.hero && ![...folk.values()].some((c) => c.hero) && !data0.objs.some((o) => o.type !== "light" && load("../engine/game.js").role(o) === "Player")) {   // nobody chosen: the sample character
+    const c = load("../engine/charmotion.js").loadCharacter(opt.hero), who = { name: "Player", t: [0, 0.9, 0], q: [0, 0, 0, 1], s: [0.9, 0.9, 0.9], glb: opt.hero, centre: c.centre, half: c.half, rig: c, extras: { role: "Player", extra: true } }; sc.characters.push(who); moves(sc, who, B);
+  }
+}
+function act(sc, x, rig, strips, o, B) {   // the moves on the timeline as bone keys. A walk carries its character forward
+  x.clip = B.bake(rig, strips, (sc.frames - 1) / sc.fps, sc.fps); const { travel, side } = x.clip; if (o.stay || !(travel.some((v) => Math.abs(v) > 1e-6) || side.some((v) => Math.abs(v) > 1e-6))) return;
+  const a = x.anim = x.anim || {}, n = sc.frames, was = a.t, V = new THREE.Vector3(), Q = new THREE.Quaternion(), t = new Float64Array(n * 3);
+  for (let f = 0; f < n; f++) { if (a.q) Q.fromArray(a.q, f * 4); else Q.fromArray(x.q); V.set(side[f] * x.s[0] * (a.s ? a.s[f * 3] : 1), 0, travel[f] * x.s[2] * (a.s ? a.s[f * 3 + 2] : 1)).applyQuaternion(Q); for (let k = 0; k < 3; k++) t[f * 3 + k] = (was ? was[f * 3 + k] : x.t[k]) + V.getComponent(k); } a.t = t;
+}
+function moves(sc, c, B) { const all = load("../engine/charmotion.js").allMoves(); for (const [name, id] of PLAY) { const m = all.find((q) => q.id === id), k = B.bake(c.rig, [{ clip: id, start: 0, length: m.length + 1, from: 0, speed: 1, blend: 0 }], m.length, 30); sc.clips.push({ name: "Player " + name, character: c, times: k.times, bones: k.bones, extras: { move: name, speed: m.speed * c.rig.scale / c.half } }); } }
+
+// ---- .glb: creatures (0.24). Their bones were made here, so there is no file to put in: the skin and bones are written from the rig
+function beasts(data0, data, opt) {
+  const out = new Map(), GAME = load("../engine/game.js"), CR = load("../engine/creature.js"); let hero = null;
+  data.objs.forEach((o) => {
+    const me = o.type !== "light" && !hero && GAME.role(o) === "Player", strips = data0.motion && opt.motion ? MO.strips(data0.motion, o.id) : []; if (me) hero = o; if (o.type !== "mesh" || !o.rig || !o.rig.creature || (o.sim && o.sim.on !== false) || !(me || strips.length || (sparks(o) && o.emit.from === "Limb"))) return;
+    let c = null; try { c = CR.creatureOf(o.mesh, o.rig.creature); } catch (e) { return; } const Q = new THREE.Quaternion(), P = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const bonesAt = (S, t) => { const r = c.bonesAt(S, t), M = r.lines.map((l) => new THREE.Matrix4().compose(P.fromArray(l.a), Q.fromArray(l.turn), one).elements); return { travel: r.travel, bones: c.bones.map((b, k) => ({ node: k, m: M[k], parent: b.up < 0 ? null : M[b.up] })) }; };
+    out.set(o.id, { c, o, strips, hero: me, rig: { half: 1, bonesAt } });
+  });
+  return out;
+}
+function dress(m, who, o) {
+  const { c } = who, F = o.mesh.f, n = F.length, sub = (a, b) => a.map((v, i) => v - b[i]); if (m.index || m.points.length !== n * 3) return;   // its corners were rearranged: it goes in as an ordinary model
+  const joints = new Uint16Array(n * 4), weights = new Float32Array(n * 4), { J, K } = c.weights; for (let i = 0; i < n; i++) { const g = c.map[F[i]] * 4; for (let e = 0; e < 4; e++) { joints[i * 4 + e] = J[g + e]; weights[i * 4 + e] = K[g + e]; } }
+  m.skin = { joints, weights, mounts: [], bones: c.bones.map((b) => ({ name: m.name + " " + (b.limb < 0 ? "spine" : c.rig.limbs[b.limb].role + " " + (b.limb + 1)) + " bone " + (b.j + 1), up: b.up, t: b.up < 0 ? Array.from(b.a) : sub(b.a, c.bones[b.up].a) })) };
+  const e = m.extras.emit, q = e && e.from === "Limb" ? load("../engine/creature.js").limbAt(c, [], 0, e.limb) : null; if (q) { const L = c.rig.limbs[e.limb], l = c.limbs[L.role === "jaw" && L.on != null ? L.on : e.limb], k = l.first + l.n - 1; m.skin.mounts.push({ name: m.name + " " + e.kind, bone: k, t: sub(q.at, c.bones[k].a), q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...q.dir).normalize()).toArray(), extras: { emitter: true } }); }
+  m.extras.creature = true; who.mesh = m;
+}
+function prowl(sc, who, B) {   // a creature you play: its own ways to stand, walk and run
+  const m = who.mesh, can = new Map(load("../engine/creature.js").movesFor(who.c.rig).map((q) => [q.id.slice(9), q])), side = who.c.rig.side, fade = 0.4;
+  for (const [name, list] of [["idle", ["idle"]], ["walk", side ? ["sidle", "walk", "slither"] : ["walk", "slither"]], ["run", side ? ["scuttle", "run"] : ["run"]]]) {
+    const id = list.find((k) => can.has(k)); if (!id) continue; const L = can.get(id).length, long = B.bake(who.rig, [{ clip: "creature:" + id, start: 0, length: L + fade + 1, from: 0, speed: 1, blend: 0 }], L + Math.min(fade, L * 0.4), 30), n = Math.round(L * 30), x = long.side[n], z = long.travel[n], k = B.round(long, n / 30);
+    if (name === "walk") m.extras.face = Math.atan2(x, z); sc.clips.push({ name: "Player " + name, character: m, times: k.times, bones: k.bones, extras: { move: name, speed: Math.hypot(x, z) / (n / 30) } });
+  }
+}
+// ---- .glb: what comes off a thing, for the game: engine/particles.js runs there too. null = nothing
+function sparks(o) { const e = o.emit && o.emit.on !== false ? load("../engine/particles.js").clean(o.emit) : null; if (!e) return null; if (e.from === "Surface" && (o.type !== "mesh" || !o.mesh || o.mesh.bad)) e.from = "Middle"; return { emit: e }; }
+
 // a lamp's turn: it shines along its own -Z
 function aim(o) { const d = new THREE.Vector3(...LENS.lightDir(o)), up = Math.abs(d.y) > 0.999 ? new THREE.Vector3(Math.sin((o.ry || 0) * D2R), 0, Math.cos((o.ry || 0) * D2R)) : new THREE.Vector3(0, 1, 0); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, up)).toArray(); }
 // every frame of the film as place, turn and size, so keyframes, baked physics and camera moves all come across the same way
