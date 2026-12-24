@@ -7,7 +7,7 @@ let failed = 0; const t = async (name, fn) => { try { await fn(); console.log("o
 (async () => {
   if (process.platform === "linux" && !process.env.DISPLAY) { const r = require("child_process").spawnSync("xvfb-run", ["-a", process.execPath, __filename], { stdio: "inherit" }); process.exit(r.status == null ? 1 : r.status); }
   require("child_process").execFileSync(process.execPath, [path.join(APP, "tools/sync-engine.js")], { stdio: "ignore" });
-  const { _electron: electron } = require("playwright"), args = [APP, "--no-sandbox"].concat(process.platform === "linux" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []);
+  const { _electron: electron } = require("playwright"), args = [APP, "--no-sandbox"].concat(process.platform === "linux" ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-watchdog"] : []);
   const app = await electron.launch({ executablePath: require(path.join(APP, "node_modules/electron")), args }), win = await app.firstWindow(), errors = []; win.on("pageerror", (e) => errors.push(e.message));
   await win.waitForFunction(() => !!window.__wb, null, { timeout: 60000 });
   await win.evaluate(async () => {
