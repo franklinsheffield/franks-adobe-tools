@@ -2,7 +2,7 @@
 // Physics in the real app (Electron under Playwright): Rapier starts, results are worked out and drawn, and everything goes
 // back to how it was afterwards.   npm run test:physics   (on Linux without a screen: xvfb-run -a npm run test:physics)
 const path = require("path"), assert = require("assert"), APP = path.resolve(__dirname, "..");
-let failed = 0; const t = async (name, fn) => { try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.stack || e)); } };
+let failed = 0; const t = async (name, fn) => { if (process.env.ONLY && !name.includes(process.env.ONLY)) return; try { await fn(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.stack || e)); } };
 
 (async () => {
   if (process.platform === "linux" && !process.env.DISPLAY) { const r = require("child_process").spawnSync("xvfb-run", ["-a", process.execPath, __filename], { stdio: "inherit" }); process.exit(r.status == null ? 1 : r.status); }
@@ -26,6 +26,22 @@ let failed = 0; const t = async (name, fn) => { try { await fn(); console.log("o
       return { broke: res.bodies.units[0].brokeAt, moved: differ(early.rgba, late.rgba), again: differ(early.rgba, again.rgba), back: differ(plain.rgba, back.rgba), ids: [...new Set(late.ids)].sort() };
     });
     assert.ok(r.broke > 10 && r.broke < 25, "breaks when it lands: " + r.broke); assert.ok(r.moved > 100, "pixels that changed: " + r.moved); assert.strictEqual(r.again, 0); assert.strictEqual(r.back, 0); assert.ok(r.ids.includes(0) && r.ids.includes(1), "both are in the object mask: " + r.ids);
+  });
+  await t("physics app: settled snow falls along with a thing, stays on its pieces but not inside them, and goes along with cloth", async () => {
+    const r = await W(async () => {
+      const { V, X, S, PH, scene, look } = window.P, G = await import("./gpurender.js"), C = await import("./cinema.js"), bad = [], say = console.error; console.error = (...m) => { if (/shader error/i.test(String(m[0]))) bad.push(m.join(" ").slice(0, 300)); say.apply(console, m); };
+      const N = 96, make = (y) => scene([S.obj("cube", 0, y, 0, 0.7, "Matte", { hue: 0, sim: look("break", "Vase") }), S.obj("mesh", 9, 2, 0, 1, "Matte", { mesh: PH.sheet(2, 1.4, 16), sim: look("cloth", "Flag") })], 1, { ground: false, snowOn: 38, haze: 0, sunAz: 200, sunAlt: 60 }), sc = make(4), res = await X.bakeScene(sc, null, {}), id = sc.objs[0].id;
+      const alike = (a, b) => { const v = [a, b].map((q) => { const o = []; for (let y = 24; y < 60; y++) for (let x = 30; x < 66; x++) { const i = (y * N + x) * 4; o.push(q.rgba[i + 2] - q.rgba[i]); } const m = o.reduce((s, x) => s + x) / o.length; return o.map((x) => x - m); }), dot = (p, q) => p.reduce((s, x, i) => s + x * q[i], 0); return dot(v[0], v[1]) / Math.sqrt(dot(v[0], v[0]) * dot(v[1], v[1])); };
+      const cam = (y) => ({ yaw: 0, pitch: 70, dist: 5, fov: 30, tx: 0, ty: y, tz: 0 }), out = { bad, y: [0, 0.6].map((t) => PH.objectAt(res, id, t).pose[1]) };
+      try {
+        for (const [k, f] of [["gpu", (s) => G.renderGPU(s, s.cam, N, N, { quality: "draft" }, {})], ["cinema", (s) => C.renderCinema(s, s.cam, N, N, { quality: "draft", samples: 6 }, {})]]) {
+          const pic = []; for (const [i, t] of [0, 0.6].entries()) { X.setTime(res, t); pic.push(await f(Object.assign({}, sc, { cam: cam(out.y[i]) }))); } X.setTime(null); const low = make(out.y[1]); low.objs.length = 1; delete low.objs[0].sim; pic.push(await f(Object.assign(low, { cam: cam(out.y[1]) }))); out[k] = [alike(pic[0], pic[1]), alike(pic[0], pic[2])];
+        }
+        X.setTime(res, 1); const world = new V.World(64); world.sync(sc); const n = world.nodes.get(sc.objs[0]).node, c = world.nodes.get(sc.objs[1]).node, A = n.geometry.attributes, inner = PH.objectAt(res, id, 1).inner; let wrong = 0, inside = 0, carry = 0; for (let i = 0; i < A.position.count; i++) { const none = !A.wbRestN.getX(i) && !A.wbRestN.getY(i) && !A.wbRestN.getZ(i), was = !!(inner && inner[Math.floor(i / 3)]); inside += was; carry += !none; if (was && !none) wrong++; }
+        const D = c.geometry.attributes, first = PH.objectAt(res, sc.objs[1].id, 0).P; let off = 0, moved = 0; for (let i = 0; i < first.length; i++) { off = Math.max(off, Math.abs(D.wbRestP.array[i] - first[i])); moved = Math.max(moved, Math.abs(D.position.array[i] - first[i])); } Object.assign(out, { inside, carry, wrong, off, moved }); X.setTime(null); world.sync(sc); out.after = !!n.geometry.attributes.wbRestP || "WB_REST" in (n.material.defines || {}); world.dispose(); return out;
+      } finally { X.setTime(null); console.error = say; }
+    }), J = JSON.stringify(r);
+    assert.ok(r.y[0] - r.y[1] > 0.8, "it falls: " + J); for (const k of ["gpu", "cinema"]) assert.ok(r[k][0] > 0.8 && r[k][1] < 0.6, "the patches fall along: " + J); assert.ok(r.inside > 30 && r.carry > 30 && r.wrong === 0, "clean inside: " + J); assert.ok(r.off < 1e-5 && r.moved > 0.05 && !r.after, "cloth: " + J); assert.deepStrictEqual(r.bad, []);
   });
   await t("physics app: smoke shows in the picture, goes behind things, and stays out of the depth pass", async () => {
     const r = await W(async () => {

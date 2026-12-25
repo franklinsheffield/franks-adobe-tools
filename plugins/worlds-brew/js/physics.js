@@ -171,6 +171,14 @@ function pieceMesh(res, u, t, re) {
   for (let i = 0; i < n; i++) { const k = piece[(i / 3) | 0], s = poses[k], c = k < np ? u.pieces[k].c : none, q = i * 10, o = i * 3; if (!s) { P[o] = poses[0][0]; P[o + 1] = poses[0][1]; P[o + 2] = poses[0][2]; N[o] = N[o + 2] = 0; N[o + 1] = 1; continue; } const r = [s[3], s[4], s[5], s[6]]; qrot(r, Q[q] - c[0], Q[q + 1] - c[1], Q[q + 2] - c[2], v); P[o] = v[0] + s[0]; P[o + 1] = v[1] + s[1]; P[o + 2] = v[2] + s[2]; qrot(r, Q[q + 3], Q[q + 4], Q[q + 5], v); N[o] = v[0]; N[o + 1] = v[1]; N[o + 2] = v[2]; }
   return { P, N, uv, muv, col, inner };
 }
+// where every point of such a surface was at the start of the film, for the snow that lay on it then: { P, N, inner }. A thing that has yet to
+// break was whole; crumbs that came off later had none, so they get no direction
+function restAt(res, id) {
+  const u = res.bodies && res.bodies.units.find((x) => x.id === id), c = res.cloth.get(id); if (c) return clothMesh(c, spotAt(res, 0)); if (!u || !u.flat) return null; const w = bodyAt(res, u.k, 0) || (u.burst && u.burst.pose); if (!w) return null;
+  const { C: Q, piece, inner } = u.flat, n = Q.length / 10, P = new Float32Array(n * 3), N = new Float32Array(n * 3), r = w.slice(3, 7), v = [0, 0, 0];
+  for (let i = 0; i < n; i++) { const q = i * 10; qrot(r, Q[q], Q[q + 1], Q[q + 2], v); for (let e = 0; e < 3; e++) P[i * 3 + e] = v[e] + w[e]; if (piece[(i / 3) | 0] >= u.pieces.length) continue; qrot(r, Q[q + 3], Q[q + 4], Q[q + 5], v); N.set(v, i * 3); }
+  return { P, N, inner };
+}
 function clothMesh(c, [a, b, k], re) {
   const fine = c.fine || (c.fine = C.finer(c)), A = c.F[a], Z = c.F[b]; let X = new Float32Array(c.n * 3); for (let i = 0; i < c.n * 3; i++) X[i] = A[i] + (Z[i] - A[i]) * k; X = fine.spread(X);
   const n = fine.n, M = new Float32Array(n * 3), T = fine.tri, m = T.length, P = re && re.P && re.P.length === m * 3 ? re.P : new Float32Array(m * 3), N = re && re.N && re.N.length === m * 3 ? re.N : new Float32Array(m * 3);
@@ -217,4 +225,4 @@ function toTracks(scene, res, motion) {
     ["x", "y", "z", "quat"].forEach((p, i) => motion.bake(m, o.id, p, { t0: 0, fps: res.fps, v: v[i].map((x) => +x.toFixed(5)) })); if (o.sim) o.sim = Object.assign({}, o.sim, { on: false }); n++; }
   return n;
 }
-module.exports = { KINDS, SEA, LOOKS, DEFAULTS, clean, look, simOf, seaOf, has, plan, stale, bake, objectAt, dustAt, bodyAt, seaAt, setTime, showing, snapshot, toTracks, sheet: C.sheet, WEIGHT: B.WEIGHT, clearCache: () => { kept.clear(); seas.clear(); } };
+module.exports = { KINDS, SEA, LOOKS, DEFAULTS, clean, look, simOf, seaOf, has, plan, stale, bake, objectAt, restAt, dustAt, bodyAt, seaAt, setTime, showing, snapshot, toTracks, sheet: C.sheet, WEIGHT: B.WEIGHT, clearCache: () => { kept.clear(); seas.clear(); } };

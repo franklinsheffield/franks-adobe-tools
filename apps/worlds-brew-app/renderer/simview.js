@@ -8,7 +8,7 @@
 //   smoke and fire  a box of cells drawn by stepping through it, lit by the sun and the sky
 // Without a result everything goes back to how it was. Flames are also lamps, and smoke throws a shadow. Cinema can't trace smoke, so overSmoke() lays it over the picture.
 import * as THREE from "three";
-import { bare } from "./lying.js";
+import { bare, rest } from "./lying.js";
 import { World, placeCamera, applyLook } from "./view3d.js";
 
 const PH = window.require("../engine/physics.js"), S = window.require("../engine/scene.js");
@@ -24,10 +24,11 @@ const attr = (g, name, arr, size, live) => { const a = g.getAttribute(name); if 
 
 // ---- one object
 function restore(rec) { const n = rec.node, m = n.userData.sim; if (!m) return; if (n.geometry === m.geo) n.geometry = m.own; if (m.geo) m.geo.dispose(); if (m.mat && n.material === m.mat) n.material = m.mat0; if (m.mat) m.mat.dispose(); n.visible = n.castShadow = true; n.userData.sim = null; rec.gk = null; }   // gk = null: the next sync rebuilds the shape
-function surface(rec, r) {
+function surface(rec, r, first) {   // first() = the same surface at the start of the film, for the snow that lay on it then
   const n = rec.node, m = n.userData.sim || (n.userData.sim = {}); if (!m.geo) m.geo = new THREE.BufferGeometry(); const g = m.geo; if (n.geometry !== g) { m.own = n.geometry; n.geometry = g; }
   attr(g, "position", r.P, 3, true); attr(g, "normal", r.N, 3, true); attr(g, "uv", r.uv, 2); if (r.muv) attr(g, "wbuv", r.muv, 2);
   if (r.col && !g.getAttribute("color")) { const c = new Float32Array(r.P.length); for (let t = 0; t < r.col.length / 3; t++) { tmp.setRGB(r.col[t * 3] / 255 * 0.92, r.col[t * 3 + 1] / 255 * 0.92, r.col[t * 3 + 2] / 255 * 0.92, THREE.SRGBColorSpace); for (let j = 0; j < 3; j++) c.set([tmp.r, tmp.g, tmp.b], t * 9 + j * 3); } attr(g, "color", c, 3); }
+  if (first && !g.getAttribute("wbRestP")) { const q = first(); if (q && q.P && q.P.length === r.P.length) rest(g, q.P, q.N, q.inner); }
   g.computeBoundingSphere(); g.computeBoundingBox(); m.reuse = r; n.position.set(0, 0, 0); n.rotation.set(0, 0, 0); n.scale.set(1, 1, 1);
 }
 function runningWater(rec, o, r) {
@@ -158,7 +159,7 @@ export function applySim(world, sc) {
     if (!r || r.pose || r.smoke) restore(rec);
     if (!r) continue;
     if (r.pose) { n.position.set(r.pose[0], r.pose[1], r.pose[2]); n.quaternion.set(r.pose[3], r.pose[4], r.pose[5], r.pose[6]); }
-    else if (r.water) runningWater(rec, o, r); else if (r.liquid) liquidSkin(rec, o, r); else if (r.P) surface(rec, r);
+    else if (r.water) runningWater(rec, o, r); else if (r.liquid) liquidSkin(rec, o, r); else if (r.P) { const u = n.userData; if (u.sim && u.simOf !== show.res && u.sim.geo) for (const k of ["wbRestP", "wbRestN"]) u.sim.geo.deleteAttribute(k); u.simOf = show.res; surface(rec, r, world.lie > 0 ? () => PH.restAt(show.res, o.id) : null); }
     else if (r.smoke) { const s = PH.simOf(o); cloud(o.id, s, r.smoke); lamps.push(...flameLamps(r.smoke, s, o)); if (s.hide) { n.visible = false; n.userData.sim = {}; } }
     const d = r.P && PH.dustAt(show.res, o.id, show.t); if (d) cloud(o.id + "-dust", d.s, d.smoke);
   }

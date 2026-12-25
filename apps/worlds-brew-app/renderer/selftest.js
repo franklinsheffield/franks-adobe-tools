@@ -75,6 +75,11 @@ export async function run(dir) {
     const PH = window.require("../engine/physics.js");
     w.loadScene(scene({ cloud3d: 0 }, [S.obj("cube", -1.6, 0.8, 0, 0.8, "Stone", { sim: PH.look("break", "Explode", null) }), S.obj("sphere", 1.8, 2, 0, 0.3, "Matte", { sim: PH.look("liquid", "Milk", null) })])); orbit(2); return film("film-physics");
   });
+  await step("settled snow on cloth and on things that break, GPU and Cinema", async () => {
+    const S = w.S, PH = req("../engine/physics.js"), X = await import("./simview.js"), look = (k, n) => Object.assign({ kind: k }, PH.LOOKS[k][n]);
+    w.loadScene(scene({ snowOn: 60, cam: { yaw: 0, pitch: 25, dist: 7, fov: 45, tx: 0.6, ty: 1, tz: 0 } }, [S.obj("mesh", -0.8, 2, 0, 1, "Matte", { mesh: PH.sheet(2, 1.4, 24), sim: look("cloth", "Flag") }), S.obj("sphere", 2.2, 1.6, 0, 0.6, "Matte", { sim: look("break", "Vase") })])); w.MO.ensure(st.scene).dur = 1;
+    X.setTime(await X.bakeScene(st.scene, null, {}), 0.95); try { await picture("cinema-snow-cloth", "cinema", "draft", [1280, 720]); return await picture("gpu-snow-cloth", "gpu", "final", HD); } finally { X.setTime(null); }
+  });
   // a closed model to put bones in: { v, f } in creature.json, laid into the folder beforehand
   await step("film, a creature that walks, burns and leaves prints", async () => {
     const f = path.join(dir, "creature.json"); if (!fs.existsSync(f)) return { skipped: "no creature.json" };

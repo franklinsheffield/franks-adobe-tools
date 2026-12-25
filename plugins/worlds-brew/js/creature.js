@@ -317,6 +317,8 @@ function load(mesh, rig0) {
   const travel = (st) => { const v = add(mul(X.r, st.x), mul(X.f, st.z)); return { x: v[0], z: v[2], turn: 0 }; };
   function poseAt(strips, t) { const st = state(strips, t); if (!strips.length) return { positions: Float32Array.from(P0), normals: N0, travel: { x: 0, z: 0, turn: 0 } }; skin(pose(st.S)); return { positions, normals: nrm, travel: travel(st) }; }
   // the bones as lines, for drawing them over the model; ends(i) = the tip of limb i and the way it points, for fire and sparks from a mouth
+  // what ties the skin to the bones at a time, as charmotion.js gives it
+  function skinAt(strips, t) { return { J: W.J, K: W.K, map: N.map, mats: bonesAt(strips, t).lines.map((l, k) => { const [x, y, z, w] = l.turn, b = bones[k].a, R = [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 0, 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 0, 2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y), 0]; return R.concat([0, 1, 2].map((c) => l.a[c] - R[c] * b[0] - R[4 + c] * b[1] - R[8 + c] * b[2]), 1); }) }; }
   function bonesAt(strips, t) { const st = state(strips, t), { P, Q } = strips.length ? pose(st.S) : { P: bones.map((b) => b.a), Q: bones.map(() => [0, 0, 0, 1]) }; return { lines: bones.map((b, k) => ({ a: P[k], turn: Q[k], b: add(P[k], qrot(Q[k], sub(b.b, b.a))), limb: b.limb, role: b.limb < 0 ? "body" : rig.limbs[b.limb].role })), travel: travel(st) }; }
   // the feet alone, for footprints: the tips of the legs, with the way each foot points
   const soles = rig.limbs.map((q, i) => (q.role === "leg" ? i : -1)).filter((i) => i >= 0);
@@ -324,7 +326,7 @@ function load(mesh, rig0) {
     const st = state(strips, t), { P, Q } = strips.length ? pose(st.S) : { P: bones.map((b) => b.a), Q: bones.map(() => [0, 0, 0, 1]) };
     return { feet: soles.map((i) => { const k = C.limbs[i].first + C.limbs[i].n - 1, b = bones[k], tip = add(P[k], qrot(Q[k], sub(b.b, b.a))), paw = rig.limbs[i].foot, l = paw ? len(sub(b.b, b.a)) * 1.25 : C.limbs[i].long * 0.1; let d = paw ? sub(tip, P[k]) : sub(b.b, bones[C.limbs[i].first].a); d = [d[0], 0, d[2]]; return { at: paw ? add(P[k], mul(sub(tip, P[k]), 0.55)).map((x, j) => (j === 1 ? tip[1] : x)) : tip, dir: len(d) > 1e-5 ? norm(d) : X.f, long: l, wide: l * (paw ? 0.85 : 0.55), paw }; }), travel: travel(st) };
   }
-  return { creature: true, humanoid: true, clips: [], count: n, rig, bones, limbs: C.limbs, leg: LEG, weights: W, map: N.map, poseAt, bonesAt, feetAt };
+  return { creature: true, humanoid: true, clips: [], count: n, rig, bones, limbs: C.limbs, leg: LEG, weights: W, map: N.map, skinAt, poseAt, bonesAt, feetAt };
 }
 
 function normals(v, f, w) {

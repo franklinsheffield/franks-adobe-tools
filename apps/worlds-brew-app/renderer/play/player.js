@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { createMirror } from "../mirror.js";
-import { settles, bare, follow as snowStays, homeOf } from "../lying.js";
+import { settles, bare, follow as snowStays, homeOf, rest as snowRest, bends } from "../lying.js";
 import * as BITS from "../particledraw.js";
 import PT from "../../engine/particles.js";
 
@@ -60,7 +60,13 @@ export async function start(root, bytes, opt) {
   }
   clock(0);
   // settled snow, drawn as in the app. It stays on what moves
-  const flakes = [], taken = new Set(); if (env.snowOn > 0) { settles(scene, () => env.snowOn); model.traverse((o) => { if (!o.isMesh) return; if (taken.has(o.material)) o.material = o.material.clone(); taken.add(o.material); flakes.push([o, o.matrixWorld.clone()]); }); }   // each its own material: where it moved to travels with that
+  const flakes = [], taken = new Set(); if (env.snowOn > 0) { settles(scene, () => env.snowOn); model.traverse((o) => { if (!o.isMesh) return; if (taken.has(o.material)) o.material = o.material.clone(); taken.add(o.material); if (o.isSkinnedMesh) stood(o); else flakes.push([o, o.matrixWorld.clone()]); }); }   // each its own material: where it moved to travels with that
+  // a character: where each point of it was as the game began, so the snow goes along with arms and legs
+  function stood(o) {
+    const g = o.geometry = o.geometry.clone(), A = g.getAttribute("position"), B = g.getAttribute("normal"), n = A.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3), p = V(), q = V(), e = 1e-3; o.skeleton.update();
+    for (let i = 0; i < n; i++) { o.applyBoneTransform(i, p.fromBufferAttribute(A, i)); q.fromBufferAttribute(A, i); q.x += B.getX(i) * e; q.y += B.getY(i) * e; q.z += B.getZ(i) * e; o.applyBoneTransform(i, q); p.applyMatrix4(o.matrixWorld).toArray(P, i * 3); q.applyMatrix4(o.matrixWorld).sub(p).normalize().toArray(N, i * 3); }
+    snowRest(g, P, N); bends(o);
+  }
   const settle = () => { if (!flakes.length) return; scene.updateMatrixWorld(); for (const [o, rest] of flakes) snowStays(o, homeOf(rest, o.matrixWorld)); };
 
   // ---- solid things

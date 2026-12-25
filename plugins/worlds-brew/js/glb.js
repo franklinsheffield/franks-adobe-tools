@@ -6,7 +6,7 @@
 //   materials:  maps.orm = roughness in green and metal in blue; glass 0..1, double = seen from both sides, normalScale
 //   pictures:   mime (PNG when it is not given)
 //   lights:     power is candela (Sun: lux), the units glTF uses
-//   characters: [{ name, t, q, s, glb, centre, half, clip, extras }]   a rigged file put in whole, with its bones; clip = { times, bones: [{ node, t, q }] }
+//   characters: [{ name, t, q, s, glb, centre, half, clip, extras, wear }]   a rigged file put in whole, with its bones; clip = { times, bones: [{ node, t, q }] }
 //   clips:      [{ name, character, times, bones, move }]   more moves for a character, each its own animation
 //   env:        { fog: { color, density }, sky: picture number, ... }   what glTF has no words for; goes to scenes[0].extras.pixelScape
 // glb(scene, { short: true = rounded numbers, a file that packs smaller }) -> bytes
@@ -75,11 +75,15 @@ function glb(sc, opt) {
 
   // things. Copies of one shape share their points
   const shapes = new Map(), nodes = new Map(), people = new Map();
-  for (const m of sc.meshes) {
-    const g = pack(opt && opt.short ? short(m) : m); if (!g.I.length) continue; const all = [g.P, g.N, g.U, g.C, g.I, g.B, g.W].filter(Boolean).map((a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength)), key = all.map(hash).join() + "/" + g.count + "/" + g.I.length;
+  const shapeOf = (m) => {   // -> its place in J.meshes, or -1 when it has no surface
+    const g = pack(opt && opt.short ? short(m) : m); if (!g.I.length) return -1; const all = [g.P, g.N, g.U, g.C, g.I, g.B, g.W].filter(Boolean).map((a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength)), key = all.map(hash).join() + "/" + g.count + "/" + g.I.length;
     let s = shapes.get(key); if (!s) { const A = { POSITION: acc(g.P, "VEC3", 3, range(g.P, 3), 34962), NORMAL: acc(g.N, "VEC3", 3, null, 34962) }; if (g.U) A.TEXCOORD_0 = acc(g.U, "VEC2", 2, null, 34962); if (g.C) A.COLOR_0 = acc(g.C, "VEC4", 4, { normalized: true }, 34962); if (g.B) { A.JOINTS_0 = acc(g.B, "VEC4", 4, null, 34962); A.WEIGHTS_0 = acc(g.W, "VEC4", 4, { normalized: true }, 34962); } shapes.set(key, s = { A, I: acc(g.I, "SCALAR", 1, null, 34963), by: new Map() }); }
-    if (!s.by.has(m.mat)) { J.meshes.push({ name: m.name, primitives: [{ attributes: s.A, indices: s.I, material: m.mat }] }); s.by.set(m.mat, J.meshes.length - 1); }
-    const n = m.skin ? bony(m, s.by.get(m.mat)) : node(m, { mesh: s.by.get(m.mat) }); top.push(n); nodes.set(m, n);
+    if (!s.by.has(m.mat)) { J.meshes.push({ name: m.name, primitives: [{ attributes: s.A, indices: s.I, material: m.mat }] }); s.by.set(m.mat, J.meshes.length - 1); } return s.by.get(m.mat);
+  };
+  // snow on a character: { name, points, normals, mat, skin: { joints, weights } }, tied to the same bones as the skin under it
+  const worn = (w, skin) => { const i = w ? shapeOf(w) : -1; return i < 0 ? [] : [node({ name: w.name }, { mesh: i, skin })]; };
+  for (const m of sc.meshes) {
+    const i = shapeOf(m); if (i < 0) continue; const n = m.skin ? bony(m, i) : node(m, { mesh: i }); top.push(n); nodes.set(m, n);
   }
   // a mesh with bones of its own: a holder that carries it about, and inside it the skin next to its bones
   function bony(m, shape) {
@@ -87,7 +91,7 @@ function glb(sc, opt) {
     const rest = (k) => at[k] || (at[k] = K.bones[k].up < 0 ? K.bones[k].t : rest(K.bones[k].up).map((v, c) => v + K.bones[k].t[c])); let root = first; K.bones.forEach((b, k) => { if (b.up < 0) root = first + k; else { const u = J.nodes[first + b.up]; (u.children = u.children || []).push(first + k); } bind.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...rest(k).map((v) => -v), 1], k * 16); });
     for (const q of K.mounts || []) { const i = node(q), u = J.nodes[first + q.bone]; (u.children = u.children || []).push(i); }
     J.skins = J.skins || []; J.skins.push({ joints: K.bones.map((_, k) => first + k), inverseBindMatrices: acc(bind, "MAT4", 16), skeleton: root }); people.set(m, { off: first }); const skin = node({ name: m.name + " skin" }, { mesh: shape, skin: J.skins.length - 1 });
-    return node(m, { children: [node({ name: m.name + " bones" }, { children: [skin, root] })] });
+    return node(m, { children: [node({ name: m.name + " bones" }, { children: [skin, ...worn(m.wear, J.skins.length - 1), root] })] });
   }
   // lamps
   const lamps = sc.lights.map((l) => { const o = { name: l.name, type: l.kind === "Sun" ? "directional" : l.kind === "Bulb" ? "point" : "spot", color: l.color.map(fix), intensity: fix(l.power) }; if (l.range && o.type !== "directional") o.range = fix(l.range); if (o.type === "spot") { const a = Math.min(Math.PI / 2, l.angle * Math.PI / 360); o.spot = { outerConeAngle: a, innerConeAngle: Math.min(a * (1 - (l.soft || 0)), a - 1e-4) }; } return o; });
@@ -107,7 +111,7 @@ function glb(sc, opt) {
     add("meshes", (m) => m.primitives.forEach((p) => { for (const k in p.attributes) p.attributes[k] += off.accessors; (p.targets || []).forEach((t) => { for (const k in t) t[k] += off.accessors; }); up(p, "indices", "accessors"); up(p, "material", "materials"); delete p.extensions; }));
     add("skins", (s) => { up(s, "inverseBindMatrices", "accessors"); up(s, "skeleton", "nodes"); s.joints = s.joints.map((j) => j + off.nodes); });
     add("nodes", (n) => { up(n, "mesh", "meshes"); up(n, "skin", "skins"); if (n.children) n.children = n.children.map((k) => k + off.nodes); delete n.camera; delete n.extensions; });
-    const roots = O.scenes[O.scene || 0].nodes.map((k) => k + off.nodes), k = 1 / c.half, fit = node({ name: c.name + " size", t: c.centre.map((v) => -v * k), s: [k, k, k] }, { children: roots }), n = node(c, { children: [fit] }); top.push(n); nodes.set(c, n); people.set(c, { off: off.nodes, fit });
+    const roots = O.scenes[O.scene || 0].nodes.map((k) => k + off.nodes), k = 1 / c.half, fit = node({ name: c.name + " size", t: c.centre.map((v) => -v * k), s: [k, k, k] }, { children: roots.concat(worn(c.wear, c.wear ? off.skins + c.wear.of : 0)) }), n = node(c, { children: [fit] }); top.push(n); nodes.set(c, n); people.set(c, { off: off.nodes, fit });
   }
 
   // movement
