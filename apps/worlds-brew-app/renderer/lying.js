@@ -73,7 +73,7 @@ export function snowHomes(material, materials, meshes) {
   const M = materials.length * 4, I = new THREE.Matrix4(), bent = []; let first = 0, total = M / 2; for (const q of meshes) { const n = q.geometry.getAttribute("position").count; if (rested(q)) { bent.push([q, total, first]); total += n; } first += n; }
   const w = Math.max(4, Math.ceil(Math.sqrt(total * 2))), h = Math.ceil(total * 2 / w), d = new Float32Array(w * h * 4); materials.forEach((m, i) => { const e = (m.wbHome || I).elements; for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) d[i * 16 + y * 4 + x] = e[x * 4 + y]; });
   for (const [q, at, was] of bent) { const P = q.geometry.getAttribute("wbRestP"), N = q.geometry.getAttribute("wbRestN"); d.set([1, at - was], materials.indexOf(q.material) * 16 + 12); for (let i = 0; i < P.count; i++) { const e = (at + i) * 8; d[e] = P.getX(i); d[e + 1] = P.getY(i); d[e + 2] = P.getZ(i); d[e + 4] = N.getX(i); d[e + 5] = N.getY(i); d[e + 6] = N.getZ(i); } }
-  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; material.uniforms.wbHomes.value = t;
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; const U = material.uniforms.wbHomes; if (U.value) U.value.dispose(); U.value = t;
 }
 // the plain colours the noise filter works with
 export function snowColours(m, k, home, bent) {
