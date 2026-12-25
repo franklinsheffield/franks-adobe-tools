@@ -82,6 +82,16 @@ fs.writeFileSync(at("mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBo
     });
     assert.ok(r.pos >= 4 && r.kept && r.same && r.moved, JSON.stringify(r)); await p.evaluate(async () => { document.getElementById("mixRow").querySelector(".wave").click(); await window.__ls.whenIdle(); });
   });
+  await t("a video gives the same pixels every time it is read, in the window and in the exported film", async () => {
+    const bad = await p.evaluate(async (file) => {
+      const Clip = require(require("path").resolve(__dirname, "..", "src", "clip.js")), bytes = new Uint8Array(await require("electron").ipcRenderer.invoke("fs:read", file)), c = await Clip.open(bytes, file), out = [];
+      const all = async (max) => { const r = []; for await (const f of c.each(0, c.frames, max)) r.push(f); return r; }, first = await all(), same = (a, b) => !Buffer.compare(Buffer.from(a.data), Buffer.from(b.data));
+      for (let k = 2; k < 5; k++) (await all()).forEach((f, i) => { if (!same(f, first[i])) out.push("reading " + k + " frame " + i); });
+      if (!same(await c.frame(50), first[50])) out.push("one frame alone"); if (first.length !== 96 || first[0].w !== 256 || (await all(100))[0].w !== 100) out.push("size or count"); let n = 0;
+      await Clip.save({ clip: c, from: 0, to: c.frames, fps: c.fps, format: "mp4", file: "x", write() {}, render: (img, i) => { n++; if (!same(img, first[i])) out.push("film frame " + i); return new Uint8ClampedArray(img.data); } }); if (n !== 96) out.push(n + " film frames");
+      c.close(); return out.slice(0, 8);
+    }, path.join(ROOT, "..", "mosh-lab", "tests", "clip.mp4")); assert.deepStrictEqual(bad, []);
+  });
   await t("a 3D model opens and turns into eight views", async () => {
     await open(path.join(ROOT, "..", "worlds-brew-app", "characters", "pip.glb")); assert.match(await text(), /ok\|Pixel Lab.*8 frame/); await shot("6-model"); await mode("effects");
   });

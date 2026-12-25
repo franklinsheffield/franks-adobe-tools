@@ -5,6 +5,8 @@ const path = require("path");
 const fs = require("fs");
 
 const VIDEOS = [{ name: "Video or GIF", extensions: ["mp4", "mov", "m4v", "webm", "mkv", "gif"] }];
+// without a usable graphics card, 3D is drawn in software (Chromium stopped doing that by itself; this window only ever loads our own pages)
+app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 let win = null;
 // a self-test never shows a window or a Dock icon, so it cannot take the keyboard from whoever is using the computer
 const QUIET = !!(process.env.ML_SELFTEST || process.env.LAB_HIDDEN);   // LAB_HIDDEN=1: tests/lab-link-apps.js and shared-looks-apps.js on a computer in use
@@ -22,7 +24,7 @@ function createWindow() {
   // container / packaged-build check: ML_SELFTEST=<out.png> [ML_VIDEO=<file>] [ML_LOOK=<id>] [ML_EXPORT=<file or dir>] [ML_PROJECT=<file.moshlab to write and reopen>]
   if (process.env.ML_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
-    win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
+    win.webContents.on("console-message", (e) => log.push(e.level + " " + e.message));
     let ok = "no";
     try {
       ok = await win.webContents.executeJavaScript("window.__ml.selftest(" + JSON.stringify({

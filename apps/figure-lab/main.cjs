@@ -6,6 +6,8 @@ const path = require("path");
 const fs = require("fs");
 const { pathToFileURL } = require("url");
 
+// without a usable graphics card, 3D is drawn in software (Chromium stopped doing that by itself; this window only ever loads our own pages)
+app.commandLine.appendSwitch("enable-unsafe-swiftshader");
 let win = null;
 // LAB_HIDDEN=1 (checks on a computer in use): no window, no Dock icon, the keyboard stays with the person
 const QUIET = !!process.env.LAB_HIDDEN;
@@ -21,12 +23,12 @@ function createWindow() {
   // [FL_LOOK=solid|glow|bones|hidden] [FL_CLIP=walk] [FL_TIME=0.3] [FL_EXPORT=<dir>] [FL_DOCS=<Documents folder to send to Pixel Scape in>] [FL_IMAGE=<photo>] [FL_SHEET=<sheet> FL_CHECK=1] [FL_CLEAN=1 FL_CLEANSYM=both] saves a screenshot and quits
   if (process.env.FL_SELFTEST) win.webContents.once("did-finish-load", async () => {
     const log = [];
-    win.webContents.on("console-message", (e, level, message) => log.push(level + " " + (message || (e && e.message))));
+    win.webContents.on("console-message", (e) => log.push(e.level + " " + e.message));
     let ok = "no";
     const o = {}; for (const k of ["TAB", "ENGINE", "LOOK", "CLIP", "TIME", "EXPORT", "IMAGE", "VIEW", "PUPPET", "AIGLB", "SHEET", "CHECK", "CLEAN", "CLEANSYM", "AIPANEL", "HANDS", "FACE", "DOCS"]) o[k.toLowerCase()] = process.env["FL_" + k] || "";
     try { ok = await win.webContents.executeJavaScript("window.__fl.selftest(" + JSON.stringify(o) + ")"); } catch (e) { ok = "error " + e.message; }
     await new Promise((r) => setTimeout(r, 500));
-    const img = await win.webContents.capturePage();
+    const img = await win.webContents.capturePage(undefined, { stayHidden: true });
     fs.writeFileSync(process.env.FL_SELFTEST, img.toPNG());
     fs.writeFileSync(process.env.FL_SELFTEST + ".txt", "ui " + ok + "\n" + log.join("\n") + "\n");
     app.quit();

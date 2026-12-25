@@ -100,6 +100,11 @@ npm start
 npm test        # AI depth, 2.2 layers, framing, packing, GLB, shapes, and: looks, height, normals (GL / DX), tiling, de-lighting, dials, PNG 8/16, targets, Pixel Scape names, sphere, help text
 ```
 
+Runs on Electron 45. It needs macOS 13 or later, or 64-bit Windows 10 or later.
+
+Check the real app, from source or as a built copy, with no window: `node tests/built-apps.js material` from the repository root
+(put `xvfb-run -a` in front on Linux; `APP=<path to the built program>` tests a built copy. Do that after every packaging change).
+
 Headless check: `ML_SELFTEST=out.png ML_IMAGE=photo.png [ML_LOOK=Brick] [ML_VIEW=maps|sphere|flat|tile|albedo|normal|height|rough|metal|ao]
 [ML_EXPORT=dir ML_TARGET=unreal] [ML_DOCS=dir] [ML_BATCH=dir] xvfb-run -a npx electron . --no-sandbox` saves a screenshot and quits.
 

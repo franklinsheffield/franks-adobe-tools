@@ -4,7 +4,7 @@
 //   save(o)            -> writes an animation: MP4, WebM, GIF, numbered PNGs or a sprite sheet
 const path = require("path"), NM = path.join(__dirname, "..", "node_modules");
 const MB = require(path.join(NM, "mediabunny", "dist", "bundles", "mediabunny.cjs")), GIF = require(path.join(NM, "gifenc", "dist", "gifenc.js"));
-const Print = require("./print.js");
+const Print = require("./print.js"), Frames = require("./frames.js");
 const MOVING = [["mp4", "MP4 video"], ["webm", "WebM video"], ["gif", "GIF"], ["pngs", "Numbered PNGs"], ["sheet", "Sprite sheet + JSON"]];
 
 function size(w, h, max, even) { const k = Math.min(1, (max || 1e9) / Math.max(w, h)), f = (v) => (even ? Math.max(2, Math.round(v * k / 2) * 2) : Math.max(1, Math.round(v * k))); return { w: f(w), h: f(h) }; }
@@ -26,12 +26,12 @@ async function openVideo(bytes) {
   if (!(await vt.canDecode())) throw new Error("this computer can't decode " + (vt.codec || "this") + " video");
   const stats = await vt.computePacketStats(240), first = await vt.getFirstTimestamp(), end = await vt.computeDuration(), w = vt.displayWidth, h = vt.displayHeight;
   const fps = Math.min(120, Math.max(1, Math.round((stats.averagePacketRate || 30) * 1000) / 1000)), duration = end - first, frames = Math.max(1, Math.round(duration * fps));
-  const sink = (max) => { const s = size(w, h, max); return new MB.CanvasSink(vt, { width: s.w, height: s.h, fit: "fill", poolSize: 2 }); }, time = (i) => first + (i + 0.5) / fps;
-  const read = (wc) => grab(wc.canvas, wc.canvas.width, wc.canvas.height);
+  const time = (i) => first + (i + 0.5) / fps;
+  async function* read(ts, max, even) { const s = size(w, h, max, even); for await (const data of Frames.pictures(MB, vt, ts, s.w, s.h)) yield data && { w: s.w, h: s.h, c: 4, data }; }
   return {
     kind: "video", bytes, w, h, fps, frames, duration, first, hasAudio: !!(await input.getPrimaryAudioTrack()),
-    async frame(i, max) { const wc = await sink(max).getCanvas(time(i)); if (!wc) throw new Error("no picture at frame " + (i + 1)); return read(wc); },
-    async *each(from, to, max) { const ts = []; for (let i = from; i < to; i++) ts.push(time(i)); let last = null; for await (const wc of sink(max).canvasesAtTimestamps(ts)) { if (wc) last = read(wc); if (last) yield last; } },
+    async frame(i, max) { for await (const f of read([time(i)], max)) if (f) return f; throw new Error("no picture at frame " + (i + 1)); },
+    async *each(from, to, max, even) { const ts = []; for (let i = from; i < to; i++) ts.push(time(i)); let last = null; for await (const f of read(ts, max, even)) { if (f) last = f; if (last) yield last; } },
     close() { input.dispose(); }
   };
 }
@@ -50,16 +50,17 @@ async function save(o) {
   const cv = new OffscreenCanvas(s.w, s.h), g = cv.getContext("2d", { willReadFrequently: true });
   const paint = async (img, i) => { if (o.stopped && o.stopped()) throw new Error("stopped"); const px = await o.render(img, i, n); g.putImageData(new ImageData(px, s.w, s.h), 0, 0); if (o.onFrame) await o.onFrame(i + 1, n); return px; };
   const fixed = still && (still.w === s.w && still.h === s.h ? still : grab(await createImageBitmap(new ImageData(new Uint8ClampedArray(still.data), still.w, still.h)), s.w, s.h));
-  async function* frames() { if (still) for (let i = 0; i < n; i++) yield fixed; else for await (const f of clip.each(from, to, o.max)) yield f.w === s.w && f.h === s.h ? f : grab(await createImageBitmap(new ImageData(new Uint8ClampedArray(f.data), f.w, f.h)), s.w, s.h); }
+  async function* frames() { if (still) for (let i = 0; i < n; i++) yield fixed; else for await (const f of clip.each(from, to, o.max, video)) yield f.w === s.w && f.h === s.h ? f : grab(await createImageBitmap(new ImageData(new Uint8ClampedArray(f.data), f.w, f.h)), s.w, s.h); }
   const info = { w: s.w, h: s.h, frames: n, fps, sound: false };
 
   if (video) {
     const target = new MB.BufferTarget(), output = new MB.Output({ format: container(format), target }), codec = await codecFor(format); let i = 0;
     if (clip && clip.kind === "video") {   // keeps the clip's own sound
+      const source = frames();   // the same frames as the preview, by number; the conversion only says when the next one is due
       const conv = await MB.Conversion.init({
         input: new MB.Input({ source: new MB.BufferSource(clip.bytes), formats: MB.ALL_FORMATS }), output, trim: { start: clip.first + from / fps, end: clip.first + to / fps },
         video: { width: s.w, height: s.h, fit: "fill", frameRate: fps, codec, bitrate: MB.QUALITY_HIGH, forceTranscode: true,
-          process: async (sample) => { if (i >= n) return null; sample.draw(g, 0, 0, s.w, s.h); await paint({ w: s.w, h: s.h, c: 4, data: new Uint8Array(g.getImageData(0, 0, s.w, s.h).data.buffer) }, i++); return cv; } },
+          process: async () => { const f = await source.next(); if (f.done) return null; await paint(f.value, i++); return cv; } },
         audio: o.sound === false ? { discard: true } : {}
       });
       if (!conv.isValid) throw new Error("can't convert: " + conv.discardedTracks.map((t) => t.reason).join(", "));

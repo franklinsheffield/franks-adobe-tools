@@ -44,7 +44,7 @@ Every model gets Figure Lab's own auto rig (16 bones for a full figure).
 
 ## Run and build
 
-Use Node 22 (`nvm use`, see `.nvmrc`). Under Node 24, Electron's install step can stop silently and `npx electron` then says it failed to install.
+Use Node 22 (`nvm use`, see `.nvmrc`). Electron itself downloads on first use, or with `npx install-electron`.
 
 ```
 npm ci            # also copies three.js addons into renderer/vendor
@@ -52,6 +52,11 @@ npm start
 npm test
 npm run dist:mac  # on the Mac; Windows zip comes from the Figure Lab GitHub workflow
 ```
+
+Runs on Electron 45. It needs macOS 13 or later, or 64-bit Windows 10 or later.
+
+Check the real app, from source or as a built copy, with no window: `node tests/built-apps.js figure` from the repository root
+(put `xvfb-run -a` in front on Linux; `APP=<path to the built program>` tests a built copy. Do that after every packaging change).
 
 Headless screenshot: `FL_SELFTEST=out.png FL_TAB=motion FL_LOOK=glow xvfb-run -a npx electron . --no-sandbox` (keys: TAB, ENGINE, LOOK, CLIP, TIME, EXPORT, IMAGE, VIEW, PUPPET, AIGLB, SHEET, CHECK, CLEAN, CLEANSYM; TAB can be clean).
 
