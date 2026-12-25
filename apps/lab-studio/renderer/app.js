@@ -20,7 +20,7 @@ const Files = require(path.join(SRC, "files.js")), { decodeFile } = require(path
 const { createSession } = require(path.join(__dirname, "session.js"));
 
 const $ = (id) => document.getElementById(id);
-const PREVIEW_MAX = 1100, FULL_MAX = 10000, OUT_DIR = "Lab Studio";
+const PREVIEW_MAX = 1100, PROOF_MAX = 3000, FULL_MAX = 10000, OUT_DIR = "Lab Studio";
 
 const st = {
   mode: "effects", lastMode: "effects", img: null, fx: [Stack.step("dithers-brew", 0)], cur: 0, fxCache: [], openCards: new Set(),   // fx = the effect stack, cur = the step being edited
@@ -222,8 +222,20 @@ async function runPrint(src, J, progress) {
   const r = await Print.run(src, J, progress);
   return Object.assign(r, { plates: J.inks.map((k, i) => Object.assign({}, k, { mask: r.masks[i] })) });
 }
+// A dot needs about 5 screen pixels: with fewer, the inks' dots clash into blotches that the exported plates do not have.
+function proofSize(size) {
+  const dots = Print.DOT_SCREENS.includes(st.print.screen) ? 5 * st.print.lpi * Math.max(size.w, size.h) / st.print.dpi : 0;
+  return Math.min(PROOF_MAX, Math.max(PREVIEW_MAX, Math.round(dots)));
+}
 async function renderPrint() {
-  const size = printSize(), prev = Raster.fit(Raster.resize(st.img.prev, Math.min(size.w, st.img.prev.w), Math.round(Math.min(size.w, st.img.prev.w) * size.h / size.w)), PREVIEW_MAX);
+  const size = printSize(), sharp = proofSize(size);
+  await renderProof(st.img.prev, size, PREVIEW_MAX);
+  if (sharp <= PREVIEW_MAX) return;
+  status("Sharpening the proof...", "busy"); await new Promise((r) => setTimeout(r, 200));   // a dial still turning only needs the quick one
+  if (!dirty) await renderProof(st.img.full, size, sharp);
+}
+async function renderProof(src, size, max) {
+  const k = Math.min(1, max / Math.max(size.w, size.h), max === PREVIEW_MAX ? src.w / size.w : 1), prev = Raster.resize(src, Math.max(1, Math.round(size.w * k)), Math.max(1, Math.round(size.h * k)));
   const J = job(prev.w / size.w), r = await runPrint(prev, J);
   st.last = { print: r, w: prev.w, h: prev.h };
   showWarnings(r.warnings);
@@ -1042,7 +1054,7 @@ async function maxSelftest(o) {
 const link = createLink({ st, plus, status, schedule, whenIdle, setMode, openImage });   // films and pictures from and to the other Labs
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
-  openAny, setMode, doBatch, toggleWatch, renderFull, session, hist,
+  schedule, openAny, setMode, doBatch, toggleWatch, renderFull, session, hist,
   link, plus, whenIdle,
   st, Proof,
   async selftest(o) {
