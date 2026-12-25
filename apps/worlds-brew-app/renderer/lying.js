@@ -55,8 +55,8 @@ export const bare = (m) => { m.defines = Object.assign({}, m.defines, { WB_BARE:
 // Cinema: put it on whatever a ray meets. Water (ior 1.33), clear liquid and glowing bulbs stay as they are. Call this before thinLeaves()
 export function snowRays(material, k, leaves) {   // always with a home for each thing: a film would otherwise build a second shader when something starts to move
   const spot = "scatterRec = bsdfSample( - ray.direction, surf );"; let f = material.fragmentShader; if (f.split(spot).length !== 2 || f.split("int getSurfaceRecord(").length !== 2) throw new Error("The path tracer has changed: no place for snow");
-  f = f.replace("int getSurfaceRecord(", () => SNOW + "\nuniform sampler2D wbHomes; uniform sampler2D wbRests; mat4 wbHomeOf(uint i) { int y = int(i); return transpose(mat4(texelFetch(wbHomes, ivec2(0, y), 0), texelFetch(wbHomes, ivec2(1, y), 0), texelFetch(wbHomes, ivec2(2, y), 0), vec4(0.0, 0.0, 0.0, 1.0))); } vec3 wbRestOf(float at, uvec3 f, vec3 b, int half_) { int w = textureSize(wbRests, 0).x; vec3 r = vec3(0.0); for (int c = 0; c < 3; c++) { int i = (int(f[c]) + int(at)) * 2 + half_; r += b[c] * texelFetch(wbRests, ivec2(i % w, i / w), 0).xyz; } return r; }" + "\n\tint getSurfaceRecord(").replace(spot, () => `if ( ! surf.volumeParticle && material.castShadow && abs( material.ior - 1.33 ) > 0.001 ) {
-							vec4 bent = texelFetch( wbHomes, ivec2( 3, int( materialIndex ) ), 0 ); vec3 hitAt = ray.origin + ray.direction * surfaceHit.dist;
+  f = f.replace("int getSurfaceRecord(", () => SNOW + "\nuniform sampler2D wbHomes; vec4 wbHomeAt(int i) { int w = textureSize(wbHomes, 0).x; return texelFetch(wbHomes, ivec2(i % w, i / w), 0); } mat4 wbHomeOf(uint i) { int y = int(i) * 4; return transpose(mat4(wbHomeAt(y), wbHomeAt(y + 1), wbHomeAt(y + 2), vec4(0.0, 0.0, 0.0, 1.0))); } vec3 wbRestOf(float at, uvec3 f, vec3 b, int half_) { vec3 r = vec3(0.0); for (int c = 0; c < 3; c++) r += b[c] * wbHomeAt((int(f[c]) + int(at)) * 2 + half_).xyz; return r; }" + "\n\tint getSurfaceRecord(").replace(spot, () => `if ( ! surf.volumeParticle && material.castShadow && abs( material.ior - 1.33 ) > 0.001 ) {
+							vec4 bent = wbHomeAt( int( materialIndex ) * 4 + 3 ); vec3 hitAt = ray.origin + ray.direction * surfaceHit.dist;
 							float lie = bent.x > 0.5 ? wbSnowRest( wbRestOf( bent.y, surfaceHit.faceIndices.xyz, surfaceHit.barycoord, 0 ), surf.clearcoatNormal, wbRestOf( bent.y, surfaceHit.faceIndices.xyz, surfaceHit.barycoord, 1 ) * surfaceHit.side, wbHomeOf( materialIndex ), ${k.toFixed(4)} ) : wbSnowAt( hitAt, surf.clearcoatNormal, wbHomeOf( materialIndex ), ${k.toFixed(4)} );
 							if ( lie > 0.0 ) {
 								surf.color = mix( surf.color, wbLieC, lie ); surf.metalness *= 1.0 - lie; surf.transmission *= 1.0 - lie; surf.clearcoat *= 1.0 - lie; surf.emission *= 1.0 - lie;
@@ -65,15 +65,15 @@ export function snowRays(material, k, leaves) {   // always with a home for each
 							}
 						}
 						${spot}`);
-  material.uniforms.wbHomes = { value: null }; material.uniforms.wbRests = { value: null }; material.fragmentShader = f; material.needsUpdate = true;
+  material.uniforms.wbHomes = { value: null }; material.fragmentShader = f; material.needsUpdate = true;
 }
-// one row for each material of the traced scene: every object there has its own. meshes = in the order the path tracer joined them, for what bends
+// one texture for all of it, because graphics cards on a Mac take 16 at most and the path tracer needs the rest: first four numbers x 4 for each
+// material of the traced scene (every object there has its own), then two for each point of what bends. meshes = in the order the path tracer joined them
 export function snowHomes(material, materials, meshes) {
-  const W = 4, d = new Float32Array(materials.length * W * 4), I = new THREE.Matrix4(), U = material.uniforms; materials.forEach((m, i) => { const e = (m.wbHome || I).elements; for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) d[i * W * 4 + y * 4 + x] = e[x * 4 + y]; });
-  let first = 0, total = 0; const bent = []; for (const q of meshes) { const n = q.geometry.getAttribute("position").count; if (rested(q)) { d.set([1, total - first], materials.indexOf(q.material) * W * 4 + 12); bent.push([q, total]); total += n; } first += n; }
-  const t = new THREE.DataTexture(d, W, materials.length, THREE.RGBAFormat, THREE.FloatType), w = Math.max(2, Math.ceil(Math.sqrt(total * 2))), h = Math.max(1, Math.ceil(total * 2 / w)), r = new Float32Array(w * h * 4);
-  for (const [q, at] of bent) { const P = q.geometry.getAttribute("wbRestP"), N = q.geometry.getAttribute("wbRestN"); for (let i = 0; i < P.count; i++) { const e = (at + i) * 8; r[e] = P.getX(i); r[e + 1] = P.getY(i); r[e + 2] = P.getZ(i); r[e + 4] = N.getX(i); r[e + 5] = N.getY(i); r[e + 6] = N.getZ(i); } }
-  const p = new THREE.DataTexture(r, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = p.needsUpdate = true; U.wbHomes.value = t; U.wbRests.value = p;
+  const M = materials.length * 4, I = new THREE.Matrix4(), bent = []; let first = 0, total = M / 2; for (const q of meshes) { const n = q.geometry.getAttribute("position").count; if (rested(q)) { bent.push([q, total, first]); total += n; } first += n; }
+  const w = Math.max(4, Math.ceil(Math.sqrt(total * 2))), h = Math.ceil(total * 2 / w), d = new Float32Array(w * h * 4); materials.forEach((m, i) => { const e = (m.wbHome || I).elements; for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) d[i * 16 + y * 4 + x] = e[x * 4 + y]; });
+  for (const [q, at, was] of bent) { const P = q.geometry.getAttribute("wbRestP"), N = q.geometry.getAttribute("wbRestN"); d.set([1, at - was], materials.indexOf(q.material) * 16 + 12); for (let i = 0; i < P.count; i++) { const e = (at + i) * 8; d[e] = P.getX(i); d[e + 1] = P.getY(i); d[e + 2] = P.getZ(i); d[e + 4] = N.getX(i); d[e + 5] = N.getY(i); d[e + 6] = N.getZ(i); } }
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; material.uniforms.wbHomes.value = t;
 }
 // the plain colours the noise filter works with
 export function snowColours(m, k, home, bent) {
