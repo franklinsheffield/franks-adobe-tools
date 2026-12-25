@@ -13,6 +13,12 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.28.0: settled snow everywhere**
+
+- **On moving things:** settled snow stays on an object that moves and slides off what tips over, in the live view, GPU pictures and Cinema. (Cloth, broken pieces and the limbs of a walking character still move under the pattern.)
+- **In games:** the Play step and saved games show the same settled snow as the app.
+- **In files for Blender, Lab Studio and other programs** (GLB, USD, FBX): a thin snow shape on every object and on leaves, named after it with "_snow", so it can be hidden or edited. On mountains and the ground it is painted into their pictures. Characters saved with their bones go without.
+
 **0.27.0: snow that settles**
 
 - **Settled snow** (Weather card): snow lies on the ground, mountains, plants and objects, on everything that faces up. Patches first, then a closed cover. The live view, GPU pictures and Cinema all show it, and it can be keyed over time. Flurry, Snowfall and Blizzard set it for you. Water stays clear. Files for Blender, Lab Studio and games leave it out for now.

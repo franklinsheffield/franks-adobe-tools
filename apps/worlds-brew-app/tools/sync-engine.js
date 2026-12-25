@@ -51,11 +51,11 @@ function vendorStudioLoaders(check) {
   }
   return true;
 }
-// player.js  what plays a game, in the app and inside every saved one: renderer/play/player.js (with mirror.js, particledraw.js and engine/particles.js) + Three.js (MIT) + Rapier (Apache 2.0).
+// player.js  what plays a game, in the app and inside every saved one: renderer/play/player.js (with mirror.js, lying.js, particledraw.js and engine/particles.js) + Three.js (MIT) + Rapier (Apache 2.0).
 // Rebuilt when any of them changes
 function vendorPlayer(check) {
   const ver = (n) => JSON.parse(fs.readFileSync(path.join(APP, "node_modules", n, "package.json"), "utf8")).version, src = path.join(APP, "renderer/play/player.js"), out = path.join(APP, "renderer/vendor/player.js"), R = "@dimforge/rapier3d-compat";
-  const mark = require("crypto").createHash("sha256").update([src, path.join(APP, "renderer/mirror.js"), path.join(APP, "renderer/particledraw.js"), ...["particles", "weather", "motion", "scene"].map((n) => path.join(OUT, n + ".js"))].filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n")).join("\n")).digest("hex").slice(0, 16), stamp = "// built by tools/sync-engine.js: play/player.js " + mark + " three@" + ver("three") + " " + R + "@" + ver(R);
+  const mark = require("crypto").createHash("sha256").update([src, path.join(APP, "renderer/mirror.js"), path.join(APP, "renderer/particledraw.js"), path.join(APP, "renderer/lying.js"), ...["particles", "weather", "motion", "scene"].map((n) => path.join(OUT, n + ".js"))].filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n")).join("\n")).digest("hex").slice(0, 16), stamp = "// built by tools/sync-engine.js: play/player.js " + mark + " three@" + ver("three") + " " + R + "@" + ver(R);
   if (fs.existsSync(out) && fs.readFileSync(out, "utf8").startsWith(stamp + "\n")) return false;
   if (!check) {
     const lic = [["three.js", "three"], ["Rapier", R]].map(([n, dir]) => n + "\n" + fs.readFileSync(path.join(APP, "node_modules", dir, "LICENSE"), "utf8").trim()).join("\n\n"); fs.mkdirSync(path.dirname(out), { recursive: true });

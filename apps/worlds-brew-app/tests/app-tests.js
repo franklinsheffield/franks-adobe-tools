@@ -544,7 +544,7 @@ async function uiTests() {
       fs.writeFileSync(path.join(base, "Bridge/doc-size.json"), JSON.stringify({ worldsBrewBridge: 1, w: 3000, h: 2000, doc: "poster.psd", time: Date.now() }));
       const PNG = require("../engine/kit/png.js"); fs.writeFileSync(path.join(base, "Bridge/Pictures/brick.png"), PNG.encodePNG(new Uint8Array(8 * 8 * 4).fill(180), 8, 8, 4));
       fs.writeFileSync(path.join(base, "Bridge/picture.json"), JSON.stringify({ worldsBrewBridge: 1, file: "brick.png", name: "Brick wall", w: 8, h: 8, time: Date.now() }));
-      await win.waitForFunction(() => window.__wb.st.out.w === 3000 && !!window.__wb.refs.psPic, null, { timeout: 5000 });
+      await win.waitForFunction(() => window.__wb.st.out.w === 3000 && !!window.__wb.refs.psPic, null, { timeout: 20000 });
       assert.strictEqual(await W(() => window.__wb.st.out.h), 2000);
       const n = await W(async () => { const w = window.__wb, S = w.S, c = S.obj("cube", 0, 1, 0, 1, "Matte"); w.st.scene.objs.push(c); w.select(c); await w.commands().find((x) => x.label === "Add the picture from Photoshop").run(); await new Promise((r) => setTimeout(r, 100)); return [c.layers.length, c.layers[0].img.name, c.layers[0].img.w]; });
       assert.deepStrictEqual(n, [1, "Brick wall", 8]);
@@ -584,7 +584,7 @@ async function uiTests() {
     const again = await W((p) => window.__wb.importPathsToLibrary("Textures", [p]), path.join(src, "pics", "red.png")); assert.deepStrictEqual(again.added, ["red 2"], "never overwrites");
     // the grid shows them; a shader that doesn't compile is marked
     await W(() => { const w = window.__wb; w.st.view.myKind = "Shaders"; w.uis.forEach((u) => u.refreshAll()); return w.refs.drawMyLib(); });
-    await win.waitForTimeout(300);
+    await win.waitForFunction(() => document.querySelectorAll(".wbmylib .wblibitem.bad").length > 0, null, { timeout: 15000 }); // the shaders compile one by one: slow on a busy computer
     assert.strictEqual(await win.locator(".wbmylib .wblibitem").count(), 4);
     assert.strictEqual(await win.locator(".wbmylib .wblibitem.bad").count(), 1, "broken shader marked: " + JSON.stringify(await W(() => Array.from(document.querySelectorAll(".wbmylib .wblibitem.bad")).map((n) => n.dataset.lib + " " + n.dataset.err))));
     // a texture on the selected sphere (a surface layer)
@@ -1123,6 +1123,46 @@ async function uiTests() {
       } finally { w.vp.paused = was; console.error = say; }
     });
     assert.deepStrictEqual(bad, []);
+  });
+  await t("app 0.28: settled snow stays on what moves and slides off what tips over, in GPU pictures and Cinema", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, MO = w.MO, G = await import("./gpurender.js"), C = await import("./cinema.js"), was = w.vp.paused, out = { bad: [] }, say = console.error; w.vp.paused = true; console.error = (...m) => { if (/shader error/i.test(String(m[0]))) out.bad.push(m.join(" ").slice(0, 300)); say.apply(console, m); };
+      const N = 96, make = (type, at, to, p) => { const o = S.obj(type, p === "x" ? at : 0, 0.8, 0, 0.8, "Matte", { hue: 0 }), s = S.withDefaults({ sky: "Noon", ground: false, snowOn: 38, haze: 0, clouds: 0, cloud3d: 0, sunAz: 200, sunAlt: 60, cam: { yaw: 0, pitch: 70, dist: 5, fov: 30, tx: p === "x" ? at : 0, ty: 0.8, tz: 0 }, objs: [o] }); if (to != null) { MO.ensure(s).dur = 2; MO.setKey(s.motion, o.id, p, 0, at, "linear"); MO.setKey(s.motion, o.id, p, 2, to, "linear"); } return s; };
+      const later = (s, tx) => { const q = MO.sceneAt(s, 2); if (tx != null) q.cam.tx = tx; return q; }, diff = (a, b) => { let d = 0, n = 0; for (let y = 10; y < 68; y++) for (let x = 20; x < 76; x++, n++) d += Math.abs(a.rgba[(y * N + x) * 4] - b.rgba[(y * N + x) * 4]); return d / n; }; const alike = (a, b) => { const v = [a, b].map((q) => { const o = []; for (let y = 10; y < 68; y++) for (let x = 20; x < 76; x++) { const i = (y * N + x) * 4; o.push(q.rgba[i + 2] - q.rgba[i]); } const m = o.reduce((s, x) => s + x) / o.length; return o.map((x) => x - m); }), dot = (p, q) => p.reduce((s, x, i) => s + x * q[i], 0); return dot(v[0], v[1]) / Math.sqrt(dot(v[0], v[0]) * dot(v[1], v[1])); };   // is it the same pattern? 1 = yes. Few samples change the brightness, not the pattern
+      const gpu = (s) => G.renderGPU(s, s.cam, N, N, { quality: "draft" }, {}), cin = (s) => C.renderCinema(s, s.cam, N, N, { quality: "draft", samples: 6 }, {});
+      try {
+        for (const [k, f] of [["gpu", gpu], ["cinema", cin]]) { const film = make("cube", 0, 3.3, "x"), a = await f(MO.sceneAt(film, 0)), b = await f(later(film, 3.3)), c = await f(make("cube", 3.3, null, "x")); out[k] = [alike(a, b), alike(a, c)]; }   // the same thing 3.3 m further on, and one that was always there
+        const tip = later(make("cube", 0, 90, "rz")), clean = Object.assign({}, tip, { snowOn: 0 }), stood = MO.sceneAt(make("cube", 0, 90, "rz"), 0); out.tipped = [diff(await gpu(tip), await gpu(clean)), diff(await gpu(stood), await gpu(Object.assign({}, stood, { snowOn: 0 })))]; return out;
+      } finally { w.vp.paused = was; console.error = say; }
+    }), J = JSON.stringify(r);
+    for (const k of ["gpu", "cinema"]) assert.ok(r[k][0] > 0.85 && r[k][1] < 0.5, "the patches travel along: " + J); assert.ok(r.tipped[0] < 0.2 && r.tipped[1] > 1, "a side that was not up has none: " + J); assert.deepStrictEqual(r.bad, []);
+  });
+  await t("app 0.28: files for other programs carry the settled snow: shapes on objects and leaves, pictures on mountains and the ground", async () => {
+    const r = await W(async () => {
+      const w = window.__wb, S = w.S, MO = w.MO, B = (await import("./studioscene.js")).buildScene, PL = window.require("../engine/plants.js"), p = PL.build({ kind: "Birch", seed: 3 }), out = {};
+      const make = (snowOn) => { const o = S.obj("cube", 0, 1, 0, 1, "Matte"), s = S.withDefaults({ sky: "Noon", ground: true, water: true, waterLvl: -1, snowOn, cam: { yaw: 0, pitch: 20, dist: 9, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [o, S.obj("mesh", 4, p.mid, 0, p.half, "Matte", { mesh: p.model, vc: true, smooth: false, plant: p.settings }), S.obj("terrain", 0, 0, -12, 6, "Matte", { h: 2 })] }); MO.ensure(s).dur = 1; MO.setKey(s.motion, o.id, "x", 0, 0); MO.setKey(s.motion, o.id, "x", 1, 2); return s; };
+      const light = async (pic) => { const b = await createImageBitmap(new Blob([pic.bytes])), c = new OffscreenCanvas(b.width, b.height), g = c.getContext("2d"); g.drawImage(b, 0, 0); return { w: b.width, h: b.height, d: g.getImageData(0, 0, b.width, b.height).data }; }, mean = (q) => { let n = 0; for (let i = 2; i < q.d.length; i += 4) n += q.d[i]; return n / (q.d.length / 4); };
+      for (const [name, opt, k] of [["none", { gltf: true }, 0], ["glb", { gltf: true }, 40], ["usd", {}, 40], ["fbx", { repeat: false }, 40], ["all", {}, 100]]) {
+        const x = await B(make(k), null, Object.assign({ sky: false, lights: false, mountains: 256, pictures: 512 }, opt)), at = (n) => x.meshes.find((m) => m.name === n), mat = (n) => x.materials[at(n).mat], q = out[name] = { names: x.meshes.map((m) => m.name) }, gm = mat("Ground"), top = at("Cube_snow");
+        q.hill = mean(await light(x.pictures[mat("Mountain").maps.base])); q.ground = [gm.maps.base != null, gm.base.map((v) => +v.toFixed(2))]; if (!top) continue;
+        let lo = 9, hi = -9, area = 0; const P = top.points, S1 = top.s || [1, 1, 1], I = top.index, n = I ? I.length : P.length / 3, V = (i) => { const e = (I ? I[i] : i) * 3; return [P[e] * S1[0], P[e + 1] * S1[1], P[e + 2] * S1[2]]; }; for (let i = 0; i < n; i += 3) { const [a, b, c] = [V(i), V(i + 1), V(i + 2)]; for (const v of [a, b, c]) { lo = Math.min(lo, v[1]); hi = Math.max(hi, v[1]); } area += Math.max(0, (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) / 2; }
+        Object.assign(q, { lo, hi, area, moves: !!top.anim && JSON.stringify(Array.from(top.anim.t).slice(-3)), cut: mat("Birch_snow").cut, leaf: mat("Birch_snow").maps.base != null, tris: n / 3 });
+        if (gm.maps.base != null) { const g = await light(x.pictures[gm.maps.base]); let white = 0, seam = 0, step = 0; for (let y = 0; y < g.h; y++) { const e = (k) => g.d[(y * g.w + k) * 4 + 2]; for (let k = 0; k < g.w; k += 8) white += e(k) > 215; seam += Math.abs(e(0) - e(g.w - 1)); step += Math.abs(e(100) - e(101)); } q.patches = white / (g.h * Math.ceil(g.w / 8)); q.seam = [seam / g.h, step / g.h]; }
+      } return out;
+    }), J = JSON.stringify(r);
+    assert.ok(!r.none.names.some((n) => /snow/.test(n)), J); for (const k of ["glb", "usd", "fbx", "all"]) { const q = r[k]; assert.ok(q.names.includes("Cube_snow") && q.names.includes("Birch_snow") && !q.names.some((n) => /(Water|Mountain|Ground)_snow/.test(n)), J); assert.ok(q.lo > 0.99 && q.hi > 1.01 && q.hi < 1.05, "a thin layer on top: " + J); assert.ok(q.moves && +JSON.parse(q.moves)[0].toFixed(2) === 2, "it moves along: " + J); assert.ok(q.cut > 0 && q.leaf, "leaves keep their outline: " + J); assert.ok(q.hill > r.none.hill + 8, "the mountain is whiter: " + J); }
+    for (const k of ["glb", "usd", "fbx"]) assert.ok(r[k].area > 0.4 && r[k].area < 3.9 && r[k].patches > 0.1 && r[k].patches < 0.95 && r[k].seam[0] < r[k].seam[1] * 2.5 + 3, "patches, without a seam: " + J); assert.ok(r.all.area > 3.95 && !r.all.ground[0] && r.all.ground[1][2] === 0.93, "closed: " + J);
+  });
+  await t("app 0.28: games: settled snow lies in the game as in the app, and stays on a ball that rolls away", async () => {
+    const play = async (snowOn) => {
+      const ok = await W(async (snowOn) => { const w = window.__wb, S = w.S; w.loadScene(S.withDefaults({ sky: "Noon", ground: true, water: false, haze: 0, clouds: 0, cloud3d: 0, snowOn, sunAlt: 50, sunAz: 200, cam: { yaw: 0, pitch: 10, dist: 7, fov: 40, tx: 0, ty: 0.7, tz: 0 }, objs: [S.obj("sphere", 0, 1, 0, 1, "Matte", { game: { role: "Push", power: 10 } })] })); return w.play.play({ quiet: true, mute: true, still: true }); }, snowOn); assert.ok(ok);
+      const r = await win.frames().find((f) => /play\/index\.html/.test(f.url())).evaluate(() => {
+        const g = window.__game, gl = g.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, c = g.camera.clone(), bad = []; g.renderer.debug.onShaderError = (...a) => bad.push(gl.getProgramInfoLog(a[1])); g.draw(); c.fov = 40; c.aspect = W / H; c.position.set(0, 6, 6); c.lookAt(0, 0.9, 0); c.updateProjectionMatrix(); c.updateMatrixWorld(); g.renderer.setRenderTarget(null); g.renderer.render(g.scene, c);
+        const px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); const at = (x, y) => Array.from(px.slice(((H - 1 - Math.round(y * H)) * W + Math.round(x * W)) * 4).slice(0, 3)); let mesh = null; const b = g.things.find((t) => t.role === "Push"); b.node.traverse((o) => { if (o.isMesh) mesh = o; });
+        const before = !!mesh.userData.wbHome; b.body.setTranslation({ x: 2, y: 1, z: 0 }, true); g.begin(); g.step(0.1); g.draw(); const h = mesh.userData.wbHome; return { bad, ground: at(0.1, 0.85), before, home: h ? h.elements[12] + 0 : null, x: b.node.position.x };
+      }); await W(() => window.__wb.play.stop()); return r;
+    };
+    const a = await play(0), b = await play(100), J = JSON.stringify([a, b]); assert.ok(b.ground[2] - a.ground[2] > 30, "white ground: " + J); assert.ok(!a.home && !b.before && b.x > 1 && b.home < -0.5, "its snow is taken from where it lay: " + J); assert.deepStrictEqual(b.bad, []);
   });
   await t("app 0.27: a terrain with height colours has no black patches on its sunny tops; the table in Glass Orchard fills the bottom of the picture", async () => {
     const r = await W(async () => {

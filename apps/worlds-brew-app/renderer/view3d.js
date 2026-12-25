@@ -10,13 +10,14 @@ import { syncFur, dropFur, hideOnSim, swaying } from "./furview.js";
 import { terrainMesh, terrainMaterial, raycastTerrain } from "./terrainlook.js";
 import { Finisher, active, flicker } from "./moodfx.js";
 import { createMirror } from "./mirror.js";
-import { settles, lying, bare } from "./lying.js";
+import { settles, lying, bare, follow, homeOf } from "./lying.js";
 
 const req = window.require;
 const S = req("../engine/scene.js");
 const M = req("../engine/models.js");
 const SF = req("../engine/surface.js");
 const LENS = req("../engine/lens.js");
+const MO = req("../engine/motion.js");
 const HD = req("../engine/terrainhd.js");
 const LIVE = window.__psWeb ? 256 : HD.LIVE;   // phones in the Discord build get a lighter live mountain
 // objects rest on, and the brush touches, the mountain that is on screen
@@ -24,6 +25,7 @@ const shown = new WeakMap(); S.setFine((o, u, v) => { const r = shown.get(o); re
 const { hash2, vnoise, fbm, tileFbm } = req("../engine/noise.js");
 
 const SRGB = THREE.SRGBColorSpace, D2R = Math.PI / 180;
+const REST = new THREE.Object3D(), PLACE = new Set(["x", "y", "z", "s", "sx", "sy", "sz", "rx", "ry", "rz", "quat"]); REST.rotation.order = "YXZ";
 const col3 = (a) => new THREE.Color().setRGB(a[0], a[1], a[2], SRGB);
 const hexCol = (h, fb) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || "")); return m ? new THREE.Color("#" + m[1]) : (fb || new THREE.Color(1, 1, 1)); };
 
@@ -315,6 +317,16 @@ export class World {
     }
     for (const [o, rec] of this.nodes) if (!seen.has(o)) { this.drop(rec); this.nodes.delete(o); }
   }
+  // settled snow stays on what moves: where did each thing stand at the start of the film?
+  homes(sc) {
+    const keyed = new Map(); if (this.lie > 0 && sc.motion) for (const tr of sc.motion.tracks) if (!tr.off && !tr.strips && PLACE.has(tr.p)) keyed.set(tr.on, (keyed.get(tr.on) || []).concat(tr));
+    for (const [o, rec] of this.nodes) {
+      const n = rec.node; if (!n.isMesh) continue; let home = null;
+      if (this.lie > 0 && !n.userData.sim) { const r = Object.assign({}, o), T = o.type === "terrain"; for (const tr of keyed.get(o.id) || []) { const v = MO.valueAt(tr, 0); if (tr.p === "quat") Object.assign(r, MO.quatDeg(v)); else r[tr.p] = v; }
+        REST.position.set(r.x, r.y, r.z); REST.rotation.set(T ? 0 : (r.rx || 0) * D2R, (r.ry || 0) * D2R, T ? 0 : (r.rz || 0) * D2R); if (T) REST.scale.set(1, 1, 1); else REST.scale.set(r.s * (r.sx || 1), r.s * (r.sy || 1), r.s * (r.sz || 1)); REST.updateMatrix(); n.updateMatrix(); home = homeOf(REST.matrix, n.matrix); }
+      follow(n, home); if (n.userData.fur) follow(n.userData.fur, home);
+    }
+  }
   moving(sc) { return sc.rain > 0 || sc.snow > 0 || sc.objs.some((o) => swaying(o) || SF.motion.anyMoving(o)) || worldHooks.moving.some((f) => f(sc)); }
   // surfaces and fur that move by themselves: bring them to this moment. -> true when something moved
   updateSurfaces(sc) {
@@ -362,7 +374,7 @@ export class World {
     u.pl = u.bulb = null;
   }
   drop(rec) { const n = rec.node; dropFur(n); this.scene.remove(n); if (n.userData.kind != null) this.clearLight(n); else disposeMat(n.material); if (n.userData.ownGeo) n.userData.ownGeo.dispose(); }
-  sync(sc, renderer) { this.lie = lying(sc); this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); this.nearShadows(); this.metalEnv(sc, renderer); }
+  sync(sc, renderer) { this.lie = lying(sc); this.syncEnv(sc, renderer); this.syncObjects(sc); worldHooks.sync.forEach((f) => f(this, sc)); hideOnSim(this); this.homes(sc); this.nearShadows(); this.metalEnv(sc, renderer); }
   // Metals and lacquer mirror the lit ground and water as well as the sky, so gold looks the same while you work as in a Final picture
   // (which mirrors the objects too, see gpurender.js: ownMirror). With the sky alone the lower half of everything shiny was blue
   metalEnv(sc, renderer) {
