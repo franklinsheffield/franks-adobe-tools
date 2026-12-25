@@ -62,6 +62,7 @@ async function prepareSource(doc, r, phase) {
 }
 
 panel = createToolPanel({
+  licence: require("./licence/gate.js").create("chroma"),
   code: "CT-02", glow: "#00e5ff", ui3: true, glass: true, help: HELP, version: "3.0",
   autoTone: { on: true },
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "liquid chrome  /  retro chrome  /  3D  /  glow", panelId: "chrometonePanel",

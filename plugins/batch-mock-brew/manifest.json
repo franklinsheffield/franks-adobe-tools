@@ -86,6 +86,17 @@
     }
   ],
   "requiredPermissions": {
-    "localFileSystem": "fullAccess"
+    "localFileSystem": "fullAccess",
+    "network": {
+      "domains": [
+        "https://getlabstore.com"
+      ]
+    },
+    "launchProcess": {
+      "schemes": [
+        "https"
+      ],
+      "extensions": []
+    }
   }
 }

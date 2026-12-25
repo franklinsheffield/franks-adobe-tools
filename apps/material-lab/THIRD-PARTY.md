@@ -1,4 +1,13 @@
-# Third-party parts used by Material Lab's AI depth
+# Third-party parts in Material Lab
+
+These parts keep their own licences.
+
+- **Electron** (OpenJS Foundation and contributors): MIT. It holds Chromium and Node.js, and Chromium holds FFmpeg (LGPL 2.1, unmodified, as Electron ships it).
+  Notices: `LICENSE.electron.txt` and `LICENSES.chromium.html` beside the app on Windows, and https://github.com/electron/electron/releases on every system.
+- **TweetNaCl.js** (Dmitry Chestnykh and others): checks licence keys. Public domain (Unlicense).
+- **Zen Dots** (Yoshimichi Ohira) and **Saira** (Omnibus-Type): the panel fonts. SIL Open Font License 1.1: `renderer/skin/OFL-ZenDots.txt`, `OFL-Saira.txt`.
+
+## AI depth
 
 - **Depth Anything V2 Small** (Lihe Yang and others, 2024): the depth model. Code and weights Apache-2.0, commercial use allowed:
   https://huggingface.co/depth-anything/Depth-Anything-V2-Small . ONNX conversion by onnx-community, also Apache-2.0.

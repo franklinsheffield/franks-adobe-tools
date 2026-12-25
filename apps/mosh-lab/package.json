@@ -24,7 +24,7 @@
     "appId": "com.franks.moshlab.app",
     "productName": "Mosh Lab",
     "files": [
-      "main.js",
+      "main.js", "THIRD-PARTY.md",
       "renderer/**",
       "src/**",
       "!node_modules/onnxruntime-web/{dist,lib,docs}/**",

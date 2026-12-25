@@ -33,13 +33,16 @@ const refs = {};
 function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* no storage */ } }
 function licDevice() {
-  let d = lsGet("proof-lab:device");
+  let d = null;
+  try { d = LabLicence.deviceFrom(require("os"), nacl); } catch (e) { /* host without os */ }
+  d = d || lsGet("proof-lab:device");
   if (!d) { d = Array.from(nacl.randomBytes(16), (b) => b.toString(16).padStart(2, "0")).join(""); lsSet("proof-lab:device", d); }
   return d;
 }
 const lic = LabLicence.create({ app: "proof", nacl, device: licDevice(), storage: { get: () => lsGet("lab-licence:proof"), set: (v) => lsSet("lab-licence:proof", v) } });
 function licState() {
   const s = lic.state();
+  if (s.status === "trial") s.text = s.text.replace("Everything is on.", "Records you make stay yours.");
   if (s.limited) s.text = s.text.replace(/exports carry a small 'Lab trial' mark\./, "new records need a licence key. Records you already made still finish and verify.");
   return s;
 }

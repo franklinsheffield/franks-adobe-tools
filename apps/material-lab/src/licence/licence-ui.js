@@ -6,10 +6,10 @@
 const path = require("path");
 const LabLicence = require(path.join(__dirname, "licence.js"));
 
-function deviceId() {
+// the same id the Photoshop panels make (LabLicence.deviceFrom), or one from the host name if that fails
+function deviceId(nacl) {
   const os = require("os"), crypto = require("crypto");
-  let user = ""; try { user = os.userInfo().username; } catch (e) { /* no user name */ }
-  return crypto.createHash("sha256").update(os.hostname() + "|" + user + "|" + process.platform).digest("hex");
+  return LabLicence.deviceFrom(os, nacl || require(path.join(__dirname, "nacl-fast.js"))) || crypto.createHash("sha256").update(os.hostname() + "|" + process.platform).digest("hex");
 }
 function storage(app) {
   const k = "lab-licence:" + app;
@@ -52,7 +52,7 @@ function markIndex(idx, w, h, plateIdx, inkIdx, text) {
 
 function mount(o) {
   const nacl = o.nacl || require(path.join(__dirname, "nacl-fast.js"));   // copied in next to this file by tools/sync-licence.js
-  const lic = LabLicence.create({ app: o.app, also: o.also, nacl, storage: o.storage || storage(o.app), device: o.device || deviceId(), fetch: o.fetch, pem: o.pem, now: o.now });
+  const lic = LabLicence.create({ app: o.app, also: o.also, nacl, storage: o.storage || storage(o.app), device: o.device || deviceId(nacl), fetch: o.fetch, pem: o.pem, now: o.now });
   const accent = o.accent || "#7fd8ff", doc = o.document || document, listeners = [];
   const el = (tag, css, text) => { const n = doc.createElement(tag); if (css) n.style.cssText = css; if (text != null) n.textContent = text; return n; };
   const btnCss = "background:#000;color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer;";

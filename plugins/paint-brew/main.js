@@ -27,6 +27,7 @@ const minLong = () => (isWater() ? getState().out.minLongWater : getState().out.
 const sourceLayer = (doc) => { try { return getState().out.source !== "flat" ? Array.from(doc.activeLayers || [])[0] : null; } catch (e) { return null; } };
 
 const panel = createToolPanel({
+  licence: require("./licence/gate.js").create("paint"),
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "oil  /  watercolour  /  impressionism  /  ink  /  spray  /  pastel", panelId: "paintPanel",
   footer: BRAND.NAME + " 3.0  -  " + SUITE,
   presetFile: "presets.json", sharedLooks: "paint-brew", exportName: "paint-looks.json",
