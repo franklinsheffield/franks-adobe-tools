@@ -21,6 +21,9 @@ C.lights_physical_pars_fragment += "\nuniform vec4 wbLie; uniform mat4 wbHome;\n
 C.uv_pars_vertex += "\n#ifdef WB_REST\n  attribute vec3 wbRestP; attribute vec3 wbRestN; varying vec3 vRestP; varying vec3 vRestN;\n#endif\n";
 C.uv_vertex += "\n#ifdef WB_REST\n  vRestP = wbRestP; vRestN = wbRestN;\n#endif\n";
 C.lights_physical_fragment = `float wbLieS = 0.0;
+#ifdef WB_PRINT
+  diffuseColor.a *= 1.0 - wbSnowAt(cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz, inverseTransformDirection(nonPerturbedNormal, viewMatrix), wbHome, wbLie.x);
+#endif
 #ifndef WB_BARE
   if (wbLie.x > 0.0) { vec3 wbLieU = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
     #ifdef WB_REST
@@ -50,7 +53,8 @@ export function rest(geometry, P, N, inner) {
 }
 export const rested = (mesh) => !!mesh.geometry.getAttribute("wbRestP");
 export function bends(mesh) { const m = mesh.material, on = rested(mesh); if (!!(m.defines && "WB_REST" in m.defines) === on) return; m.defines = Object.assign({}, m.defines); if (on) m.defines.WB_REST = ""; else delete m.defines.WB_REST; m.needsUpdate = true; }
-export const bare = (m) => { m.defines = Object.assign({}, m.defines, { WB_BARE: "" }); return m; };   // water, and prints in the snow
+export const bare = (m) => { m.defines = Object.assign({}, m.defines, { WB_BARE: "" }); return m; };   // water, and what is snow already
+export const soil = (m) => { bare(m).defines.WB_PRINT = ""; return m; };   // marks in the soil: only seen where no snow lies
 
 // Cinema: put it on whatever a ray meets. Water (ior 1.33), clear liquid and glowing bulbs stay as they are. Call this before thinLeaves()
 export function snowRays(material, k, leaves) {   // always with a home for each thing: a film would otherwise build a second shader when something starts to move

@@ -58,6 +58,11 @@ module.exports = async function (t) {
     for (let i = 0; i < q.pos.length; i += 3) assert.ok(Math.abs(q.pos[i + 1] - q.pos[i] * 0.2) < 1e-4); assert.strictEqual(FS.drape([p], [], null)[0], null); assert.strictEqual(FS.drape([p], [], 0)[0], null, "too high over the flat ground"); assert.ok(FS.drape([Object.assign({}, p, { y: 0.05 })], [], 0)[0]);
     for (const s of FS.SHAPES.slice(1)) { assert.ok(FS.press(s, 0, s === "Claw" ? -0.25 : 0) < -0.4, s + " presses in"); const pic = FS.picture(s); let most = 0; for (let i = 0; i < pic.w; i++) most = Math.max(most, pic.rgba[i * 4 + 3], pic.rgba[(pic.w * (pic.h - 1) + i) * 4 + 3]); assert.ok(most < 12, s + " ends inside its picture"); }
   });
+  await t("Footprints: in settled snow a mark is a bank, a wall and a trodden floor, and nothing where no snow lies", () => {
+    const step = (x, side) => ({ x, y: 0, z: 0, turn: 0, long: 0.3, wide: 0.12, t: 0, side }), lay = (S) => FS.drape(S, [], 0, FS.DEEP), per = (FS.DEEP.nu + 1) * (FS.DEEP.nv + 1), mid = (FS.DEEP.nv / 2) * (FS.DEEP.nu + 1) + FS.DEEP.nu / 2, full = () => 1;
+    for (const s of FS.SHAPES.slice(1)) { const r = FS.trod(lay([step(0, 0)]), () => s, full, 1, 1), H = Array.from({ length: per }, (_, i) => r.pos[i * 3 + 1]), top = Math.max(...H); assert.ok(top > 0.03 && top < 0.08, s + ": the bank is " + top); assert.ok(H[0] < 0.004 && H[per - 1] < 0.004, s + " ends level with the snow around it"); if (s !== "Claw") assert.ok(H[mid] < top * 0.4, s + ": the floor lies lower"); assert.ok(r.index.length > 600 && r.ends[0] === r.index.length); assert.ok(finite(Array.from(r.pos))); }
+    assert.strictEqual(FS.trod(lay([step(0, 0)]), () => "Boot", () => 0, 0.5, 1).index.length, 0); const two = FS.trod(lay([step(0, 0), step(0.1, 1)]), () => "Boot", full, 1, 1); assert.ok(two.pos[mid * 3 + 1] < 0.02 && two.pos[(per + mid) * 3 + 1] < 0.02, "the bank of one never fills the other"); assert.ok(two.ends[1] > two.ends[0]);
+  });
   await t("Footprints: each step kicks up dust once", () => {
     const o = walker(), L = FS.steps(o, c, film(o, "walk")), first = L.find((p) => p.hit > 0), at = (s) => FS.dust(o, L, s, () => 0).length; assert.strictEqual(at(-0.5), 0); assert.ok(at(first.t + 0.1) >= 1); assert.strictEqual(at(99), 0); o.steps = FS.make({ dust: 0 }); assert.strictEqual(at(first.t + 0.1), 0);
   });

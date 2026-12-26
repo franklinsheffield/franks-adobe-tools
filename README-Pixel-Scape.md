@@ -13,6 +13,12 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.30.0: footprints in the snow**
+
+- Characters and creatures with footprints press them into settled snow: a soft bank, a steep wall and a floor with the tread of the boot, as real shapes that catch the light. Before, they were flat dark marks. In patchy snow the soil shows in between, and the dust of a step is white where snow lies.
+- Cinema shows footprints now, in the soil and in the snow.
+- Files for Blender and other programs (GLB, USD, FBX) and games carry the marks in the snow as shapes named after the character with "_step". In a film each one appears when the foot comes down.
+
 **0.29.0: settled snow on characters and cloth**
 
 - Settled snow goes along with the arms, legs and back of a walking character or creature, with cloth in the wind and with the pieces of a thing that breaks. The faces that were inside stay clean. The same in the edit view, GPU pictures, Cinema and games.

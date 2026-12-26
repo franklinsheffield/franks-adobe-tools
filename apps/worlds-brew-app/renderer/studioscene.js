@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { World, placeCamera } from "./view3d.js";
 import { bake, bakeTerrain, plainPicture, pictureMesh, isTerrain, layersOf, skyEquirect } from "./cinema.js";
 import { lying } from "./lying.js";
+import { trodSnow } from "./footsteps3d.js";
+import { filmTime } from "./char-app.js";
 import { snowShape, snowGround, closed, WHITE, ROUGH } from "./snowshape.js";
 
 const load = window.require;   // desktop only: the web build bundles what "req" asks for
@@ -181,6 +183,11 @@ export async function buildScene(data0, cam0, opt, hooks) {
       else res = mesh(name, n, g, uvOf(g, m.map), await material(name, m));
       if (res) { if (G) { res.extras = Object.assign(GAME.extras(o), sparks(o)); if (herd.has(o.id)) dress(res, herd.get(o.id), o); } made.set(o.id, res); sc.ids[res.name] = o.id; if (lie > 0 && !(isTerrain(n) && opt.looks)) await cover(name, n, res, o); }
     }
+    // footprints in the snow: in a film each one is a shape of its own that is there from the moment the foot comes down
+    const marks = []; if (lying(data) > 0) for (const o of data0.objs) {
+      const L = trodSnow(world, data, o, data0.motion).filter((p) => film || p.t <= (filmTime(data0) || 0)); if (!L.length) continue; const at = new THREE.Object3D(), each = Math.ceil(L.length / 240), name = (names.get(data.objs.find((q) => q.id === o.id)) || o.name || "Character") + "_step";
+      for (let i = 0; i < L.length; i += each) for (const p of L.slice(i, i + each)) { at.position.set(p.x, p.y, p.z); at.updateMatrixWorld(); const s = mesh(X.unique(name, used), at, p.g, null, await plainSnow(), true); p.g.dispose(); if (!s) continue; if (G) s.extras = { role: "Walk through" }; marks.push([s, L[i].t]); }
+    }
     if (opt.ground && world.ground.visible && lie > 0) await snowyGround(); else if (opt.ground && world.ground.visible) mesh("Ground", world.ground, world.ground.geometry, uvOf(world.ground.geometry, world.ground.material.map), await material("Ground", world.ground.material));
     if (opt.ground && world.water.visible) mesh("Water", world.water, world.waterGeo, null, await material("Water", world.waterMat));
     if (opt.lights && world.sun.intensity > 0) { const d = world.sun.target.position.clone().sub(world.sun.position).normalize(); sc.lights.push({ name: "Sun", kind: "Sun", t: [0, 0, 0], q: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, Math.abs(d.y) > 0.999 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0))).toArray(), color: world.sun.color.toArray(), power: world.sun.intensity, percent: 100 * world.sun.intensity / Math.PI, angle: 0.53 * (data.sunSoft == null ? 1 : data.sunSoft), shadow: true }); }
@@ -192,7 +199,7 @@ export async function buildScene(data0, cam0, opt, hooks) {
     } else if (opt.sky) { say("Sky..."); await breathe(); sc.pictures.push({ name: X.unique("sky", picNames, true) + ".exr", bytes: skyPicture(r, world, 2048), srgb: false }); sc.sky = { picture: sc.pictures.length - 1, power: (data.ambPow == null ? 100 : data.ambPow) / 100 }; }
     const shot = (scene, c) => { const pc = new THREE.PerspectiveCamera(); placeCamera(pc, c, opt.aspect); const filmH = 2 * LENS.fovToMM(c.fov, scene.camSensor) * Math.tan(c.fov * D2R / 2), mini = Math.max(0.1, scene.camMini || 1); return { name: "Camera", t: pc.position.toArray(), q: pc.quaternion.toArray(), mm: LENS.fovToMM(c.fov, scene.camSensor), filmH, filmW: filmH * opt.aspect, near: pc.near, far: pc.far, fStop: scene.camDof ? Math.max(0.5, scene.camF || 2.8) / mini : 0, focus: LENS.focusDist(scene, c) }; };
     if (opt.camera) sc.camera = shot(data, cam);
-    if (film) { say("Motion..."); await breathe(); animate(sc, data0, film, made, shot); for (const [res, s] of covers) if (res.anim) s.anim = res.anim; }
+    if (film) { say("Motion..."); await breathe(); animate(sc, data0, film, made, shot); for (const [res, s] of covers) if (res.anim) s.anim = res.anim; for (const [s, t] of marks) if (t > 0) s.anim = { s: Float64Array.from({ length: sc.frames * 3 }, (_, i) => (Math.floor(i / 3) / sc.fps + 1e-6 >= t ? 1 : 0.001)) }; }
     if (folk.size || herd.size) perform(sc, data0, film, folk, opt, herd);
     return sc;
   } finally { trash.forEach((t) => t.dispose()); world.dispose(); r.dispose(); r.forceContextLoss(); }
