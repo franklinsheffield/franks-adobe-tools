@@ -33,7 +33,7 @@ const cover = (k) => (x, y, z, up) => { const s = Math.max(0, Math.min(1, (lies(
 // the marks as relief in the snow, or null where none lies. patches as FS.drape gives them with FS.DEEP
 function relief(o, patches, k) {
   const R = FS.trod(patches, (p) => FS.shapeOf(o, p), cover(k), k, o.steps.depth); if (!R.index.length) return null; const g = new THREE.BufferGeometry(), C = new Float32Array(R.shade.length * 4);
-  R.shade.forEach((s, i) => { C[i * 4] = 0.62 + 0.38 * s; C[i * 4 + 1] = 0.72 + 0.28 * s; C[i * 4 + 2] = 0.86 + 0.14 * s; C[i * 4 + 3] = R.clear[i]; });   // light that gets into a hole in the snow has gone through snow: it is bluer
+  R.shade.forEach((s, i) => { C[i * 4] = 0.5 + 0.5 * s; C[i * 4 + 1] = 0.63 + 0.37 * s; C[i * 4 + 2] = 0.82 + 0.18 * s; C[i * 4 + 3] = R.clear[i]; });   // light that gets into a hole in the snow has gone through snow: it is bluer
   g.setAttribute("position", new THREE.BufferAttribute(R.pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 4)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(R.shade.length * 2), 2)); g.setIndex(R.index); g.computeVertexNormals(); return { g, ends: R.ends };
 }
 const sized = (S, e) => S.map((p) => Object.assign({}, p, { long: p.long * e.size, wide: p.wide * e.size }));

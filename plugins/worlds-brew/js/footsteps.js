@@ -93,7 +93,7 @@ function drape(prints, surfaces, floor, grid) {   // grid = { nu, nv, edge } for
 const DEEP = { nu: 26, nv: 40, edge: 0.46 };
 const down = (shape, u, v) => smooth(-0.05, 0.09, inside(shape, u / DEEP.edge, v / DEEP.edge) + rag(u, v) * 0.05);
 function heap(shape, u, v) {
-  const y = v / DEEP.edge, d = inside(shape, u / DEEP.edge, y), deep = down(shape, u, v), out = smooth(0, 0.35, 1 - Math.max(Math.abs(u), Math.abs(v))), bank = 0.45 * smooth(-0.85, -0.1, d) + 0.55 * smooth(-0.4, -0.02, d) ** 1.4, lumps = PT.noise()[((Math.floor((v + 1) * 11) % PT.NS + PT.NS) % PT.NS) * PT.NS + Math.floor((u + 1) * 7) % PT.NS] - 0.5;
+  const y = v / DEEP.edge, d = inside(shape, u / DEEP.edge, y), deep = down(shape, u, v), out = smooth(0, 0.35, 1 - Math.max(Math.abs(u), Math.abs(v))), bank = 0.7 * smooth(-0.95, -0.12, d) + 0.3 * smooth(-0.4, -0.04, d), lumps = PT.noise()[((Math.floor((v + 1) * 11) % PT.NS + PT.NS) % PT.NS) * PT.NS + Math.floor((u + 1) * 7) % PT.NS] - 0.5;
   let floor = 0.07; if (shape === "Boot") floor += 0.11 * smooth(0.25, 0.6, Math.abs(((y * 5.5 + 40) % 1) * 2 - 1)) * smooth(0.12, 0.24, d) * smooth(0.08, 0.16, Math.abs(y + 0.16));
   return out * (bank * (0.92 + 0.16 * lumps + 0.1 * v) * (1 - deep) + floor * deep);
 }
@@ -102,14 +102,14 @@ function heap(shape, u, v) {
 function trod(patches, shape, cover, k, tall) {
   const { nu: U, nv: V, edge: E } = DEEP, per = (U + 1) * (V + 1), pos = new Float32Array(patches.length * per * 3), shade = new Float32Array(patches.length * per), clear = new Float32Array(patches.length * per), index = [], ends = [];
   patches.forEach((q, n) => {
-    const s = q.step, kind = shape(s), way = s.side ? -1 : 1, base = n * per, H = s.long * 0.17 * (0.45 + 0.55 * k) * Math.min(2, tall), at = (i, j) => (Math.max(0, Math.min(V, j)) * (U + 1) + Math.max(0, Math.min(U, i))) * 3, P = q.pos, on = new Uint8Array(per);
+    const s = q.step, kind = shape(s), way = s.side ? -1 : 1, base = n * per, H = s.long * 0.145 * (0.45 + 0.55 * k) * Math.min(2, tall), at = (i, j) => (Math.max(0, Math.min(V, j)) * (U + 1) + Math.max(0, Math.min(U, i))) * 3, P = q.pos, on = new Uint8Array(per);
     // where other feet came down close by, the bank of this one is trodden flat too
     const near = patches.filter((r) => r !== q && Math.hypot(r.step.x - s.x, r.step.z - s.z) < (s.long + r.step.long) / 2 / E && Math.abs(r.step.y - s.y) < s.long).map((r) => ({ s: r.step, kind: shape(r.step), way: r.step.side ? -1 : 1, c: Math.cos(r.step.turn), n: Math.sin(r.step.turn) }));
     for (let j = 0, m = 0; j <= V; j++) for (let i = 0; i <= U; i++, m++) {
       const u = (i / U * 2 - 1) * way, v = j / V * 2 - 1, a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[c], vy = P[d + 1] - P[c + 1], vz = P[d + 2] - P[c + 2], up = Math.abs(uz * vx - ux * vz) / (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) || 1);
       const x = P[m * 3], y = P[m * 3 + 1], z = P[m * 3 + 2]; let h = heap(kind, u, v), deep = down(kind, u, v);
       for (const r of near) { const dx = x - r.s.x, dz = z - r.s.z, ru = (dx * r.c - dz * r.n) / (r.s.wide / 2 / E) * r.way, rv = (dx * r.n + dz * r.c) / (r.s.long / 2 / E); if (Math.abs(ru) < 1 && Math.abs(rv) < 1) { const f = down(r.kind, ru, rv); h += (Math.min(h, 0.05) - h) * f; deep = Math.max(deep, f); } }
-      const lie = cover(x, y, z, up); h *= lie; clear[base + m] = lie * Math.max(smooth(0.004, 0.09, h), smooth(0, 0.3, deep)); on[m] = clear[base + m] > 0.004 ? 1 : 0; pos[(base + m) * 3] = x; pos[(base + m) * 3 + 1] = y + 0.002 + h * H; pos[(base + m) * 3 + 2] = z; shade[base + m] = 1 - 0.75 * deep * lie * clamp(tall, 0, 1);
+      const lie = cover(x, y, z, up); h *= lie; clear[base + m] = lie * Math.max(smooth(0.004, 0.09, h), smooth(0, 0.3, deep)); on[m] = clear[base + m] > 0.004 ? 1 : 0; pos[(base + m) * 3] = x; pos[(base + m) * 3 + 1] = y + 0.002 + h * H; pos[(base + m) * 3 + 2] = z; shade[base + m] = 1 - deep * lie * clamp(tall, 0, 1);
     }
     for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = j * (U + 1) + i, b = a + 1, c = a + U + 1, d = c + 1; if (on[a] + on[b] + on[c] + on[d]) index.push(base + a, base + c, base + b, base + b, base + c, base + d); }
     ends.push(index.length);

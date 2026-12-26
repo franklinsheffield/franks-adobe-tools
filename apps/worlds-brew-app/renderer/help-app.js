@@ -206,6 +206,8 @@ const T = {
   "btn:Save EXR...": "Renders the camera view as an .exr for After Effects, Nuke or Fusion: linear light, depth in metres, masks and Cryptomatte. GPU or Cinema engine.",
   "btn:Export scene...": "Saves the whole scene, with materials, lamps, camera and movement, as GLB for games and the web, or USD or FBX for Blender, Cinema 4D, Unreal and other 3D apps.",
   "btn:Render PNG": "Renders the camera view at the output size, with Depth, Object mask and Sky mask passes. You can save them or send them to Photoshop.",
+  "btn:Cancel render": "Stops the render that is running. The picture or film is not finished.",
+  "btn:Rendering...": "A render is running on the graphics card. The button works again when it is done.",
 
   // inspector
   "card:Inspector": "The settings of the selected object and of the scene (light, water, sky, camera), one tab each.",
