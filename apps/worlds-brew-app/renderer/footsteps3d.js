@@ -46,7 +46,7 @@ export function trodSnow(world, sc, o, motion) {
 }
 // what Cinema traces: the marks that are there at this moment, as plain shapes
 export function printMeshes(world) {
-  const out = []; for (const list of [world.prints, world.trails]) if (list) for (const m of list.values()) { const n = m.geometry.drawRange.count; if (!m.visible || !n) continue; const g = m.geometry.clone(); g.setDrawRange(0, Infinity); g.setIndex(Array.from(m.geometry.index.array.slice(0, n))); const k = m.material.clone(); k.onBeforeCompile = () => {}; k.userData = {}; out.push(new THREE.Mesh(g, k)); } return out;
+  const out = []; for (const list of [world.prints, world.trails]) if (list) for (const m of list.values()) { const n = m.geometry.drawRange.count; if (!m.visible || !n) continue; const g = m.geometry.clone(); g.setDrawRange(0, Infinity); g.setIndex(Array.from(m.geometry.index.array.slice(0, n))); const k = m.material.clone(); k.onBeforeCompile = () => {}; k.userData = {}; if (list === world.trails) k.ior = 1.33; /* snowRays() in lying.js leaves these alone: they are snow already, with their own shade */ out.push(new THREE.Mesh(g, k)); } return out;
 }
 function drop(world, m) { world.scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
 function sync(world, sc) {

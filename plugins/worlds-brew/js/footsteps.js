@@ -102,7 +102,7 @@ function heap(shape, u, v) {
 function trod(patches, shape, cover, k, tall) {
   const { nu: U, nv: V, edge: E } = DEEP, per = (U + 1) * (V + 1), pos = new Float32Array(patches.length * per * 3), shade = new Float32Array(patches.length * per), clear = new Float32Array(patches.length * per), index = [], ends = [];
   patches.forEach((q, n) => {
-    const s = q.step, kind = shape(s), way = s.side ? -1 : 1, base = n * per, H = s.long * 0.145 * (0.45 + 0.55 * k) * Math.min(2, tall), at = (i, j) => (Math.max(0, Math.min(V, j)) * (U + 1) + Math.max(0, Math.min(U, i))) * 3, P = q.pos, on = new Uint8Array(per);
+    const s = q.step, kind = shape(s), way = s.side ? -1 : 1, base = n * per, H = s.long * 0.145 * (kind === "Boot" ? 1 : 0.5) * (0.45 + 0.55 * k) * Math.min(2, tall), at = (i, j) => (Math.max(0, Math.min(V, j)) * (U + 1) + Math.max(0, Math.min(U, i))) * 3, P = q.pos, on = new Uint8Array(per);
     // where other feet came down close by, the bank of this one is trodden flat too
     const near = patches.filter((r) => r !== q && Math.hypot(r.step.x - s.x, r.step.z - s.z) < (s.long + r.step.long) / 2 / E && Math.abs(r.step.y - s.y) < s.long).map((r) => ({ s: r.step, kind: shape(r.step), way: r.step.side ? -1 : 1, c: Math.cos(r.step.turn), n: Math.sin(r.step.turn) }));
     for (let j = 0, m = 0; j <= V; j++) for (let i = 0; i <= U; i++, m++) {
