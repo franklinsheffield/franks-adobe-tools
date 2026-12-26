@@ -2,7 +2,7 @@
 // The real app, hidden, used like a person would: opening every kind of file, transparency, batch, watch, the Proof tab,
 // and going on with the last piece after a restart. Needs Playwright (any version) and, on Linux, a screen:
 //   xvfb-run -a node tests/ui-tests.js            APP="/path/to/Lab Studio.app/Contents/MacOS/Lab Studio" tests a built copy
-//   SHOTS=dir also saves pictures of the window.
+//   SHOTS=dir also saves pictures of the window. ONLY=words runs only the checks with those words in their name.
 const assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path");
 const { _electron } = require("playwright");
 const ROOT = path.resolve(__dirname, ".."), PNG = require(path.join(ROOT, "src", "print.js")).png, { tiff } = require(path.join(ROOT, "src", "formats.js"));
@@ -22,7 +22,7 @@ const save = (fmt, file) => p.evaluate(async ([fmt, file]) => { window.__ls.st.o
 const pixel = (file, x, y) => p.evaluate(async ([f, x, y]) => { const bm = await createImageBitmap(new Blob([await require("electron").ipcRenderer.invoke("fs:read", f)])), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext("2d"); g.drawImage(bm, 0, 0); return [...g.getImageData(x, y, 1, 1).data]; }, [file, x, y]);
 const shot = async (n) => { if (process.env.SHOTS) { await new Promise((r) => setTimeout(r, 900)); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.invalidate()); await new Promise((r) => setTimeout(r, 200)); fs.mkdirSync(process.env.SHOTS, { recursive: true }); fs.writeFileSync(path.join(process.env.SHOTS, n + ".png"), Buffer.from(await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString("base64")), "base64")); } };
 const until = async (f, what) => { for (let i = 0; i < 150; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error("waited too long for " + what); };
-async function t(name, f) { try { await f(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.stack || e.message)); } }
+async function t(name, f) { if (process.env.ONLY && !name.includes(process.env.ONLY)) return; try { await f(); console.log("ok   " + name); } catch (e) { failed++; console.log("FAIL " + name + "\n     " + (e.stack || e.message)); } }
 
 // a red disc on nothing
 const W = 240, H = 180, disc = new Uint8Array(W * H * 4), flat = new Uint8Array(W * H * 3);
@@ -81,6 +81,16 @@ fs.writeFileSync(at("mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBo
       const pos = +$("pos").value, now = shot(); $("pos").value = pos; $("pos").dispatchEvent(new Event("input")); await L.whenIdle(); return { pos, kept: L.st.pos === pos, same: shot() === now, moved: now !== first };
     });
     assert.ok(r.pos >= 4 && r.kept && r.same && r.moved, JSON.stringify(r)); await p.evaluate(async () => { document.getElementById("mixRow").querySelector(".wave").click(); await window.__ls.whenIdle(); });
+  });
+  await t("Print Lab: the proof of a wide print with fine dots looks like the exported plates, and small prints stay quick", async () => {
+    await p.evaluate(() => document.getElementById("dropSample").click()); await until(async () => /1800 x 1042/.test(await text()), "the sample"); await mode("print");
+    const r = await p.evaluate(async () => {
+      const L = window.__ls, path = require("path"), src = (f) => require(path.resolve(__dirname, "..", "src", f)), Print = src("print.js"), Raster = src("raster.js"), pr = L.st.print, was = { dpi: pr.dpi, lpi: pr.lpi, widthIn: pr.widthIn }, wide = async (o) => { Object.assign(pr, o); L.schedule(); await L.whenIdle(); return L.st.last; };
+      const small = (await wide({ dpi: 600, lpi: 45, widthIn: 3 })).w, a = await wide({ widthIn: 12 }), full = Raster.resize(L.st.img.full, 7200, 4168);
+      const b = await Print.run(full, { inks: pr.inks, paper: pr.paper, screen: pr.screen, lpi: 45, dpi: 600, scale: 1 });
+      const tone = (rgb, w, h) => Raster.fit({ w, h, data: Raster.rgbToRgba(rgb, w, h) }, 150).data, x = tone(a.print.proofRGB, a.w, a.h), y = tone(b.proofRGB, 7200, 4168); let sum = 0; for (let i = 0; i < x.length; i++) sum += (x[i] - y[i]) ** 2;
+      const off = Math.sqrt(sum / x.length); await wide(was); return { small, wide: a.w, off, same: x.length === y.length };
+    }); await shot("7-print"); await mode("effects"); assert.ok(r.small <= 1100 && r.wide === 2700 && r.same && r.off < 2, JSON.stringify(r));
   });
   await t("a video gives the same pixels every time it is read, in the window and in the exported film", async () => {
     const bad = await p.evaluate(async (file) => {
