@@ -21,7 +21,7 @@ const above = (sc, x, z, up) => [x, Math.max(0, ...sc.objs.filter((o) => o.type 
 function lantern(sc, x, y, z) {
   const iron = { pcol: "#15171B", prough: 0.4 };
   sc.objs.push(thing("cylinder", x, y + 0.85, z, 0.95, "Steel", { ...iron, sx: 0.045, sz: 0.045 }), thing("cylinder", x, y + 0.04, z, 0.2, "Steel", { ...iron, sy: 0.4 }), thing("cube", x, y + 1.82, z, 0.17, "Steel", { ...iron, sy: 0.12, ry: 20 }),
-    thing("cube", x, y + 2.04, z, 0.13, "Lamp", { pcol: "#FFA84A", pglow: 3.2, sy: 1.5, ry: 20 }), thing("cone", x, y + 2.36, z, 0.25, "Steel", { ...iron, sy: 0.5, ry: 20 }), S.light(x, y + 2.04, z + 0.3, "#FF9A3C", 110, 7, { s: 0.004 }));
+    thing("cube", x, y + 2.04, z, 0.13, "Lamp", { pcol: "#FFA84A", pglow: 3.2, sy: 1.5, ry: 20 }), thing("cone", x, y + 2.36, z, 0.25, "Steel", { ...iron, sy: 0.5, ry: 20 }), S.light(x, y + 2.04, z + 0.3, "#FF9A3C", 110, 7, { s: 0.004, glow: false }));
 }
 const SCENES = {
   "Pine Ridge": () => {

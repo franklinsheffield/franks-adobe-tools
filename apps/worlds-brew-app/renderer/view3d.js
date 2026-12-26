@@ -10,7 +10,7 @@ import { syncFur, dropFur, hideOnSim, swaying } from "./furview.js";
 import { terrainMesh, terrainMaterial, raycastTerrain } from "./terrainlook.js";
 import { Finisher, active, flicker } from "./moodfx.js";
 import { createMirror } from "./mirror.js";
-import { settles, lying, bare, follow, homeOf } from "./lying.js";
+import { settles, lying, bare, follow, homeOf, rested, bends } from "./lying.js";
 
 const req = window.require;
 const S = req("../engine/scene.js");
@@ -321,10 +321,10 @@ export class World {
   homes(sc) {
     const keyed = new Map(); if (this.lie > 0 && sc.motion) for (const tr of sc.motion.tracks) if (!tr.off && !tr.strips && PLACE.has(tr.p)) keyed.set(tr.on, (keyed.get(tr.on) || []).concat(tr));
     for (const [o, rec] of this.nodes) {
-      const n = rec.node; if (!n.isMesh) continue; let home = null;
+      const n = rec.node; if (!n.isMesh) continue; let home = null; const bent = rested(n); if (this.lie > 0) bends(n);   /* cloth, pieces and characters know where each point was */
       if (this.lie > 0 && !n.userData.sim) { const r = Object.assign({}, o), T = o.type === "terrain"; for (const tr of keyed.get(o.id) || []) { const v = MO.valueAt(tr, 0); if (tr.p === "quat") Object.assign(r, MO.quatDeg(v)); else r[tr.p] = v; }
-        REST.position.set(r.x, r.y, r.z); REST.rotation.set(T ? 0 : (r.rx || 0) * D2R, (r.ry || 0) * D2R, T ? 0 : (r.rz || 0) * D2R); if (T) REST.scale.set(1, 1, 1); else REST.scale.set(r.s * (r.sx || 1), r.s * (r.sy || 1), r.s * (r.sz || 1)); REST.updateMatrix(); n.updateMatrix(); home = homeOf(REST.matrix, n.matrix); }
-      follow(n, home); if (n.userData.fur) follow(n.userData.fur, home);
+        REST.position.set(r.x, r.y, r.z); REST.rotation.set(T ? 0 : (r.rx || 0) * D2R, (r.ry || 0) * D2R, T ? 0 : (r.rz || 0) * D2R); if (T) REST.scale.set(1, 1, 1); else REST.scale.set(r.s * (r.sx || 1), r.s * (r.sy || 1), r.s * (r.sz || 1)); REST.updateMatrix(); n.updateMatrix(); home = bent ? REST.matrix.clone() : homeOf(REST.matrix, n.matrix); }
+      follow(n, home); if (n.userData.fur) follow(n.userData.fur, bent ? homeOf(REST.matrix, n.matrix) : home);
     }
   }
   moving(sc) { return sc.rain > 0 || sc.snow > 0 || sc.objs.some((o) => swaying(o) || SF.motion.anyMoving(o)) || worldHooks.moving.some((f) => f(sc)); }

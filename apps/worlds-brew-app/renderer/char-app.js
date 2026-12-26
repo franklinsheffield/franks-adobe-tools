@@ -5,6 +5,7 @@
 // Desktop app only: the web build shows characters standing still.
 import * as THREE from "three";
 import { worldHooks } from "./view3d.js";
+import { rest } from "./lying.js";
 
 const load = window.require;   // not "req": web/build.js bundles everything a renderer file asks for by that name
 let CM = null, MO = null, CR = null, now = { t: 0, motion: null };
@@ -37,10 +38,15 @@ export function bodyAt(o, t) {
 export const bodyOf = (o) => character(o), filmMotion = () => now.motion;
 export const filmTime = (sc) => (sc.motion && sc.motion.tracks.some((k) => !k.off) ? now.t : null);
 
+// how it stood at the start of the film, for the snow that lay on it then
+function first(o, sc) {
+  const S = MO.strips(sc.motion || now.motion, o.id), c = character(o), add = c.creature ? null : shaping(c, o), r = c.poseAt(S, 0), f = o.mesh.f, P = new Float32Array(f.length * 3), N = new Float32Array(f.length * 3);
+  for (let i = 0; i < f.length; i++) for (let k = 0; k < 3; k++) { const v = f[i] * 3 + k; P[i * 3 + k] = r.positions[v] + (add ? add[v] : 0); N[i * 3 + k] = r.normals[v]; } return [P, N];
+}
 function restore(rec) { const n = rec.node, m = n.userData.char; if (!m) return; if (n.geometry === m.geo) n.geometry = m.own; m.geo.dispose(); n.userData.char = null; }
 function apply(world, sc) {
   for (const [o, rec] of world.nodes) {
-    const n = rec.node, r = n.isMesh && o.rig && !(o.sim && o.sim.on !== false) ? poseOf(sc, o) : null; if (!r) { restore(rec); continue; }
+    const n = rec.node, snowy = world.lie > 0, r = n.isMesh && o.rig && !(o.sim && o.sim.on !== false) ? poseOf(sc, o) : null; if (!r) { restore(rec); continue; }
     let m = n.userData.char; if (m && n.geometry !== m.geo && n.geometry !== m.own) { m.geo.dispose(); m = null; }   // the model itself was rebuilt
     if (!m) {   // the same surface with points of its own
       const own = n.geometry, geo = new THREE.BufferGeometry(); for (const k in own.attributes) if (k !== "position" && k !== "normal") geo.setAttribute(k, own.attributes[k]); if (own.index) { n.userData.char = null; continue; }
@@ -50,6 +56,7 @@ function apply(world, sc) {
     n.geometry = m.geo; const f = o.mesh.f, P = m.geo.attributes.position, N = m.geo.attributes.normal, p = P.array, q = N.array, a = r.positions, b = r.normals;
     for (let i = 0; i < f.length; i++) { const v = f[i] * 3, w = i * 3; p[w] = a[v]; p[w + 1] = a[v + 1]; p[w + 2] = a[v + 2]; q[w] = b[v]; q[w + 1] = b[v + 1]; q[w + 2] = b[v + 2]; }
     if (!o.smooth) m.geo.computeVertexNormals();
+    if (snowy) { const key = JSON.stringify(MO.strips(sc.motion || now.motion, o.id)); if (m.first !== key || m.mesh !== o.mesh) { m.first = key; m.mesh = o.mesh; rest(m.geo, ...first(o, sc)); } }
     P.needsUpdate = N.needsUpdate = true; m.geo.boundingBox = null; m.geo.computeBoundingSphere();
     if (!o.stay && (r.travel.z || r.travel.x)) n.position.add(new THREE.Vector3(r.travel.x || 0, 0, r.travel.z).multiply(n.scale).applyQuaternion(n.quaternion));
   }

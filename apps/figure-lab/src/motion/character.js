@@ -112,6 +112,13 @@ export function loadCharacter(bytes) {
   const centre = [0, 1, 2].map((k) => (mn[k] + mx[k]) / 2), half = Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 || 1;
   const worldJ = Uint16Array.from(J, (k) => slots[k]), T = makeTarget(S.joints, measureBody(S.joints, rest, worldJ, W)), humanoid = isHumanoid(T);
   const positions = new Float32Array(n * 3), normals = new Float32Array(n * 3);
+  // how far each bone has moved from where the skin was tied to it: one matrix for each joint of the file's skin
+  const matsOf = (at) => {
+    if (!at) return restMats; const { W: R, P } = retarget(T, at.pose);
+    // move each bone from its rest place to its new one, keeping any scale the file had
+    const turn = S.joints.map((j, i) => { const q = quat.mul(R[i], quat.conj(j.rot)); return mat4.fromTR(v3.sub(P[i], quat.rotate(q, j.pos)), q); });
+    return slots.map((s, k) => mul(turn[s], restMats[k]));
+  };
   // the character at a time on its track of strips. Same vertices, same order, every time; the two arrays are reused.
   // fitted (default): in the -1..1 box of models.js. travel is in the same units, along the way the character faces (+z).
   // a strip's clip is a library id ("walk"), or "file:Take 1" for a clip saved inside this .glb.
@@ -122,14 +129,7 @@ export function loadCharacter(bytes) {
     return own.get(id);
   };
   function poseAt(strips, seconds, { fitted = true } = {}) {
-    const at = humanoid ? poseStrips(strips, seconds, find) : null; let mats = restMats;
-    if (at) {
-      const { W: R, P } = retarget(T, at.pose);
-      // move each bone from its rest place to its new one, keeping any scale the file had
-      const turn = S.joints.map((j, i) => { const q = quat.mul(R[i], quat.conj(j.rot)); return mat4.fromTR(v3.sub(P[i], quat.rotate(q, j.pos)), q); });
-      mats = slots.map((s, k) => mul(turn[s], restMats[k]));
-    }
-    run(mats, positions, normals);
+    const at = humanoid ? poseStrips(strips, seconds, find) : null; run(matsOf(at), positions, normals);
     if (fitted) for (let i = 0; i < positions.length; i++) positions[i] = (positions[i] - centre[i % 3]) / half;
     return { positions, normals, travel: { x: 0, z: at ? (at.travel * T.scale) / (fitted ? half : 1) : 0, turn: 0 } };
   }
@@ -140,6 +140,8 @@ export function loadCharacter(bytes) {
     if (at) { const { W: R, P } = retarget(T, at.pose); W = S.joints.map((j, i) => { const q = quat.mul(R[i], quat.conj(j.rot)); return mul(mat4.fromTR(v3.sub(P[i], quat.rotate(q, j.pos)), q), S.world[i]); }); }
     return { bones: nodeOf.map((node, i) => ({ node, m: W[i], parent: S.joints[i].parent >= 0 ? W[S.joints[i].parent] : null })), travel: at ? at.travel * T.scale : 0 };
   }
+  // what ties the skin to the bones at a time, for things worn on it: point = the shares' sum of mats, in the file's own units
+  function skinAt(strips, seconds) { return { mats: matsOf(humanoid ? poseStrips(strips, seconds, find) : null), J, K: W, skin: parts[0].skin }; }
   // the feet alone, without moving the skin: { feet: [{ at, dir, long, wide }], travel }. at is the middle of the sole and dir points to the
   // toes, in the same units as poseAt. For footprints, which need many moments of a film.
   let soles = null;
@@ -154,5 +156,5 @@ export function loadCharacter(bytes) {
     const at = poseStrips(strips, seconds, find), r = at && retarget(T, at.pose);
     return { feet: soles.map((q) => { const j = S.joints[q.foot], turn = r ? quat.mul(r.W[q.foot], quat.conj(j.rot)) : [0, 0, 0, 1], p = v3.add(r ? r.P[q.foot] : j.pos, quat.rotate(turn, q.off)); return { at: p.map((x, k) => (x - centre[k]) / half), dir: quat.rotate(turn, [0, 0, 1]), long: q.long, wide: q.wide }; }), travel: { x: 0, z: at ? (at.travel * T.scale) / half : 0, turn: 0 } };
   }
-  return { humanoid, clips, count: n, joints: S.joints, scale: T.scale, target: T, centre, half, poseAt, bonesAt, feetAt };
+  return { humanoid, clips, count: n, joints: S.joints, scale: T.scale, target: T, centre, half, poseAt, bonesAt, skinAt, feetAt };
 }

@@ -13,6 +13,12 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 
 ## Update notes
 
+**0.29.0: settled snow on characters and cloth**
+
+- Settled snow goes along with the arms, legs and back of a walking character or creature, with cloth in the wind and with the pieces of a thing that breaks. The faces that were inside stay clean. The same in the edit view, GPU pictures, Cinema and games.
+- Files for Blender and other programs (.glb): characters and creatures with bones carry their snow on the same bones, only where they face up in all of their moves.
+- Winter Lantern: no more brown dots in front of the lamps.
+
 **0.28.0: settled snow everywhere**
 
 - **On moving things:** settled snow stays on an object that moves and slides off what tips over, in the live view, GPU pictures and Cinema. (Cloth, broken pieces and the limbs of a walking character still move under the pattern.)

@@ -55,7 +55,7 @@ const WEB = !!window.__psWeb;   // the browser / Discord build (web/): no Photos
 const desktop = window.require;   // a name of its own, so web/build.js leaves the file out of the browser build
 const SHOW = WEB ? null : desktop("../engine/showcase.js");   // the cinematic ready-made scenes
 const WX = req("../engine/weather.js");   // rain and snow
-const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.28.0";
+const APP = "Pixel Scape", CODE = "PX-10", GLOW = "#5effc8", VERSION = "0.29.0";
 const BLANK = () => S.withDefaults({ sky: "Noon", sunAz: 200, sunAlt: 32, haze: 12, fog: 0, fogH: 1, clouds: 30, cloud3d: 1, water: false, ground: true, waterLvl: 0,
   cam: { yaw: 30, pitch: 16, dist: 16, fov: 45, tx: 0, ty: 1, tz: 0 }, objs: [], name: "Untitled" });
 

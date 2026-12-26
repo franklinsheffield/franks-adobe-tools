@@ -75,11 +75,16 @@ export async function run(dir) {
     const PH = window.require("../engine/physics.js");
     w.loadScene(scene({ cloud3d: 0 }, [S.obj("cube", -1.6, 0.8, 0, 0.8, "Stone", { sim: PH.look("break", "Explode", null) }), S.obj("sphere", 1.8, 2, 0, 0.3, "Matte", { sim: PH.look("liquid", "Milk", null) })])); orbit(2); return film("film-physics");
   });
+  await step("settled snow on cloth and on things that break, GPU and Cinema", async () => {
+    const S = w.S, PH = window.require("../engine/physics.js"), look = (k, n) => Object.assign({ kind: k }, PH.LOOKS[k][n]);
+    w.loadScene(scene({ snowOn: 60, cam: { yaw: 0, pitch: 25, dist: 7, fov: 45, tx: 0.6, ty: 1, tz: 0 } }, [S.obj("mesh", -0.8, 2, 0, 1, "Matte", { mesh: PH.sheet(2, 1.4, 24), sim: look("cloth", "Flag") }), S.obj("sphere", 2.2, 1.6, 0, 0.6, "Matte", { sim: look("break", "Vase") })])); w.MO.ensure(st.scene).dur = 1;
+    w.mot.stop(); w.mot.seek(0.95); await picture("cinema-snow-cloth", "cinema", "draft", [1280, 720]); return picture("gpu-snow-cloth", "gpu", "final", HD);
+  });
   // a closed model to put bones in: { v, f } in creature.json, laid into the folder beforehand
   await step("film, a creature that walks, burns and leaves prints", async () => {
     const f = path.join(dir, "creature.json"); if (!fs.existsSync(f)) return { skipped: "no creature.json" };
     const M = window.require("../engine/models.js"), d = JSON.parse(fs.readFileSync(f, "utf8")), press = (k) => [...document.querySelectorAll("#insp .btn")].find((b) => (b.getAttribute("data-help") || "btn:" + b.textContent.trim()) === k).click();
-    w.loadScene(scene({ cloud3d: 0, cam: { yaw: 40, pitch: 10, dist: 7, fov: 40, tx: 0, ty: 0.8, tz: 0.8 } }, [S.obj("mesh", 0, 0.9, 0, 1, "Clay", { mesh: M.finishMesh("Creature", d.v, d.f, null, null) })])); w.select(st.scene.objs[0]); w.changed("scene");
+    w.loadScene(scene({ cloud3d: 0, snowOn: 70, cam: { yaw: 40, pitch: 10, dist: 7, fov: 40, tx: 0, ty: 0.8, tz: 0.8 } }, [S.obj("mesh", 0, 0.9, 0, 1, "Clay", { mesh: M.finishMesh("Creature", d.v, d.f, null, null) })])); w.select(st.scene.objs[0]); w.changed("scene");
     for (const k of ["btn:Find the bones", "move.creature:walk", "btn:Leave footprints", "bit.Campfire"]) press(k); w.mot.stop(); w.MO.ensure(st.scene).dur = 2; return film("film-creature");
   });
   await step("picture to 3D", async () => {

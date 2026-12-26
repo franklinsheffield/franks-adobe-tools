@@ -404,7 +404,7 @@ const T = {
   "btn:Send to Blender": "Hands the whole scene to Blender: models, looks, lamps, sky, camera and film. Press Get Scene there.", "btn:Blender add-on...": "Saves the small add-on for Blender 5.1 or newer. Drag the file onto Blender's window to install it.",
   "scene.rain": "How much rain falls.",
   "scene.snow": "How much snow falls. Settled snow sets how much of it lies.",
-  "scene.snowOn": "Snow that lies on the ground, mountains, plants and objects, on everything that faces up: patches first, then a closed cover. Water stays clear. It stays on things that move and slides off what tips over. Games show it too, and files for other programs carry it along.",
+  "scene.snowOn": "Snow that lies on the ground, mountains, plants and objects, on everything that faces up: patches first, then a closed cover. Water stays clear. It stays on things that move, on walking characters and on cloth, and slides off what tips over. Games show it too, and files for other programs carry it along.",
   "scene.wxWind": "How hard the wind pushes the rain and snow.",
   "scene.wet": "How wet the ground plane looks: darker, and it mirrors the sky. Ray traced renders keep it dry.",
   "scene.cloudGo": "How fast the clouds drift while the film plays. Wind, in the Water card, sets the direction.",

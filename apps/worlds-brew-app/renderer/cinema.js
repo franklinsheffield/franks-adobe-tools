@@ -11,7 +11,7 @@ import { cinemaFur } from "./furview.js";
 import { GLSL as TERRAIN, uniforms as terrainUniforms } from "./terrainlook.js";
 import { passBuffers } from "./gpurender.js";
 import { finishPicture } from "./moodfx.js";
-import { SNOW, lying, snowRays, snowColours, snowHomes } from "./lying.js";
+import { SNOW, lying, snowRays, snowColours, snowHomes, rest, rested } from "./lying.js";
 import { WebGLPathTracer, PhysicalCamera, PhysicalSpotLight, ShapedAreaLight } from "./vendor/pathtracer.js";
 
 const LENS = window.require("../engine/lens.js"), SF = window.require("../engine/surface.js");
@@ -35,10 +35,10 @@ function draw(r, mesh, target) { const s = new THREE.Scene(); s.add(mesh); mesh.
 const floatRT = (w, h, o) => new THREE.WebGLRenderTarget(w, h, Object.assign({ type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, o || {}));
 
 // ---- 1. the scene
-// per-corner data of a node's geometry in world space: position 3, normal 3, local position 3, local normal 3, uv 2, model uv 2, colour 3, thickness 1 (translucent.js)
-const STRIDE = 20;
+// per-corner data of a node's geometry in world space: position 3, normal 3, local position 3, local normal 3, uv 2, model uv 2, colour 3, thickness 1 (translucent.js), rest place 3, rest normal 3 (lying.js)
+const STRIDE = 26;
 function corners(node) {
-  const g = node.geometry, at = (n) => g.getAttribute(n), P = at("position"), N = at("normal"), U = at("uv"), M = at("wbuv"), C = at("color"), H = at("wbth"), I = g.index, n = I ? I.count : P.count;
+  const g = node.geometry, at = (n) => g.getAttribute(n), P = at("position"), N = at("normal"), U = at("uv"), M = at("wbuv"), C = at("color"), H = at("wbth"), RP = at("wbRestP"), RN = at("wbRestN"), I = g.index, n = I ? I.count : P.count;
   const nm = new THREE.Matrix3().getNormalMatrix(node.matrixWorld), v = new THREE.Vector3(), out = new Float32Array(n * STRIDE);
   for (let k = 0; k < n; k++) {
     const i = I ? I.getX(k) : k, q = k * STRIDE;
@@ -48,6 +48,7 @@ function corners(node) {
     if (M) { out[q + 14] = M.getX(i); out[q + 15] = M.getY(i); }
     if (C) { out[q + 16] = C.getX(i); out[q + 17] = C.getY(i); out[q + 18] = C.getZ(i); } else out[q + 16] = out[q + 17] = out[q + 18] = 1;
     if (H) out[q + 19] = H.getX(i);
+    if (RP) for (let e = 0; e < 3; e++) { out[q + 20 + e] = RP.getComponent(i, e); out[q + 23 + e] = RN.getComponent(i, e); }
   }
   return out;
 }
@@ -92,6 +93,7 @@ function bake(r, node, size, type, lit) {
     });
   }
   geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(N, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(UV, 2)); geo.setAttribute("tangent", new THREE.BufferAttribute(T, 4));
+  if (rested(node)) { const A = new Float32Array(n * 9), D = new Float32Array(n * 9); for (let i = 0; i < n * 3; i++) for (let e = 0; e < 3; e++) { A[i * 3 + e] = src[i * STRIDE + 20 + e]; D[i * 3 + e] = src[i * STRIDE + 23 + e]; } rest(geo, A, D); }
   const bg = new THREE.BufferGeometry(); for (const q in B) bg.setAttribute(q, new THREE.BufferAttribute(B[q], names[q] ? names[q][1] : q === "cell" ? 2 : 3));
   // the layer code, taken from the live material by giving it a small shader with the same variable names
   const sh = { uniforms: {}, vertexShader: "", fragmentShader: "#include <common>\n//SPLIT\n#include <emissivemap_fragment>" };
@@ -341,13 +343,13 @@ export async function renderCinema(data, cam, W, H, opt, hooks) {
     const only = new THREE.Scene(); only.add(world.sky); world.sky.visible = true; r.setRenderTarget(sky); r.render(only, flat); r.setRenderTarget(null);
     prep = prepareScene(r, data, world, final, flat); await breathe();
     const alb = RT(W, H, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), plain = [];   // base colours on their own, for the noise filter
-    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side, alphaTest: k.alphaTest }); if (lie && k.castShadow !== false && k.ior !== 1.33) snowColours(bm, lie, k.wbHome); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
+    prep.scene.traverse((m) => { if (!m.isMesh) return; const k = m.material, bm = new THREE.MeshBasicMaterial({ color: k.color, map: k.map, vertexColors: k.vertexColors, side: k.side, alphaTest: k.alphaTest }); if (lie && k.castShadow !== false && k.ior !== 1.33) snowColours(bm, lie, k.wbHome, rested(m)); plain.push([m, k]); m.material = bm; if (k.emissiveIntensity > 0 && k.emissive.getHex() && !k.emissiveMap) bm.color = new THREE.Color(1, 1, 1); });
     const bg = prep.scene.background; prep.scene.background = null; r.setRenderTarget(alb); r.render(prep.scene, flat); r.setRenderTarget(null); prep.scene.background = bg; plain.forEach(([m, k]) => { m.material.dispose(); m.material = k; });
     // the lens
     const pc = new PhysicalCamera(45, W / H, 0.1, 2000); placeCamera(pc, cam, W / H); pc.focusDistance = LENS.focusDist(data, cam); pc.fStop = 1; const A = LENS.aperture(data, cam); pc.bokehSize = Math.max(1e-6, A * 1000); pc.apertureBlades = data.fxBokShape === "Hexagon" ? 6 : 0; pc.anamorphicRatio = data.fxBokShape === "Oval" ? 0.5 : 1;
     pt = new WebGLPathTracer(r); if (lie) snowRays(pt._pathTracer.material, lie, prep.leaves); if (prep.leaves) thinLeaves(pt._pathTracer.material); if (prep.liquid) clearLiquid(pt._pathTracer.material); pt.renderToCanvas = false; pt.renderDelay = 0; pt.minSamples = 0; pt.rasterizeScene = false; pt.dynamicLowRes = false; pt.bounces = final ? 7 : 4; pt.transmissiveBounces = prep.liquid ? 30 : 10; /* a splash is many skins behind each other */ pt.filterGlossyFactor = 0.5; pt.textureSize.set(prep.size, prep.size); pt.multipleImportanceSampling = true;
     const tiles = Math.max(1, Math.min(8, Math.ceil(Math.sqrt(W * H / 400000)))); pt.tiles.set(tiles, tiles);
-    say("Building the light tree..."); await breathe(); pt._generator.bvhOptions = { maxLeafTris: undefined, maxLeafSize: 1 };   /* the new name of the same setting */ pt.setScene(prep.scene, pc); if (lie) snowHomes(pt._pathTracer.material, pt._materials);
+    say("Building the light tree..."); await breathe(); pt._generator.bvhOptions = { maxLeafTris: undefined, maxLeafSize: 1 };   /* the new name of the same setting */ pt.setScene(prep.scene, pc); if (lie) snowHomes(pt._pathTracer.material, pt._materials, pt._generator.staticGeometryGenerator._getMeshes());
     // the finishing passes
     const comp = RT(W, H), a = RT(W, H), b = RT(W, H), w4 = Math.max(1, W >> 2), h4 = Math.max(1, H >> 2), w16 = Math.max(1, W >> 4), h16 = Math.max(1, H >> 4), s1 = RT(w4, h4), s2 = RT(w4, h4), l1 = RT(w16, h16), l2 = RT(w16, h16);
     const lensU = { value: new THREE.Vector3(A, LENS.focusDist(data, cam), H / (2 * Math.tan(cam.fov * Math.PI / 360)) / LENS.focusDist(data, cam)) };   // blur size in pixels = x * |z - y| / z * z

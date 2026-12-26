@@ -127,10 +127,26 @@ export async function buildScene(data0, cam0, opt, hooks) {
   const made = new Map();
   // settled snow: painted into mountains and the ground, a thin shape of its own on everything else. A game draws it with the app's own shader
   const lie = G && opt.game ? 0 : lying(data), used = new Set([...names.values(), "Ground", "Water", "Sun", "Sky", "Camera"]), covers = []; let white = null;
+  const plainSnow = async () => (white == null ? (white = await material("Snow", new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...WHITE), roughness: ROUGH }))) : white);
+  // on a character with bones the snow is cut from how it stands at the start, only where it faces up in all of its moves, and tied to the same bones
+  const dusting = async (name, x, o, rig, who) => {
+    const F = o.mesh.f, n = F.length, M = new THREE.Matrix4().compose(new THREE.Vector3(...x.t), new THREE.Quaternion(...x.q), new THREE.Vector3(...x.s)), S = who.strips, g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), N = new Float32Array(n * 3), low = new Float32Array(n).fill(1), NM = new THREE.Matrix3().getNormalMatrix(M).elements, moment = (st, t, keep) => { const r = rig.poseAt(st, t); if (keep) for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { P[i * 3 + k] = r.positions[F[i] * 3 + k]; N[i * 3 + k] = r.normals[F[i] * 3 + k]; } for (let i = 0; i < n; i++) { const v = F[i] * 3, a = r.normals[v], b = r.normals[v + 1], c = r.normals[v + 2]; low[i] = Math.min(low[i], (NM[1] * a + NM[4] * b + NM[7] * c) / (Math.hypot(NM[0] * a + NM[3] * b + NM[6] * c, NM[1] * a + NM[4] * b + NM[7] * c, NM[2] * a + NM[5] * b + NM[8] * c) || 1)); } };
+    moment(S, 0, true); if (film && S.length) for (let i = 1; i <= 12; i++) moment(S, film.dur * i / 12);
+    if (who.hero) for (const id of rig.creature ? ["creature:idle", "creature:walk", "creature:run"] : PLAY.map((q) => q[1])) { const q = (rig.creature ? load("../engine/creature.js").movesFor(rig.rig) : load("../engine/charmotion.js").allMoves()).find((m) => m.id === id); if (q) for (let i = 0; i < 6; i++) moment([{ clip: id, start: 0, length: q.length + 1, from: 0, speed: 1, blend: 0 }], q.length * i / 6); }
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); const snow = snowShape({ geometry: g, matrixWorld: M, userData: {} }, lie, { least: low, track: true }); if (!snow) return null;
+    const { mats, J, K, map, skin } = rig.skinAt(S, 0), A = snow.getAttribute("position").array, D = snow.getAttribute("normal").array, share = snow.getAttribute("share").array, from = snow.getAttribute("from").array, c = from.length, joints = new Uint16Array(c * 4), weights = new Float32Array(c * 4), back = M.clone().invert(), B = new THREE.Matrix4(), p = new THREE.Vector3(), d = new THREE.Vector3(), sum = new Map();
+    for (let i = 0; i < c; i++) {   // the shares of its triangle's corners, the four largest; then back to where the skin was tied to the bones
+      sum.clear(); for (let j = 0; j < 3; j++) { const v = F[from[i] * 3 + j], at = (map ? map[v] : v) * 4; for (let e = 0; e < 4; e++) { const w = K[at + e] * share[i * 3 + j]; if (w > 0) sum.set(J[at + e], (sum.get(J[at + e]) || 0) + w); } }
+      const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), all = top.reduce((s, q) => s + q[1], 0) || 1, E = B.elements.fill(0); top.forEach(([j, w], e) => { joints[i * 4 + e] = j; weights[i * 4 + e] = w / all; for (let k = 0; k < 16; k++) E[k] += mats[j][k] * w / all; });
+      d.fromArray(D, i * 3).add(p.fromArray(A, i * 3)).applyMatrix4(back); p.applyMatrix4(back); if (rig.half) for (const q of [p, d]) { q.multiplyScalar(rig.half); q.x += rig.centre[0]; q.y += rig.centre[1]; q.z += rig.centre[2]; }
+      B.invert(); p.applyMatrix4(B); d.applyMatrix4(B).sub(p).normalize(); p.toArray(A, i * 3); d.toArray(D, i * 3);
+    }
+    g.dispose(); snow.dispose(); return { name: X.unique(name + "_snow", used), points: A, normals: D, uvs: null, index: null, mat: await plainSnow(), skin: { joints, weights }, of: skin };
+  };
   const cover = async (name, n, res, o) => {
-    const m = n.material; if (res.skin || (m.defines && "WB_BARE" in m.defines)) return; const cut = m.alphaTest > 0 && !!(o.mesh && o.mesh.skin), g = snowShape(n, lie, { cut }); if (!g) return; let i = white;
+    const m = n.material; if (m.defines && "WB_BARE" in m.defines) return; if (res.skin) { const c = herd.get(o.id); res.wear = await dusting(name, res, o, c.c, c); return; } const cut = m.alphaTest > 0 && !!(o.mesh && o.mesh.skin), g = snowShape(n, lie, { cut, flip: !!(n.userData.sim && n.material.side === THREE.DoubleSide) }); if (!g) return; let i = white;
     if (cut) { const key = o.mesh.skin + " snow"; if (!seen.has(key)) { const k = load("../engine/plantskin.js").skin(o.mesh.skin), d = upright(k.rgba, k.w, k.h), c = WHITE.map((v) => Math.round(255 * (1.055 * Math.pow(v, 1 / 2.4) - 0.055))); for (let p = 0; p < d.length; p += 4) d.set(c, p); const at = await material("Snow_" + o.mesh.skin, new THREE.MeshStandardMaterial({ roughness: ROUGH, side: THREE.DoubleSide })), out = sc.materials[at]; out.maps.base = await addPicture(o.mesh.skin + "_snow", { w: k.w, h: k.h, d }, true); out.cut = m.alphaTest; seen.set(key, at); } i = seen.get(key); }
-    else if (i == null) i = white = await material("Snow", new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...WHITE), roughness: ROUGH }));
+    else i = await plainSnow();
     const s = mesh(X.unique(name + "_snow", used), n, g, cut ? g.getAttribute("uv").array : null, i, true); g.dispose(); if (!s) return; if (G) s.extras = { role: "Walk through" }; covers.push([res, s]);
   };
   // the ground: white all over, or patches in a picture that repeats every 40 m
@@ -151,7 +167,7 @@ export async function buildScene(data0, cam0, opt, hooks) {
         if (u.kind !== "Bulb") l.q = aim(o); if (u.kind === "Spot") { l.angle = 2 * pl.angle / D2R; l.soft = pl.penumbra; } if (u.kind === "Area") { if (G) { l.angle = 2 * pl.angle / D2R; l.soft = pl.penumbra; } l.w = Math.max(0.05, o.lw || 2); l.h = Math.max(0.05, o.lh || 2); }
         l.range = pl.distance; if (G) l.extras = sparks(o); sc.lights.push(l); made.set(o.id, l); continue;
       }
-      const who = folk.get(o); if (who) { n.matrixWorld.decompose(T, Q, Z); Object.assign(who, { name, t: T.toArray(), q: Q.toArray(), s: Z.toArray(), extras: Object.assign(GAME.extras(o), sparks(o)) }); made.set(o.id, who); continue; }
+      const who = folk.get(o); if (who) { n.matrixWorld.decompose(T, Q, Z); Object.assign(who, { name, t: T.toArray(), q: Q.toArray(), s: Z.toArray(), extras: Object.assign(GAME.extras(o), sparks(o)) }); made.set(o.id, who); if (lie > 0) who.wear = await dusting(name, who, o, who.rig, who); continue; }
       const m = n.material, g = n.geometry, L = plainPicture(n), colours = m.vertexColors && !!g.getAttribute("color"); let res;
       if (G && !isTerrain(n) && !L && !layersOf(n).length && !m.bumpMap) {   // glTF knows colours on the corners, so nothing has to be drawn into a picture
         let i; if (m.alphaTest > 0 && o.mesh && o.mesh.skin) i = await leaves(name, o, m); else i = await material(name, m); sc.materials[i].corner = colours; res = mesh(name, n, g, uvOf(g, m.map), i); }

@@ -1,6 +1,8 @@
 // Pixel Scape: settled snow as real shapes, for files that other programs open. They cannot run the shader in lying.js, so the same
 // patches are cut out of an object's own triangles, lifted a little and rounded off at the rim: a thin layer of snow lying on top.
-//   snowShape(mesh, k, { cut }) -> BufferGeometry in the world, or null when nothing lies there. cut = leaf cards: snow on their upper side
+//   snowShape(mesh, k, { cut, flip, least, track }) -> BufferGeometry in the world, or null when nothing lies there. cut = leaf cards: snow on
+//     their upper side. flip = cloth: the same, in patches. least = for each corner, the least it ever faces up (characters that move).
+//     track = also say where each point came from: "share" (vec3, its place in the triangle) and "from" (which triangle)
 //   snowGround(k, picture)      -> the same patches in a picture of the ground that repeats every 40 m
 import * as THREE from "three";
 
@@ -13,14 +15,14 @@ function noise(x, y, wrap, off) { const i = Math.floor(x), j = Math.floor(y); le
 export function lies(x, y, z, up, k, wrap) { const a = x + y * 0.37, b = z + y * 0.37, W = wrap || 0, w = (f) => Math.round(W * f); return up + (noise(a * 0.7, b * 0.7, w(0.7), 0) * 0.5 + noise(a * 2.3 + 7, b * 2.3 + 7, w(2.3), 7) * 0.3 + noise(a * 9 + 3, b * 9 + 3, w(9), 3) * 0.2 - 0.5) * 0.55 - (1.28 + (0.4 - 1.28) * k); }
 export const closed = (k) => 1 - 0.275 - (1.28 - 0.88 * k) >= 0.07;   // no gaps left on flat ground
 
-const S = 8;   // numbers for each corner: place, direction, picture place
+const S = 16;   // numbers for each corner: place, direction, picture place, place when the snow fell, the least it faced up, share of the triangle, which triangle
 export function snowShape(mesh, k, opt) {
-  const cut = !!(opt && opt.cut), g = mesh.geometry, P = g.getAttribute("position"), N = g.getAttribute("normal"), U = g.getAttribute("uv"), I = g.index, count = I ? I.count : P.count, M = mesh.matrixWorld, NM = new THREE.Matrix3().getNormalMatrix(M), v = new THREE.Vector3(), least = 1.28 - 0.88 * k - 0.275; if (!N) return null;
-  const read = (i) => { const c = new Float64Array(S); v.fromBufferAttribute(P, i).applyMatrix4(M).toArray(c, 0); v.fromBufferAttribute(N, i).applyMatrix3(NM).normalize().toArray(c, 3); if (U) { c[6] = U.getX(i); c[7] = U.getY(i); } return c; };
+  const { cut, flip, least: low, track } = opt || {}, g = mesh.geometry, P = g.getAttribute("position"), N = g.getAttribute("normal"), U = g.getAttribute("uv"), I = g.index, count = I ? I.count : P.count, M = mesh.matrixWorld, NM = new THREE.Matrix3().getNormalMatrix(M), v = new THREE.Vector3(), RP = g.getAttribute("wbRestP"), RN = g.getAttribute("wbRestN"), H = (RP && mesh.userData.wbHome) || new THREE.Matrix4(), HN = new THREE.Matrix3().getNormalMatrix(H), least = 1.28 - 0.88 * k - 0.275; if (!N) return null;
+  const read = (i) => { const c = new Float64Array(S); v.fromBufferAttribute(P, i).applyMatrix4(M).toArray(c, 0); v.fromBufferAttribute(N, i).applyMatrix3(NM).normalize().toArray(c, 3); if (U) { c[6] = U.getX(i); c[7] = U.getY(i); } if (RP) v.fromBufferAttribute(RP, i).applyMatrix4(H).toArray(c, 8); else c.copyWithin(8, 0, 3); c[11] = low ? low[i] : RN ? v.fromBufferAttribute(RN, i).applyMatrix3(HN).normalize().y : c[4]; return c; };
   let tris = [], area = 0; const A = new THREE.Vector3(), B = new THREE.Vector3();
   for (let i = 0; i + 2 < count; i += 3) {
-    const t = [0, 1, 2].map((j) => read(I ? I.getX(i + j) : i + j)); if (cut && t[0][4] + t[1][4] + t[2][4] < 0) { for (const c of t) { c[3] = -c[3]; c[4] = -c[4]; c[5] = -c[5]; } t.reverse(); }
-    if (Math.max(t[0][4], t[1][4], t[2][4]) < least - (t[0][4] === t[1][4] && t[1][4] === t[2][4] ? 0 : 0.3)) continue;   // faces that never carry any
+    const t = [0, 1, 2].map((j) => { const c = read(I ? I.getX(i + j) : i + j); c[12 + j] = 1; c[15] = i / 3; return c; }); if ((cut || flip) && t[0][4] + t[1][4] + t[2][4] < 0) { for (const c of t) { c[3] = -c[3]; c[4] = -c[4]; c[5] = -c[5]; c[11] = -c[11]; } t.reverse(); }
+    if (Math.max(...t.map((c) => Math.min(c[4], c[11]))) < least - (t[0][4] === t[1][4] && t[1][4] === t[2][4] ? 0 : 0.3)) continue;   // faces that never carry any
     A.set(t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]); B.set(t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]); const a = A.cross(B).length() / 2; if (!(a > 0)) continue; area += a; tris.push(t);
   }
   if (!tris.length) return null;
@@ -36,7 +38,7 @@ export function snowShape(mesh, k, opt) {
     for (const [p, q] of [[a, b], [b, c], [c, a]]) { const back = q.id + "|" + p.id; if (edges.has(back)) edges.delete(back); else edges.set(p.id + "|" + q.id, [p, q]); }
   };
   for (const t of tris) {
-    const s = t.map((c) => lies(c[0], c[1], c[2], c[4], k)), on = s.map((x) => x > 0), n = on[0] + on[1] + on[2]; if (!n) continue;
+    const s = t.map((c) => lies(c[8], c[9], c[10], Math.min(c[4], c[11]), k)), on = s.map((x) => x > 0), n = on[0] + on[1] + on[2]; if (!n) continue;
     if (cut) { if (n > 1) face(...t.map((c) => corner(c, 1))); continue; }   // leaf cards stay whole: their picture gives the outline
     if (n === 3) { face(...t.map((c, i) => corner(c, s[i]))); continue; }
     const i = n === 1 ? on.indexOf(true) : on.indexOf(false), a = t[i], b = t[(i + 1) % 3], c = t[(i + 2) % 3], sa = s[i], sb = s[(i + 1) % 3], sc = s[(i + 2) % 3];
@@ -44,12 +46,12 @@ export function snowShape(mesh, k, opt) {
     if (n === 1) face(corner(a, sa), ab, ac); else { const B2 = corner(b, sb), C2 = corner(c, sc); face(ab, B2, C2); face(ab, C2, ac); }
   }
   if (!out.length) return null;
-  const pos = []; for (const q of out) { const n = sum.get(q.id), l = Math.hypot(...n) || 1; pos.push(...q.p); nor.push(n[0] / l, n[1] / l, n[2] / l); uv.push(q.c[6], q.c[7]); }
+  const pos = [], share = [], from = [], mark = (c) => { if (track) { share.push(c[12], c[13], c[14]); from.push(c[15]); } }; for (const q of out) { mark(q.c); const n = sum.get(q.id), l = Math.hypot(...n) || 1; pos.push(...q.p); nor.push(n[0] / l, n[1] / l, n[2] / l); uv.push(q.c[6], q.c[7]); }
   if (!cut) for (const [p, q] of edges.values()) {   // where the snow ends in the open, a wall closes it down to the thing it lies on
     const a = p.p, b = q.p, c = [p.c[0], p.c[1], p.c[2]], d = [q.c[0], q.c[1], q.c[2]]; A.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); B.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); A.cross(B); const l = A.length(); if (!(l > 1e-12)) continue; A.divideScalar(l);
-    for (const w of [a, c, b, b, c, d]) { pos.push(...w); nor.push(A.x, A.y, A.z); uv.push(0, 0); }
+    for (const q2 of [p, p, q, q, p, q]) mark(q2.c); for (const w of [a, c, b, b, c, d]) { pos.push(...w); nor.push(A.x, A.y, A.z); uv.push(0, 0); }
   }
-  const r = new THREE.BufferGeometry(); r.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(pos), 3)); r.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(nor), 3)); r.setAttribute("uv", new THREE.BufferAttribute(Float32Array.from(uv), 2)); return r;
+  const r = new THREE.BufferGeometry(); r.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(pos), 3)); r.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(nor), 3)); r.setAttribute("uv", new THREE.BufferAttribute(Float32Array.from(uv), 2)); if (track) { r.setAttribute("share", new THREE.BufferAttribute(Float32Array.from(share), 3)); r.setAttribute("from", new THREE.BufferAttribute(Float32Array.from(from), 1)); } return r;
 }
 
 // p = { w, h, d }: the ground picture as sRGB bytes, top row first, that repeats `times` times over 40 m
