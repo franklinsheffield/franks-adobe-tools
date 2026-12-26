@@ -4,6 +4,7 @@
 //   o.steps = { shape, depth, dust, size, col }       settings on a character, replaced, never changed
 //   steps(o, body, motion) -> [{ t, x, y, z, turn, long, wide, side, hit }]   every footfall of the film, in the scene's units
 //   drape(prints, surfaces) -> one patch for each print, laid over the ground below it
+//   trod(patches, shape, cover) -> the marks as real relief in settled snow: walls, a trodden floor and the snow that was pushed aside
 const PT = require("./particles.js"), MO = require("./motion.js");
 const SHAPES = ["Auto", "Boot", "Claw", "Point", "Round"], LIMIT = { depth: [0, 3, 1], dust: [0, 3, 1], size: [0.4, 3, 1] }, SOIL = "#4A4038";
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, D2R = Math.PI / 180;
@@ -70,10 +71,10 @@ function picture(shape) {
   const p = { w: PW, h: PH, rgba, nrm }; pics.set(shape, p); return p;
 }
 
-const NU = 8, NV = 12;
+const NU = 8, NV = 12, PLAIN = { nu: NU, nv: NV, edge: EDGE };
 // surfaces = [{ p, index, m }]: points (3 numbers each), corner numbers or null, and a 4x4 matrix by columns; floor = the height of the flat ground, or null
-function drape(prints, surfaces, floor) {
-  const R = prints.map((q) => { const hw = q.wide / 2 / EDGE, hl = q.long / 2 / EDGE, r = Math.hypot(hw, hl); return { q, hw, hl, r, c: Math.cos(q.turn), s: Math.sin(q.turn), tris: [], most: q.y + q.long * 0.9 }; });
+function drape(prints, surfaces, floor, grid) {   // grid = { nu, nv, edge } for finer patches
+  const { nu: NU, nv: NV, edge: EDGE } = grid || PLAIN, R = prints.map((q) => { const hw = q.wide / 2 / EDGE, hl = q.long / 2 / EDGE, r = Math.hypot(hw, hl); return { q, hw, hl, r, c: Math.cos(q.turn), s: Math.sin(q.turn), tris: [], most: q.y + q.long * 0.9 }; });
   if (!R.length) return []; const x0 = Math.min(...R.map((r) => r.q.x - r.r)), x1 = Math.max(...R.map((r) => r.q.x + r.r)), z0 = Math.min(...R.map((r) => r.q.z - r.r)), z1 = Math.max(...R.map((r) => r.q.z + r.r));
   for (const { p, index, m } of surfaces) {
     const n = p.length / 3, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n); for (let i = 0; i < n; i++) { const a = p[i * 3], b = p[i * 3 + 1], c = p[i * 3 + 2]; X[i] = m[0] * a + m[4] * b + m[8] * c + m[12]; Y[i] = m[1] * a + m[5] * b + m[9] * c + m[13]; Z[i] = m[2] * a + m[6] * b + m[10] * c + m[14]; }
@@ -87,11 +88,41 @@ function drape(prints, surfaces, floor) {
     for (let j = 0, k = 0; j <= NV; j++) for (let i = 0; i <= NU; i++, k += 3) { const a = (i / NU * 2 - 1) * r.hw, b = (j / NV * 2 - 1) * r.hl, x = r.q.x + a * r.c + b * r.s, z = r.q.z - a * r.s + b * r.c, y = height(r, x, z); pos[k] = x; pos[k + 1] = y === -Infinity ? mid : y; pos[k + 2] = z; } return { step: r.q, pos, y: mid }; });
 }
 
+// In settled snow. The ground stays where it is, so the snow around a foot is built up instead: a soft bank that rises towards the sole,
+// a steep wall, and a floor with the tread in it. heap() is that height, 0..1 of the snow's depth. u, v from -1 to 1 over the patch
+const DEEP = { nu: 26, nv: 40, edge: 0.46 };
+const down = (shape, u, v) => smooth(-0.05, 0.09, inside(shape, u / DEEP.edge, v / DEEP.edge) + rag(u, v) * 0.05);
+function heap(shape, u, v) {
+  const y = v / DEEP.edge, d = inside(shape, u / DEEP.edge, y), deep = down(shape, u, v), out = smooth(0, 0.35, 1 - Math.max(Math.abs(u), Math.abs(v))), bank = 0.7 * smooth(-0.95, -0.12, d) + 0.3 * smooth(-0.4, -0.04, d), lumps = PT.noise()[((Math.floor((v + 1) * 11) % PT.NS + PT.NS) % PT.NS) * PT.NS + Math.floor((u + 1) * 7) % PT.NS] - 0.5;
+  let floor = 0.07; if (shape === "Boot") floor += 0.11 * smooth(0.25, 0.6, Math.abs(((y * 5.5 + 40) % 1) * 2 - 1)) * smooth(0.12, 0.24, d) * smooth(0.08, 0.16, Math.abs(y + 0.16));
+  return out * (bank * (0.92 + 0.16 * lumps + 0.1 * v) * (1 - deep) + floor * deep);
+}
+/* patches from drape(prints, surfaces, floor, DEEP). shape(step) = its mark, cover(x, y, z, up) = how much snow lies there, 0..1, k = how much
+   lies in the scene, tall = the Print depth. Returns { pos, shade, clear, index, ends }: points, how open to the sky each one is, how solid the snow is there, and where each print's triangles end */
+function trod(patches, shape, cover, k, tall) {
+  const { nu: U, nv: V, edge: E } = DEEP, per = (U + 1) * (V + 1), pos = new Float32Array(patches.length * per * 3), shade = new Float32Array(patches.length * per), clear = new Float32Array(patches.length * per), index = [], ends = [];
+  patches.forEach((q, n) => {
+    const s = q.step, kind = shape(s), way = s.side ? -1 : 1, base = n * per, H = s.long * 0.145 * (kind === "Boot" ? 1 : 0.5) * (0.45 + 0.55 * k) * Math.min(2, tall), at = (i, j) => (Math.max(0, Math.min(V, j)) * (U + 1) + Math.max(0, Math.min(U, i))) * 3, P = q.pos, on = new Uint8Array(per);
+    // where other feet came down close by, the bank of this one is trodden flat too
+    const near = patches.filter((r) => r !== q && Math.hypot(r.step.x - s.x, r.step.z - s.z) < (s.long + r.step.long) / 2 / E && Math.abs(r.step.y - s.y) < s.long).map((r) => ({ s: r.step, kind: shape(r.step), way: r.step.side ? -1 : 1, c: Math.cos(r.step.turn), n: Math.sin(r.step.turn) }));
+    for (let j = 0, m = 0; j <= V; j++) for (let i = 0; i <= U; i++, m++) {
+      const u = (i / U * 2 - 1) * way, v = j / V * 2 - 1, a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[c], vy = P[d + 1] - P[c + 1], vz = P[d + 2] - P[c + 2], up = Math.abs(uz * vx - ux * vz) / (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) || 1);
+      const x = P[m * 3], y = P[m * 3 + 1], z = P[m * 3 + 2]; let h = heap(kind, u, v), deep = down(kind, u, v);
+      for (const r of near) { const dx = x - r.s.x, dz = z - r.s.z, ru = (dx * r.c - dz * r.n) / (r.s.wide / 2 / E) * r.way, rv = (dx * r.n + dz * r.c) / (r.s.long / 2 / E); if (Math.abs(ru) < 1 && Math.abs(rv) < 1) { const f = down(r.kind, ru, rv); h += (Math.min(h, 0.05) - h) * f; deep = Math.max(deep, f); } }
+      const lie = cover(x, y, z, up); h *= lie; clear[base + m] = lie * Math.max(smooth(0.004, 0.09, h), smooth(0, 0.3, deep)); on[m] = clear[base + m] > 0.004 ? 1 : 0; pos[(base + m) * 3] = x; pos[(base + m) * 3 + 1] = y + 0.002 + h * H; pos[(base + m) * 3 + 2] = z; shade[base + m] = 1 - deep * lie * clamp(tall, 0, 1);
+    }
+    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = j * (U + 1) + i, b = a + 1, c = a + U + 1, d = c + 1; if (on[a] + on[b] + on[c] + on[d]) index.push(base + a, base + c, base + b, base + b, base + c, base + d); }
+    ends.push(index.length);
+  });
+  return { pos, shade, clear, index, ends };
+}
+
 // loose dust is paler than the soil it comes from
 const dusty = (h) => "#" + [1, 3, 5].map((i, k) => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.45 + [212, 162, 124][k] * 0.55).toString(16).padStart(2, "0")).join("").toUpperCase();
 // the dust of the steps around a moment, as bursts for the particles engine. ground(step) = the height it landed on
-function dust(o, list, t, ground) {
-  const e = o.steps; if (!(e.dust > 0)) return []; const out = [], life = 1.1; list.forEach((p, i) => { if (!p.hit || t < p.t || t > p.t + life * 1.6) return; const y = ground(p); if (y == null) return; const L = p.long * e.size, k = e.dust * Math.min(1.6, p.hit);
-    out.push({ id: 1e6 + o.id * 100 + i % 24, type: "light", x: p.x, y: y + L * 0.12, z: p.z, s: 1, emit: PT.make("Shockwave", { burst: true, start: p.t, count: Math.round(16 + 12 * k), speed: L * 3.2 * Math.sqrt(k), life, size: L * 0.42, area: L * 0.35, grow: 3.4, glow: 0.42 * Math.min(1.6, k), lift: 0.25, col: dusty(e.col), col2: e.col }) }); }); return out;
+const POWDER = ["#F4F7FB", "#CFD9E6"];   // where snow lies
+function dust(o, list, t, ground, snowy) {
+  const e = o.steps; if (!(e.dust > 0)) return []; const out = [], life = 1.1; list.forEach((p, i) => { if (!p.hit || t < p.t || t > p.t + life * 1.6) return; const y = ground(p); if (y == null) return; const L = p.long * e.size, k = e.dust * Math.min(1.6, p.hit), white = !!(snowy && snowy(p));
+    out.push({ id: 1e6 + o.id * 100 + i % 24, type: "light", x: p.x, y: y + L * 0.12, z: p.z, s: 1, emit: PT.make("Shockwave", { burst: true, start: p.t, count: Math.round(16 + 12 * k), speed: L * 3.2 * Math.sqrt(k), life, size: L * 0.42, area: L * 0.35, grow: 3.4, glow: 0.42 * Math.min(1.6, k), lift: 0.25, col: white ? POWDER[0] : dusty(e.col), col2: white ? POWDER[1] : e.col }) }); }); return out;
 }
-module.exports = { SHAPES, LIMIT, SOIL, NU, NV, EDGE, clean, make, steps, shapeOf, press, picture, drape, dust };
+module.exports = { SHAPES, LIMIT, SOIL, NU, NV, EDGE, clean, make, steps, shapeOf, press, picture, drape, DEEP, heap, trod, dust };
