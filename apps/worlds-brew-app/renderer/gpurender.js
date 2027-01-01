@@ -25,7 +25,7 @@ const idMat = (id, side, like) => new THREE.ShaderMaterial({ vertexShader: ID_VE
 const wait = () => new Promise((r) => setTimeout(r, 0));
 
 // distance + object id per pixel. f = the raw picture (bottom row first): r = distance, g = id + 10 (0 = sky)
-const airy = (world) => [...(world.weather || []), ...(world.bits ? world.bits.values() : []), ...(world.prints ? world.prints.values() : []), ...(world.bones ? [world.bones] : [])];   // rain, snow, particles, footprints and the bones drawn over a creature: no part of the depth and mask passes
+const airy = (world) => [...(world.weather || []), ...(world.bits ? world.bits.values() : []), ...(world.prints ? world.prints.values() : []), ...(world.trails ? world.trails.values() : []), ...(world.bones ? [world.bones] : [])];   // rain, snow, particles, footprints and the bones drawn over a creature: no part of the depth and mask passes
 export function passBuffers(r, world, data, camera, W, H) {
   const objs = data.objs.filter((o) => o.type !== "light"), swaps = [];
   for (const [o, rec] of world.nodes) { const n = rec.node; if (o.type === "light") { n.visible = false; swaps.push([n, null]); continue; } const m = idMat(objs.indexOf(o), n.material.side, n.material);   // leaves are cut out by their picture

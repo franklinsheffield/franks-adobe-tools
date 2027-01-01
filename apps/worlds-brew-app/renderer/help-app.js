@@ -206,6 +206,8 @@ const T = {
   "btn:Save EXR...": "Renders the camera view as an .exr for After Effects, Nuke or Fusion: linear light, depth in metres, masks and Cryptomatte. GPU or Cinema engine.",
   "btn:Export scene...": "Saves the whole scene, with materials, lamps, camera and movement, as GLB for games and the web, or USD or FBX for Blender, Cinema 4D, Unreal and other 3D apps.",
   "btn:Render PNG": "Renders the camera view at the output size, with Depth, Object mask and Sky mask passes. You can save them or send them to Photoshop.",
+  "btn:Cancel render": "Stops the render that is running. The picture or film is not finished.",
+  "btn:Rendering...": "A render is running on the graphics card. The button works again when it is done.",
 
   // inspector
   "card:Inspector": "The settings of the selected object and of the scene (light, water, sky, camera), one tab each.",
@@ -404,7 +406,7 @@ const T = {
   "btn:Send to Blender": "Hands the whole scene to Blender: models, looks, lamps, sky, camera and film. Press Get Scene there.", "btn:Blender add-on...": "Saves the small add-on for Blender 5.1 or newer. Drag the file onto Blender's window to install it.",
   "scene.rain": "How much rain falls.",
   "scene.snow": "How much snow falls. Settled snow sets how much of it lies.",
-  "scene.snowOn": "Snow that lies on the ground, mountains, plants and objects, on everything that faces up: patches first, then a closed cover. Water stays clear. It stays on things that move, on walking characters and on cloth, and slides off what tips over. Games show it too, and files for other programs carry it along.",
+  "scene.snowOn": "Snow that lies on the ground, mountains, plants and objects, on everything that faces up: patches first, then a closed cover. Water stays clear. It stays on things that move, on walking characters and on cloth, and slides off what tips over. Footprints sink into it. Games show it too, and files for other programs carry it along.",
   "scene.wxWind": "How hard the wind pushes the rain and snow.",
   "scene.wet": "How wet the ground plane looks: darker, and it mirrors the sky. Ray traced renders keep it dry.",
   "scene.cloudGo": "How fast the clouds drift while the film plays. Wind, in the Water card, sets the direction.",

@@ -12,6 +12,7 @@ import { GLSL as TERRAIN, uniforms as terrainUniforms } from "./terrainlook.js";
 import { passBuffers } from "./gpurender.js";
 import { finishPicture } from "./moodfx.js";
 import { SNOW, lying, snowRays, snowColours, snowHomes, rest, rested } from "./lying.js";
+import { printMeshes } from "./footsteps3d.js";
 import { WebGLPathTracer, PhysicalCamera, PhysicalSpotLight, ShapedAreaLight } from "./vendor/pathtracer.js";
 
 const LENS = window.require("../engine/lens.js"), SF = window.require("../engine/surface.js");
@@ -257,6 +258,7 @@ export function prepareScene(r, data, world, final, camera) {
     if (world.simSea) { m.vertexColors = true; m.needsUpdate = true; }   // foam travels in the sheet's own colours
     mats.push(m); place(new THREE.Mesh(world.waterGeo, m), world.water); if (clear) glass = true;
   }
+  for (const m of printMeshes(world)) scene.add(keep(m));   // footprints
   // The path tracer joins every shape into one and drops colours stored as three numbers (they come out black, and see-through things
   // vanish: that is what happened to fur). Four numbers survive, so such shapes go in as a copy
   scene.traverse((m) => { const c = m.isMesh && m.geometry.getAttribute("color"); if (c && c.itemSize === 3) { m.geometry = m.geometry.clone(); m.geometry.setAttribute("color", rgba(c)); geos.push(m.geometry); } });
