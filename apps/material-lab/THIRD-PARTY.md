@@ -5,7 +5,7 @@
   The weights are not inside the app: they download once from Hugging Face, unmodified, at a pinned version with a checksum.
   Licence text: https://www.apache.org/licenses/LICENSE-2.0
   **Never swap in the Base, Large or Giant sizes: their weights are CC-BY-NC-4.0 (no commercial use).**
-- **ONNX Runtime Web** (Microsoft Corporation): runs the model. MIT licence:
+- **ONNX Runtime Node** and **ONNX Runtime Web** (Microsoft Corporation): run the model (Web only where Node has no build, such as Intel Macs). MIT licence:
 
   Copyright (c) Microsoft Corporation
 

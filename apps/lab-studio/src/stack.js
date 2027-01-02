@@ -6,7 +6,7 @@
 const path = require("path");
 const T = require("./tools.js"), Raster = require("./raster.js"), Looks = require("./state/looks.js");
 const Tone = require("./tone.js"), Mask = require("./mask.js"), Motion = require("./motion.js");
-const Blend = require(path.join(__dirname, "..", "engines", "core", "blend.js"));
+const Blend = require(path.join(__dirname, "..", "engines", "core", "blend.js")), Depth = require("./depth-ai/depth-ai.js");
 const MAX = 16;
 
 function step(tool, look) { return { tool, look: look || 0, P: T.settingsFor(tool, look || 0), on: true, blend: { mode: "NORMAL", opacity: 100 } }; }
@@ -38,16 +38,27 @@ function toned(img, tone, full, cache, slot) {
   const out = Tone.apply(img, tone, full); if (cache) cache[slot] = { img, key, out };
   return out;
 }
+// ---------- depth ----------
+// A picture that has been read by the depth AI carries src.reading = { id, w, h, data, lo, hi } (renderer/depth.js puts it there). Every effect that
+// works with depth gets it as a field of the picture's own size, always that of the picture itself, whatever the effects before it did.
+const needsDepth = (s) => { const E = s.on && T.load(s.tool).engine; return !!(E && E.needsDepth && E.needsDepth(s.P)); };
+const DEPTH_MAX = 16e6;   // points. Above that the field is made smaller first, so a huge picture does not run out of memory
+function depthOf(src) {
+  const q = src.reading, k = Math.min(1, Math.sqrt(DEPTH_MAX / (src.w * src.h))), w = Math.round(src.w * k), h = Math.round(src.h * k);
+  const D = Depth.fit(q, { lo: q.lo, hi: q.hi }, w, h); return k < 1 ? Depth.resize(D, w, h, src.w, src.h) : D;
+}
 // cache is an array kept by the caller: a step whose input and settings did not change is not rendered again.
 // o: { cache, onStep(i, n, step), layers: true to also get every step's own layers in `done`, tone: { pre, post } }
 async function render(steps, src, full, o) {
   const { cache, onStep, layers, tone } = o || {};
   const start = toned(src, tone && tone.pre, full, cache, "pre");
-  let input = start, rgb = null, out = null; const done = [], live = steps.filter((s) => s.on), keep = [];
+  let input = start, rgb = null, out = null; const done = [], live = steps.filter((s) => s.on), keep = []; let field = null;
   for (let i = 0; i < live.length; i++) {
-    const s = live[i], key = s.tool + JSON.stringify(s.P) + full.w + "x" + full.h;
+    const s = live[i], deep = src.reading && needsDepth(s), key = (deep ? "depth " + src.reading.id + " " : "") + s.tool + JSON.stringify(s.P) + full.w + "x" + full.h;
     let c = cache && cache.find((x) => x.input === input && x.key === key);
-    if (!c) { if (onStep) await onStep(i, live.length, s); c = { input, key, r: await T.render(s.tool, input, scaled(s, input, full)) }; }
+    if (!c) { if (onStep) await onStep(i, live.length, s); if (deep && !field) field = depthOf(src);
+      c = { input, key, r: await T.render(s.tool, deep ? Object.assign({}, input, { depth: field }) : input, scaled(s, input, full)) };
+    }
     const bk = JSON.stringify([Blend.norm(s.blend), s.mask || 0]);
     if (c.bk !== bk) {
       c.bk = bk; c.rgb = blended(c.r, input, s.tool, s.blend); c.out = null;
@@ -105,4 +116,4 @@ function toolOf(e) {
 // Colour Deck and switched-off cards exist only in the Photoshop panels
 function lossy(e) { const p = e.p || {}; return !!((p.deck && p.deck.mode && p.deck.mode !== "off") || (Array.isArray(p._off) && p._off.length)); }
 
-module.exports = { MAX, MODES: Blend.MODES, step, reset, ownAnim, lookName, loadTone, render, saveStep, saveStack, loadStep, loadStack, toolOf, lossy };
+module.exports = { MAX, MODES: Blend.MODES, step, reset, ownAnim, lookName, loadTone, needsDepth, render, saveStep, saveStack, loadStep, loadStack, toolOf, lossy };

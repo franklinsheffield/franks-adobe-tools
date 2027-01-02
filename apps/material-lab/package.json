@@ -12,6 +12,7 @@
     "dist:win": "electron-builder --win zip --x64 --publish never"
   },
   "dependencies": {
+    "onnxruntime-node": "1.31.1",
     "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
@@ -24,9 +25,16 @@
     "files": [
       "main.js", "renderer/**", "src/**", "THIRD-PARTY.md",
       "!node_modules/onnxruntime-web/{lib,docs}/**", "!node_modules/onnxruntime-web/dist/**",
-      "node_modules/onnxruntime-web/dist/ort.node.min.js", "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}"
+      "node_modules/onnxruntime-web/dist/ort.node.min.js", "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}",
+      "!node_modules/onnxruntime-node/{bin,lib,script}/**",
+      "node_modules/onnxruntime-node/package.json",
+      "node_modules/onnxruntime-node/dist/**",
+      "node_modules/onnxruntime-node/bin/napi-v6/${platform}/${arch}/**",
+      "!node_modules/onnxruntime-node/bin/**/libonnxruntime.1.31.1.dylib",
+      "node_modules/onnxruntime-common/package.json",
+      "node_modules/onnxruntime-common/dist/cjs/**"
     ],
-    "asarUnpack": ["node_modules/onnxruntime-web/**"],
+    "asarUnpack": ["node_modules/onnxruntime-web/**", "node_modules/onnxruntime-node/**"],
     "mac": {
       "category": "public.app-category.graphics-design",
       "icon": "build/icon.png",

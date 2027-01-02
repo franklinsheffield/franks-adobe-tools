@@ -50,7 +50,7 @@ export function createPicture(h) {
   // how near every part of a photo is, from the depth model on this computer. The first time it is downloaded (50 MB)
   async function depth(im) {
     if (thinking) throw new Error("The depth model is still busy with another picture."); const show = (e, f) => h.say("Downloading the depth model, once: " + Math.round(f * 100) + "% of 50 MB..."); h.say(ready ? "Working out the depth of this photo..." : "Downloading the depth model, once..."); h.ipc.on("depth:progress", show);
-    try { thinking = h.ipc.invoke("depth:run", { w: im.w, h: im.h, d: im.d }); const q = await thinking; ready = true; return pack(q); } catch (err) { throw new Error(String(err.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, "")); } finally { thinking = null; h.ipc.removeListener("depth:progress", show); }
+    try { thinking = h.ipc.invoke("depth:run", { w: im.w, h: im.h, d: im.d, quality: "fine" }); const q = await thinking; ready = true; return pack(q); } catch (err) { throw new Error(String(err.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, "")); } finally { thinking = null; h.ipc.removeListener("depth:progress", show); }
   }
 
   /* ---------- adding ---------- */

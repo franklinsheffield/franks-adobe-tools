@@ -101,7 +101,7 @@ function createPlus(c) {
     const list = [st.fx].concat(Array.from({ length: 9 }, () => varied(seed())));
     for (let i = 0; i < list.length; i++) {
       status("Variation " + i + " of 9...", "busy"); await c.tick(); if (run !== varyRun) return;
-      const r = await Stack.render(moving() ? Motion.at(list[i], 0) : list[i], src, st.img.full, options()); if (run !== varyRun) return;
+      await c.depth.give(src, list[i], origin(st.pos, "view")); const r = await Stack.render(moving() ? Motion.at(list[i], 0) : list[i], src, st.img.full, options()); if (run !== varyRun) return;
       const b = el("button", "tile"), cv = el("canvas"), names = list[i].filter((s) => s.on).map((s) => Tools.tool(s.tool).name.replace(" Lab", "") + " - " + Stack.lookName(s)).join(" + ") || "Original"; cv.width = src.w; cv.height = src.h;
       cv.getContext("2d").putImageData(new ImageData(Raster.rgbToRgba(r.rgb, src.w, src.h), src.w, src.h), 0, 0);
       b.append(cv, el("span", "", i ? i + ". " + names : "What you have")); b.title = i ? "Use this one" : "Keep what you have"; b.onclick = () => (i ? useSteps(list[i]) : closeGrid()); box.append(b); tiles.push(b);
@@ -117,6 +117,8 @@ function createPlus(c) {
   function stop() { const at = halt(); if (at >= 0) setPos(at); }
   async function setPos(i) { st.pos = Math.max(0, Math.min(total() - 1, i)); showPos(); schedule("position"); }
   function showPos() { $("pos").max = total() - 1; $("pos").value = st.pos; $("posOut").textContent = (st.pos + 1) + " / " + total(); }
+  // what the depth AI should read for frame i: the clip's own frame, or the still picture that is open
+  const origin = (i, who) => (st.clip ? { clip: st.clip.src, index: i, run: who } : { of: st.img.full });
   // the picture for st.pos, when a clip is open (called by the render loop)
   async function frameIn() {
     const k = st.clip; if (!k || k.shown === st.pos) return;
@@ -131,6 +133,7 @@ function createPlus(c) {
       if (!films) {
         const got = [], cache = [], still = st.clip ? null : Raster.fit(st.img.prev, PLAY_MAX), full = st.img.full; let i = 0;
         const add = async (img) => {
+          await c.depth.give(img, steps(i), origin(i, "play")); if (me !== run) return false;
           const r = await Stack.render(steps(i), img, full, Object.assign({ cache }, options()));
           got.push(await createImageBitmap(new ImageData(Raster.rgbToRgba(r.rgb, img.w, img.h), img.w, img.h))); i++;
           status("Preparing preview " + i + "/" + n + "...", "busy"); await c.tick(); return me === run;
@@ -161,7 +164,7 @@ function createPlus(c) {
   }
   // called by app.js whenever another picture or clip is opened
   function opened(clip) {
-    halt();
+    halt(); c.depth.retry();
     if (st.clip && st.clip !== clip) st.clip.src.close();
     st.clip = clip || null; st.pos = 0; st.out.from = 0; st.out.to = st.out.span = total(); changed(); closeGrid();
     if (clip && !isMoving(st.out.format)) st.out.format = "mp4"; if (!animated() && isMoving(st.out.format)) st.out.format = "png";
@@ -253,7 +256,8 @@ function createPlus(c) {
   // one picture through the whole stack at the chosen size. src: a full-size image
   async function still(src, file, onStep) {
     const o = st.out, k = Math.min(o.scale, FULL_MAX / Math.max(src.w, src.h)), work = k === 1 ? src : Raster.resize(src, Math.max(1, Math.round(src.w * k)), Math.max(1, Math.round(src.h * k)));
-    const cut = o.clear && holdsClear(stillExt()) && !st.clip && Raster.clear(src), r = await Render.render({ steps: steps(st.pos), src: work, full: src, tone: options().tone }, onStep);
+    const cut = o.clear && holdsClear(stillExt()) && !st.clip && Raster.clear(src), live = steps(st.pos); work.reading = (await c.depth.give(src, live, st.img && src === st.img.full ? origin(st.pos, "view") : { of: src })).reading;
+    const r = await Render.render({ steps: live, src: work, full: src, tone: options().tone }, onStep);
     await ipcRenderer.invoke("fs:write", file, Buffer.from(await Formats.encode(r.rgb, work.w, work.h, { format: stillExt(), quality: o.quality, dpi: o.dpi, cut: cut ? work : null })));
     return { w: work.w, h: work.h };
   }
@@ -261,7 +265,7 @@ function createPlus(c) {
     const o = st.out, cache = [], full = st.img.full, clear = keepsClear(), me = busy, t0 = performance.now(); let last = 0;
       return await Clip.save({
         clip: st.clip && st.clip.src, still: st.clip ? null : full, format: o.format, from: o.from, to: o.to, fps: fps(), max: o.max, sound: o.sound, file, write: (f, b) => ipcRenderer.invoke("fs:write", f, b),
-        render: async (img, i) => { const { rgb } = await Stack.render(steps(o.from + i), img, full, Object.assign({ cache }, options())); return clear ? Raster.cutOut(rgb, img) : Raster.rgbToRgba(rgb, img.w, img.h); },
+        render: async (img, i) => { await c.depth.give(img, steps(o.from + i), origin(o.from + i, "export")); const { rgb } = await Stack.render(steps(o.from + i), img, full, Object.assign({ cache }, options())); return clear ? Raster.cutOut(rgb, img) : Raster.rgbToRgba(rgb, img.w, img.h); },
         stopped: () => me.stop,
         onFrame: async (i, n) => { const now = performance.now(); if (now - last > 150 || i === n) { last = now; const left = Math.round((now - t0) / i * (n - i) / 1000); status("Exporting frame " + i + "/" + n + (left > 2 ? ", about " + left + " s left" : "") + "...", "busy"); await c.tick(); } }
       });
@@ -277,8 +281,8 @@ function createPlus(c) {
     const file = given || await ipcRenderer.invoke("dlg:save", { title: move ? "Export animation" : "Export image", name: st.img.name + "-" + c.fxSlug() + "." + ext(), filters: [{ name: (Clip.MOVING.concat(Formats.STILL).find((f) => f[0] === o.format) || [])[1], extensions: [ext()] }] });
     if (!file) return;
     try {
-      if (move) { const r = await job(() => animation(file)); status("Saved " + path.basename(file) + ": " + r.frames + " frames, " + r.w + " x " + r.h + (r.sound ? ", with sound" : ""), "ok"); }
-      else { status("Rendering full size...", "busy"); const { full } = st.img, r = await job(() => still(full, file, c.onStep)); status("Saved " + path.basename(file) + " (" + r.w + " x " + r.h + ")", "ok"); }
+      if (move) { const r = await job(() => animation(file)); status("Saved " + path.basename(file) + ": " + r.frames + " frames, " + r.w + " x " + r.h + (r.sound ? ", with sound" : "") + c.depth.note(st.fx), "ok"); }
+      else { status("Rendering full size...", "busy"); const { full } = st.img, r = await job(() => still(full, file, c.onStep)); status("Saved " + path.basename(file) + " (" + r.w + " x " + r.h + ")" + c.depth.note(st.fx), "ok"); }
       const made = o.format === "pngs" ? file.replace(/\.png$/i, "") + "-0001.png" : file; if (!given) ipcRenderer.invoke("shell:show", made);
       return made;
     } catch (e) { if (e.message === "stopped") return status(o.format === "pngs" ? "Export stopped. The pictures made so far were kept." : "Export stopped. Nothing was saved.", ""); throw e; }
@@ -288,6 +292,6 @@ function createPlus(c) {
   function sync() { buildMask(); buildTone(); buildTime(); $("viewbar").hidden = st.mode !== "effects"; if (st.mode !== "effects") { stop(); closeGrid(); } zoom(); }
   buildVary(); buildView(); wirePicture();
   $("playBtn").onclick = toggle; $("pos").oninput = () => { stop(); setPos(+$("pos").value); };
-  return { job, steps, options, frameIn, paint, redraw, changed, stop, opened, openClip, animOf, buildMask, buildTime, sync, still, stillExt, doExport, useMask, grid, varied, useSteps, toggle, setTool, animated, total, get tiles() { return tiles; }, get playing() { return !!play; }, get exporting() { return !!busy; } };
+  return { job, steps, options, origin, frameIn, paint, redraw, changed, stop, opened, openClip, animOf, buildMask, buildTime, sync, still, stillExt, doExport, useMask, grid, varied, useSteps, toggle, setTool, animated, total, get tiles() { return tiles; }, get playing() { return !!play; }, get exporting() { return !!busy; } };
 }
 module.exports = { state, createPlus };

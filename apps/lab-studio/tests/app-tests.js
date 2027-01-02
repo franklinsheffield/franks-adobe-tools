@@ -31,9 +31,9 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
       assert.ok(items.length >= (T.load(tool.id).state.shows ? 8 : 15), tool.name + " has only " + items.length + " controls");
       for (const it of items) {
         if (it.kind === "number") { assert.ok(it.max > it.min, it.label); Schema.set(P, it.path, it.min); assert.strictEqual(Schema.get(P, it.path), it.min); }
-        if (it.kind === "choice") assert.ok(it.options.includes(Schema.get(P, it.path)), tool.name + " " + it.label);
+        if (it.kind === "choice") assert.ok(it.options.some((o) => [].concat(o)[0] === Schema.get(P, it.path)), tool.name + " " + it.label);
       }
-      assert.ok(!items.some((i) => ["view", "out"].includes(i.path[0])), "view/out settings are hidden");
+      assert.ok(!items.some((i) => ["view", "out"].includes(i.path[0]) && i.path.join(".") !== "view.depth"), "view/out settings are hidden");
     }
   });
 
@@ -55,7 +55,7 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
   });
 
   await t("Illusion Lab settings: every setting shows in the styles that use it, and changes the picture there", async () => {
-    const S = T.load("illusion-lab").state, small = T.demoImage(96, 72), seen = new Set();
+    const S = T.load("illusion-lab").state, small = Object.assign(T.demoImage(96, 72), { depth: Float32Array.from({ length: 6912 }, (_, i) => Math.pow(0.5 + 0.5 * Math.sin((i % 96) / 9) * Math.cos(Math.floor(i / 96) / 7), 1.7)) }), seen = new Set();
     for (const style of T.load("illusion-lab").engine.STYLES) for (const paint of ["inks", "depth", "photo"]) {
       const P = S.merge(S.DEFAULTS, { style, look: { paint }, depth: { auto: false } }); P.scale = 1; P.fullW = 96; P.fullH = 72;
       if (style === "bulge") P.bulge.gap = 10; if (style === "droste") P.droste.rim = 60; if (style === "grid") P.grid.pattern = "lines";
@@ -64,7 +64,7 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
         const id = it.path.join("."); seen.add(id);
         if (["style", "scale", "fullW", "fullH"].includes(id)) continue;
         const Q = S.clone(P), v = Schema.get(P, it.path);
-        Schema.set(Q, it.path, it.kind === "bool" ? !v : it.kind === "color" ? "#00FF7F" : it.kind === "choice" ? it.options.find((o) => o !== v) : v > (it.max + it.min) / 2 ? Math.round(v * 0.6) : Math.round((v + it.max) / 2));
+        Schema.set(Q, it.path, it.kind === "bool" ? !v : it.kind === "color" ? "#00FF7F" : it.kind === "choice" ? it.options.map((o) => [].concat(o)[0]).find((o) => o !== v) : v > (it.max + it.min) / 2 ? Math.round(v * 0.6) : Math.round((v + it.max) / 2));
         if (id === "depth.auto") continue;                  // Auto and a manual 0-100% range can agree
         assert.notStrictEqual(await key(Q), was, style + " / " + paint + ": " + id + " does nothing");
       }
@@ -72,6 +72,20 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
     const all = []; (function walk(o, p) { for (const k of Object.keys(o)) { if (!p.length && (k === "view" || k === "out")) continue; const v = o[k]; if (v && typeof v === "object") walk(v, p.concat(k)); else all.push(p.concat(k).join(".")); } })(S.DEFAULTS, []);
     const hidden = all.filter((k) => !seen.has(k) && !/^depth\.(source|pop|horizon|detail|layer)/.test(k));
     assert.deepStrictEqual(hidden, [], "settings nobody can reach");
+  });
+
+  await t("AI depth: one reading per picture, one range per clip, frames in order are steadied, and brightness when it can't run", async () => {
+    const { createDepth } = require("../renderer/depth.js"), Stack = require("../src/stack.js"); let asked = [], off = false; const said = [];
+    const ipcRenderer = { on() {}, async invoke(ch, q) { asked.push(q.quality); if (off) throw new Error("Error invoking remote method 'depth:run': Error: no internet"); return { w: 28, h: 14, data: Float32Array.from({ length: 392 }, (_, i) => i % 28) }; } };
+    const A = createDepth({ ipcRenderer, status: (m) => said.push(m) }), pic = () => T.demoImage(96, 48), full = pic(), deep = [Stack.step("depthtone", 0)], flat = [Stack.step("mobglow", 0)];
+    assert.strictEqual((await A.give(pic(), flat, { of: full })).reading, undefined); assert.deepStrictEqual(asked, [], "no reading for effects that don't need it");
+    const a = await A.give(pic(), deep, { of: full }), b = await A.give(pic(), deep, { of: full }); assert.strictEqual(a.reading, b.reading); assert.deepStrictEqual(asked, ["fine"]);
+    const r1 = await Stack.render(deep, a, full), plain = pic(), r0 = await Stack.render(deep, plain, full); assert.notDeepStrictEqual(r1.rgb, r0.rgb);
+    const two = [Stack.step("mobglow", 0)].concat(deep), cache = []; await Stack.render(two, a, full, { cache }); let n = 0; await Stack.render(two, a, full, { cache, onStep: () => n++ }); assert.strictEqual(n, 0, "kept between renders");
+    asked = []; const clip = { frames: 40, frame: async () => pic() }; const f = []; for (let i = 0; i < 3; i++) f.push((await A.give(pic(), deep, { clip, index: i, run: "export" })).reading);
+    assert.strictEqual(asked.length, 5 + 3); assert.ok(asked.every((q) => q === "fast")); assert.ok(f.every((q) => q.lo === 0 && q.hi === 1)); await A.give(pic(), deep, { clip, index: 1, run: "view" }); assert.strictEqual(asked.length, 8, "frames are read once");
+    off = true; await assert.rejects(A.give(pic(), deep, { clip, index: 3, run: "export" }), /^Error: no internet$/, "never half a clip"); const c = await A.give(pic(), deep, {}); assert.strictEqual(c.reading, undefined); assert.match(A.note(deep), /using brightness: no internet/); assert.strictEqual(A.note(flat), "");
+    asked = []; await A.give(pic(), deep, {}); assert.deepStrictEqual(asked, [], "not asked again at once"); off = false; A.retry(); assert.ok((await A.give(pic(), deep, {})).reading);
   });
 
   await t("watch folder: a save the system never reports is still found, once; old files are left alone", async () => {

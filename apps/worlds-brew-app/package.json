@@ -23,6 +23,7 @@
   "dependencies": {
     "clipper-lib": "6.4.2",
     "earcut": "2.2.4",
+    "onnxruntime-node": "1.31.1",
     "onnxruntime-web": "1.31.1",
     "opentype.js": "2.0.2",
     "three": "0.180.0"
@@ -68,7 +69,14 @@
       "!node_modules/onnxruntime-web/{lib,docs}/**",
       "!node_modules/onnxruntime-web/dist/**",
       "node_modules/onnxruntime-web/dist/ort.node.min.js",
-      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}"
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}",
+      "!node_modules/onnxruntime-node/{bin,lib,script}/**",
+      "node_modules/onnxruntime-node/package.json",
+      "node_modules/onnxruntime-node/dist/**",
+      "node_modules/onnxruntime-node/bin/napi-v6/${platform}/${arch}/**",
+      "!node_modules/onnxruntime-node/bin/**/libonnxruntime.1.31.1.dylib",
+      "node_modules/onnxruntime-common/package.json",
+      "node_modules/onnxruntime-common/dist/cjs/**"
     ],
     "mac": {
       "category": "public.app-category.graphics-design",
@@ -92,7 +100,8 @@
     },
     "publish": [],
     "asarUnpack": [
-      "node_modules/onnxruntime-web/**"
+      "node_modules/onnxruntime-web/**",
+      "node_modules/onnxruntime-node/**"
     ]
   }
 }

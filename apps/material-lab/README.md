@@ -69,8 +69,9 @@ back to Brightness.
   0.35, against 0.25 for brightness (1.0 = perfect), better on 10 of 14. On the flat, shadow-free scan colours: 0.25 against
   0.21, better on 8 of 14. Best on brick, stone, roof tiles and wicker. Little or no gain on fine flat surfaces (bark, gravel,
   concrete, wood floors, smooth leather), so Brightness stays the default.
-- `src/depth.js` (input, clean-up, download), `src/depth-host.js` (runs the model in its own process, one thread on
-  purpose), `depthHeight` in `src/material.js` (removes the model's false bowl shape, then blends).
+- 2027-01: the shared depth engine (`shared/depth-ai/README.md`) reads each photo twice, coarse and fine. Match with the true height
+  on 8 scans, lit from one side: 0.40, was 0.27 with the single reading. Hexagon paving no longer comes out upside down.
+- `src/depth.js` (crop and clean-up), `src/depth-ai/` (copy of `shared/depth-ai/`: reading, download, its own process), `depthHeight` in `src/material.js` (removes the model's false bowl shape, then blends).
 - Headless: `ML_MODELS=dir` sets the model folder, `ML_SET='{"height":{"from":"AI depth"}}'` turns it on.
 
 - With **Straighten and frame**, the model reads the framed photo, so shapes and colours stay lined up.

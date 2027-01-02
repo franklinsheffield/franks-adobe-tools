@@ -60,7 +60,7 @@ async function depthFor(full, P) {
   const src = frame(full, P.straight, true), key = P.source.square ? "square" : "whole", got = depths.get(src) || {};
   if (!got[key]) {
     status("AI depth: reading the shapes in the photo...", "busy"); await tick();
-    const out = await ipcRenderer.invoke("depth:run", Depth.prepareInput(src, P.source.square));
+    const out = await ipcRenderer.invoke("depth:run", Object.assign(Depth.crop(src, P.source.square), { quality: "fine" }));
     got[key] = Depth.finish(out.data, out.w, out.h); depths.set(src, got);
   }
   return got[key];

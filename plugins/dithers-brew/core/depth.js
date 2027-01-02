@@ -6,6 +6,8 @@
 //   layer      - a depth map layer the user picked (e.g. Neural Filters > Depth Blur >
 //                Output depth map only); tied to its document, read only where it covers
 //   brightness - bright areas come forward (fallback)
+// A host with the depth AI (shared/depth-ai/, Lab Studio) hands over a ready field as src.depth: 0 far .. 1 near, same size as
+// the picture, edges already sharp. Every source except brightness uses it, and it is not stretched again (that would pump on video).
 // Pure part (Node-safe): build(src, P) -> { D (0 = far, 1 = near), L, A, used }, smartDepth, range.
 // Photoshop part: addSubject / addDepthLayer put src.subject / src.depthMap on a readSource
 // result; getDepth(doc, r, opts) does it all and returns 0 = near, 1 = far (3.0 API).
@@ -112,13 +114,13 @@ function range(D, auto, far, near) {
 function build(src, P) {
   const w = src.w, h = src.h, n = w * h, sc = P.scale == null ? 1 : P.scale, d = P.depth || {};
   const { L, A } = M.luminance(src);
-  let used = d.source || "smart", D;
+  let used = d.source || "smart", D, smooth = d.smooth, ready = false;
   if (used === "layer" && sameSize(src.depthMap, w, h)) D = grey(src.depthMap, n);
+  else if (used !== "brightness" && sameSize(src.depth, w, h)) { D = grey(src.depth, n); ready = true; smooth = (smooth || 0) - 2; }   // 2 is the usual smoothing for rough depth
   else if (used === "smart" && sameSize(src.subject, w, h)) D = smartDepth(L, grey(src.subject, n), w, h, d);
-  else if (used === "smart" && sameSize(src.depth, w, h)) D = grey(src.depth, n);       // a ready depth field (tests, AE)
   else { if (used !== "brightness") used = "brightness (no " + (used === "layer" ? "depth layer" : "subject") + " yet)"; D = Float32Array.from(L); }
-  if (d.smooth > 0) boxBlur(D, w, h, d.smooth * sc, 3);
-  range(D, d.auto !== false, d.far == null ? 0 : d.far, d.near == null ? 100 : d.near);
+  if (smooth > 0) boxBlur(D, w, h, smooth * sc, 3);
+  if (!ready || d.auto === false) range(D, d.auto !== false, d.far == null ? 0 : d.far, d.near == null ? 100 : d.near);
   if (d.invert) for (let i = 0; i < n; i++) D[i] = 1 - D[i];
   return { D, L, A, used };
 }
@@ -267,11 +269,11 @@ function depthSourceCard(ui, kit, opts) {
   });
   const refind = el("button", { class: "btn small", text: "Find subject again" });
   refind.addEventListener("click", () => { clearCache(); forceNext = true; if (o.refind) o.refind(); kit.touch(); });
-  ui.bind(() => { const d = s().depth; layerLine.textContent = d.layerId != null ? "Depth layer: " + (d.layerName || "#" + d.layerId) + " (hide it before Apply)" : "No depth layer chosen yet."; });
+  ui.bind(() => { const d = s().depth; layerLine.textContent = d.layerId != null ? "Depth layer: " + (d.layerName || "#" + d.layerId) + " (hide it before Apply)" : "No depth layer chosen yet. Place a depth map from Lab Studio over the picture, select it, then press the button."; });
   return card("Depth source", [
     segGroup("depth.source", [
       { v: "smart", l: "Smart", t: "Photoshop's Select Subject lifts the subject off a floor plane. Automatic." },
-      { v: "layer", l: "Depth layer", t: "A depth map layer, e.g. Filter > Neural Filters > Depth Blur > Output depth map only. Best quality." },
+      { v: "layer", l: "Depth layer", t: "A depth map of the same picture as a layer. Best quality. Export one from Lab Studio, or use Neural Filters > Depth Blur." },
       { v: "brightness", l: "Brightness", t: "Bright areas come forward." }
     ], "big"),
     when(el("div", { class: "row wrap" }, [refind]), () => s().depth.source === "smart"),
@@ -298,4 +300,7 @@ function prepareSourceFor(getState, appName) {
   };
 }
 
-module.exports = { build, smartDepth, range, addSubject, addDepthLayer, layerById, clearCache, fitToSource, getDepth, depthSourceCard, prepareSourceFor };
+// does this tool's settings object ask for a real depth field? (each engine's needsDepth(P) adds when it uses depth at all)
+function wanted(P) { return ((P && P.depth) || {}).source !== "brightness"; }
+
+module.exports = { build, wanted, smartDepth, range, addSubject, addDepthLayer, layerById, clearCache, fitToSource, getDepth, depthSourceCard, prepareSourceFor };

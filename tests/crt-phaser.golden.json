@@ -2,6 +2,7 @@
  "cards": [
   "Phase FX",
   "Advanced",
+  "Depth source",
   "Phase look",
   "Screen",
   "Convergence",
@@ -20,7 +21,7 @@
   "Blend",
   "Output"
  ],
- "controls": "input:160 select:12 button:164 textarea:0",
+ "controls": "input:162 select:12 button:169 textarea:0",
  "previewDefault": "ba98f44d8e73",
  "presets": [
   "Arcade - Arcade Cabinet = ba98f44d8e73",
@@ -62,7 +63,7 @@
   "putPixels|100|4|480000",
   "createLayerGroup|Scanline Lab - Arcade Cabinet #TAG|1",
   "resumeHistory",
-  "fileWrite|1799"
+  "fileWrite|1916"
  ],
  "applyStatus": "Done. 1 group added. Undo with one Ctrl/Cmd+Z."
 }

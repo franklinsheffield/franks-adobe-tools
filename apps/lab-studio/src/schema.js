@@ -3,6 +3,9 @@
 // without hand-written UI. Choices for text settings come from the values the tool's defaults and looks use.
 const T = require("./tools.js");
 const SKIP_TOP = new Set(["view", "out", "colorView"]);
+// Settings of the Photoshop panels that do nothing here: there is no Select Subject and no layer to pick
+const PANEL_ONLY = new Set(["depth.pop", "depth.horizon", "depth.detail", "depth.layerId", "depth.layerName", "depth.layerDoc"]);
+const NAMED = { "depth.source": [["smart", "AI depth"], ["brightness", "Brightness"]] };   // choices with names of their own
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 function get(o, path) { return path.reduce((a, k) => (a == null ? a : a[k]), o); }
@@ -46,19 +49,23 @@ function build(id, P) {
   (function walk(o, path) {
     for (const k of Object.keys(o)) {
       if (!path.length && SKIP_TOP.has(k)) continue;
-      const v = o[k], p = path.concat(k), d = get(D, p);
+      const v = o[k], p = path.concat(k), d = get(D, p), at = p.join(".");
+      if (PANEL_ONLY.has(at)) continue;
       if (shows && (typeof v !== "object" || v === null) && !shows(P, p)) continue;
       const top = String(p[0]), gname = top.charAt(0).toUpperCase() + top.slice(1);
       let g = groups.find((x) => x.group === gname);
       const push = (item) => { if (!g) { g = { group: gname, items: [] }; groups.push(g); } g.items.push(item); };
       if (typeof v === "number") push(Object.assign({ path: p, label: label(p), kind: "number" }, numRange(id, p, typeof d === "number" ? d : v, v)));
       else if (typeof v === "boolean") push({ path: p, label: label(p), kind: "bool" });
+      else if (NAMED[at]) push({ path: p, label: label(p), kind: "choice", options: NAMED[at] });
       else if (typeof v === "string" && HEX.test(v)) push({ path: p, label: label(p), kind: "color" });
       else if (typeof v === "string") { const options = choicesAt(id, p); if (options.length > 1) push({ path: p, label: label(p), kind: "choice", options }); }
       else if (Array.isArray(v)) { if (v.length && v.every((x) => typeof x === "string" && HEX.test(x))) v.forEach((x, i) => push({ path: p.concat(i), label: label(p) + " " + (i + 1), kind: "color" })); }
       else if (v && typeof v === "object") walk(v, p);
     }
   })(P, []);
+  // the depth map itself, as a picture to look at or to export for another app
+  const deep = groups.find((g) => g.group === "Depth"); if (deep && P.view && "depth" in P.view) deep.items.push({ path: ["view", "depth"], label: "Show the depth map", kind: "bool" });
   // single-item groups read better merged into "General"
   const general = { group: "General", items: [] }, out = [];
   for (const g of groups) (g.items.length === 1 ? general.items : out).push(...(g.items.length === 1 ? g.items : [g]));

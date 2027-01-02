@@ -6,6 +6,7 @@
 const Engine = require("./js/engine.js");
 const { DEFAULTS, PRESETS, merge, clone } = require("./js/state.js");
 const { createToolPanel } = require("./core/toolpanel.js");
+const DS = require("./core/depth.js");
 const BRAND = require("./brand.js");
 const { SUITE } = require("./core/brand.js");
 const HELP = require("./help.js");
@@ -13,7 +14,12 @@ const HELP = require("./help.js");
 const phaseOn = (s) => s.phase.mode !== "off";
 const lidar = (s) => s.phase.mode === "lidar";
 
-const panel = createToolPanel({
+let panel = null;
+const st = () => (panel ? panel._test.state : DEFAULTS);
+// Select Subject / the depth layer are read only for Lidar
+const prepareSource = async (doc, r, phase) => { if (lidar(st())) await DS.prepareSourceFor(st, BRAND.NAME)(doc, r, phase); };
+
+panel = createToolPanel({
   code: "CRT-06", glow: "#bc71fe", ui3: true, glass: true, help: HELP, version: "3.0",
   autoTone: { on: (s) => !!(s.phase && s.phase.mode !== "off") },
   appName: BRAND.NAME, title: BRAND.NAME, storeKey: BRAND.LEGACY, sub: "phase fx  /  scanlines  /  phosphor  /  tube", panelId: "crtPhaserPanel",
@@ -21,6 +27,8 @@ const panel = createToolPanel({
   footer: BRAND.NAME + " 3.0  -  " + SUITE,
   reEdit: true,
   Engine, DEFAULTS, PRESETS, merge, clone,
+  prepareSource,
+  keepOnLook: ["depth.source", "depth.layerId", "depth.layerName", "depth.layerDoc"],
   cards: (ui, kit) => {
     const { card, sliderRow, fader, stepper, angle, selectRow, segGroup, showIf, el } = ui;
     const S = () => kit.state;
@@ -69,7 +77,7 @@ fader("Photo mix", "phase.photo", 0, 100, 1, "%"),
             kit.colourRow("Screen base", "phase.base")
     ], { section: "colour" }), phaseOn);
     return [
-      phaseCard, lookCard,
+      phaseCard, only(DS.depthSourceCard(ui, kit, { viewToggle: false }), lidar), lookCard,
       only(card("Screen", [segGroup("screen.lines", [{ v: 240, l: "240", t: "Low-res arcade / TV rows" }, { v: 480, l: "480", t: "Standard-definition rows" }, { v: 720, l: "720", t: "HD monitor rows" }]), stepper("Lines", "screen.lines", 60, 1200, 10, "")]), (s) => !phaseOn(s) || s.scan.strength > 0),
       card("Convergence", [
         stepper("Red / blue X", "conv.x", -10, 10, 0.5, "px"),

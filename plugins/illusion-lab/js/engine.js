@@ -308,4 +308,5 @@ async function render(src, P, hooks) {
   return { w, h, layers: [{ name: NAMES[st], rgba: toBytes(C), blend: "NORMAL" }], notes };
 }
 
-module.exports = { render, composite: M.composite, demoImage: M.demoImage, STYLES: Object.keys(NAMES).concat("after"), USES_DEPTH, _internal: { sepAt, bulgeField, wave } };
+const needsDepth = (P) => (USES_DEPTH.includes(P.style) || !!(P.view && P.view.depth)) && Depth.wanted(P);
+module.exports = { render, needsDepth, composite: M.composite, demoImage: M.demoImage, STYLES: Object.keys(NAMES).concat("after"), USES_DEPTH, _internal: { sepAt, bulgeField, wave } };

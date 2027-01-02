@@ -31,7 +31,7 @@ const TEXT = {
   // Depth source card (shared/depth.js, used by Depth Lab and any tool that needs depth)
   "card:Depth source": "Where the depth comes from: Smart (Photoshop finds the subject and a floor), a depth map layer, or brightness.",
   "tab:Depth source": "Depth source: where the depth comes from (Smart, a depth map layer, or brightness).",
-  "depth.source": "Smart: Photoshop's Select Subject lifts the subject off a floor plane, automatically. Depth layer: a depth map you made, e.g. Filter > Neural Filters > Depth Blur > Output depth map only (best quality). Brightness: bright areas come forward.",
+  "depth.source": "Smart: Photoshop's Select Subject lifts the subject off a floor plane, automatically. Depth layer: a depth map of the same picture (best quality). Make one in Lab Studio (Depth, Show the depth map, Export) or with Filter > Neural Filters > Depth Blur > Output depth map only. Brightness: bright areas come forward.",
   "depth.pop": "Smart depth: how far the subject stands out in front of the background.",
   "depth.horizon": "Smart depth: where the floor meets the far wall, as a height in the picture. Things below it come closer the lower they are.",
   "view.depth": "Shows the depth map itself in the preview (white is near, black is far), so you can check it before styling.",

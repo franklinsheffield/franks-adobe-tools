@@ -209,7 +209,7 @@ async function render(src, P, hooks) {
   await yieldFn();
 
   // ---- colour map
-  const needDepth = m.driver === "depth" || (m.driver2 === "depth" && m.mix > 0);
+  const needDepth = usesDepth(P);
   const D = needDepth ? Depth.build(src, P).D : null;
   const means = cellMeans(src, phraseOnly ? (() => { const l = new Float32Array(n); for (let i = 0; i < n; i++) l[i] = darkPaper ? demand[i] / 255 : 1 - demand[i] / 255; return l; })() : L, D, W, H, C);
   const seed = (m.seed | 0) + 11;
@@ -321,4 +321,6 @@ async function render(src, P, hooks) {
   return { w: W, h: H, layers, notes, grid: { cols: C.cols, rows: C.rows } };
 }
 
-module.exports = { render, composite: M.composite, demoImage: M.demoImage, DRIVERS, PAPERS, ALGOS: A3.ALGOS, GROUPS: A3.GROUPS, FONTS: A3.FONTS, A3, _internal: { phraseLines, phrasePicture, poemRender, driverValues } };
+function usesDepth(P) { const m = P.map || {}; return m.driver === "depth" || (m.driver2 === "depth" && m.mix > 0); }
+const needsDepth = (P) => usesDepth(P) && Depth.wanted(P);
+module.exports = { render, needsDepth, composite: M.composite, demoImage: M.demoImage, DRIVERS, PAPERS, ALGOS: A3.ALGOS, GROUPS: A3.GROUPS, FONTS: A3.FONTS, A3, _internal: { phraseLines, phrasePicture, poemRender, driverValues } };

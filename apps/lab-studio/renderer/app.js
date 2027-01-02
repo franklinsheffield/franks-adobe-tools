@@ -17,7 +17,7 @@ const { state: plusState, createPlus } = require(path.join(__dirname, "fxplus.js
 const { createLink, itemOf } = require(path.join(__dirname, "link.js"));
 const { createProofMode } = require(path.join(__dirname, "proof.js"));
 const Files = require(path.join(SRC, "files.js")), { decodeFile } = require(path.join(__dirname, "decode.js")), Render = require(path.join(__dirname, "render.js"));
-const { createSession } = require(path.join(__dirname, "session.js"));
+const { createSession } = require(path.join(__dirname, "session.js")), { createDepth } = require(path.join(__dirname, "depth.js"));
 
 const $ = (id) => document.getElementById(id);
 const PREVIEW_MAX = 1100, PROOF_MAX = 3000, FULL_MAX = 10000, OUT_DIR = "Lab Studio";
@@ -36,6 +36,7 @@ const cur = () => st.fx[st.cur];
 let hist = null, looks = null, plus = null, session = null;   // undo history and My looks, made at the end of this file
 
 // ---------- status ----------
+const depth = createDepth({ ipcRenderer, status: (...a) => status(...a) });
 function status(msg, kind) { $("status").textContent = $("status").title = msg; $("led").className = "led" + (kind ? " " + kind : ""); }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -100,7 +101,7 @@ const whenIdle = () => (running ? new Promise((r) => idle.push(r)) : Promise.res
 function previewNote() {
   if (st.mode === "pixel") return pixelNote();
   const f = st.img.full;
-  return st.mode === "effects" ? fxName() + " (" + f.w + " x " + f.h + ")" : "Print Lab - " + (st.print.on === "dtf" ? "DTF film, " : (st.print.on === "shirt" ? st.print.garment.name + " shirt, " : "") + st.print.inks.length + " ink(s), ") + printSize().w + " x " + printSize().h + " px at " + st.print.dpi + " DPI";
+  return st.mode === "effects" ? fxName() + " (" + f.w + " x " + f.h + ")" + depth.note(st.fx) : "Print Lab - " + (st.print.on === "dtf" ? "DTF film, " : (st.print.on === "shirt" ? st.print.garment.name + " shirt, " : "") + st.print.inks.length + " ink(s), ") + printSize().w + " x " + printSize().h + " px at " + st.print.dpi + " DPI";
 }
 
 // ---------- Effects mode ----------
@@ -112,13 +113,15 @@ function fxName() {
 function fxSlug() { const live = st.fx.filter((s) => s.on); return live.length === 1 ? slug(Tools.tool(live[0].tool).name) : live.length ? "stack" : "original"; }
 async function renderEffects() {
   await plus.frameIn();
-  const { prev, full } = st.img, r = await Stack.render(plus.steps(st.pos), prev, full, Object.assign({ cache: st.fxCache }, plus.options()));
+  const { prev, full } = st.img, steps = plus.steps(st.pos); await depth.give(prev, steps, plus.origin(st.pos, "view"));
+  const r = await Stack.render(steps, prev, full, Object.assign({ cache: st.fxCache }, plus.options()));
   st.last = { rgb: r.rgb };
   plus.paint(r.rgb, prev);
 }
 // full size, in the background thread
-function renderFull(src, layers) {
-  return Render.render({ steps: plus.steps(st.pos), src, full: src, layers, tone: plus.options().tone }, onStep);
+async function renderFull(src, layers) {
+  const steps = plus.steps(st.pos); await depth.give(src, steps, st.img && src === st.img.full ? plus.origin(st.pos, "view") : { of: src });
+  return Render.render({ steps, src, full: src, layers, tone: plus.options().tone }, onStep);
 }
 function onStep(i, n, tool) { status("Rendering full size: " + (n > 1 ? "effect " + (i + 1) + "/" + n + ", " : "") + Tools.tool(tool).name + "...", "busy"); }
 // the stack list: top row works first, each row works on the result above it
@@ -884,7 +887,7 @@ const Proof = createProofMode({ status, drawSnapshot(bm) {
   st.proofShown = () => { const cv = $("view"); cv.hidden = false; cv.style.width = cv.style.height = ""; cv.width = bm.width; cv.height = bm.height; cv.getContext("2d").drawImage(bm, 0, 0); $("proofHint").hidden = true; };
   if (st.mode === "proof") st.proofShown();
 } });
-plus = createPlus({ st, cur, status, tick, schedule, whenIdle, draw, setImage, decode, showStep, fxSlug, onStep });
+plus = createPlus({ st, cur, status, tick, schedule, whenIdle, draw, setImage, decode, showStep, fxSlug, onStep, depth });
 wire(); buildPrintPanel(); buildPixelPanel(); showStep(); plus.sync(); Proof.init();
 
 function histState() { const { view, ...print } = st.print; return { mode: st.mode, cur: st.cur, fx: st.fx, tone: st.tone, motion: st.motion, print, px: { look: st.px.look, P: st.px.P, m3: st.px.m3 } }; }
@@ -1055,7 +1058,7 @@ const link = createLink({ st, plus, status, schedule, whenIdle, setMode, openIma
 // headless check used by main.js (LS_SELFTEST)
 window.__ls = {
   schedule, openAny, setMode, doBatch, toggleWatch, renderFull, session, hist,
-  link, plus, whenIdle,
+  link, plus, whenIdle, showStep, src: SRC,
   st, Proof,
   async selftest(o) {
     await ready;

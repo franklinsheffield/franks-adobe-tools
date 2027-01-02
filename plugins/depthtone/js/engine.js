@@ -202,4 +202,4 @@ async function render(src, P, hooks) {
   return { w, h, layers, notes: ["Depth: " + used] };
 }
 
-module.exports = { render, composite: M.composite, demoImage: M.demoImage };
+module.exports = { render, needsDepth: Depth.wanted, composite: M.composite, demoImage: M.demoImage };
