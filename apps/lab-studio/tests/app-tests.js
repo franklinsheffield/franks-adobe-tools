@@ -74,6 +74,20 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
     assert.deepStrictEqual(hidden, [], "settings nobody can reach");
   });
 
+  await t("AI depth: one reading per picture, one range per clip, frames in order are steadied, and brightness when it can't run", async () => {
+    const { createDepth } = require("../renderer/depth.js"), Stack = require("../src/stack.js"); let asked = [], off = false; const said = [];
+    const ipcRenderer = { on() {}, async invoke(ch, q) { asked.push(q.quality); if (off) throw new Error("Error invoking remote method 'depth:run': Error: no internet"); return { w: 28, h: 14, data: Float32Array.from({ length: 392 }, (_, i) => i % 28) }; } };
+    const A = createDepth({ ipcRenderer, status: (m) => said.push(m) }), pic = () => T.demoImage(96, 48), full = pic(), deep = [Stack.step("depthtone", 0)], flat = [Stack.step("mobglow", 0)];
+    assert.strictEqual((await A.give(pic(), flat, { of: full })).reading, undefined); assert.deepStrictEqual(asked, [], "no reading for effects that don't need it");
+    const a = await A.give(pic(), deep, { of: full }), b = await A.give(pic(), deep, { of: full }); assert.strictEqual(a.reading, b.reading); assert.deepStrictEqual(asked, ["fine"]);
+    const r1 = await Stack.render(deep, a, full), plain = pic(), r0 = await Stack.render(deep, plain, full); assert.notDeepStrictEqual(r1.rgb, r0.rgb);
+    const two = [Stack.step("mobglow", 0)].concat(deep), cache = []; await Stack.render(two, a, full, { cache }); let n = 0; await Stack.render(two, a, full, { cache, onStep: () => n++ }); assert.strictEqual(n, 0, "kept between renders");
+    asked = []; const clip = { frames: 40, frame: async () => pic() }; const f = []; for (let i = 0; i < 3; i++) f.push((await A.give(pic(), deep, { clip, index: i, run: "export" })).reading);
+    assert.strictEqual(asked.length, 5 + 3); assert.ok(asked.every((q) => q === "fast")); assert.ok(f.every((q) => q.lo === 0 && q.hi === 1)); await A.give(pic(), deep, { clip, index: 1, run: "view" }); assert.strictEqual(asked.length, 8, "frames are read once");
+    off = true; await assert.rejects(A.give(pic(), deep, { clip, index: 3, run: "export" }), /^Error: no internet$/, "never half a clip"); const c = await A.give(pic(), deep, {}); assert.strictEqual(c.reading, undefined); assert.match(A.note(deep), /using brightness: no internet/); assert.strictEqual(A.note(flat), "");
+    asked = []; await A.give(pic(), deep, {}); assert.deepStrictEqual(asked, [], "not asked again at once"); off = false; A.retry(); assert.ok((await A.give(pic(), deep, {})).reading);
+  });
+
   await t("watch folder: a save the system never reports is still found, once; old files are left alone", async () => {
     const fs = require("fs"), path = require("path"), { watchFolder } = require("../src/folder-watch.js"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "ls-watch-")), f = (n) => path.join(dir, n), got = []; let event;
