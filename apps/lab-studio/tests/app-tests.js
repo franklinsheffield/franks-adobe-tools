@@ -23,7 +23,7 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
       total++;
     }
   });
-  await t("225 looks in total (202 + 23 in Illusion Lab)", () => assert.strictEqual(total, 225));
+  await t("228 looks in total (202 + 26 in Illusion Lab)", () => assert.strictEqual(total, 228));
 
   await t("settings panel: every tool gets controls, and set/get round-trips", () => {
     for (const tool of T.TOOLS) {
@@ -56,8 +56,8 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
 
   await t("Illusion Lab settings: every setting shows in the styles that use it, and changes the picture there", async () => {
     const S = T.load("illusion-lab").state, small = T.demoImage(96, 72), seen = new Set();
-    for (const style of T.load("illusion-lab").engine.STYLES) for (const paint of ["inks", "depth", "photo"]) {
-      const P = S.merge(S.DEFAULTS, { style, look: { paint }, depth: { auto: false } }); P.scale = 1; P.fullW = 96; P.fullH = 72;
+    for (const style of T.load("illusion-lab").engine.STYLES.concat("drift wheels")) for (const paint of ["inks", "depth", "photo"]) {
+      const P = S.merge(S.DEFAULTS, { style: style.split(" ")[0], look: { paint }, depth: { auto: false } }); if (style === "drift wheels") P.drift.layout = "wheels"; P.scale = 1; P.fullW = 96; P.fullH = 72;
       if (style === "bulge") P.bulge.gap = 10; if (style === "droste") P.droste.rim = 60; if (style === "grid") P.grid.pattern = "lines";
       const key = async (Q) => Buffer.from((await T.render("illusion-lab", small, Q)).rgb).toString("base64"), was = await key(P);
       for (const it of Schema.build("illusion-lab", P).flatMap((g) => g.items)) {
@@ -70,7 +70,9 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
       }
     }
     const all = []; (function walk(o, p) { for (const k of Object.keys(o)) { if (!p.length && (k === "view" || k === "out")) continue; const v = o[k]; if (v && typeof v === "object") walk(v, p.concat(k)); else all.push(p.concat(k).join(".")); } })(S.DEFAULTS, []);
-    const hidden = all.filter((k) => !seen.has(k) && !/^depth\.(source|pop|horizon|detail|layer)/.test(k));
+    const subject = ["clear", "drift.flip", "drift.centre", "hole.behind", "loom.centre"];   // these need Photoshop's Select Subject, which Lab Studio does not have
+    for (const k of subject) { assert.ok(all.includes(k), k + " is gone"); assert.ok(!seen.has(k), k + " shows, but does nothing here"); }
+    const hidden = all.filter((k) => !seen.has(k) && !subject.includes(k) && !/^depth\.(source|pop|horizon|detail|layer)/.test(k));
     assert.deepStrictEqual(hidden, [], "settings nobody can reach");
   });
 

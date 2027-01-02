@@ -29,7 +29,7 @@ const ANGLES = {
   "crt-phaser": { "phase.angle": [0, 180] },
   "paint-brew": { "texture.light": [0, 360], "pastel.angle": [0, 180] },
   "ascii-lab": { "map.angle": [0, 360] },
-  "illusion-lab": { "stripes.angle": [0, 360], "grid.angle": [0, 360] }
+  "illusion-lab": { "stripes.angle": [0, 360], "grid.angle": [0, 360], "loom.tilt": [5, 45] }
 };
 function numRange(id, path, def, cur) {
   const turn = (ANGLES[id] || {})[path.join(".")];

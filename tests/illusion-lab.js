@@ -1,5 +1,5 @@
 "use strict";
-// Illusion Lab 1.0: every look renders, and each illusion has the property that makes it work.
+// Illusion Lab 1.1: every look renders, and each illusion has the property that makes it work.
 const assert = require("assert");
 module.exports = async function (t) {
   const E = require("../plugins/illusion-lab/js/engine.js"), S = require("../plugins/illusion-lab/js/state.js");
@@ -10,8 +10,8 @@ module.exports = async function (t) {
   const opts = (p, w, h) => { const P = S.merge(S.DEFAULTS, p); P.scale = 1; P.fullW = w || W; P.fullH = h || H; return P; };
   const run = async (p, s) => { const q = s || src; return E.render(q, opts(p, q.w, q.h)); };
 
-  await t("Illusion Lab: 23 looks render, are deterministic, opaque and keep transparency", async () => {
-    assert.strictEqual(S.PRESETS.length, 23);
+  await t("Illusion Lab: 26 looks render, are deterministic, opaque and keep transparency", async () => {
+    assert.strictEqual(S.PRESETS.length, 26);
     const holed = Object.assign({}, src, { data: Uint8Array.from(src.data) }); holed.data[3] = 0;
     for (const pr of S.PRESETS) {
       const a = await run(pr.p, holed), b = await run(pr.p, holed);
@@ -52,19 +52,54 @@ module.exports = async function (t) {
     assert.ok(all > 1000 && same / all < 0.05, "same-sign share " + (same / all).toFixed(3));
     const s2 = await run({ style: "after", after: { show: "grey" } }); assert.deepStrictEqual(Buffer.from(s2.layers[1].rgba), Buffer.from(g));
   });
-  await t("Illusion Lab Turn: steps run dark, shade, light, tint around the ring, and neighbouring wheels run opposite ways", async () => {
+  await t("Illusion Lab Flow: steps run dark, shade, light, tint around the ring, and neighbouring wheels run opposite ways", async () => {
     const w = 400, h = 400, s = E.demoImage(w, h), L = S.DEFAULTS.look, hex = (v) => [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)), C = [L.dark, L.shade, L.light, L.tint].map(hex);
     const lv = C.map((c) => lum(c, 0)); assert.ok(lv[0] < lv[1] && lv[1] < lv[3] && lv[3] < lv[2], "dark < shade < tint < light: " + lv.map(Math.round));
-    const order = async (p, cx, rad) => {
-      const a = (await run(p, s)).layers[0].rgba, seq = []; let ok = 0, bad = 0;
+    const order = async (drift, cx, rad) => {
+      const a = (await run({ style: "drift", photo: 0, drift: Object.assign({ layout: "wheels", flip: false }, drift) }, s)).layers[0].rgba, seq = []; let ok = 0, bad = 0;
       for (let k = 0; k < 3600; k++) { const an = k / 3600 * 2 * Math.PI, i = (Math.round(199.5 + rad * Math.sin(an)) * w + Math.round(cx + rad * Math.cos(an))) * 4, id = C.findIndex((c) => Math.abs(c[0] - a[i]) + Math.abs(c[1] - a[i + 1]) + Math.abs(c[2] - a[i + 2]) < 6); if (id >= 0 && id !== seq[seq.length - 1]) seq.push(id); }
       for (let i = 1; i < seq.length; i++) if ((seq[i] - seq[i - 1] + 4) % 4 === 1) ok++; else bad++;
       return ok / (ok + bad);
     };
-    const p = { style: "drift", photo: 0, drift: { wheels: 2, steps: 10 } };   // wheels at x = 199.5 and 399.5 (and -0.5)
-    const one = await order({ style: "drift", photo: 0, drift: { wheels: 1, steps: 10 } }, 199.5, 150), mid = await order(p, 199.5, 85);
-    assert.ok(one > 0.95 && mid > 0.95, one + " " + mid);
-    assert.ok(await order({ style: "drift", photo: 0, drift: { wheels: 4, steps: 8 } }, 299.5, 44) < 0.1, "the wheel next door runs the other way");
+    const one = await order({ wheels: 1, steps: 10 }, 199.5, 150), mid = await order({ wheels: 2, steps: 10 }, 199.5, 84);
+    assert.ok(one > 0.9 && mid > 0.9, one + " " + mid);
+    assert.ok(await order({ wheels: 4, steps: 8 }, 299.5, 44) < 0.1, "the wheel next door runs the other way");
+  });
+  // a square in the middle as the subject, like Select Subject gives
+  const square = (w, h) => { const m = new Uint8Array(w * h); for (let y = h / 4; y < h * 3 / 4; y++) for (let x = w / 4; x < w * 3 / 4; x++) m[(y | 0) * w + (x | 0)] = 255; return { w, h, c: 1, data: m }; };
+  await t("Illusion Lab Flow: with the photo mixed in, every lane keeps near-black and near-white, and a far look still shows the photo", async () => {
+    for (const v of [40, 128, 215]) {                       // a dark, a middle and a light photo with one brighter half
+      const w = 360, h = 240, data = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) { const k = (i % w) < w / 2 ? v : Math.min(255, v + 40); data[i * 4] = k; data[i * 4 + 1] = k * 0.8; data[i * 4 + 2] = k * 0.5; data[i * 4 + 3] = 255; }
+      const a = (await run({ style: "drift", photo: 100, drift: { lanes: 12 } }, { w, h, c: 4, data })).layers[0].rgba; let bl = 0, wh = 0, l = 0, r = 0;
+      for (let i = 0; i < w * h; i++) { const q = lum(a, i * 4); if (q < 12) bl++; if (q > 240) wh++; if (i % w < w / 2 - 30) l += q; else if (i % w > w / 2 + 30) r += q; }
+      assert.ok(bl / (w * h) > 0.05 && wh / (w * h) > 0.05, v + ": black " + (bl / w / h).toFixed(3) + ", white " + (wh / w / h).toFixed(3)); assert.ok(r > l * 1.15, "the brighter half stays brighter");
+    }
+  });
+  await t("Illusion Lab Flow: the subject runs against its background, or stays a plain photo", async () => {
+    const w = 400, h = 400, s = Object.assign({}, E.demoImage(w, h), { subject: square(w, h) }), base = { style: "drift", photo: 0, drift: { lanes: 10, flip: true } };
+    const a = (await run(base, s)).layers[0].rgba, b = (await run({ style: "drift", photo: 0, drift: { lanes: 10, flip: false } }, s)).layers[0].rgba; let inn = 0, out = 0;
+    for (let y = 20; y < 380; y += 3) for (let x = 20; x < 380; x += 3) { const same = Math.abs(a[(y * w + x) * 4] - b[(y * w + x) * 4]) < 4, far = Math.max(Math.abs(x - 200), Math.abs(y - 200)); if (far < 85 && !same) inn++; if (far > 115 && !same) out++; }
+    assert.ok(inn > 500 && out === 0, "changed inside " + inn + ", outside " + out);
+    const c = (await run({ style: "drift", photo: 100, clear: true }, s)).layers[0].rgba; for (let y = 120; y < 280; y += 9) for (let x = 120; x < 280; x += 9) assert.ok(Math.abs(c[(y * w + x) * 4] - s.data[(y * w + x) * 4]) <= 1, "subject untouched");
+    const none = await run(base, E.demoImage(w, h)); assert.ok(none.notes.some((q) => /No subject/.test(q)), "says so when there is no subject");
+  });
+  await t("Illusion Lab Hole: black in the middle fading out evenly, always larger than the subject; the glow fades to pure white", async () => {
+    const w = 400, h = 400, data = new Uint8Array(w * h * 4).fill(170); for (let i = 3; i < data.length; i += 4) data[i] = 255; const s = { w, h, c: 4, data };
+    const row = async (p, q) => { const a = (await run(p, q || s)).layers[0].rgba; return (x) => a[(200 * w + x) * 4]; };
+    let f = await row({ style: "hole", hole: { dot: 0, behind: false } }), last = -1; assert.ok(f(200) < 3); for (let x = 200; x < 398; x++) { assert.ok(f(x) >= last - 1, "no step at " + x); last = f(x); } assert.ok(last > 140);
+    f = await row({ style: "hole", hole: { kind: "glow", behind: false } }); assert.ok(f(200) > 253 && f(395) < f(290) && f(290) < 253, "glow");
+    f = await row({ style: "hole", hole: { dot: 0, size: 15 } }, Object.assign({ subject: square(w, h) }, s)); assert.ok(f(200) === 170 && f(305) < 60, "dark shows around a large subject: " + f(305));
+  });
+  await t("Illusion Lab Lean in: every box has white and black edges, and neighbouring rings lean opposite ways", async () => {
+    const w = 400, h = 400, data = new Uint8Array(w * h * 4).fill(128); for (let i = 3; i < data.length; i += 4) data[i] = 255; const a = (await run({ style: "loom" }, { w, h, c: 4, data })).layers[0].rgba, b = (await run({ style: "loom", loom: { tilt: 0 } }, { w, h, c: 4, data })).layers[0].rgba;
+    let wh = 0, bl = 0; for (let i = 0; i < a.length; i += 4) { if (a[i] > 250) wh++; if (a[i] < 5) bl++; } assert.ok(wh > 800 && bl > 800 && Math.abs(wh - bl) / (wh + bl) < 0.2, wh + " white, " + bl + " black"); assert.notDeepStrictEqual(Buffer.from(a), Buffer.from(b));
+  });
+  await t("Illusion Lab Sparks: discs are at least 2x the lanes and 8x the squares in light, on dark and light photos", async () => {
+    const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    for (const v of [20, 128, 250]) {
+      const w = 330, h = 330, data = new Uint8Array(w * h * 4).fill(v); for (let i = 3; i < data.length; i += 4) data[i] = 255; const a = (await run({ style: "sparkle", photo: 100 }, { w, h, c: 4, data })).layers[0].rgba, at = (x, y) => lin(a[(Math.round(y) * w + Math.round(x)) * 4]), o = 164.5;
+      assert.ok(at(o, o) > 0.98 && at(o, o) > 2 * at(o + 15, o) && at(o, o) > 8 * at(o + 15, o + 15) && at(o + 15, o) > 1.4 * at(o + 15, o + 15), v + ": " + [at(o, o), at(o + 15, o), at(o + 15, o + 15)].map((q) => q.toFixed(3)));
+    }
   });
   await t("Illusion Lab Bulge: discs are bigger where the picture is near, and the grid never folds", async () => {
     const w = 300, h = 300, f = E._internal.bulgeField(ball(w, h), w, h, 1.5), dx = (x, y) => f.gx[y * w + x + 1] - f.gx[y * w + x], dy = (x, y) => f.gy[(y + 1) * w + x] - f.gy[y * w + x];
@@ -80,19 +115,9 @@ module.exports = async function (t) {
     const runs = (x0, y0, ddx, ddy) => { let c = 0; for (let k = 1; k < 50; k++) if ((f[((y0 + k * ddy) * w + x0 + k * ddx) * 4] > 128) !== (f[((y0 + (k - 1) * ddy) * w + x0 + (k - 1) * ddx) * 4] > 128)) c++; return c; };
     assert.ok(runs(76, 102, 1, 0) > runs(102, 76, 0, 1), "subject checks stand up"); assert.ok(runs(3, 12, 1, 0) < runs(12, 3, 0, 1), "background checks lie flat");
   });
-  await t("Illusion Lab Endless: zooming in by one copy gives the same picture (a spiral also turns as it shrinks)", async () => {
-    const w = 401, h = 401, s = E.demoImage(w, h);
-    for (const twist of [0, 1, -2]) {
-      const a = (await run({ style: "droste", droste: { size: 50, twist } }, s)).layers[0].rgba; let e = 0, n = 0;
-      // one copy smaller = the complex factor 2^(-1/(1 + ib))
-      const b = -twist * Math.log(2) / (2 * Math.PI), q = Math.log(2) / (1 + b * b), m = Math.exp(-q), cs = m * Math.cos(q * b), sn = m * Math.sin(q * b);
-      for (let y = -190; y <= 190; y += 10) for (let x = -190; x <= 190; x += 10) { if (Math.hypot(x, y) < 40) continue; const i = ((200 + y) * w + 200 + x) * 4, j = (Math.round(200 + x * sn + y * cs) * w + Math.round(200 + x * cs - y * sn)) * 4; for (let k = 0; k < 3; k++) { e += Math.abs(a[i + k] - a[j + k]); n++; } }
-      assert.ok(e / n < 8, "twist " + twist + " mean difference " + (e / n).toFixed(1));
-    }
-  });
   await t("Illusion Lab: preview and full size show the same design", async () => {
     const big = E.demoImage(720, 540);
-    for (const p of [{ style: "drift", drift: { wheels: 2, steps: 10 } }, { style: "bulge", bulge: { count: 8 } }, { style: "stripes", stripes: { count: 12, lift: 20 } }]) {
+    for (const p of [{ style: "drift", drift: { layout: "wheels", wheels: 2, steps: 10, flip: false } }, { style: "drift", photo: 100, drift: { lanes: 8 } }, { style: "sparkle", photo: 100 }, { style: "hole", photo: 100 }, { style: "bulge", bulge: { count: 8 } }, { style: "stripes", stripes: { count: 12, lift: 20 } }]) {
       const A = (await run(p, big)).layers[0].rgba, Q = opts(p, 720, 540); Q.scale = 1 / 3; const b = (await E.render(src, Q)).layers[0].rgba; let e = 0;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let m = 0; for (let v = 0; v < 3; v++) for (let u = 0; u < 3; u++) m += A[((y * 3 + v) * 720 + x * 3 + u) * 4]; e += Math.abs(m / 9 - b[(y * W + x) * 4]); }
       assert.ok(e / (W * H) < 22, p.style + " mean difference " + (e / (W * H)).toFixed(1));

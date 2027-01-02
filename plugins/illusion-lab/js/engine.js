@@ -2,16 +2,19 @@
 // Illusion Lab engine: real perceptual illusions built from a photo (pure JS, no host calls).
 //   stripes  op-art lines (or rings) pushed by depth, so the subject swells out of flat stripes
 //   bulge    a flat grid of squares and discs, magnified where the depth is near (Vasarely)
-//   drift    wheels of dark > shade > light > tint steps that seem to turn (peripheral drift)
+//   drift    lanes of dark > shade > light > tint steps that seem to flow or turn (js/motion.js)
+//   hole     a soft black hole behind the subject that seems to grow, or a glow that seems to shine (js/motion.js)
+//   loom     rings that turn when you move your head closer (js/motion.js)
+//   sparkle  dark spots flash on white discs (js/motion.js)
 //   float    subject and background in crossed check patterns, so the subject slides (Ouchi)
 //   grid     a black and white photo under thin colour lines; the eye fills in the colour
 //   after    stare at the dot on the colour negative, then look at the grey photo: it turns colour
 //   stereo   a "magic eye" picture: look through it and the depth appears
-//   droste   the picture inside itself, straight or as an endless spiral
 // Pattern sizes are COUNTS across the short side of the whole picture, so the preview, Apply and
 // any export size show the same design. Depth: 0 = far, 1 = near (core/depth.js).
 const M = require("../core/imgmath.js");
 const Depth = require("../core/depth.js");
+const Motion = require("./motion.js");
 const { clamp, boxBlur, hexToRgb } = M;
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -43,7 +46,7 @@ function stripes(cx) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, x1 = x < w - 1 ? i + 1 : i, x0 = x ? i - 1 : i, y1 = y < h - 1 ? i + w : i, y0 = y ? i - w : i;
     const dp = Math.hypot((ph[x1] - ph[x0]) / (x1 - x0 || 1), (ph[y1] - ph[y0]) / ((y1 - y0) / w || 1));
-    out[i] = wave(ph[i], clamp(0.5 + tone * 0.7 * (L[i] - 0.5), 0.12, 0.88), dp);
+    out[i] = wave(ph[i], clamp(0.5 + tone * 0.56 * (L[i] - 0.5), 0.2, 0.8), dp);
   }
   return out;                                             // 1 = light line
 }
@@ -107,54 +110,17 @@ function bulge(cx, C) {
   }
 }
 
-// ---------- drift ----------
-function drift(cx, C) {
-  const { w, h, L, P, ox, oy, short, pl, ink } = cx, R = P.drift, one = R.wheels <= 1, cell = one ? Math.hypot(w, h) : short / R.wheels;
-  const seg = Math.max(6, Math.round(R.steps)), rad = one ? cell / 2 : cell * 0.5, ringK = TAU / seg * 1.25, photo = P.photo / 100;
-  const soft = softPhoto(pl, w, h, Math.max(1, cell * (one ? 0.004 : 0.03)));
-  const { dark, light, c1, c2 } = ink, SS = 2;
-  // the four steps in brightness order: dark, shade, light, tint. That order is what makes it turn.
-  const W = [0.22, 0.28, 0.22, 0.28], E = [0.22, 0.5, 0.72, 1];
-  const rowOff = cell * Math.sqrt(3) / 2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x; let r0 = 0, g0 = 0, b0 = 0;
-    const ph = [soft[0][i], soft[1][i], soft[2][i]], pl0 = Math.max(6, lum3(ph[0], ph[1], ph[2]));
-    const hue = clamp((pl0 - 6) / 26, 0, 1);               // near-black has no colour worth showing: keep it neutral
-    const at = (l) => ph.map((v) => clamp(lerp(l, v * l / pl0, hue), 0, 255));
-    const shade = photo ? at(70).map((v, k) => lerp(c1[k], v, photo)) : c1, tint = photo ? at(175).map((v, k) => lerp(c2[k], v, photo)) : c2;
-    const tone = lerp(1, 0.3 + 1.05 * L[i], photo * 0.85);
-    for (let s = 0; s < SS * SS; s++) {
-      const X = x + ((s % SS) + 0.5) / SS - ox, Y = y + (((s / SS) | 0) + 0.5) / SS - oy;
-      let dx = X, dy = Y, turn = 1;
-      if (!one) {                                         // hexagonal packing: nearest wheel centre
-        const row = Math.round(Y / rowOff); let best = 1e18, br = 0, bc = 0;
-        for (let q = row - 1; q <= row + 1; q++) { const shift = (q & 1) * 0.5, c = Math.round(X / cell - shift), ex = X - (c + shift) * cell, ey = Y - q * rowOff, d2 = ex * ex + ey * ey; if (d2 < best) { best = d2; dx = ex; dy = ey; br = q; bc = c; } }
-        turn = (br + bc) & 1 ? -1 : 1;
-      }
-      const d = Math.hypot(dx, dy); let c;
-      if (d > rad * 0.985 && !one) c = tint;
-      else if (d < rad * (one ? 0.012 : 0.06)) c = dark;
-      else {
-        const ring = Math.floor(Math.log(rad / d) / ringK), a = Math.atan2(dy, dx) / TAU * seg * turn + (ring & 1) * 0.5, f = a - Math.floor(a);
-        c = f < E[0] ? dark : f < E[1] ? shade : f < E[2] ? light : tint;
-      }
-      r0 += c[0]; g0 += c[1]; b0 += c[2];
-    }
-    const q = tone / (SS * SS); C[i * 3] = r0 * q; C[i * 3 + 1] = g0 * q; C[i * 3 + 2] = b0 * q;
-  }
-}
-
 // ---------- float ----------
 function float(cx) {
-  const { w, h, n, D, L, P, ox, oy, short } = cx, F = P.float, thin = short / Math.max(4, F.count), long = thin * Math.max(1.5, F.ratio), cut = F.cut / 100;
-  const px = D, tone = P.photo / 100, out = new Float32Array(n), depthEdge = 1 / Math.max(6, short / 40);
+  const { w, h, n, D, L, S, P, ox, oy, short } = cx, F = P.float, thin = short / Math.max(4, F.count), long = thin * Math.max(1.5, F.ratio), cut = F.cut / 100;
+  const px = S || D, tone = P.photo / 100, out = new Float32Array(n), depthEdge = 1 / Math.max(6, short / 40);
   const check = (a, b, duty) => {                         // a = across the bricks (thin), b = along them (long)
     const row = Math.floor(a / thin), f = a / thin - row, near = f < 0.5 ? row - 1 : row + 1, e = (f < 0.5 ? f : 1 - f) * thin;
     const val = (r) => { const u = b / long / 2 + (r & 1) * 0.5; return wave(u, duty, 1 / (long * 2)); };
     const v = val(row); return e < 0.5 ? lerp((v + val(near)) / 2, v, e * 2) : v;
   };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, X = x - ox, Y = y - oy, duty = clamp(0.5 + tone * 0.6 * (L[i] - 0.5), 0.15, 0.85);
+    const i = y * w + x, X = x - ox, Y = y - oy, duty = clamp(0.5 + tone * 0.46 * (L[i] - 0.5), 0.26, 0.74);
     const k = clamp((px[i] - cut) / depthEdge + 0.5, 0, 1);
     out[i] = k <= 0 ? check(Y, X, duty) : k >= 1 ? check(X, Y, duty) : lerp(check(Y, X, duty), check(X, Y, duty), k);
   }
@@ -237,59 +203,47 @@ function stereo(cx, C) {
   }
 }
 
-// ---------- droste ----------
-function mips(pl, w, h) {
-  const out = [{ w, h, p: [pl.R, pl.G, pl.B] }];
-  while (Math.min(out[out.length - 1].w, out[out.length - 1].h) > 4) {
-    const a = out[out.length - 1], W = a.w >> 1, H = a.h >> 1;
-    out.push({ w: W, h: H, p: a.p.map((s) => { const d = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 2 * y * a.w + 2 * x; d[y * W + x] = (s[i] + s[i + 1] + s[i + a.w] + s[i + a.w + 1]) / 4; } return d; }) });
-  }
-  return out;
-}
-function droste(cx, C) {
-  const { w, h, P, pl, ink } = cx, Q = P.droste, s = 100 / clamp(Q.size, 10, 85), ls = Math.log(s), px = clamp(Q.x, 5, 95) / 100 * (w - 1), py = clamp(Q.y, 5, 95) / 100 * (h - 1);
-  const arms = Math.round(Q.twist), b = -arms * ls / TAU, mip = mips(pl, w, h), stretch = Math.hypot(1, b), rim = Q.rim / 100 * 0.05 * Math.min(w, h);
-  const L = px, T = py, R = w - 1 - px, B = h - 1 - py, unit = Math.sqrt(Math.min(L, R) * Math.min(T, B)) || 1;
-  const get = (lv, k, x, y) => {
-    const m = mip[lv], f = 1 / (1 << lv); x = clamp((x + 0.5) * f - 0.5, 0, m.w - 1); y = clamp((y + 0.5) * f - 0.5, 0, m.h - 1);
-    const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(m.w - 1, x0 + 1), y1 = Math.min(m.h - 1, y0 + 1), u = x - x0, v = y - y0, p = m.p[k];
-    return lerp(lerp(p[y0 * m.w + x0], p[y0 * m.w + x1], u), lerp(p[y1 * m.w + x0], p[y1 * m.w + x1], u), v);
-  };
-  const SS = 2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let r0 = 0, g0 = 0, b0 = 0;
-    for (let q = 0; q < SS * SS; q++) {
-      const X = x + ((q % SS) + 0.5) / SS - 0.5 - px, Y = y + (((q / SS) | 0) + 0.5) / SS - 0.5 - py, r = Math.hypot(X, Y) || 1e-3;
-      let vx = X, vy = Y;
-      if (arms) { const lr = Math.log(r / unit), th = Math.atan2(Y, X), m = Math.exp(lr - b * th) * unit, a = th + b * lr; vx = m * Math.cos(a); vy = m * Math.sin(a); }
-      // the largest copy that still lies inside the picture
-      const edge = Math.max(vx > 0 ? vx / R : -vx / L, vy > 0 ? vy / B : -vy / T, 1e-9), z = Math.exp(-Math.ceil(Math.log(edge) / ls - 1e-9) * ls);
-      vx *= z; vy *= z;
-      const sx = px + vx, sy = py + vy, scale = Math.hypot(vx, vy) / r * stretch / SS, lv = clamp(Math.log2(Math.max(1, scale)), 0, mip.length - 1), l0 = Math.floor(lv), l1 = Math.min(mip.length - 1, l0 + 1), f = lv - l0;
-      const near = Math.min(sx, sy, w - 1 - sx, h - 1 - sy);
-      if (rim > 0 && near < rim) { r0 += ink.light[0]; g0 += ink.light[1]; b0 += ink.light[2]; continue; }
-      r0 += lerp(get(l0, 0, sx, sy), get(l1, 0, sx, sy), f); g0 += lerp(get(l0, 1, sx, sy), get(l1, 1, sx, sy), f); b0 += lerp(get(l0, 2, sx, sy), get(l1, 2, sx, sy), f);
-    }
-    const i = (y * w + x) * 3, k = 1 / (SS * SS); C[i] = r0 * k; C[i + 1] = g0 * k; C[i + 2] = b0 * k;
-  }
-}
+const NAMES = { stripes: "Swelling lines", bulge: "Bulging grid", drift: "Turning wheels", float: "Floating checks", grid: "Colour lines on grey", stereo: "Hidden 3D", hole: "Growing hole", loom: "Lean-in rings", sparkle: "Sparkling grid" };
+const USES_DEPTH = ["stripes", "bulge", "float", "stereo", "drift", "hole", "loom", "sparkle"];
+const CLEAR = ["stripes", "bulge", "drift", "loom", "sparkle"];           // illusions that can leave the subject as a plain photo
 
-const NAMES = { stripes: "Swelling lines", bulge: "Bulging grid", drift: "Turning wheels", float: "Floating checks", grid: "Colour lines on grey", stereo: "Hidden 3D", droste: "Endless picture" };
-const USES_DEPTH = ["stripes", "bulge", "float", "stereo"];
+// does this illusion, as it is set now, use the subject or the depth?
+function needsSubject(st, P) {
+  if (P.clear && CLEAR.includes(st)) return true;
+  if (st === "drift") return P.drift.flip || (P.drift.layout !== "waves" && P.drift.centre);
+  if (st === "hole") return P.hole.behind;
+  if (st === "loom") return P.loom.centre;
+  return ["stripes", "bulge", "float", "stereo"].includes(st);
+}
+// who is "the subject" for the illusions that treat it apart: the real mask if there is one, else what is near
+function subjectMask(src, D, P, w, h) {
+  const q = src.subject, n = w * h, src0 = (P.depth && P.depth.source) || "smart";
+  if (src0 === "smart" && q && (q instanceof Float32Array ? q.length === n : q.w === w && q.h === h)) {
+    if (q instanceof Float32Array) return q; const c = q.c || 4, o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = q.data[i * c] / 255; return o;
+  }
+  if (src0 === "brightness" || (src0 === "smart" && !src.depth) || (src0 === "layer" && !src.depthMap)) return null;   // bright is not the same as near
+  const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = clamp((D[i] - 0.5) * 8 + 0.5, 0, 1); return o;
+}
 
 async function render(src, P, hooks) {
   const yieldFn = (hooks && hooks.yield) || (async () => {});
   const w = src.w, h = src.h, n = w * h, sc = P.scale == null ? 1 : P.scale;
-  const pl = M.planes(src), A = pl.A, st = NAMES[P.style] || P.style === "after" ? P.style : "stripes";
-  let D = null, L, used = "";
-  if (USES_DEPTH.includes(st) || (P.view && P.view.depth)) { const b = Depth.build(src, P); D = b.D; L = b.L; used = b.used; } else L = M.luminance(src).L;
+  const pl = M.planes(src), A = pl.A, st = NAMES[P.style] || P.style === "after" ? P.style : P.style === "droste" ? "hole" : "stripes";
+  let D = null, L, S = null, used = "";
+  const wants = needsSubject(st, P);
+  if (wants || (P.view && P.view.depth)) {
+    const b = Depth.build(src, P); D = b.D; L = b.L; used = b.used; S = subjectMask(src, D, P, w, h);
+  } else L = M.luminance(src).L;
+  L = Motion.toneMap(L);
   await yieldFn();
   const toBytes = (C) => { const o = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) o[i * 4 + k] = clamp(Math.round(C[i * 3 + k]), 0, 255); o[i * 4 + 3] = A[i]; } return o; };
   const notes = used ? ["Depth: " + used] : [];
+  if (wants && !S && !["stripes", "bulge", "stereo"].includes(st)) notes.push("No subject found, so the whole picture gets the pattern");
   if (P.view && P.view.depth) { const C = new Float32Array(n * 3); for (let i = 0; i < n; i++) C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = D[i] * 255; return { w, h, layers: [{ name: "Depth map", rgba: toBytes(C), blend: "NORMAL" }], notes }; }
   const ink = { dark: hexToRgb(P.look.dark), light: hexToRgb(P.look.light), c1: hexToRgb(P.look.shade), c2: hexToRgb(P.look.tint) };
   const short = Math.min((P.fullW || w / sc) * sc, (P.fullH || h / sc) * sc);
-  const cx = { w, h, n, D, L, P, pl, ink, short, ox: (w - 1) / 2, oy: (h - 1) / 2 };
+  const lin = [pl.R, pl.G, pl.B].map((p) => { const o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = Motion.LIN[clamp(Math.round(p[i]), 0, 255)]; return o; });
+  const cx = { w, h, n, D, L, S, lin, tone: L, P, pl, ink, short, ox: (w - 1) / 2, oy: (h - 1) / 2 };
   if (st === "after") {
     const r = after(cx), grey = { name: "Look here second (grey photo)", rgba: toBytes(r.grey), blend: "NORMAL" }, neg = { name: "Stare at the dot 20 s, then hide this layer", rgba: toBytes(r.neg), blend: "NORMAL" };
     return { w, h, layers: P.after.show === "grey" ? [neg, grey] : [grey, neg], notes };
@@ -303,9 +257,10 @@ async function render(src, P, hooks) {
       else if (P.look.paint === "depth") { const d = D[i]; hi = [lerp(ink.c1[0], ink.c2[0], d), lerp(ink.c1[1], ink.c2[1], d), lerp(ink.c1[2], ink.c2[2], d)]; }
       for (let k = 0; k < 3; k++) C[i * 3 + k] = lerp(lo[k], hi[k], K[i]);
     }
-  } else ({ bulge, drift, grid, stereo, droste })[st](cx, C);
+  } else ({ bulge, drift: Motion.drift, hole: Motion.hole, loom: Motion.loom, sparkle: Motion.sparkle, grid, stereo })[st](cx, C);
+  if (P.clear && S && CLEAR.includes(st)) for (let i = 0; i < n; i++) { const a = S[i]; if (a > 0) { C[i * 3] = lerp(C[i * 3], pl.R[i], a); C[i * 3 + 1] = lerp(C[i * 3 + 1], pl.G[i], a); C[i * 3 + 2] = lerp(C[i * 3 + 2], pl.B[i], a); } }
   await yieldFn();
   return { w, h, layers: [{ name: NAMES[st], rgba: toBytes(C), blend: "NORMAL" }], notes };
 }
 
-module.exports = { render, composite: M.composite, demoImage: M.demoImage, STYLES: Object.keys(NAMES).concat("after"), USES_DEPTH, _internal: { sepAt, bulgeField, wave } };
+module.exports = { render, composite: M.composite, demoImage: M.demoImage, STYLES: Object.keys(NAMES).concat("after"), USES_DEPTH, needsSubject, _internal: { sepAt, bulgeField, wave } };

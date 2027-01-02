@@ -13,7 +13,7 @@ const TOOLS = [
   { id: "crt-phaser",   name: "Scanline Lab",     code: "CRT-06", glow: "#bc71fe", blurb: "CRT tube, scanlines and phase" },
   { id: "paint-brew",   name: "Paint Lab",        code: "PB-09", glow: "#6c96ff", blurb: "Oil, watercolour, ink and more" },
   { id: "ascii-lab",    name: "ASCII Lab",        code: "AL-11", glow: "#c8ff2e", blurb: "Characters in any colour, phrase as image" },
-  { id: "illusion-lab", name: "Illusion Lab",     code: "IL-18", glow: "#ffa3d7", blurb: "Optical illusions: swelling lines, turning wheels, hidden 3D" }
+  { id: "illusion-lab", name: "Illusion Lab",     code: "IL-18", glow: "#ffa3d7", blurb: "Optical illusions: photos that seem to move, a hole that grows, black sparks" }
 ];
 const cache = {};
 function load(id) {
