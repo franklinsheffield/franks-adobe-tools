@@ -23,7 +23,7 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
       total++;
     }
   });
-  await t("225 looks in total (202 + 23 in Illusion Lab)", () => assert.strictEqual(total, 225));
+  await t("245 looks in total (222 + 23 in Illusion Lab)", () => assert.strictEqual(total, 245));
 
   await t("settings panel: every tool gets controls, and set/get round-trips", () => {
     for (const tool of T.TOOLS) {
