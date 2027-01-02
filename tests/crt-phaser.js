@@ -95,8 +95,8 @@ module.exports = async function (t) {
     const P = S.merge(S.DEFAULTS, lid); P.scale = 1; P.fullH = 90;
     const a = await E.render(src, P);
     const dep = new Float32Array(120 * 90).map((_, i) => (i % 120) / 120);
-    const P2 = S.merge(S.DEFAULTS, lid); P2.scale = 1; P2.fullH = 90; P2.depthMap = dep;
-    const b = await E.render(src, P2);
+    const P2 = S.merge(S.DEFAULTS, lid); P2.scale = 1; P2.fullH = 90;
+    const b = await E.render(Object.assign({ depth: dep }, src), P2);
     assert.notStrictEqual(Buffer.from(a.layers[0].rgba).toString("base64"), Buffer.from(b.layers[0].rgba).toString("base64"), "depth map changes the scan");
   });
   await t("crt-phaser 3.0: Photo mix, Background calm and Flare at Highlights change the render; 0 / Random keep it as before", async () => {

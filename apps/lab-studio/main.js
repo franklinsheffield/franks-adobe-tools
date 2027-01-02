@@ -1,7 +1,7 @@
 "use strict";
 // Lab Studio (LS-11) desktop app: Electron main process.
 // One window; file dialogs, file reads / writes and folder watching for the renderer go over IPC.
-const { app, BrowserWindow, Menu, ipcMain, dialog, screen, shell } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, dialog, net, screen, shell, utilityProcess } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { execFile } = require("child_process");
@@ -102,6 +102,10 @@ ipcMain.handle("fs:images", (e, dir) => fs.readdirSync(dir).filter((f) => Files.
 ipcMain.handle("app:documents", () => process.env.LAB_DOCS || process.env.LS_USERDATA || app.getPath("documents"));   // checks never write to the real Documents
 ipcMain.handle("app:version", () => app.getVersion());
 ipcMain.handle("shell:show", (e, p) => { if (!QUIET) shell.showItemInFolder(p); return true; });
+
+// AI depth for Depth Lab, ASCII, Illusion and Lidar: runs in its own process. A hidden check never downloads the model
+const DepthAI = require("./src/depth-ai/depth-main.js");
+DepthAI.register({ ipcMain, utilityProcess, net }, { name: "Lab Studio", dir: () => DepthAI.folder(app, process.env.LS_MODELS), offline: () => QUIET });
 
 // watch folder: new or changed images (not our own output subfolder) are sent to the renderer, debounced per file
 let watcher = null;

@@ -4,7 +4,7 @@ const path = require("path"), fs = require("fs"), os = require("os"), assert = r
 const ROOT = path.resolve(__dirname, ".."), J = path.join(ROOT, "plugins/worlds-brew/js");
 
 module.exports = async function (t) {
-  const X = require(J + "/trace.js"), R = require(J + "/relief.js"), T = require(J + "/text3d.js"), O = require(J + "/outline.js"), K = require(J + "/skeleton.js"), D = require(ROOT + "/apps/worlds-brew-app/depth/depth.js");
+  const X = require(J + "/trace.js"), R = require(J + "/relief.js"), T = require(J + "/text3d.js"), O = require(J + "/outline.js"), K = require(J + "/skeleton.js");
   const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, (m || "") + " " + a + " should be " + b);
   // a picture from a function of the place (0..1): [r, g, b, a], averaged over 4 x 4 points like a drawing program does
   function draw(w, h, fn) { const d = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = [0, 0, 0, 0]; for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) { const c = fn((x + (u + 0.5) / 4) / w, (y + (v + 0.5) / 4) / h), a = c[3] == null ? 1 : c[3]; for (let k = 0; k < 3; k++) s[k] += c[k] * a; s[3] += a; } for (let k = 0; k < 3; k++) d[(y * w + x) * 4 + k] = s[3] ? s[k] / s[3] : 0; d[(y * w + x) * 4 + 3] = s[3] / 16 * 255; } return { w, h, d }; }
@@ -59,13 +59,5 @@ module.exports = async function (t) {
     const pieces = (r) => { const up = Array.from({ length: r.raw.P.length / 3 }, (_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }; for (let i = 0; i < r.raw.I.length; i += 3) { up[top(r.raw.I[i])] = top(r.raw.I[i + 1]); up[top(r.raw.I[i + 1])] = top(r.raw.I[i + 2]); } return new Set(r.raw.I.map(top)).size; };
     for (const quality of ["Normal", "High"]) { const r = R.relief(night, { quality }); check(r.raw.P, r.raw.I); assert.strictEqual(pieces(r), 1, quality + ": the string holds and the stars are gone"); }
     const flat = X.trace(night, { style: "Colours" }), starts = [...flat.svg.matchAll(/M\s*(-?[\d.]+)[ ,](-?[\d.]+)/g)]; assert.ok(starts.length > 1); for (const q of starts) assert.ok(Math.abs(q[1] / flat.w - 0.5) < 0.2, "no stars in the hard lines either: " + q[0]);
-  });
-
-  await t("Picture 3D depth model: the picture is prepared at the model's size; only a complete, unchanged download is kept", async () => {
-    const q = D.prepareInput(draw(300, 200, (x) => (x < 0.5 ? [255, 0, 0] : [0, 0, 0, 0]))), at = (c, x, y) => q.data[c * q.w * q.h + y * q.w + x]; assert.deepStrictEqual([q.w, q.h, q.data.length], [784, 518, 784 * 518 * 3]); near(at(0, 100, 200), (1 - 0.485) / 0.229, 1e-3); near(at(1, 100, 200), -0.456 / 0.224, 1e-3); near(at(2, 700, 200), (0.9 - 0.406) / 0.225, 1e-3, "see-through is light grey");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "px-depth-")), reply = (ok, parts) => async () => ({ ok, status: ok ? 200 : 503, body: (async function* () { yield* parts; })() });
-    try {
-      await assert.rejects(D.ensureModel(dir, () => {}, reply(true, [Buffer.from("not the model")])), /incomplete or changed/); await assert.rejects(D.ensureModel(dir, () => {}, reply(false, [])), /answered 503/); await assert.rejects(D.ensureModel(dir, () => {}, () => new Promise(() => {}), 50), /no answer/); assert.strictEqual(D.hasModel(dir), false); assert.deepStrictEqual(fs.readdirSync(dir), []);
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 };

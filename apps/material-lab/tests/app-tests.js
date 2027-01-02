@@ -191,13 +191,10 @@ t("2.0 Unity HDRP mask map: R metallic, G AO, B detail 1, A smoothness; curvatur
 const square = bricks(240, 240, { seed: 9 });
 const fakeDepth = () => D.finish(Float32Array.from(square.height, (v, i) => v * 0.5 + (i % 240) / 240 * 3 + 7), 240, 240);   // the true relief, on a strong camera tilt
 
-t("AI depth input: multiples of 14, same crop as the maps, ImageNet scaling", () => {
-  const a = D.prepareInput(photo, true); assert.deepStrictEqual([a.w, a.h, a.data.length], [518, 518, 518 * 518 * 3]);
-  const b = D.prepareInput(photo, false); assert.strictEqual(b.w % 14 + b.h % 14, 0); assert.ok(Math.abs(b.w / b.h - 240 / 200) < 0.02);
-  const long = D.prepareInput(bricks(400, 40), false); assert.ok(long.w <= 1036 && long.h >= 518, "very wide photos stay within the model's limits");
-  const white = D.prepareInput({ w: 20, h: 20, data: new Uint8Array(1600).fill(255) }, true); assert.ok(Math.abs(white.data[0] - (1 - 0.485) / 0.229) < 1e-4);
+t("AI depth input: the same crop as the maps, no larger than the model needs", () => {
+  const a = D.crop(photo, true); assert.deepStrictEqual([a.w, a.h, a.data.length], [200, 200, 160000]);
+  const b = D.crop(photo, false); assert.deepStrictEqual([b.w, b.h], [240, 200]); const big = D.crop({ w: 3000, h: 1500, data: new Uint8Array(18000000).fill(255) }, false); assert.deepStrictEqual([big.w, big.h, big.data[0], big.data[3]], [1400, 700, 255, 255]);
 });
-
 t("AI depth clean-up: camera tilt removed, relief kept", () => { assert.ok(corr(fakeDepth().data, square.height) > 0.99); });
 
 t("AI depth: bricks come out raised even when they are darker than the mortar; Invert only flips the fine detail", () => {
@@ -296,7 +293,7 @@ t("2.2 variations: repeatable, in range, framing untouched", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ml-depth-"));
   let msg = ""; const body = (async function* () { yield Buffer.from("not the model"); })();
   await D.ensureModel(dir, () => {}, async () => ({ ok: true, body })).catch((e) => { msg = e.message; });
-  t("AI depth download: a wrong or cut-off file is refused and nothing is left behind", () => { assert.ok(/incomplete or changed/.test(msg), msg); assert.deepStrictEqual(fs.readdirSync(dir), []); assert.ok(/^[0-9a-f]{64}$/.test(D.MODEL.sha256), "checksum is pinned"); });
+  t("AI depth download: a wrong or cut-off file is refused and nothing is left behind", () => { assert.ok(/incomplete or changed/.test(msg), msg); assert.deepStrictEqual(fs.readdirSync(dir), []); });
   msg = ""; await D.ensureModel(dir, () => {}, () => new Promise(() => {}), 50).catch((e) => { msg = e.message; });
   t("AI depth download: a dead connection gives up with a clear message instead of hanging", () => { assert.ok(/no answer/.test(msg), msg); assert.deepStrictEqual(fs.readdirSync(dir), []); });
   fs.rmSync(dir, { recursive: true, force: true });

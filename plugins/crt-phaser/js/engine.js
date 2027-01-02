@@ -5,6 +5,7 @@
 const M = require("../core/imgmath.js");
 const { clamp } = M;
 const { renderPhase } = require("./phase.js");
+const Depth = require("../core/depth.js");
 
 function sample(C, w, h, x, y) {              // bilinear
   x = clamp(x, 0, w - 1); y = clamp(y, 0, h - 1);
@@ -107,4 +108,4 @@ async function render(src, P, hooks) {
   return { w, h, layers, notes: [] };
 }
 
-module.exports = { render, composite: M.composite, demoImage: M.demoImage };
+module.exports = { render, needsDepth: (P) => !!P.phase && P.phase.mode === "lidar" && Depth.wanted(P), composite: M.composite, demoImage: M.demoImage };

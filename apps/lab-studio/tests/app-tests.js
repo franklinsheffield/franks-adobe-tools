@@ -31,9 +31,9 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
       assert.ok(items.length >= (T.load(tool.id).state.shows ? 8 : 15), tool.name + " has only " + items.length + " controls");
       for (const it of items) {
         if (it.kind === "number") { assert.ok(it.max > it.min, it.label); Schema.set(P, it.path, it.min); assert.strictEqual(Schema.get(P, it.path), it.min); }
-        if (it.kind === "choice") assert.ok(it.options.includes(Schema.get(P, it.path)), tool.name + " " + it.label);
+        if (it.kind === "choice") assert.ok(it.options.some((o) => [].concat(o)[0] === Schema.get(P, it.path)), tool.name + " " + it.label);
       }
-      assert.ok(!items.some((i) => ["view", "out"].includes(i.path[0])), "view/out settings are hidden");
+      assert.ok(!items.some((i) => ["view", "out"].includes(i.path[0]) && i.path.join(".") !== "view.depth"), "view/out settings are hidden");
     }
   });
 
@@ -55,7 +55,7 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
   });
 
   await t("Illusion Lab settings: every setting shows in the styles that use it, and changes the picture there", async () => {
-    const S = T.load("illusion-lab").state, small = T.demoImage(96, 72), seen = new Set();
+    const S = T.load("illusion-lab").state, small = Object.assign(T.demoImage(96, 72), { depth: Float32Array.from({ length: 6912 }, (_, i) => Math.pow(0.5 + 0.5 * Math.sin((i % 96) / 9) * Math.cos(Math.floor(i / 96) / 7), 1.7)) }), seen = new Set();
     for (const style of T.load("illusion-lab").engine.STYLES) for (const paint of ["inks", "depth", "photo"]) {
       const P = S.merge(S.DEFAULTS, { style, look: { paint }, depth: { auto: false } }); P.scale = 1; P.fullW = 96; P.fullH = 72;
       if (style === "bulge") P.bulge.gap = 10; if (style === "droste") P.droste.rim = 60; if (style === "grid") P.grid.pattern = "lines";
@@ -64,7 +64,7 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
         const id = it.path.join("."); seen.add(id);
         if (["style", "scale", "fullW", "fullH"].includes(id)) continue;
         const Q = S.clone(P), v = Schema.get(P, it.path);
-        Schema.set(Q, it.path, it.kind === "bool" ? !v : it.kind === "color" ? "#00FF7F" : it.kind === "choice" ? it.options.find((o) => o !== v) : v > (it.max + it.min) / 2 ? Math.round(v * 0.6) : Math.round((v + it.max) / 2));
+        Schema.set(Q, it.path, it.kind === "bool" ? !v : it.kind === "color" ? "#00FF7F" : it.kind === "choice" ? it.options.map((o) => [].concat(o)[0]).find((o) => o !== v) : v > (it.max + it.min) / 2 ? Math.round(v * 0.6) : Math.round((v + it.max) / 2));
         if (id === "depth.auto") continue;                  // Auto and a manual 0-100% range can agree
         assert.notStrictEqual(await key(Q), was, style + " / " + paint + ": " + id + " does nothing");
       }

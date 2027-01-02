@@ -10,7 +10,7 @@
 //   Linear:   F = t/sp  (t across the angle) straight raster, width swells with brightness
 //   Flux:     F = y/sp * (1-k) + levels * Ld + warp * flow   contour swirls around shapes
 //   Flux Dots: the Flux field, drawn as round phosphor dots on a staggered grid
-const M = require("../core/imgmath.js");
+const M = require("../core/imgmath.js"), Depth = require("../core/depth.js");
 const { clamp } = M;
 
 function sample(C, w, h, x, y) {              // bilinear, clamped
@@ -72,12 +72,13 @@ async function renderPhase(src, P, hooks) {
   await yieldFn();
 
   // 2. the field
-  // Lidar depth: 0 near .. 1 far. Prototype takes P.depthMap (Smart depth / Depth layer in the plugin); falls back to inverted smooth brightness
+  // Lidar depth: 0 near .. 1 far, from Smart depth, a depth layer or the depth AI (P.depth, shared/depth.js); falls back to inverted smooth brightness
   let DEP = null;
   if (mode === "lidar") {
-    DEP = P.depthMap ? Float32Array.from(P.depthMap) : Float32Array.from(Ls, (v) => 1 - v);
-    const srt = Float32Array.from(DEP).sort(), lo = srt[(n * 0.02) | 0], hi = srt[(n * 0.98) | 0];
-    for (let i = 0; i < n; i++) DEP[i] = clamp((DEP[i] - lo) / Math.max(1e-3, hi - lo), 0, 1);   // stretch to the full near..far range
+    const real = Depth.wanted(P) && (src.depth || src.subject || src.depthMap) ? Depth.build(src, P) : null, got = real && !/^brightness/.test(real.used);
+    DEP = Float32Array.from(got ? real.D : Ls, (v) => 1 - v);
+    if (!got) { const srt = Float32Array.from(DEP).sort(), lo = srt[(n * 0.02) | 0], hi = srt[(n * 0.98) | 0];
+    for (let i = 0; i < n; i++) DEP[i] = clamp((DEP[i] - lo) / Math.max(1e-3, hi - lo), 0, 1); }   // stretch to the full near..far range (real depth already is)
   }
   const F = new Float32Array(n), bend = Q.amp / 100 * 10;
   // Angle turns the line direction in every mode (0 = horizontal lines, 90 = vertical); brightness bends lines across it

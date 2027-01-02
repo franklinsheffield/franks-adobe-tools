@@ -16,6 +16,6 @@ function render(job, onStep) {
   if (!worker) start();
   const id = next++, { src, full } = job;
   // the full picture is only asked for its size, so its pixels are not copied
-  return new Promise((ok, no) => { jobs.set(id, { ok, no, onStep }); worker.postMessage(Object.assign({}, job, { id, src: { w: src.w, h: src.h, c: 4, data: src.data }, full: { w: full.w, h: full.h } })); });
+  return new Promise((ok, no) => { jobs.set(id, { ok, no, onStep }); worker.postMessage(Object.assign({}, job, { id, src: { w: src.w, h: src.h, c: 4, data: src.data, reading: src.reading }, full: { w: full.w, h: full.h } })); });
 }
 module.exports = { render, stop: () => end(new Error("stopped")), get busy() { return jobs.size > 0; } };
