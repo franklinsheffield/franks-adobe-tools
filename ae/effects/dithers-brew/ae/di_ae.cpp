@@ -38,6 +38,8 @@ enum {
   T_PFX_START, P_GAIN_ON, P_GAIN, P_MIS_ON, P_MIS, P_CLEAN_ON, P_CLEAN, P_DIS_ON, P_DIS, P_BG, T_PFX_END,
   P_MO_BASE, P_MO_LAST = P_MO_BASE + MO_COUNT - 1,
   T_DM_START, P_DM_BREATHE, P_DM_BREATHER, P_DM_TONE, P_DM_TONER, T_DM_END,
+  // Motion timing + sweep (3.1; shared, ae/core/motion2_ae.h)
+  P_M2_BASE, P_M2_LAST = P_M2_BASE + brewm2::M2_COUNT - 1,
   P_NUM
 };
 static const char* ENGINES = "Halftone screen|Dither|ASCII";
@@ -63,8 +65,8 @@ static PF_Err GlobalSetup(PF_InData* in_data, PF_OutData* out_data) {
 #define CHECK(NAME, V, ID) AEFX_CLR_STRUCT(def); PF_ADD_CHECKBOXX(NAME, (V) ? 1 : 0, 0, ID);
 #define POPUP(NAME, N, V, MENU, ID) AEFX_CLR_STRUCT(def); PF_ADD_POPUP(NAME, N, V, MENU, ID);
 
-// Lab 3.0 Effect Controls order: Motion, tool motion, Look + Primary, Advanced, Colour.
-static const int BLOCK_ORDER[] = { P_MO_BASE, T_DM_START, T_LOOK_START, T_SCR_START, T_TUNE_START, T_ASC_START, T_IMG_START, T_DTF_START, T_PFX_START, T_INK_START, T_TON_START, T_PAL_START, T_CMYK_START, T_RGB_START };
+// Lab 3.1 Effect Controls order: Motion, Motion timing + sweep, tool motion, Look + Primary, Advanced, Colour.
+static const int BLOCK_ORDER[] = { P_MO_BASE, P_M2_BASE, T_DM_START, T_LOOK_START, T_SCR_START, T_TUNE_START, T_ASC_START, T_IMG_START, T_DTF_START, T_PFX_START, T_INK_START, T_TON_START, T_PAL_START, T_CMYK_START, T_RGB_START };
 static const brew::ParamOrder PO(BLOCK_ORDER, (int)(sizeof BLOCK_ORDER / sizeof BLOCK_ORDER[0]), P_NUM);
 
 static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
@@ -76,6 +78,9 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
   for (int block : BLOCK_ORDER) switch (block) {
   case P_MO_BASE: {  // Motion
     if (!err) err = addMotion(in_data, P_MO_BASE, "Spin: screen angle (deg/s)", "Drift X: pattern scroll (px/s)", "Drift Y: pattern scroll (px/s)");
+  } break;
+  case P_M2_BASE: {  // Motion timing + sweep
+    if (!err) err = brewm2::addMotion2(in_data, P_M2_BASE);
   } break;
   case T_DM_START: {  // Dither motion
     BREW_TOPIC("Dither motion", T_DM_START, false);
@@ -302,7 +307,7 @@ static PF_Err Render(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* para
   di::Params B; const di::Params* Bp = nullptr;
   int lb = params[P_LOOKB]->u.pd.value;
   if (lb >= 3) { di::parseParams(B, di::LOOKS[iclamp(lb - 3, 0, di::LOOK_COUNT - 1)].text); B.scale = sc; B.ppi = A.ppi; Bp = &B; }
-  Motion m = readMotion(params, P_MO_BASE, P_MORPH);
+  Motion m = readMotion(params, P_MO_BASE, P_MORPH, P_M2_BASE);
   di::DiMotion dm; dm.breathe = fv(params, P_DM_BREATHE); dm.breatheRate = fv(params, P_DM_BREATHER); dm.tone = fv(params, P_DM_TONE); dm.toneRate = fv(params, P_DM_TONER);
   Clock c = makeClock(in_data, m);
   OutImage out; Prog pr = { in_data };

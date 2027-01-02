@@ -12,6 +12,8 @@ const CONTROLS = {
   gain: num("Motion", "Makes the motion stronger or weaker. Below zero the picture runs backwards.", -3, 4, 0.1, "x"),
   flow: pct("Push", "Pushes the moshed pixels in one direction on every frame, even when nothing moves."),
   heading: num("Push angle", "Direction of the push: 0 = right, 90 = down, 180 = left, 270 = up.", 0, 360, 5, "°"),
+  pull: pct("Pull", "Pulls the moshed pixels out of the middle, or into it below zero, on every frame.", -1, 1),
+  twist: num("Twist", "Turns the moshed pixels around the middle by this many degrees per frame.", -6, 6, 0.1, "°"),
   refresh: num("Refresh every", "Shows the clean picture again after this many frames, then moshes on. 0 = never.", 0, 60, 1, " fr"),
   smooth: { kind: "on", label: "Liquid", help: "Blend motion between blocks for smooth flow. Off = blocky codec look." },
   fault: { kind: "pick", label: "Errors", help: "Which kind of block error appears.", options: { all: "All kinds", stuck: "Stuck blocks", moved: "Wrong place", crunch: "Crunch", bleed: "Colour bleed" } },

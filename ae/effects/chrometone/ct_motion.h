@@ -16,12 +16,11 @@ struct CtMotion {
 inline Params applyMotion(Params P, const CtMotion& cm, const brew::Motion& m, const brew::Clock& c) {
   using brew::Clock;
   if (!c.on) return P;
-  const double TAU = 6.28318530717958647692;
-  P.angle = std::fmod(P.angle + m.spin * c.te + 36000, 360);
+  P.angle = std::fmod(P.angle + c.spin(m.spin) + 36000, 360);
   P.bandPhase = std::fmod(P.bandPhase + c.drift(cm.bandFlow, 360) + 36000, 360);
   P.horizonX += c.drift(m.driftX, 0); P.horizonY += c.drift(m.driftY, 0);
   if (cm.sweepTravel != 0) { double p = std::fmod(P.swPos + 20 + c.drift(cm.sweepTravel, 140), 140); if (p < 0) p += 140; P.swPos = p - 20; }
-  if (cm.twinkle > 0) P.glSize *= 1 + cm.twinkle / 100 * 0.5 * std::sin(TAU * c.cycles(cm.twinkleRate));
+  if (cm.twinkle > 0) P.glSize *= 1 + cm.twinkle / 100 * 0.5 * brew::swell(m, c, cm.twinkleRate);
   if (P.grain > 0) { long t = c.randomTick(m); P.grainX = (double)t * 9973 + m.seed * 131; P.grainY = (double)t * 7919; }
   return P;
 }
@@ -66,8 +65,8 @@ inline Params morph(const Params& A, const Params& B, double t) {
   return o;
 }
 
-inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const CtMotion& cm, const brew::Motion& m,
-                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+inline bool renderAt(const brew::Image& src, const Params& A, const Params* B, const CtMotion& cm, const brew::Motion& m,
+                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf, void* ctx) {
   double t = B ? brew::clamp(m.morph / 100, 0, 1) : 0;
   Params base = B ? morph(A, *B, t) : A;
   if (!renderOut(src, applyMotion(base, cm, m, c), out, pf, ctx)) return false;
@@ -80,6 +79,12 @@ inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B
   brew::applyGain(out, brew::motionGain(m, c));
   brew::motionPost(m, c, src, out, A.scale);
   return true;
+}
+
+// The same, with the end of a loop melted into its start when needed (core/motion.h)
+inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const CtMotion& cm, const brew::Motion& m,
+                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+  return brew::loopRender(c, out, [&](const brew::Clock& k, brew::OutImage& o) { return renderAt(src, A, B, cm, m, k, o, pf, ctx); });
 }
 
 }

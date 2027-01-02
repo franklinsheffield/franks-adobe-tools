@@ -14,9 +14,8 @@ struct DiMotion {
 // Boil / Seed = re-roll grain, noise, distress and jitter; Pulse / Flicker = brightness (glue).
 inline Params applyMotion(Params P, const DiMotion& dm, const brew::Motion& m, const brew::Clock& c) {
   if (!c.on) return P;
-  const double TAU = 6.28318530717958647692;
   if (m.spin != 0) {
-    const double a = m.spin * c.te;
+    const double a = c.spin(m.spin);
     P.angle += a; for (auto& t : P.tonalAngles) t += a;
     for (int i = 0; i < 4; i++) P.cmykAngles[i] += a;
     for (int i = 0; i < 3; i++) P.rgbAngles[i] += a;
@@ -24,10 +23,10 @@ inline Params applyMotion(Params P, const DiMotion& dm, const brew::Motion& m, c
   P.mox += c.drift(m.driftX, 0) * P.scale; P.moy += c.drift(m.driftY, 0) * P.scale;
   P.seedOff = (int)(c.randomTick(m) * 7919 % 100003) + (int)m.seed * 131;
   if (dm.breathe > 0) {
-    const double k = 1 + dm.breathe / 100 * 0.5 * std::sin(TAU * c.cycles(dm.breatheRate));
+    const double k = 1 + dm.breathe / 100 * 0.5 * brew::swell(m, c, dm.breatheRate);
     P.lpi = brew::clamp(P.lpi / k, 3, 300); P.pixel = std::max(1.0, P.pixel * k); P.tSpacing = std::max(2.0, P.tSpacing * k); P.aSize = std::max(1.0, P.aSize * k);
   }
-  if (dm.tone > 0) P.tThreshold = brew::clamp(P.tThreshold + dm.tone / 2 * std::sin(TAU * c.cycles(dm.toneRate)), 0, 100);
+  if (dm.tone > 0) P.tThreshold = brew::clamp(P.tThreshold + dm.tone / 2 * brew::swell(m, c, dm.toneRate), 0, 100);
   return P;
 }
 
@@ -89,8 +88,8 @@ inline Params morph(const Params& A, const Params& B, double t) {
   return o;
 }
 
-inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, bool transparent, const DiMotion& dm, const brew::Motion& m,
-                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+inline bool renderAt(const brew::Image& src, const Params& A, const Params* B, bool transparent, const DiMotion& dm, const brew::Motion& m,
+                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf, void* ctx) {
   double t = B ? brew::clamp(m.morph / 100, 0, 1) : 0;
   Params base = B ? morph(A, *B, t) : A;
   if (!renderOut(src, applyMotion(base, dm, m, c), transparent, out, pf, ctx)) return false;
@@ -104,6 +103,12 @@ inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B
   brew::applyGain(out, brew::motionGain(m, c));
   brew::motionPost(m, c, src, out, A.scale);
   return true;
+}
+
+// The same, with the end of a loop melted into its start when needed (core/motion.h)
+inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, bool transparent, const DiMotion& dm, const brew::Motion& m,
+                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+  return brew::loopRender(c, out, [&](const brew::Clock& k, brew::OutImage& o) { return renderAt(src, A, B, transparent, dm, m, k, o, pf, ctx); });
 }
 
 }

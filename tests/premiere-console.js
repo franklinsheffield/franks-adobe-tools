@@ -150,4 +150,14 @@ module.exports = async function (t) {
     assert.strictEqual(comp.params.find((p) => p.displayName === "Animate").value, true);
     assert.ok(m);
   });
+
+  await t("Lab Console: every motion preset drives controls that exist in all 7 effects, and CLEAR puts every one of them back", async () => {
+    const { w } = await load({}), src = fs.readFileSync(path.join(ROOT, "ae/console/js/main.js"), "utf8");
+    const MOTION = w.eval("(" + /const MOTION = (\[[\s\S]*?\n  \]);/.exec(src)[1] + ")"), clear = MOTION[MOTION.length - 1].v;
+    assert.strictEqual(w.document.querySelectorAll("#motion button").length, MOTION.length);
+    for (const m of MOTION) for (const k of Object.keys(m.v)) {
+      for (const tool of w.BREW.tools) { const id = k === "morph" ? tool.morph : tool.motion[k]; assert.ok(id > 0 && tool.params[id] && !/^P_/.test(tool.params[id]), `${m.name}: ${k} in ${tool.id}`); }
+      if (k !== "morph" && k !== "flickr") assert.ok(k in clear, "CLEAR resets " + k);
+    }
+  });
 };

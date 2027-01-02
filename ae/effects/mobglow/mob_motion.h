@@ -15,10 +15,9 @@ struct MobMotion {
 inline Params applyMotion(Params P, const MobMotion& mm, const brew::Motion& m, const brew::Clock& c) {
   using brew::Clock;
   if (!c.on) return P;
-  const double TAU = 6.28318530717958647692;
-  if (mm.breathe > 0) P.radius *= 1 + mm.breathe / 100 * 0.8 * std::sin(TAU * c.cycles(mm.breatheRate));
-  if (mm.shimmer > 0) { long tick = (long)std::floor(c.cycles(mm.shimmerRate)); P.threshold *= 1 + mm.shimmer / 100 * 0.3 * (Clock::rnd(tick, 31, m.seed) * 2 - 1); }
-  P.hueShift += m.spin * c.te;
+  if (mm.breathe > 0) P.radius *= 1 + mm.breathe / 100 * 0.8 * brew::swell(m, c, mm.breatheRate);
+  if (mm.shimmer > 0) { P.threshold *= 1 + mm.shimmer / 100 * 0.3 * (c.noise(mm.shimmerRate, 31, m.seed, m.smooth / 100) * 2 - 1); }
+  P.hueShift += c.spin(m.spin);
   P.shiftX += c.drift(m.driftX, 0); P.shiftY += c.drift(m.driftY, 0);
   P.gain *= brew::motionGain(m, c);
   if (P.grain > 0) P.grainSeed = 7 + (double)c.randomTick(m) * 13 + m.seed;
@@ -38,8 +37,8 @@ inline Params morph(const Params& A, const Params& B, double t) {
   return o;
 }
 
-inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const MobMotion& mm, const brew::Motion& m,
-                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+inline bool renderAt(const brew::Image& src, const Params& A, const Params* B, const MobMotion& mm, const brew::Motion& m,
+                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf, void* ctx) {
   double t = B ? brew::clamp(m.morph / 100, 0, 1) : 0;
   Params base = B ? morph(A, *B, t) : A;
   if (!renderOut(src, applyMotion(base, mm, m, c), out, pf, ctx)) return false;
@@ -51,6 +50,12 @@ inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B
   }
   brew::motionPost(m, c, src, out, A.scale);
   return true;
+}
+
+// The same, with the end of a loop melted into its start when needed (core/motion.h)
+inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const MobMotion& mm, const brew::Motion& m,
+                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+  return brew::loopRender(c, out, [&](const brew::Clock& k, brew::OutImage& o) { return renderAt(src, A, B, mm, m, k, o, pf, ctx); });
 }
 
 }

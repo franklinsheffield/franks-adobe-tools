@@ -138,7 +138,7 @@ function uniformBlock(tool) {
   return lines.join("\n");
 }
 
-// 1.3: the Motion group (obs/src/motion.js), same controls as the AE effects, on every tool
+// 1.3, 1.4: the Motion groups (obs/src/motion.js), same controls as the AE effects, on every tool
 const M = require("./motion.js");
 
 // 1.1: Dithers, Chroma, Depth and Decompressor Lab (obs/src/tools-wave2.js); dock order = Lab code order

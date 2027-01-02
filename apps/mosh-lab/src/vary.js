@@ -1,7 +1,7 @@
 "use strict";
 // Surprise me and variations. The same seed gives the same layers. Pure JS.
 const Mosh = require("./mosh.js"), { CONTROLS } = require("./controls.js");
-const TAME = { flow: 0.4, refresh: 0, residual: 0.35, turn: 0.4, zoom: 0.6, gain: 0.35, block: 0.6, cycle: 0.4, levels: 0.3, rgb: 0.5, slip: 0.6 };   // share of the dial used, where the ends are too much
+const TAME = { flow: 0.4, pull: 0.3, twist: 0.25, refresh: 0, residual: 0.35, turn: 0.4, zoom: 0.6, gain: 0.35, block: 0.6, cycle: 0.4, levels: 0.3, rgb: 0.5, slip: 0.6 };   // share of the dial used, where the ends are too much
 const LOUD = new Set(["crush", "mirror", "snow", "stutter"]);
 function nudge(params, defaults, r, k) {
   const out = { ...params };

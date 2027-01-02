@@ -19,8 +19,13 @@ const B = sandbox.window.BREW;
 
 const MO = ["TOPIC", "ANIMATE", "SPEED", "LOOP", "SEED", "BOIL", "DRIFTX", "DRIFTY", "SPIN", "PULSE", "PULSER", "FLICK", "FLICKR", "JIT", "JITR", "REVEAL", "REVMODE", "REVANG", "END"];
 const MO_NAMES = ["Motion", "Animate", "Speed (%)", "Loop (frames, 0 = endless)", "Seed", "Boil", null, null, null, "Pulse (%)", "Pulse rate (Hz)",
-  "Flicker (%)", "Flicker rate (Hz)", "Jitter (px)", "Jitter rate (Hz)", "Reveal (%)", "Reveal mode", "Wipe angle", null];
+  "Flicker (%)", "Flicker rate (Hz)", "Jitter (px)", "Jitter rate (Hz)", "Reveal (%)", "Reveal mode", "Wipe + sweep angle", null];
 const MO_KINDS = ["topic", "bool", "num", "num", "num", "popup", "num", "num", "num", "num", "num", "num", "num", "num", "num", "num", "popup", "angle", "end"];
+// Second shared group (3.1): ae/core/motion2_ae.h
+const M2 = ["TOPIC", "EASEIN", "HOLD", "LBLEND", "TEMPO", "PSHAPE", "SMOOTH", "RTIME", "RDELAY", "RSOFT", "SWEEP", "SWEEPS", "SWEEPW", "END"];
+const M2_NAMES = ["Motion timing + sweep", "Ease in (s)", "Frame hold", "Loop blend (%)", "Tempo (BPM, 0 = Hz)", "Pulse shape", "Shake smoothness (%)",
+  "Auto reveal (s, 0 = off)", "Reveal delay (s)", "Reveal softness (%)", "Sweep (%)", "Sweep speed (passes/s)", "Sweep width (%)", null];
+const M2_KINDS = ["topic", "num", "popup", "num", "num", "popup", "num", "num", "num", "num", "num", "num", "num", "end"];
 
 function parseEnum(src) {
   const body = /enum\s*\{([\s\S]*?P_NUM)/.exec(src)[1].replace(/\/\/.*$/gm, "");
@@ -28,7 +33,7 @@ function parseEnum(src) {
   for (let tok of body.split(",")) {
     tok = tok.trim(); if (!tok) continue;
     const m = /^(\w+)\s*(?:=\s*(.+))?$/.exec(tok);
-    if (m[2] !== undefined) n = /MO_COUNT/.test(m[2]) ? ids.P_MO_BASE + MO.length - 1 : Number(m[2]);
+    if (m[2] !== undefined) n = /MO_COUNT/.test(m[2]) ? ids.P_MO_BASE + MO.length - 1 : /M2_COUNT/.test(m[2]) ? ids.P_M2_BASE + M2.length - 1 : Number(m[2]);
     ids[m[1]] = n++;
   }
   if (ids.P_MO_BASE !== undefined) MO.forEach((k, i) => { ids["P_MO_" + k] = ids.P_MO_BASE + i; });
@@ -96,6 +101,7 @@ for (const t of B.tools) {
     }
   }
   if (ids.P_MO_BASE !== undefined) MO.forEach((k, i) => { const id = ids.P_MO_BASE + i; kinds[id] = MO_KINDS[i]; if (MO_NAMES[i]) names[pos[id]] = MO_NAMES[i]; });
+  M2.forEach((k, i) => { const id = ids.P_M2_BASE + i; kinds[id] = M2_KINDS[i]; if (M2_NAMES[i]) names[pos[id]] = M2_NAMES[i]; });
   // brewmap.js knows the kind of every look key; fill what the C++ parse missed (gradient stops, colour lists)
   for (const e of Object.values(t.keys)) {
     const put = (id, k) => { if (id != null && id < ids.P_NUM && !kinds[id]) kinds[id] = k; };

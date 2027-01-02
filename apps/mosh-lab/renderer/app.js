@@ -98,7 +98,7 @@ async function saveProject(as) {
 }
 async function writeProject(file) {
   try {
-    const exports = { format: $("format").value, size: $("size").value, gifFps: +$("gifFps").value, audio: $("audio").checked, quality: $("quality").value };
+    const exports = { format: $("format").value, size: $("size").value, gifFps: +$("gifFps").value, audio: $("audio").checked, quality: $("quality").value, loop: $("loop").value };
     await ipcRenderer.invoke("fs:write", file, Project.saveProject({ file: st.file, swapFile: st.swapFile, look: st.look, len: st.len, seed: st.seed, range: st.range, layers: st.layers, exports }, file));
     st.projectFile = file; status("Saved project " + path.basename(file), "ok");
   } catch (e) { status("Could not save the project: " + e.message, "err"); }
@@ -112,7 +112,7 @@ async function openProject(file) {
     if (!(await openFile(clip, p))) return;
     if (p.second) { const s2 = await find(p.second, "The second clip"); if (s2) await openSwap(s2); }
     const x = p.exports; for (const id of ["format", "size", "quality"]) if ([...$(id).options].some((o) => o.value === String(x[id]))) $(id).value = x[id];
-    if (x.gifFps) { $("gifFps").value = x.gifFps; $("gifFpsOut").textContent = $("gifFps").value; } if (typeof x.audio === "boolean") $("audio").checked = x.audio;
+    if (x.gifFps) { $("gifFps").value = x.gifFps; $("gifFpsOut").textContent = $("gifFps").value; } if (typeof x.audio === "boolean") $("audio").checked = x.audio; $("loop").value = [...$("loop").options].some((o) => o.value === x.loop) ? x.loop : "0";
     st.projectFile = file; if (hist) hist.reset();
     status("Opened project " + path.basename(file) + ": " + st.layers.length + " layer(s)" + (p.second && !st.swap ? ", second clip missing" : ""), p.second && !st.swap ? "err" : "ok");
   } catch (e) { console.error(e); status("Could not open " + path.basename(file) + ": " + e.message, "err"); }
@@ -246,7 +246,7 @@ function strengthBox(L) {
   const drive = box.querySelector("[data-k=drive]"), fx = Mosh.EFFECTS[L.fx]; drive.add(new Option("Strength", "strength"));
   for (const k of Object.keys(fx.defaults)) if (Ctl.CONTROLS[k].kind === "num" && !Ctl.CONTROLS[k].still) drive.add(new Option((fx.labels && fx.labels[k]) || Ctl.CONTROLS[k].label, k));
   drive.value = L.drive || "strength"; drive.onchange = () => { L.drive = drive.value; if (hist) hist.touch(); };
-  box.appendChild(pickRow("Between keys", "How values move from one key to the next, for this layer's strength and all its dials.", { linear: "Straight", smooth: "Smooth", hold: "Jump" }, L.curve || "linear", (v) => { L.curve = v; rerender(); }));
+  box.appendChild(pickRow("Between keys", "How values move from one key to the next, for this layer's strength and all its dials.", Mosh.CURVES, L.curve || "linear", (v) => { L.curve = v; rerender(); }));
   part.onchange = () => { L.follow = part.value; if (hist) hist.touch(); };
   box.querySelector("[data-k=beat]").onclick = () => follow(L).catch((e) => status(e.message === "cancelled" ? "Song split cancelled." : "Follow the beat: " + e.message, e.message === "cancelled" ? "ok" : "err"));
   return box;
@@ -563,11 +563,11 @@ async function doExport(target, fmt, only) {
   try {
     let msg;
     if (fmt === "mp4" || fmt === "webm" || fmt === "mov") {
-      const r = await Video.exportVideo(st.bytes, { info: st.info, container: fmt, quality: $("quality").value, range, max, layers, seed: st.seed, swap, audio: $("audio").checked, onFrame, mark: markFn() });
+      const r = await Video.exportVideo(st.bytes, { info: st.info, container: fmt, quality: $("quality").value, range, max, loop: +$("loop").value, layers, seed: st.seed, swap, audio: $("audio").checked, onFrame, mark: markFn() });
       await ipcRenderer.invoke("fs:write", target, r.bytes);
       msg = r.frames + " frames, " + r.w + " x " + r.h + ", " + r.codec.toUpperCase() + (r.audio ? " + audio" : "");
     } else {
-      const r = await Video.exportFrames(st.bytes, { info: st.info, kind: fmt === "still" ? "png" : fmt, range, max: +$("size").value || (fmt === "gif" ? 480 : 100000), fps: +$("gifFps").value, layers, seed: st.seed, swap, onFrame, mark: markFn() });
+      const r = await Video.exportFrames(st.bytes, { info: st.info, kind: fmt === "still" ? "png" : fmt, range, loop: fmt === "still" ? 0 : +$("loop").value, max: +$("size").value || (fmt === "gif" ? 480 : 100000), fps: +$("gifFps").value, layers, seed: st.seed, swap, onFrame, mark: markFn() });
       if (fmt === "gif") { await ipcRenderer.invoke("fs:write", target, r.bytes); msg = r.w + " x " + r.h + " at " + r.fps + " fps"; }
       else if (fmt === "still") { await ipcRenderer.invoke("fs:write", target, r.pngs[0]); msg = "frame " + part[0] + ", " + r.w + " x " + r.h; }
       else {
@@ -654,6 +654,9 @@ async function maxSelftest(dir, wait) {
   useLayers([{ fx: "melt", in: 2, out: 60, params: {}, seed: 1 }, { fx: "bend", in: 0, out: 72, params: { amount: 0.2 }, seed: 2 }]); await wait();
   seek(5); $("rangeIn").click(); seek(16); $("rangeEndBtn").click(); ok(String(st.range) === "5,17", "range " + st.range); $("size").value = "480"; if (!$("size").value) $("size").value = "854";
   const res = {}; for (const fmt of ["mp4", "mov", "webm", "gif", "png"]) { const r = await doExport(path.join(dir, fmt === "png" ? "frames" : "part." + fmt), fmt); ok(r.ok, fmt + ": " + r.msg); res[fmt] = r.msg; if (fmt !== "gif" && fmt !== "png") ok(r.msg.startsWith("12 frames"), fmt + " has every frame: " + r.msg); }
+  // 2.4 seamless loop: shorter by the melted part in every format; its first frame is the frame after the kept ones, its last lies next to it
+  $("loop").value = "0.25"; for (const fmt of ["mp4", "webm", "gif", "png"]) { const r = await doExport(path.join(dir, fmt === "png" ? "loop" : "loop." + fmt), fmt); ok(r.ok, "loop " + fmt + ": " + r.msg); if (fmt !== "gif") ok(r.msg.startsWith("8 "), "loop " + fmt + " length: " + r.msg); } $("loop").value = "0";
+  const png = (d, k) => fs.readFileSync(path.join(dir, d, st.name + "_" + String(k).padStart(5, "0") + ".png")); ok(Buffer.compare(png("loop", 0), png("frames", 4)) === 0 && Buffer.compare(png("loop", 7), png("frames", 11)) !== 0, "the loop starts after the kept frames and its end is melted");
   const one = await doExport(path.join(dir, "still.png"), "still", [9, 10]); ok(one.ok, "still"); ok(Buffer.compare(fs.readFileSync(path.join(dir, "still.png")), fs.readFileSync(path.join(dir, "frames", st.name + "_00004.png"))) === 0, "a single frame equals the same frame of the range");
   const v = await Video.probe(new Uint8Array(fs.readFileSync(path.join(dir, "part.mp4")))); v.frames = (await (await new Video.MB.Input({ source: new Video.MB.BufferSource(new Uint8Array(fs.readFileSync(path.join(dir, "part.mp4")))), formats: Video.MB.ALL_FORMATS }).getPrimaryVideoTrack()).computePacketStats()).packetCount; ok(v.frames === 12, "range export has 12 frames: " + v.frames); ok(fs.readdirSync(path.join(dir, "frames")).length === 12, "12 PNG frames");
   // every frame of the MP4 is the right one: closest to the PNG with the same number

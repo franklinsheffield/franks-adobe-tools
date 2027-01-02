@@ -15,8 +15,12 @@ static bool setMotion(Motion& m, const std::string& k, double v) {
     {"mo.speed", &m.speed}, {"mo.loopFrames", &m.loopFrames}, {"mo.seed", &m.seed}, {"mo.boil", &m.boil},
     {"mo.driftX", &m.driftX}, {"mo.driftY", &m.driftY}, {"mo.spin", &m.spin}, {"mo.pulse", &m.pulse}, {"mo.pulseRate", &m.pulseRate},
     {"mo.flicker", &m.flicker}, {"mo.flickerRate", &m.flickerRate}, {"mo.jitter", &m.jitter}, {"mo.jitterRate", &m.jitterRate},
-    {"mo.reveal", &m.reveal}, {"mo.revealAngle", &m.revealAngle}, {"mo.morph", &m.morph} };
+    {"mo.reveal", &m.reveal}, {"mo.revealAngle", &m.revealAngle}, {"mo.morph", &m.morph},
+    {"mo.easeIn", &m.easeIn}, {"mo.hold", &m.hold}, {"mo.loopBlend", &m.loopBlend}, {"mo.tempo", &m.tempo}, {"mo.smooth", &m.smooth},
+    {"mo.revealTime", &m.revealTime}, {"mo.revealDelay", &m.revealDelay}, {"mo.revealSoft", &m.revealSoft},
+    {"mo.sweep", &m.sweep}, {"mo.sweepSpeed", &m.sweepSpeed}, {"mo.sweepWidth", &m.sweepWidth} };
   if (k == "mo.animate") { m.animate = v != 0; return true; }
+  if (k == "mo.pulseShape") { m.pulseShape = (int)v; return true; }
   if (k == "mo.revealMode") { m.revealMode = (int)v; return true; }
   auto it = M.find(k); if (it == M.end()) return false; *it->second = v; return true;
 }

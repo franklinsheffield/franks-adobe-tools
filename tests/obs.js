@@ -53,7 +53,7 @@ module.exports = async function (t) {
   // ---- 1.3 Motion ----
   await t("OBS Motion: every shader has the Motion uniforms and wraps its body (motion.hlsl)", () => {
     const M = require("../obs/src/motion.js");
-    assert.strictEqual(M.MOTION.length, 18);
+    assert.strictEqual(M.MOTION.length, 27);
     for (const tool of Object.keys(P.TOOLS)) {
       const sh = B.shaderText(tool);
       for (const p of M.MOTION) assert.ok(new RegExp("uniform (float|int) " + p.key + "<").test(sh), tool + "." + p.key);
@@ -76,7 +76,17 @@ module.exports = async function (t) {
     for (const [k, n] of Object.entries(pairs)) { const [lo, hi, d] = fs3(n), p = by(k); assert.deepStrictEqual([p.min, p.max, p.def], [lo, hi, d], k); }
     assert.deepStrictEqual(by("mo_boil").options.map((o) => o[0]), [0, 1, 2, 3, 4, 6, 12]);
     assert.ok(/BOIL_N\[\] = \{ 0, 1, 2, 3, 4, 6, 12 \}/.test(ae));
-    assert.deepStrictEqual(by("mo_reveal_mode").options.map((o) => o[1]), ["Fade", "Wipe", "Dissolve", "Scan"]);
+    assert.deepStrictEqual(by("mo_reveal_mode").options.map((o) => o[1]), ["Fade", "Wipe", "Dissolve", "Scan", "Iris", "Brights", "Clouds", "Blocks"]);
+  });
+  await t("OBS Motion 1.4: new controls match ae/core/motion2_ae.h; every shown control and preset has help; tap tempo", () => {
+    const M = require("../obs/src/motion.js"), ae = fs.readFileSync(path.join(ROOT, "ae/core/motion2_ae.h"), "utf8"), by = (k) => M.MOTION.find((p) => p.key === k);
+    for (const [k, n] of Object.entries({ mo_tempo: "Tempo (BPM, 0 = Hz)", mo_smooth: "Shake smoothness (%)", mo_reveal_soft: "Reveal softness (%)", mo_sweep: "Sweep (%)", mo_sweep_speed: "Sweep speed (passes/s)", mo_sweep_width: "Sweep width (%)" })) {
+      const i = ae.indexOf('M2_FS("' + n + '", '), v = ae.slice(i + n.length + 10).split(",").map(Number), p = by(k); assert.ok(i > 0, n); assert.deepStrictEqual([p.min, p.max, p.def], [v[0], v[1], v[4]], k);
+    }
+    assert.deepStrictEqual(by("mo_hold").options.map((o) => o[0]), [1, 2, 3, 4, 6, 12]); assert.strictEqual(by("mo_pulse_shape").options.length, 6);
+    for (const p of M.MOTION) assert.ok(p.hidden || p.help, p.key + " help"); for (const p of M.MOTION_PRESETS) assert.ok(p.tip, p.name);
+    assert.strictEqual(M.tapTempo([0]), 0); assert.strictEqual(M.tapTempo([0, 500, 1000, 1500]), 120); assert.strictEqual(M.tapTempo([0, 500, 9000, 9600, 10200]), 100);
+    const c = M.clock(Object.assign(M.motionDefaults(), { motion_on: 1, mo_fps: 30, mo_hold: 3 }), 5 / 30); assert.ok(Math.abs(c.te - 0.1) < 1e-9, "held at frame 3");
   });
   await t("OBS Motion: clock = ae/core/motion.h (Speed, Loop wrap, whole cycles per loop, off = still)", () => {
     const M = require("../obs/src/motion.js"), m = Object.assign(M.motionDefaults(), { motion_on: 1, mo_fps: 30, mo_speed: 200, mo_loop: 60 });
@@ -95,9 +105,9 @@ module.exports = async function (t) {
     assert.deepStrictEqual(M.morphValues(ps, A, Bv, 0.5), { a: 5, c: "#804000", s: 3 });
     assert.deepStrictEqual(M.morphValues(ps, A, Bv, 2), { a: 10, c: "#FF8000", s: 3 });
   });
-  await t("OBS Motion: six presets, every value inside its control's range", () => {
+  await t("OBS Motion: twelve presets, every value inside its control's range", () => {
     const M = require("../obs/src/motion.js");
-    assert.deepStrictEqual(M.MOTION_PRESETS.map((p) => p.name), ["Still", "Gentle drift", "VHS shake", "Heartbeat", "Strobe", "Slow reveal"]);
+    assert.deepStrictEqual(M.MOTION_PRESETS.map((p) => p.name), ["Still", "Gentle drift", "VHS shake", "Heartbeat", "Strobe", "Slow reveal", "Float", "Sweep", "Handheld", "On the beat", "Stop motion", "Clouds in"]);
     for (const pr of M.MOTION_PRESETS) {
       const v = M.presetValues(pr, 48);
       assert.strictEqual(v.mo_fps, 48);

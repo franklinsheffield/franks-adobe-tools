@@ -1,4 +1,4 @@
-// Dithers Lab 1.3.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DB-01.
+// Dithers Lab 1.4.0 for OBS (obs-shaderfilter by Exeldro). Lab suite, DB-01.
 // Print screens live: halftone, ordered and pattern dithers, line art, tonal / CMYK / RGB / palette inks.
 // Made by tools/build-obs.js from obs/src: edit those, not this file.
 
@@ -457,6 +457,22 @@ uniform int mo_boil<
     int option_6_value = 12;
     string option_6_label = "On 12s";
 > = 0;
+uniform int mo_hold<
+    string label = "Frame hold";
+    string widget_type = "select";
+    int option_0_value = 1;
+    string option_0_label = "Off";
+    int option_1_value = 2;
+    string option_1_label = "On 2s";
+    int option_2_value = 3;
+    string option_2_label = "On 3s";
+    int option_3_value = 4;
+    string option_3_label = "On 4s";
+    int option_4_value = 6;
+    string option_4_label = "On 6s";
+    int option_5_value = 12;
+    string option_5_label = "On 12s";
+> = 1;
 uniform float mo_drift_x<
     string label = "Drift X px/s";
     string widget_type = "slider";
@@ -492,6 +508,36 @@ uniform float mo_pulse_rate<
     float maximum = 10.0;
     float step = 0.05;
 > = 1.0;
+uniform float mo_tempo<
+    string label = "Tempo BPM";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 300.0;
+    float step = 0.1;
+> = 0.0;
+uniform float mo_beat_shift<
+    string label = "Beat shift %";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform int mo_pulse_shape<
+    string label = "Pulse shape";
+    string widget_type = "select";
+    int option_0_value = 0;
+    string option_0_label = "Sine";
+    int option_1_value = 1;
+    string option_1_label = "Breathe";
+    int option_2_value = 2;
+    string option_2_label = "Heart";
+    int option_3_value = 3;
+    string option_3_label = "Beat";
+    int option_4_value = 4;
+    string option_4_label = "Build";
+    int option_5_value = 5;
+    string option_5_label = "Blink";
+> = 0;
 uniform float mo_flicker<
     string label = "Flicker %";
     string widget_type = "slider";
@@ -520,6 +566,34 @@ uniform float mo_jitter_rate<
     float maximum = 30.0;
     float step = 0.1;
 > = 12.0;
+uniform float mo_smooth<
+    string label = "Smoothness %";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform float mo_sweep<
+    string label = "Sweep %";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 0.0;
+uniform float mo_sweep_speed<
+    string label = "Passes/s";
+    string widget_type = "slider";
+    float minimum = -4.0;
+    float maximum = 4.0;
+    float step = 0.01;
+> = 0.25;
+uniform float mo_sweep_width<
+    string label = "Width %";
+    string widget_type = "slider";
+    float minimum = 5.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 50.0;
 uniform float mo_reveal<
     string label = "Reveal %";
     string widget_type = "slider";
@@ -538,6 +612,14 @@ uniform int mo_reveal_mode<
     string option_2_label = "Dissolve";
     int option_3_value = 3;
     string option_3_label = "Scan";
+    int option_4_value = 4;
+    string option_4_label = "Iris";
+    int option_5_value = 5;
+    string option_5_label = "Brights";
+    int option_6_value = 6;
+    string option_6_label = "Clouds";
+    int option_7_value = 7;
+    string option_7_label = "Blocks";
 > = 0;
 uniform float mo_reveal_angle<
     string label = "Wipe angle";
@@ -546,6 +628,13 @@ uniform float mo_reveal_angle<
     float maximum = 180.0;
     float step = 1.0;
 > = 0.0;
+uniform float mo_reveal_soft<
+    string label = "Softness %";
+    string widget_type = "slider";
+    float minimum = 0.0;
+    float maximum = 100.0;
+    float step = 1.0;
+> = 4.0;
 uniform float mo_fps<
     string label = "Frame rate";
     string widget_type = "slider";
@@ -554,7 +643,7 @@ uniform float mo_fps<
     float step = 0.001;
 > = 30.0;
 
-// ---- Lab Motion (1.3): the After Effects Motion group, live in OBS ----
+// ---- Lab Motion (1.4): the After Effects Motion groups, live in OBS ----
 // Same controls and maths as ae/core/motion.h. tools/build-obs.js puts the part above
 // @ENTRY@ before each effect body and the part below it after, and in the body turns
 // elapsed_time into lab_time(), image.Sample(textureSampler, x) into lab_img(x),
@@ -570,6 +659,10 @@ float mo_comp_time()
     if (mo_loop > 0.0) {
         float L = mo_loop / mo_fps_v();
         t = t - floor(t / L) * L;
+    }
+    if (mo_hold > 1) {                       // Frame hold: the motion steps, the picture keeps running
+        float n = float(mo_hold) / mo_fps_v();
+        t = floor(t / n + 0.001) * n;
     }
     return t;
 }
@@ -587,7 +680,11 @@ float mo_loop_sec() { return mo_loop > 0.0 ? mo_loop / mo_fps_v() * mo_speed / 1
 float mo_cycles(float hz)
 {
     float L = mo_loop_sec();
-    if (L > 0.0) return floor(hz * L + 0.5) / L * lab_time();
+    if (L > 0.0) {
+        float k = floor(hz * L + 0.5);
+        if (k == 0.0) k = sign(hz);          // never none: a slow pulse still turns once
+        return k / L * lab_time();
+    }
     return hz * lab_time();
 }
 
@@ -602,6 +699,50 @@ float mo_hash3(float3 q)
 float mo_rnd(float tick, float salt)
 {
     return mo_hash3(float3(tick - floor(tick / 4093.0) * 4093.0, salt, mo_seed + 101.0));
+}
+
+// random 0..1 that steps hz times a second, or glides from value to value (Smoothness)
+float mo_noise(float hz, float salt)
+{
+    float x = mo_cycles(hz);
+    float i = floor(x);
+    float n = 0.0;                           // steps in a loop: the last one glides into the first
+    if (mo_loop_sec() > 0.0) n = max(1.0, abs(floor(hz * mo_loop_sec() + 0.5)));
+    float b = mo_rnd(n > 0.0 ? i - floor(i / n) * n : i, salt);
+    if (mo_smooth <= 0.0) return b;
+    float s = min(1.0, mo_smooth / 100.0);
+    float t = saturate((x - i - (1.0 - s)) / s);
+    float ia = i - 1.0;
+    float ic = i + 1.0;
+    float id = i + 2.0;
+    if (n > 0.0) {
+        ia = ia - floor(ia / n) * n;
+        ic = ic - floor(ic / n) * n;
+        id = id - floor(id / n) * n;
+    }
+    float a = mo_rnd(ia, salt);
+    float c = mo_rnd(ic, salt);
+    float d = mo_rnd(id, salt);
+    return b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
+}
+
+// Pulse shape: one swing, -1..1 (Heartbeat and Beat rest at -0.5 and hit 1). Tempo counts Pulse in beats.
+float mo_bump(float p, float at, float w)
+{
+    float d = p - at;
+    d = d - floor(d + 0.5);
+    return exp(-d * d / (2.0 * w * w));
+}
+float mo_wave()
+{
+    float x = mo_cycles(mo_pulse_rate * (mo_tempo > 0.0 ? mo_tempo / 60.0 : 1.0)) + mo_beat_shift / 100.0;
+    float p = x - floor(x);
+    if (mo_pulse_shape == 1) return (exp(sin(6.2831853 * (p - 0.25))) - 0.36787944) / 1.1752012 - 1.0;
+    if (mo_pulse_shape == 2) return 1.5 * min(1.0, mo_bump(p, 0.12, 0.045) + 0.6 * mo_bump(p, 0.34, 0.06)) - 0.5;
+    if (mo_pulse_shape == 3) return 1.5 * (p < 0.04 ? p / 0.04 : pow(max(0.0, 1.0 - (p - 0.04) / 0.96), 3.0)) - 0.5;
+    if (mo_pulse_shape == 4) return p < 0.94 ? p / 0.94 * 2.0 - 1.0 : 1.0 - 2.0 * smoothstep(0.0, 1.0, (p - 0.94) / 0.06);
+    if (mo_pulse_shape == 5) return p < 0.5 ? 1.0 : -1.0;
+    return sin(6.2831853 * p);
 }
 
 // Seed and Boil: an offset added to the effect's own random numbers
@@ -659,6 +800,31 @@ float2 lab_inv(float2 uv)
 float4 lab_img(float2 uv)
 {
     return image.Sample(textureSampler, lab_inv(uv));
+}
+
+// soft noise, about 0..1, for the Clouds reveal
+float mo_val(float2 x, float salt)
+{
+    float2 i = floor(x);
+    float2 f = x - i;
+    f = f * f * (3.0 - 2.0 * f);
+    float a = mo_hash3(float3(i, salt));
+    float b = mo_hash3(float3(i + float2(1.0, 0.0), salt));
+    float c = mo_hash3(float3(i + float2(0.0, 1.0), salt));
+    float d = mo_hash3(float3(i + float2(1.0, 1.0), salt));
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+float mo_clouds(float2 x)
+{
+    float v = 0.55 * mo_val(x + 37.0, 311.0 + mo_seed) + 0.275 * mo_val(x * 2.03 + 91.0, 328.0 + mo_seed);
+    v += 0.1375 * mo_val(x * 4.12 + 17.0, 345.0 + mo_seed) + 0.069 * mo_val(x * 8.37 + 53.0, 362.0 + mo_seed);
+    return saturate((v - 0.22) / 0.6);
+}
+// soft-edged reveal: in where t is below the amount
+float mo_edge(float a, float t)
+{
+    float soft = max(0.002, mo_reveal_soft / 100.0);
+    return saturate((a * (1.0 + soft) - t) / soft);
 }
 
 
@@ -1373,7 +1539,7 @@ float4 lab_effect(VertData v_in)
 
 
 
-// Jitter shakes the effect, Pulse + Flicker change its brightness, Reveal mixes it in.
+// Jitter shakes the effect, Pulse + Flicker change its brightness, Reveal and Sweep mix it in.
 float4 mainImage(VertData v_in) : TARGET
 {
     if (motion_on == 0) return lab_effect(v_in);
@@ -1381,38 +1547,47 @@ float4 mainImage(VertData v_in) : TARGET
     float ref = uv_size.y / 1080.0;
     float2 j = float2(0.0, 0.0);
     if (mo_jitter > 0.0) {
-        float tk = floor(mo_cycles(mo_jitter_rate));
-        float2 r = float2(mo_rnd(tk, 3.0), mo_rnd(tk, 5.0)) * 2.0 - 1.0;
-        j = floor(r * mo_jitter * ref + 0.5) / uv_size;
+        float2 r = float2(mo_noise(mo_jitter_rate, 3.0), mo_noise(mo_jitter_rate, 5.0)) * 2.0 - 1.0;
+        j = r * mo_jitter * ref;
+        if (mo_smooth <= 0.0) j = floor(j + 0.5);
+        j = j / uv_size;
     }
     VertData v2 = v_in;
     v2.uv = lab_fwd(uv - j);
     float4 fx = lab_effect(v2);
 
     float g = 1.0;
-    if (mo_pulse > 0.0) g *= 1.0 + mo_pulse / 100.0 * 0.5 * sin(6.2831853 * mo_cycles(mo_pulse_rate));
+    if (mo_pulse > 0.0) g *= 1.0 + mo_pulse / 100.0 * 0.5 * mo_wave();
     if (mo_flicker > 0.0) {
-        float r = mo_rnd(floor(mo_cycles(mo_flicker_rate)), 7.0);
+        float r = min(1.0, mo_noise(mo_flicker_rate, 7.0));
         if (r > 0.5) g *= 1.0 - mo_flicker / 100.0 * (r - 0.5) * 2.0;
     }
     fx.rgb = saturate(fx.rgb * g);
 
     float a = saturate(mo_reveal / 100.0);
-    if (a >= 1.0) return fx;
+    float sweep = saturate(mo_sweep / 100.0);
+    if (a >= 1.0 && sweep <= 0.0) return fx;
     float4 src = image.Sample(textureSampler, uv);
-    float k = a;
-    if (mo_reveal_mode == 1) {
-        float ang = mo_reveal_angle * 0.0174532925;
-        float ca = cos(ang);
-        float sa = sin(ang);
-        float span = abs(ca) * uv_size.x + abs(sa) * uv_size.y;
-        float t = dot((uv - 0.5) * uv_size, float2(ca, sa)) / span + 0.5;
-        k = saturate((a * 1.04 - t) / 0.04);
-    } else if (mo_reveal_mode == 2) {
-        float2 cell = floor(uv * uv_size / max(1.0, 2.0 * ref));
-        k = mo_hash3(float3(cell, 77.0 + mo_seed)) < a ? 1.0 : 0.0;
-    } else if (mo_reveal_mode == 3) {
-        k = saturate((a * 1.04 - uv.y) / 0.04);
+    float ang = mo_reveal_angle * 0.0174532925;
+    float2 dir = float2(cos(ang), sin(ang));
+    float2 px = (uv - 0.5) * uv_size;
+    float along = dot(px, dir) / (abs(dir.x) * uv_size.x + abs(dir.y) * uv_size.y) + 0.5;
+    float k = 1.0;
+    if (a < 1.0) {
+        k = a;
+        if (mo_reveal_mode == 1) k = mo_edge(a, along);
+        else if (mo_reveal_mode == 2) k = mo_hash3(float3(floor(uv * uv_size / max(1.0, 2.0 * ref)), 77.0 + mo_seed)) < a ? 1.0 : 0.0;
+        else if (mo_reveal_mode == 3) k = mo_edge(a, uv.y);
+        else if (mo_reveal_mode == 4) k = mo_edge(a, length(px) / (length(uv_size) * 0.5));
+        else if (mo_reveal_mode == 5) k = mo_edge(a, 1.0 - dot(src.rgb, float3(0.299, 0.587, 0.114)));
+        else if (mo_reveal_mode == 6) k = a <= 0.0 ? 0.0 : mo_edge(a, mo_clouds(px / (260.0 * ref)));
+        else if (mo_reveal_mode == 7) k = mo_edge(a, mo_hash3(float3(floor(uv * uv_size / max(1.0, 48.0 * ref)), 91.0 + mo_seed)));
+    }
+    if (sweep > 0.0) {                       // a band that leaves on one side as it enters on the other
+        float d = along - mo_cycles(mo_sweep_speed);
+        d = abs(d - floor(d + 0.5));
+        float hw = max(0.02, mo_sweep_width / 100.0) * 0.5;
+        k = k * (1.0 - sweep * (1.0 - (d < hw ? 0.5 + 0.5 * cos(3.14159265 * d / hw) : 0.0)));
     }
     return lerp(src, fx, k);
 }

@@ -52,6 +52,16 @@ Mediabunny (MPL-2.0, unmodified, video demux/decode/encode/mux through WebCodecs
 Song splitter: ONNX Runtime Web (MIT, shipped) and HT-Demucs v4 by Meta (MIT) as an ONNX file by StemSplitio (MIT, downloaded on
 first use from huggingface.co/StemSplitio/htdemucs-onnx).
 
+## New in 2.4: motion
+
+- **Slow flow moves smoothly.** Push and the clip's own motion used to be rounded to whole pixels on every frame, so slow movement stood still or
+  jumped. The rounding point now changes per frame, so 0.3 pixels a frame really is 9 pixels after 30 frames, with no blur. Motion is also measured
+  to a quarter of an analysis pixel. Old projects render a little differently (better) where motion was slow.
+- **Pull** (out of or into the middle) and **Twist** (around the middle) on Melt, Bloom, Drift and Vector swap, with keys like every dial.
+- Between keys: **Ease in** and **Ease out** join Straight, Smooth and Jump.
+- **Seamless loop** in Export: the end melts into the start, always running forward (`src/loop.js`). The film gets shorter by the melt, at most a
+  third. The sound is cut to the same length, not melted.
+
 ## New in 2.3
 
 - **11 effects**: Echo, Stutter, Tunnel, Smear, Slit scan, Mirror (up to a kaleidoscope), Scan bend, RGB split, Crush, Acid, TV static.

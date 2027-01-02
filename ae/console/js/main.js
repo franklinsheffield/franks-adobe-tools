@@ -20,7 +20,7 @@
     "addNew": "On: each look click adds a new copy of the effect on top (a stack). Off: it changes the effect that is already on the layer.",
     "cat": "Show only the looks in this group.",
     "look": "Click to put this look on the selected layers' effect. The thumbnail shows the look on a sample photo.",
-    "motion": "Adds this motion to the selected layers' effect (the Motion group at the top of Effect Controls).",
+    "motion": "Adds this motion to the selected layers' effect (the two Motion groups at the top of Effect Controls). Presets add up; CLEAR resets them.",
     "audTarget": "The control the music will drive.",
     "audAmt": "How hard the music pushes the control, in percent.",
     "audLink": "Turns the music layer's loudness into keyframes and links the chosen control to it.",
@@ -167,7 +167,17 @@
     { name: "BOIL 2S", tip: "Boil on 2s", v: { animate: 1, boil: 3 } },
     { name: "REVEAL", tip: "Wipe the effect in over 1 s from the playhead", v: { animate: 1, revmode: 2, reveal: { keys: [[0, 0], [1, 100]] } } },
     { name: "MORPH A>B", tip: "Morph from Look to Look B over 2 s from the playhead", v: { morph: { keys: [[0, 0], [2, 100]] } } },
-    { name: "CLEAR", tip: "Turn motion off and reset it", v: { animate: 0, speed: 100, driftx: 0, drifty: 0, spin: 0, pulse: 0, flick: 0, jit: 0, boil: 1, reveal: 100 } }
+    { name: "FLOAT", tip: "Slow drift with a soft breath, always forward", v: { animate: 1, driftx: 12, drifty: -6, pulse: 25, pulser: 0.2, tempo: 0, pshape: 2 } },
+    { name: "SWEEP", tip: "The effect travels across in a soft band (Wipe + sweep angle turns it)", v: { animate: 1, sweep: 100, sweeps: 0.25, sweepw: 50 } },
+    { name: "HANDHELD", tip: "Smooth handheld shake", v: { animate: 1, jit: 3, jitr: 2, smooth: 100 } },
+    { name: "BEAT 120", tip: "Hit on every beat at 120 BPM (set Tempo to your track)", v: { animate: 1, pulse: 60, tempo: 120, pshape: 4 } },
+    { name: "HEARTBEAT", tip: "Double beat like a heart", v: { animate: 1, pulse: 50, pulser: 1, tempo: 0, pshape: 3 } },
+    { name: "STOP MOTION", tip: "The motion steps every 3 frames and random parts re-roll; your footage keeps running", v: { animate: 1, hold: 3, boil: 4 } },
+    { name: "IRIS IN", tip: "Open the effect from the centre over 1 s from the playhead", v: { animate: 1, revmode: 5, rsoft: 20, reveal: { keys: [[0, 0], [1, 100]] } } },
+    { name: "CLOUDS IN", tip: "Grow the effect in soft patches over 2 s from the playhead", v: { animate: 1, revmode: 7, rsoft: 25, reveal: { keys: [[0, 0], [2, 100]] } } },
+    { name: "LOOP 120", tip: "Loop the motion every 120 frames without a jump; slow moves melt into the start", v: { animate: 1, loop: 120, lblend: 25 } },
+    { name: "CLEAR", tip: "Turn motion off and reset it", v: { animate: 0, speed: 100, loop: 0, driftx: 0, drifty: 0, spin: 0, pulse: 0, pulser: 1, flick: 0, jit: 0, jitr: 12, boil: 1, reveal: 100, revmode: 1,
+      easein: 0, hold: 1, lblend: 25, tempo: 0, pshape: 1, smooth: 0, rtime: 0, rdelay: 0, rsoft: 4, sweep: 0, sweeps: 0.25, sweepw: 50 } }
   ];
   function buildMotion() {
     const box = $("motion"); box.innerHTML = "";

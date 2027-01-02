@@ -57,7 +57,7 @@ function readLayers(list, frames, at) {
     if (l.dials) { const d = readDials(fx, l.dials, f); if (Object.keys(d).length) o.dials = d; }
     if (num(l.opacity)) o.opacity = Math.max(0, Math.min(1, l.opacity));
     if (l.blend !== "normal" && Object.prototype.hasOwnProperty.call(Mosh.BLENDS, l.blend)) o.blend = l.blend;
-    if (l.curve === "smooth" || l.curve === "hold") o.curve = l.curve;
+    if (l.curve !== "linear" && Object.prototype.hasOwnProperty.call(Mosh.CURVES, l.curve)) o.curve = l.curve;
     if (typeof l.feeds === "boolean") o.feeds = l.feeds; if (l.mute === true) o.mute = true; if (l.solo === true) o.solo = true;
     if (l.drive === "strength" || (typeof l.drive === "string" && l.drive in fx.defaults)) o.drive = l.drive;
     out.push(o);
