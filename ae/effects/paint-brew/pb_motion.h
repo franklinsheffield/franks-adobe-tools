@@ -43,7 +43,7 @@ inline Params morph(const Params& A, const Params& B, double t) {
   auto L = [&](double a, double b) { return a + (b - a) * t; };
   auto H = [&](const std::string& a, const std::string& b) { return brew::lerpHex(a, b, t); };
   o.bSize = L(A.bSize, B.bSize); o.bLength = L(A.bLength, B.bLength); o.bDetail = L(A.bDetail, B.bDetail); o.bRandomness = L(A.bRandomness, B.bRandomness);
-  o.bFollow = L(A.bFollow, B.bFollow); o.bMix = L(A.bMix, B.bMix);
+  o.bFollow = L(A.bFollow, B.bFollow); o.bMix = L(A.bMix, B.bMix); o.bEdges = L(A.bEdges, B.bEdges);
   o.cSimplify = L(A.cSimplify, B.cSimplify); o.cSaturation = L(A.cSaturation, B.cSaturation); o.cWarmth = L(A.cWarmth, B.cWarmth); o.cJitter = L(A.cJitter, B.cJitter);
   o.tImpasto = L(A.tImpasto, B.tImpasto); o.tLight = L(A.tLight, B.tLight); o.tBristle = L(A.tBristle, B.tBristle); o.tCanvas = L(A.tCanvas, B.tCanvas);
   o.tCanvasScale = L(A.tCanvasScale, B.tCanvasScale); o.tLift = L(A.tLift, B.tLift); o.tThickLights = L(A.tThickLights, B.tThickLights);

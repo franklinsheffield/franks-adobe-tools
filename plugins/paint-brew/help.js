@@ -11,6 +11,7 @@ module.exports = {
   "brush.length": "How long each stroke is compared to its width.",
   "brush.detail": "How many passes of smaller strokes are laid over the big ones to bring back detail.",
   "brush.randomness": "How much stroke size and direction vary.",
+  "brush.edges": "Keeps each stroke inside its own shape. High gives clean outlines, low lets strokes run across them.",
   "brush.follow": "How closely strokes follow the edges and contours in the picture.",
   "brush.tool": "Oil: paint with a brush or spread it with a palette knife (flat, sharp-edged slabs).",
   "brush.mix": "Oil: how much neighbouring colours blend wet into each other.",

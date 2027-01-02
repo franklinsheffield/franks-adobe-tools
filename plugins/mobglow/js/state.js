@@ -5,7 +5,7 @@ const { clone, merge } = require("../core/imgmath.js");
 // Soft / Medium / Hard edge, like the reference panel. Styles are look groups:
 // Glow, Neon, Shine, Glitch, Chromatic, Haze.
 const DEFAULTS = {
-  glow: { radius: 120, strength: 300, threshold: 0.55, edge: "medium", cutoff: 0, fade: 0, core: 0, gamma: 1, sat: 50, key: "bright", falloff: 50 },
+  glow: { radius: 120, strength: 300, threshold: 0.55, edge: "medium", cutoff: 0, fade: 0, core: 0, gamma: 1, sat: 50, key: "bright", falloff: 50, detail: 60 },
   keycol: { on: false, hex: "#8A4DFF", range: 30 },
   shine: { on: false, type: "star", strength: 50, length: 50, lights: 50, points: 4, angle: 0, cx: 50, cy: 40, color: "own" },
   chroma: { on: false, amount: 12, mode: "linear", pair: "rb", angle: 0, blur: 0 },

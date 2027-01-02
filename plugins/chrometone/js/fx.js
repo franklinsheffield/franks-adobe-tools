@@ -24,12 +24,15 @@ function noise1(x, seed) {
 }
 
 // ---------------------------------------------------------------- mask
-// Decide how the surface is built: "outline" (from alpha or keyed dark bg) or "brightness".
+// Decide how the surface is built: "outline" (from alpha or keyed dark bg), "photo" or "brightness".
+// Auto on a full photo has no shape to bevel. A sky-and-ground look needs a surface to reflect in,
+// so the photo itself becomes the embossed metal; a gradient look colours the brightness.
 function pickMode(src, surf) {
   const from = surf.from || "brightness";
   if (from === "brightness") return { mode: "brightness" };
   // 3.0: Photo Chrome (photo as embossed metal) and Subject cut-out (Select Subject gives the shape)
   if (from === "photo") return { mode: "photo" };
+  if (from === "solid") return Object.assign(pickMode(src, { from: "outline" }), { solid: true });   // the outline's shape as one round, solid body (After Effects: a cut-out layer)
   if (from === "subject") return src.subject && src.subject.length === src.w * src.h ? { mode: "outline", subject: true } : { mode: "photo", noSubject: true };
   const w = src.w, h = src.h, n = w * h, c = src.c || 4, d = src.data;
   let transp = 0;
@@ -42,7 +45,7 @@ function pickMode(src, surf) {
   const stepX = Math.max(1, Math.floor(w / 64)), stepY = Math.max(1, Math.floor(h / 64));
   for (let x = 0; x < w; x += stepX) { cnt += 2; if (lum(x) < 0.2) dark++; if (lum((h - 1) * w + x) < 0.2) dark++; }
   for (let y = 0; y < h; y += stepY) { cnt += 2; if (lum(y * w) < 0.2) dark++; if (lum(y * w + w - 1) < 0.2) dark++; }
-  return dark >= cnt * 0.8 ? { mode: "outline", key: true } : { mode: "brightness" };
+  return dark >= cnt * 0.8 ? { mode: "outline", key: true } : surf.reflect === "horizon" ? { mode: "photo" } : { mode: "brightness" };
 }
 
 // coverage 0..1: alpha, times a soft key on brightness when keying a dark background
@@ -69,7 +72,8 @@ function edt1d(f, n, dOut, v, z) {
   for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; dOut[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
 }
 // distance (px) from each inside pixel to the nearest outside pixel; the canvas edge counts as outside
-function insideDistance(M, w, h) {
+// (open = true: the canvas edge is only where the picture stops, so it does not count)
+function insideDistance(M, w, h, open) {
   const n = w * h, D = new Float32Array(n), m = Math.max(w, h);
   const f = new Float64Array(m), dd = new Float64Array(m), v = new Int32Array(m), z = new Float64Array(m + 1);
   for (let i = 0; i < n; i++) D[i] = M[i] >= 0.5 ? 1e20 : 0;
@@ -84,7 +88,7 @@ function insideDistance(M, w, h) {
     edt1d(f, w, dd, v, z);
     for (let x = 0; x < w; x++) {
       let r = Math.sqrt(dd[x]);
-      r = Math.min(r, x + 1, w - x, y + 1, h - y);
+      r = open ? Math.min(r, w + h) : Math.min(r, x + 1, w - x, y + 1, h - y);
       // sub-pixel edge from the anti-aliased coverage
       D[o + x] = M[o + x] > 0 ? Math.max(0, r - 0.5 + (M[o + x] - 0.5)) : 0;
     }
@@ -307,4 +311,33 @@ function boltPath(rand, ax, ay, bx, by, jag, depth) {
   return pts;
 }
 
-module.exports = { clamp, smooth, hexToRgb, rng, noise1, pickMode, shapeMask, insideDistance, bbox, edgeNormals, bevelHeight, extrude, longShadow, screenAdd, accToRGBA, star, drawLine, boltPath };
+// ---------------------------------------------------------------- 4.0: solid shape
+// A cut-out has no thickness, so it needs one before chrome can look solid. The round body is the
+// membrane pinned at the outline (Poisson, solved small, then square-rooted so the sides fall away
+// steeply); a depth map, when there is one, puts the real shape on top. Result: height in pixels.
+function inflate(M, w, h) {
+  const k = Math.min(1, 120 / Math.max(w, h)), sw = Math.max(4, Math.round(w * k)), sh = Math.max(4, Math.round(h * k)), n = sw * sh;
+  const m = new Float32Array(n), U = new Float32Array(n), cnt = new Float32Array(n);
+  for (let y = 0; y < h; y++) { const q = Math.min(sh - 1, (y * sh / h) | 0) * sw; for (let x = 0; x < w; x++) { const j = q + Math.min(sw - 1, (x * sw / w) | 0); m[j] += M[y * w + x]; cnt[j]++; } }
+  let area = 0; for (let i = 0; i < n; i++) { m[i] = cnt[i] ? m[i] / cnt[i] : 0; area += m[i]; }
+  if (area < 1) return new Float32Array(w * h);
+  // the picture's own edge is where the camera stopped, not where the object ends: no wall there
+  for (let it = 0; it < 260; it++) for (let c = 0; c < 2; c++) for (let y = 0; y < sh; y++) for (let x = (y + c) & 1; x < sw; x += 2) {
+    const i = y * sw + x; if (m[i] < 0.02) continue;
+    const a = U[x ? i - 1 : i], b = U[x < sw - 1 ? i + 1 : i], d = U[y ? i - sw : i], e = U[y < sh - 1 ? i + sw : i];
+    U[i] += 1.85 * (((a + b + d + e + 1) * 0.25) * m[i] - U[i]);
+    if (U[i] < 0) U[i] = 0;
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const fy = clamp((y + 0.5) * sh / h - 0.5, 0, sh - 1), y0 = fy | 0, y1 = Math.min(sh - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const fx = clamp((x + 0.5) * sw / w - 0.5, 0, sw - 1), x0 = fx | 0, x1 = Math.min(sw - 1, x0 + 1), tx = fx - x0;
+      const v = (U[y0 * sw + x0] * (1 - tx) + U[y0 * sw + x1] * tx) * (1 - ty) + (U[y1 * sw + x0] * (1 - tx) + U[y1 * sw + x1] * tx) * ty;
+      out[y * w + x] = Math.sqrt(2 * v) / k;      // a disc of radius r becomes a half ball of height r
+    }
+  }
+  return out;
+}
+
+module.exports = { inflate, clamp, smooth, hexToRgb, rng, noise1, pickMode, shapeMask, insideDistance, bbox, edgeNormals, bevelHeight, extrude, longShadow, screenAdd, accToRGBA, star, drawLine, boltPath };

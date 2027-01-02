@@ -100,7 +100,7 @@ const SPOTS = {
   square:  (u, v) => Math.max(Math.abs(2 * u - 1), Math.abs(2 * v - 1)),
   line:    (u, v) => Math.abs(2 * v - 1),
   cross:   (u, v) => Math.min(Math.abs(2 * u - 1), Math.abs(2 * v - 1)),
-  rings:   (u, v) => { const x = 2 * u - 1, y = 2 * v - 1; const t = Math.sqrt(x * x + y * y) / 1.41421356 * 2.5; return Math.abs((t - Math.floor(t)) - 0.5) * 2; },
+  rings:   (u, v) => Math.abs(2 * v - 1),                       // a line screen bent round the picture's centre (see ringV)
   wave:    (u, v) => { const x = 2 * u - 1, y = 2 * v - 1; return Math.min(1, Math.abs(y + 0.4 * Math.sin(PI * x)) / 1.4); },
   checker: (u, v) => { const x = 2 * u - 1, y = 2 * v - 1; return (1 - Math.cos(PI * x) * Math.cos(PI * y)) / 2; },
   hex: (u, v) => {
@@ -113,6 +113,9 @@ const SPOTS = {
 };
 SPOTS.grain = SPOTS.round;
 const SCREEN_VS = { hex: SQ3 };
+// Concentric rings: how many ring widths from the picture's centre. The angle slides the rings
+// outwards (90 degrees = one ring), so CMYK plates land beside each other, not on top.
+function ringV(x, y, w, h, cp, angle) { const dx = x - (w - 1) / 2, dy = y - (h - 1) / 2; return Math.sqrt(dx * dx + dy * dy) / cp - angle / 90; }
 
 // spot value -> exact tone percentile, so 50% grey really prints ~50% ink
 const rankCache = {};
@@ -230,7 +233,7 @@ function screenInk(demand, w, h, kind, cellPx, angle, aa, phase) {
   const cp = Math.max(1.5, cellPx);
   const iu = 1 / cp, iv = 1 / (cp * (SCREEN_VS[kind] || 1));
   const ox = phase ? phase[0] : 0, oy = phase ? phase[1] : 0;
-  const grain = kind === "grain";
+  const grain = kind === "grain", rings = kind === "rings";
   const k = cp * 0.8;
   for (let y = 0; y < h; y++) {
     const py = y + oy, row = y * w;
@@ -238,7 +241,7 @@ function screenInk(demand, w, h, kind, cellPx, angle, aa, phase) {
       const d0 = demand[row + x];
       if (d0 === 0) continue;
       const pxx = x + ox;
-      const u = (pxx * c + py * s) * iu, v = (-pxx * s + py * c) * iv;
+      const u = (pxx * c + py * s) * iu, v = rings ? ringV(pxx, py, w, h, cp, angle) : (-pxx * s + py * c) * iv;
       const fu = u - Math.floor(u), fv = v - Math.floor(v);
       let thr = lut[(spot(fu, fv) * (N - 1) + 0.5) | 0];
       if (grain) thr = clamp(thr + (hash2(x, y, 7) - 0.5) * 0.32, 0.0005, 0.9995);
@@ -336,8 +339,9 @@ function makeThr(E, angle) {
     const kind = E.algo, lut = rankLUT(kind), N = lut.length, spot = SPOTS[kind];
     const th = angle * PI / 180, c = Math.cos(th), s = Math.sin(th);
     const cp = Math.max(1.5, E.cellPx), iu = 1 / cp, iv = 1 / (cp * (SCREEN_VS[kind] || 1));
+    const rings = kind === "rings", rw = E.w || 512, rh = E.h || 512;
     return (x, y) => {
-      const u = (x * c + y * s) * iu, v = (-x * s + y * c) * iv;
+      const u = (x * c + y * s) * iu, v = rings ? ringV(x, y, rw, rh, cp, angle) : (-x * s + y * c) * iv;
       let t = lut[(spot(u - Math.floor(u), v - Math.floor(v)) * (N - 1) + 0.5) | 0];
       if (kind === "grain") t = clamp(t + (hash2(x, y, 7) - 0.5) * 0.32, 0, 1);
       return t;

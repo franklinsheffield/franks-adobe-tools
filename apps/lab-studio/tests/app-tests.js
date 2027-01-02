@@ -2,7 +2,7 @@
 "use strict";
 // Lab Studio tests (no Electron needed):  npm test   (run npm run sync first)
 const assert = require("assert");
-const T = require("../src/tools.js"), Schema = require("../src/schema.js"), Raster = require("../src/raster.js");
+const T = require("../src/tools.js"), Schema = require("../src/schema.js"), Raster = require("../src/raster.js"); const Target = require("../src/target.js");
 const Pixel = require("../src/pixel.js"), Print = require("../src/print.js"), Riso = require("../src/riso.js"), Garment = require("../src/garment.js"), { art } = require("./art.js");
 let failed = 0;
 const only = process.env.TEST_ONLY && new RegExp(process.env.TEST_ONLY);
@@ -23,7 +23,7 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
       total++;
     }
   });
-  await t("225 looks in total (202 + 23 in Illusion Lab)", () => assert.strictEqual(total, 225));
+  await t("227 looks in total (204 + 23 in Illusion Lab)", () => assert.strictEqual(total, 227));
 
   await t("settings panel: every tool gets controls, and set/get round-trips", () => {
     for (const tool of T.TOOLS) {
@@ -449,7 +449,7 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
     for (let i = 0; i < big.data.length; i++) e += Math.abs(big.data[i] - small.data[i]); assert.ok(e / big.data.length < 6, "mean difference " + e / big.data.length);
   });
   await t("masks: every kind gives 0..1, shapes sit where they should, Swap sides is the opposite", () => {
-    const a = art(120, 80);
+    const a = Object.assign(art(120, 80), { targets: { auto: new Float32Array(9600).map((_, i) => (i % 120 < 60 ? 1 : 0)) } });
     for (const [k] of Mask.KINDS) {
       const pic = { w: 2, h: 1, b64: Buffer.from([0, 255]).toString("base64") }, M = Mask.make(a, { kind: k, picture: pic }); if (k === "none") { assert.strictEqual(M, null); continue; }
       const N = Mask.make(a, { kind: k, picture: pic, invert: true }); let lo = 1, hi = 0; M.forEach((v, i) => { lo = Math.min(lo, v); hi = Math.max(hi, v); assert.ok(Math.abs(v + N[i] - 1) < 1e-5); });
@@ -458,6 +458,36 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
     const at = (M, x, y) => M[y * 120 + x], oval = Mask.make(a, { kind: "oval", x: 25, y: 50, w: 30, h: 50, soft: 5 }), g = Mask.make(a, { kind: "linear", soft: 50 });
     assert.ok(at(oval, 30, 40) > 0.99 && at(oval, 100, 40) < 0.01); assert.ok(at(g, 60, 2) > 0.95 && at(g, 60, 77) < 0.05, "gradient covers the top");
     assert.strictEqual(Mask.clean({ kind: "picture", picture: { w: 9, h: 9, b64: "AA==" } }), null); assert.strictEqual(Mask.clean({ kind: "nope" }), null);
+  });
+  await t("target: the effect stays on the object, its background can go, and Chroma takes the object's shape", async () => {
+    const w = 120, h = 80, n = w * h, a = T.demoImage(w, h), auto = new Float32Array(n).map((_, i) => (Math.hypot(i % w - 60, ((i / w) | 0) - 40) < 25 ? 1 : 0)), src = Object.assign({}, a, { targets: { auto }, depth: new Float32Array(n).fill(0.5), ranges: { auto: [0, 1] } });
+    const s = Stack.step("dithers-brew", 0), at = (r, x, y) => Array.from(r.rgb.slice((y * w + x) * 3, (y * w + x) * 3 + 3)); s.mask = Mask.clean({ kind: "target" }); assert.strictEqual(s.mask.behind, "keep");
+    assert.strictEqual(Mask.make(a, s.mask), null, "not found yet: everywhere"); const keep = await Stack.render([s], src, a, {}); assert.deepStrictEqual(at(keep, 3, 3), Array.from(a.data.slice((3 * w + 3) * 4, (3 * w + 3) * 4 + 3))); assert.strictEqual(keep.alpha, null);
+    s.mask.behind = "black"; assert.deepStrictEqual(at(await Stack.render([s], src, a, {}), 3, 3), [0, 0, 0]);
+    s.mask.behind = "clear"; const gone = await Stack.render([s, Stack.step("mobglow", 0)], src, a, {}); assert.strictEqual(gone.alpha[3 * w + 3], 0); assert.strictEqual(gone.alpha[40 * w + 60], 1);
+    const cut = Stack.cut(a, gone.alpha); assert.strictEqual(cut.data[(3 * w + 3) * 4 + 3], 0); assert.strictEqual(cut.data[(40 * w + 60) * 4 + 3], 255);
+    const c = Stack.step("chrometone", 0); c.mask = Mask.clean({ kind: "target", behind: "white" }); const metal = await Stack.render([c], src, a, { cache: [] }); assert.deepStrictEqual(at(metal, 3, 3), [255, 255, 255]); assert.strictEqual(c.P.surface.from, T.settingsFor("chrometone", 0).surface.from, "the look itself is not changed");
+    const back = Stack.loadStep(JSON.parse(JSON.stringify(Stack.saveStep("x", Object.assign(c, { mask: Mask.clean({ kind: "target", behind: "clear", point: { x: 20, y: 130, at: 7 } }) }))))); assert.deepStrictEqual(back.mask, { kind: "target", grow: 0, feather: 0, point: { x: 20, y: 100, at: 7 }, behind: "clear" });
+    assert.deepStrictEqual(Target.needs([c, s]).map((x) => [x.depth, x.asked]), [[true, true], [false, true]]); assert.deepStrictEqual(Target.needs([Stack.step("mobglow", 0)]), []);
+  });
+  await t("target: followed through a clip, a model in two minds does not make it blink, and an export equals the preview", async () => {
+    // a pretend model: finds the bright square, and a dim bar beside it only in every other frame
+    const w = 200, h = 120, frame = async (f) => { const d = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) { const x = i % w, y = (i / w) | 0, sq = x >= 30 + f * 2 && x < 80 + f * 2 && y >= 30 && y < 90, bar = x >= 150 && x < 190 && y > 20 && y < 100; d.fill(sq ? 250 : bar ? 90 : 10, i * 4, i * 4 + 3); d[i * 4 + 3] = 255; } return { w, h, c: 4, data: d }; };
+    let calls = 0, blink = true; const run = async (id, inputs) => {
+      calls++; const t = inputs["*"], [, , H, W] = t.dims; if (id === "depth") return { o: { dims: [1, H, W], data: Float32Array.from({ length: H * W }, (_, i) => t.data[i]) } };
+      assert.strictEqual(id, "cutout"); const on = blink && calls % 2; return { o: { dims: [1, 1, H, W], data: Float32Array.from({ length: H * W }, (_, i) => { const v = t.data[i] + 0.5; return v > 0.8 || (on && v > 0.25) ? 1 : 0; }) } };
+    };
+    const go = async (order) => { const f = Target.create({ run }), out = {}; for (const i of order) out[i] = (await f.attach(await frame(i), [{ point: null, depth: false }], { key: "k", index: i, frame })).targets.auto; return out; };
+    const seq = [0, 1, 2, 3, 4, 5, 6, 7], m = await go(seq), at = (q, x, y) => q[y * w + x]; for (const i of seq) assert.ok(at(m[i], 55 + i * 2, 60) > 0.95 && at(m[i], 20, 60) < 0.05, "on the square in frame " + i);
+    for (const i of seq.slice(1)) assert.ok(Math.abs(at(m[i], 170, 60) - at(m[i - 1], 170, 60)) < 0.2, "the bar fades, never blinks");
+    blink = false; const jump = await go([7, 0, 1, 2, 3, 4, 5, 6, 7]), line = await go([0, 1, 2, 3, 4, 5, 6, 7]); assert.ok(Math.max(...jump[7].map((v, i) => Math.abs(v - line[7][i]))) < 0.3, "looking at a later frame first changes little"); const was = calls; const f = Target.create({ run }); const img = await frame(0);
+    await f.attach(img, [{ point: null, depth: true }], { key: "k", index: 0, frame }); const first = calls; await f.attach(img, [{ point: null, depth: true }], { key: "k", index: 0, frame }); assert.ok(first > was && calls === first, "a found target is not looked for again");
+  });
+  await t("target models: a wrong or broken download is refused and leaves nothing behind", async () => {
+    const fs = require("fs"), path = require("path"), Models = require("../src/models.js"), dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "ls-models-")), body = (b) => async () => new Response(b); let said = "";
+    for (const f of [body("We had to rate limit you"), async () => new Response("", { status: 429 }), async () => { throw new Error("offline"); }]) { await assert.rejects(() => Models.ensure(dir, "depth", () => {}, f), (e) => { said += e.message + "|"; return true; }); }
+    assert.match(said, /incomplete or changed.*answered 429.*offline/); assert.deepStrictEqual(fs.readdirSync(dir), []); assert.strictEqual(Models.has(dir, "depth"), false); fs.rmdirSync(dir);
+    for (const m of Object.values(Models.MODELS)) assert.ok(/^(Apache-2\.0|MIT)$/.test(m.licence) && /^[0-9a-f]{64}$/.test(m.sha256) && /^https:/.test(m.url), m.name);
   });
   await t("stack: a mask keeps the effect inside it, on and off the first row", async () => {
     const a = T.demoImage(80, 60), s = Stack.step("dithers-brew", 0), free = await Stack.render([s], a, a, {}); s.mask = { kind: "box", x: 25, y: 50, w: 50, h: 200, soft: 0 };

@@ -1,7 +1,7 @@
 "use strict";
 // Lab Studio (LS-11) desktop app: Electron main process.
 // One window; file dialogs, file reads / writes and folder watching for the renderer go over IPC.
-const { app, BrowserWindow, Menu, ipcMain, dialog, screen, shell } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, dialog, net, screen, shell, utilityProcess } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { execFile } = require("child_process");
@@ -38,6 +38,30 @@ function buildMenu() {
 let waiting = null, up = false;
 function openFile(file) { if (win && up) { if (!QUIET) { if (win.isMinimized()) win.restore(); win.focus(); } win.webContents.send("open:file", file); } else { waiting = file; if (!win && app.isReady()) createWindow(); } }
 const fileArg = (argv) => argv.slice(1).find((a) => !a.startsWith("-") && [].concat(Files.pictures(process.platform), Files.CLIPS, Files.MODELS).includes(Files.ext(a)) && fs.existsSync(a));
+
+// ---------- cut-out and depth models: downloaded once into the app's own data folder, run in their own process (src/ai-host.js) ----------
+const Models = require("./src/models.js");
+const modelDir = () => process.env.LS_MODELS || path.join(app.getPath("userData"), "models");
+let aiHost = null, aiJobs = new Map(), aiNext = 1, aiGetting = new Map();
+function aiProcess() {
+  if (aiHost) return aiHost;
+  const child = aiHost = utilityProcess.fork(path.join(__dirname, "src", "ai-host.js"), [], { serviceName: "Lab Studio target finder" });
+  child.on("message", ({ id, out, error }) => { const j = aiJobs.get(id); aiJobs.delete(id); if (j) error ? j.no(new Error(error)) : j.ok(out); });
+  child.on("exit", () => { aiHost = null; const open = aiJobs; aiJobs = new Map(); for (const j of open.values()) j.no(new Error("the target finder stopped unexpectedly")); });
+  return child;
+}
+ipcMain.handle("ai:has", (e, ids) => ids.every((id) => Models.has(modelDir(), id)));
+ipcMain.handle("ai:run", async (e, { model, inputs, first }) => {
+  if (!aiGetting.has(model)) {
+    let last = -1; const tell = (p, m) => { const now = Math.floor(p * 100); if (now !== last && !e.sender.isDestroyed()) { last = now; e.sender.send("ai:progress", { name: m.name, percent: now, mb: Math.round(m.bytes / 1e6) }); } };
+    aiGetting.set(model, Models.ensure(modelDir(), model, tell, (url, o) => net.fetch(url, o)).finally(() => aiGetting.delete(model)));
+  }
+  const file = await aiGetting.get(model), id = aiNext++, child = aiProcess();
+  return new Promise((ok, no) => {
+    const watchdog = setTimeout(() => child.kill(), 300000), done = (fn) => (v) => { clearTimeout(watchdog); fn(v); };   // the window never waits forever
+    aiJobs.set(id, { ok: done(ok), no: done(no) }); child.postMessage({ id, job: { file, inputs, first } });
+  });
+});
 ipcMain.handle("app:up", () => { up = true; const f = waiting; waiting = null; return f; });
 ipcMain.handle("app:recent", (e, file) => { prefs.recent = [file].concat(prefs.recent.filter((f) => f !== file)).slice(0, 10); savePrefs(); buildMenu(); });
 let working = "";   // what would be lost by closing now, set by the window

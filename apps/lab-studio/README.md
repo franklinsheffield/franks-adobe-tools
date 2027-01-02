@@ -5,13 +5,22 @@ Clip Studio and can't run Photoshop plugins. Spec: https://claude.ai/artifact/BX
 
 ## Modes
 
-**Effects:** Dithers, Chroma, Depth, Glow, Decompressor, Scanline, Paint, ASCII and Illusion Lab (225 built-in looks). Open or drop an image,
+**Effects:** Dithers, Chroma, Depth, Glow, Decompressor, Scanline, Paint, ASCII and Illusion Lab (227 built-in looks). Open or drop an image,
 pick a tool and look, tweak the auto-built Settings panel, set Blend and Mix, then:
 
 - **Export**: the format picked under Export settings.
 - **Export layers**: each effect layer as its own PNG.
 - **Batch folder**: every image in a folder, saved to `<folder>/Lab Studio/`.
 - **Watch folder**: point it at the folder your drawing app exports to. Every new export renders straight into `Lab Studio/`.
+
+New since 2.4:
+
+- **Target object** (Mask card, for every effect): *Main subject* finds the object that stands out, *Pick on picture* takes the one you
+  click. In a video it is followed from there. **Background**: keep it, remove it (transparent in PNG, WebP and TIFF), black or white.
+- **Chroma makes a solid 3D object** of the target: a round body shaped by a depth map, with *Body* and *Detail* dials, and the looks
+  Subject Chrome, Subject Gold and Subject Black Mirror.
+- The first use downloads about 270 MB of models (see `THIRD-PARTY.md`); after that it works offline. Finding the target takes a few
+  seconds per video frame on a 4-core computer, and much longer on an Intel Mac. Each frame is found once per session.
 
 New in 2.4:
 

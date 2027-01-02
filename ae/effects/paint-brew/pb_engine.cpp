@@ -99,20 +99,24 @@ static std::vector<C3> palette(const Plane& R, const Plane& G, const Plane& B, s
 // ---------------------------------------------------------------- analysis
 static Plane blur(const Plane& f, int w, int h, double r, int p = 3) { Plane o = f; boxBlur(o, w, h, r, p); return o; }
 struct P3 { Plane R, G, B; };
+// eight soft round lobes around the pixel, weighted by 1/variance^2
 static P3 abstraction(const Plane& R, const Plane& G, const Plane& B, int w, int h, double radIn) {
   int rad = (int)std::max(1.0, jround(radIn));
   size_t n = (size_t)w * h; Plane L(n), L2(n);
   for (size_t i = 0; i < n; i++) { double l = 0.299 * R[i] + 0.587 * G[i] + 0.114 * B[i]; L[i] = (float)l; L2[i] = (float)(l * l); }
-  Plane mR = blur(R, w, h, rad, 1), mG = blur(G, w, h, rad, 1), mB = blur(B, w, h, rad, 1);
-  boxBlur(L, w, h, rad, 1); boxBlur(L2, w, h, rad, 1);
+  const double br = std::max(1.0, rad * 0.6);
+  Plane mR = blur(R, w, h, br, 2), mG = blur(G, w, h, br, 2), mB = blur(B, w, h, br, 2);
+  boxBlur(L, w, h, br, 2); boxBlur(L2, w, h, br, 2);
+  Plane V(n);
+  for (size_t i = 0; i < n; i++) { double v = std::max(0.0, (double)L2[i] - (double)L[i] * L[i]) + 4; V[i] = (float)(1 / (v * v)); }
   P3 o{ Plane(n), Plane(n), Plane(n) };
-  const int off[4][2] = { { -rad, -rad }, { rad, -rad }, { -rad, rad }, { rad, rad } };
+  const int qd = (int)std::max(1.0, jround(rad * 0.71));
+  const int off[8][2] = { { rad, 0 }, { qd, qd }, { 0, rad }, { -qd, qd }, { -rad, 0 }, { -qd, -qd }, { 0, -rad }, { qd, -qd } };
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
     double sw = 0, r = 0, g = 0, b = 0;
-    for (int q = 0; q < 4; q++) {
+    for (int q = 0; q < 8; q++) {
       size_t j = (size_t)iclamp(y + off[q][1], 0, h - 1) * w + iclamp(x + off[q][0], 0, w - 1);
-      double v = std::max(0.0, (double)L2[j] - (double)L[j] * L[j]) + 4;
-      double wt = 1 / (v * v);
+      double wt = V[j];
       sw += wt; r += mR[j] * wt; g += mG[j] * wt; b += mB[j] * wt;
     }
     size_t i = (size_t)y * w + x;
@@ -120,31 +124,33 @@ static P3 abstraction(const Plane& R, const Plane& G, const Plane& B, int w, int
   }
   return o;
 }
-struct Flow { Plane TX, TY; };
+struct Flow { Plane TX, TY, E; };
 static Flow flowField(const Plane& R, const Plane& G, const Plane& B, int w, int h, double k, double seed) {
   size_t n = (size_t)w * h; Plane L(n);
   for (size_t i = 0; i < n; i++) L[i] = (float)((0.299 * R[i] + 0.587 * G[i] + 0.114 * B[i]) / 255);
   boxBlur(L, w, h, std::max(1.0, 1.5 * k), 2);
-  Plane Exx(n), Eyy(n), Exy(n);
+  Plane Exx(n), Eyy(n), Exy(n); Flow F; F.E.resize(n);
   auto l = [&](int x, int y) -> double { return L[(size_t)iclamp(y, 0, h - 1) * w + iclamp(x, 0, w - 1)]; };
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
     double gx = l(x + 1, y - 1) + 2 * l(x + 1, y) + l(x + 1, y + 1) - l(x - 1, y - 1) - 2 * l(x - 1, y) - l(x - 1, y + 1);
     double gy = l(x - 1, y + 1) + 2 * l(x, y + 1) + l(x + 1, y + 1) - l(x - 1, y - 1) - 2 * l(x, y - 1) - l(x + 1, y - 1);
     size_t i = (size_t)y * w + x;
-    Exx[i] = (float)(gx * gx); Eyy[i] = (float)(gy * gy); Exy[i] = (float)(gx * gy);
+    Exx[i] = (float)(gx * gx); Eyy[i] = (float)(gy * gy); Exy[i] = (float)(gx * gy); F.E[i] = (float)jsHypot2(gx, gy);
   }
-  double tr = std::max(1.0, 6 * k);
-  boxBlur(Exx, w, h, tr, 3); boxBlur(Eyy, w, h, tr, 3); boxBlur(Exy, w, h, tr, 3);
-  Flow F{ Plane(n), Plane(n) };
+  // the same structure tensor at three reaches: where the fine one sees nothing, the wider ones carry the edges' direction on
+  const double reach[3] = { 6, 30, 110 }, gains[3] = { 400, 1600, 5000 };
+  Plane lev[3][3];
+  for (int q = 0; q < 3; q++) { double r = std::max(1.0, reach[q] * k); lev[q][0] = blur(Exx, w, h, r); lev[q][1] = blur(Eyy, w, h, r); lev[q][2] = blur(Exy, w, h, r); }
+  F.TX.resize(n); F.TY.resize(n);
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-    size_t i = (size_t)y * w + x; double a = Exx[i], b = Eyy[i], c = Exy[i];
-    double d = std::sqrt((a - b) * (a - b) + 4 * c * c), sum = a + b + 1e-9;
-    double coh = clamp(d / sum, 0, 1) * clamp(sum * 400, 0, 1);
-    double c2 = (a - b) / (d + 1e-12), s2 = 2 * c / (d + 1e-12);
-    c2 = -c2; s2 = -s2;
-    double na = fbm(x / k / 420, y / k / 420, seed, 2) * PI * 2;
-    double nc = std::cos(na), ns = std::sin(na);
-    double mc = c2 * coh + nc * (1 - coh), ms = s2 * coh + ns * (1 - coh);
+    size_t i = (size_t)y * w + x; double na = (0.35 + 0.5 * fbm(x / k / 900, y / k / 900, seed, 2)) * PI * 2;
+    double mc = std::cos(na), ms = std::sin(na);
+    for (int q = 2; q >= 0; q--) {
+      double a = lev[q][0][i], b = lev[q][1][i], c = lev[q][2][i];
+      double d = std::sqrt((a - b) * (a - b) + 4 * c * c), sum = a + b + 1e-9;
+      double coh = clamp(d / sum * (q ? 1.6 : 1), 0, 1) * clamp(sum * gains[q], 0, 1);
+      mc = -(a - b) / (d + 1e-12) * coh + mc * (1 - coh); ms = -2 * c / (d + 1e-12) * coh + ms * (1 - coh);
+    }
     double ang = 0.5 * std::atan2(ms, mc);
     F.TX[i] = (float)std::cos(ang); F.TY[i] = (float)std::sin(ang);
   }
@@ -171,7 +177,8 @@ struct Ctx {
   bool hasH = false; Plane H;
   double reveal = 1;
 };
-struct Ex { bool has = false, hasCol2 = false, hasThick = false; C3 col2{}; double thick = 1; };
+struct Clip { const Plane *R, *G, *B; double c[3], lo, hi; };
+struct Ex { bool has = false, hasCol2 = false, hasThick = false; C3 col2{}; double thick = 1, body = 1; bool hasClip = false; Clip clip{}; };
 typedef std::vector<std::array<double, 2>> Pts;
 
 static void rasterStroke(Ctx& ctx, Buf& buf, const Pts& pts, double rad, const C3& col, int sid, const StyleS& st, const Ex& ex) {
@@ -216,13 +223,18 @@ static void rasterStroke(Ctx& ctx, Buf& buf, const Pts& pts, double rad, const C
       if (v >= 1) continue;
       double a = clamp((1 - v) / aa, 0, 1) * st.load;
       double vp = std::min(0.999, std::fabs(dx * py - dy * px) / len / rr);
-      int bi = (int)std::min((double)nBr, std::floor((side * vp + 1) * 0.5 * nBr));
-      double bn = BN[bi];
+      double bf0 = (side * vp + 1) * 0.5 * nBr; int bi = (int)std::min((double)nBr - 1, std::floor(bf0));
+      double bn = BN[bi] + ((double)BN[bi + 1] - BN[bi]) * (bf0 - bi);
       if (over > 0) { double lim = st.cap * (0.725 + 0.275 * bn); if (over > lim) continue; a *= clamp((lim - over) * rad / 1.2, 0, 1); }
       if (st.dry > 0 && !single) { double cut = CUT[bi]; if (u > cut) a *= clamp(1 - (u - cut) * 12, 0, 1); }
       if (a <= 0.003) continue;
       size_t i = (size_t)y * w + x;
-      double bf = 1 + st.bristle * bn * (knife ? 0.35 : 1);
+      if (ex.hasClip) {          // Edge control: the brush lifts where the photo turns into another shape
+        const Clip& cl = ex.clip;
+        double e = std::fabs((*cl.R)[i] - cl.c[0]) + std::fabs((*cl.G)[i] - cl.c[1]) + std::fabs((*cl.B)[i] - cl.c[2]);
+        if (e > cl.lo) { a *= 1 - smooth(cl.lo, cl.hi, e); if (a <= 0.003) continue; }
+      }
+      double bf = 1 + st.bristle * ex.body * bn * (knife ? 0.35 : 1);
       double r0 = col[0], r1 = col[1], r2 = col[2];
       if (mix > 0) { double mw = SW[bi] * (0.35 + 0.65 * uu); if (mw > 0) { r0 += (ex.col2[0] - r0) * mw; r1 += (ex.col2[1] - r1) * mw; r2 += (ex.col2[2] - r2) * mw; } }
       double c0 = clamp(r0 * bf, 0, 255), c1 = clamp(r1 * bf, 0, 255), c2 = clamp(r2 * bf, 0, 255);
@@ -254,6 +266,7 @@ struct PassOpts {
   double seed = 0, radius = 1, spacing = 1; bool fillAll = false; double thresh = 0, minLen = 1, maxLen = 2, step = 0.6, follow = 0.7, jitter = 0;
   double stopAfter = 1, stopDiff = 200, outsideSuppress = 0, outsideGrow = 0, thickLights = 0, maxBend = 0;
   int colourFn = CF_NONE; StyleS style;
+  double edges = 0, calm = 0, flatThin = 0; bool optical = false; const Plane* busy = nullptr;
 };
 struct Painter {           // the colour functions' captured state
   const std::vector<C3>* pal = nullptr; double jit = 0;
@@ -262,11 +275,12 @@ struct Painter {           // the colour functions' captured state
     if (fn == CF_PAL) return pal ? (*pal)[nearest(*pal, col[0], col[1], col[2])] : col;
     if (fn == CF_BROKEN) {
       C3 c = pal ? (*pal)[nearest(*pal, col[0], col[1], col[2])] : col;
-      C3 hsv = rgb2hsv(c[0], c[1], c[2]);
-      double h1 = hsv[0] + (r() - 0.5) * 0.22 * jit;
-      double s1 = hsv[1] * (1 + 0.3 * jit) + (r() - 0.5) * 0.35 * jit;
-      double v1 = hsv[2] * (1 + (r() - 0.5) * 0.4 * jit);
-      return hsv2rgb(h1, s1, v1);
+      // opposite-leaning neighbours that average back to the true colour; little room near white and black
+      double l = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255, room = 0.18 + 0.82 * clamp(4.4 * l * (1 - l), 0, 1), sat = 1 + 0.35 * jit;
+      double th = r() < 0.5 ? 0 : PI; th = th + (r() - 0.5) * 2.2 - 0.6;
+      double m = jit * room * 62 * (0.45 + 0.55 * r()); double dl = (r() - 0.5) * 62 * jit * room;
+      double a = std::cos(th) * m, b = std::sin(th) * m, L = l * 255;
+      return { clamp(L + (c[0] - L) * sat + a + dl, 0, 255), clamp(L + (c[1] - L) * sat - (0.299 * a + 0.114 * b) / 0.587 + dl, 0, 255), clamp(L + (c[2] - L) * sat + b + dl, 0, 255) };
     }
     if (fn == CF_PASTEL) {
       C3 c = pal ? (*pal)[nearest(*pal, col[0], col[1], col[2])] : col; double v = 1 + (r() - 0.5) * 0.22;
@@ -294,23 +308,26 @@ static int strokePass(Ctx& ctx, Buf& buf, const Plane* ref[3], const PassOpts& o
   int count = 0;
   for (size_t q = 0; q < qEnd; q++) {
     int cx = (order[q] % gw) * cell, cy = (order[q] / gw) * cell;
-    double best = -1, sum = 0; long bi = -1; int cnt = 0;
+    double best = -1, sum = 0, s0 = 0, s1 = 0, s2 = 0; long bi = -1; int cnt = 0;
     for (int y = cy; y < std::min(h, cy + cell); y++) for (int x = cx; x < std::min(w, cx + cell); x++) {
       size_t i = (size_t)y * w + x;
-      double e = ctx.hasCanvas ? std::fabs((double)ctx.cv[0][i] - rR[i]) + std::fabs((double)ctx.cv[1][i] - rG[i]) + std::fabs((double)ctx.cv[2][i] - rB[i]) : 0;
-      sum += e; cnt++;
+      double e0 = ctx.hasCanvas ? (double)ctx.cv[0][i] - rR[i] : 0, e1 = ctx.hasCanvas ? (double)ctx.cv[1][i] - rG[i] : 0, e2 = ctx.hasCanvas ? (double)ctx.cv[2][i] - rB[i] : 0;
+      double e = std::fabs(e0) + std::fabs(e1) + std::fabs(e2);
+      sum += e; s0 += e0; s1 += e1; s2 += e2; cnt++;
       if (e > best) { best = e; bi = (long)i; }
     }
     if (bi < 0) continue;
     int px = (int)(bi % w), py = (int)(bi / w);
     if (o.fillAll) { px = std::min(w - 1, cx + (int)std::floor(rnd() * cell)); py = std::min(h - 1, cy + (int)std::floor(rnd() * cell)); }
     const double fc = 1;
-    double th = o.thresh * (1 + (1 - fc) * o.outsideSuppress);
-    if (!o.fillAll && sum / cnt < th) continue;
+    double th = o.thresh * (1 + (1 - fc) * o.outsideSuppress) * (1 + o.calm * (1 - (o.busy ? (double)(*o.busy)[(size_t)py * w + px] : 1.0)));
+    if (!o.fillAll && (o.optical ? 0.3 * sum + 0.7 * (std::fabs(s0) + std::fabs(s1) + std::fabs(s2)) : sum) / cnt < th) continue;
     size_t i0 = (size_t)py * w + px;
     C3 col = { (double)rR[i0], (double)rG[i0], (double)rB[i0] };
+    Ex ex;
+    if (o.edges > 0) { ex.hasClip = true; double lo = 230 - 185 * o.edges; ex.clip = { &rR, &rG, &rB, { col[0], col[1], col[2] }, lo, lo * 1.9 }; }
     if (o.colourFn) col = pt.apply(o.colourFn, col, rnd, px, py);
-    double rad = o.radius * (1 + (1 - fc) * o.outsideGrow) * (0.85 + 0.3 * rnd());
+    double rad = o.radius * (1 + (1 - fc) * o.outsideGrow) * (0.85 + 0.3 * rnd()) * (o.busy ? 1.3 - 0.55 * (*o.busy)[i0] : 1.0);
     Pts pts; pts.push_back({ (double)px, (double)py });
     double dxp = TX[i0], dyp = TY[i0];
     if (o.jitter) { double ja = (rnd() - 0.5) * 2 * o.jitter; double c = std::cos(ja), s = std::sin(ja); double nx = dxp * c - dyp * s; dyp = dxp * s + dyp * c; dxp = nx; }
@@ -338,8 +355,7 @@ static int strokePass(Ctx& ctx, Buf& buf, const Plane* ref[3], const PassOpts& o
     Pts dpts;
     if (pts.size() > 3) { for (size_t qi = 0; qi < pts.size(); qi++) if (qi % 2 == 0 || qi == pts.size() - 1) dpts.push_back(pts[qi]); }
     else dpts = pts;
-    Ex ex;
-    if (o.style.mix > 0 || o.thickLights > 0) {
+    if (o.style.mix > 0 || o.thickLights > 0 || o.flatThin > 0) {
       ex.has = true;
       if (o.style.mix > 0) {
         const auto& e = pts.back(); double side = (rnd() < 0.5 ? -1 : 1) * rad * 1.6;
@@ -349,11 +365,16 @@ static int strokePass(Ctx& ctx, Buf& buf, const Plane* ref[3], const PassOpts& o
         ex.col2 = o.colourFn ? pt.apply(o.colourFn, c2, rnd, sx, sy) : c2; ex.hasCol2 = true;
       }
       if (o.thickLights > 0) { double l = (0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]) / 255; ex.thick = 1 - o.thickLights + o.thickLights * (0.25 + 1.1 * l); ex.hasThick = true; }
+      if (o.flatThin > 0 && o.busy) { ex.body = 1 - o.flatThin + o.flatThin * (*o.busy)[i0]; ex.thick *= ex.body; ex.hasThick = true; }
     }
     rasterStroke(ctx, buf, dpts, rad, col, ++ctx.sid, o.style, ex);
     count++;
   }
   return count;
+}
+// canvas = the strokes painted so far over what was under them
+static void canvasFrom(Plane cv[3], const Plane under[3], const Buf& b, size_t n) {
+  for (size_t i = 0; i < n; i++) { double t = 1 - (double)b.PA[i]; cv[0][i] = (float)(b.P0[i] + under[0][i] * t); cv[1][i] = (float)(b.P1[i] + under[1][i] * t); cv[2][i] = (float)(b.P2[i] + under[2][i] * t); }
 }
 static void overCanvas(Plane cv[3], const U8& rgba, size_t n) {
   for (size_t i = 0, p = 0; i < n; i++, p += 4) {
@@ -425,7 +446,9 @@ static bool paintStrokes(const Image& src, const Params& P, Result& res, bool oi
   Flow flow = flowField(R, G, Bl, w, h, k, seed);
   Ctx ctx; ctx.w = w; ctx.h = h; ctx.TX = &flow.TX; ctx.TY = &flow.TY; ctx.mark.assign(n, 0); ctx.cov.assign(n, 0.f); ctx.reveal = P.reveal;
   if (oil) { ctx.hasH = true; ctx.H.assign(n, 0.f); }
-  const double rad0 = S.rad0, simp = S.simp; const bool knife = P.bTool == "knife";
+  const double rad0 = S.rad0, simp = S.simp, edges = P.bEdges / 100; const bool knife = P.bTool == "knife";
+  Plane busy = blur(flow.E, w, h, std::max(1.0, rad0 * 0.8), 2);
+  for (size_t i = 0; i < n; i++) busy[i] = (float)clamp(busy[i] * 3.2, 0, 1);
   Plane gR, gG, gB;
   if (oil) { P3 a = abstraction(R, G, Bl, w, h, rad0 * 0.6 * simp); gR = std::move(a.R); gG = std::move(a.G); gB = std::move(a.B); }
   else {
@@ -438,7 +461,7 @@ static bool paintStrokes(const Image& src, const Params& P, Result& res, bool oi
   Painter pt; pt.pal = hasPal ? &palV : nullptr; pt.jit = P.cJitter / 100;
   StyleS style;
   if (oil) {
-    style.bristles = 7 + (int)jround(P.bSize / 6); style.bristle = 0.06 + P.tBristle / 100 * 0.18; style.rough = 0.12;
+    style.bristles = 12 + (int)jround(P.bSize / 4); style.bristle = 0.06 + P.tBristle / 100 * 0.18; style.rough = 0.12;
     style.dry = knife ? 0.05 + P.bRandomness / 100 * 0.1 : 0.12 + P.bRandomness / 100 * 0.2; style.load = 1; style.thick = 1;
     style.cap = knife ? 0.06 : 0.35; style.knife = knife; style.mix = (P.bMix ? P.bMix : 0) / 100;
   } else { style.bristles = 5; style.bristle = 0.04 + P.tBristle / 100 * 0.12; style.rough = 0.2; style.dry = 0.05; style.load = 0.96; style.thick = 1; style.cap = 0.6; }
@@ -449,10 +472,10 @@ static bool paintStrokes(const Image& src, const Params& P, Result& res, bool oi
   for (auto& idxs : groups) {
     std::vector<int> use; for (int p : idxs) if (p < passes) use.push_back(p);
     if (use.empty()) continue;
-    Buf buf(n);
+    Buf buf(n); const Plane under[3] = { ctx.cv[0], ctx.cv[1], ctx.cv[2] };
     for (int p : use) {
       if (!tick(pf, pctx, done++, passes + 2)) return false;
-      double minR = (oil ? 5 : 4) * k, f = oil ? 0.5 : 0.55;
+      double minR = (oil ? 6.5 : 4) * k, f = oil ? 0.5 : 0.55;
       if (p > 0 && rad0 * std::pow(f, p - 1) <= minR * 1.05) continue;
       double r = std::max(std::max(0.6, minR), rad0 * std::pow(f, p));
       P3 refAbs = abstraction(R, G, Bl, w, h, std::max(1.0, r * 0.5 * simp));
@@ -470,10 +493,11 @@ static bool paintStrokes(const Image& src, const Params& P, Result& res, bool oi
         o.jitter = 0.35 + P.bRandomness / 100 * 0.9; o.stopAfter = 1; o.stopDiff = 200; o.outsideSuppress = (1 - fOut) * 3; o.outsideGrow = (1 - fOut) * 0.7;
         o.colourFn = CF_BROKEN; o.style = style;
       }
+      o.edges = edges * (p == 0 ? 0.75 : 1); o.busy = &busy; o.calm = oil ? 0.7 + 0.9 * p : 0.5 * p; o.optical = !oil; o.flatThin = oil && !knife ? 0.8 : 0;
       strokePass(ctx, buf, ref, o, pt);
+      canvasFrom(ctx.cv, under, buf, n);
     }
     U8 rgba = bufToRGBA(buf, n);
-    overCanvas(ctx.cv, rgba, n);
     push(res, std::move(rgba), PB_NORMAL);
   }
   const double weaveAmt = P.tCanvas / 100;
@@ -508,6 +532,13 @@ static bool paintWatercolour(const Image& src, const Params& P, Result& res, Pro
   P3 a1 = abstraction(R, G, Bl, w, h, rad0 * 0.5 * simp);
   P3 A = abstraction(a1.R, a1.G, a1.B, w, h, rad0 * 0.3 * simp);
   Plane &aR = A.R, &aG = A.G, &aB = A.B;
+  {
+    P3 f = abstraction(R, G, Bl, w, h, std::max(1.0, rad0 * 0.16 * simp));      // second glaze: the darker detail on top of the dry wash
+    for (size_t i = 0; i < n; i++) {
+      double dl = 0.299 * ((double)aR[i] - f.R[i]) + 0.587 * ((double)aG[i] - f.G[i]) + 0.114 * ((double)aB[i] - f.B[i]), t = 0.85 * smooth(4, 26, dl) + 0.45 * smooth(10, 50, -dl);
+      aR[i] = (float)(aR[i] + ((double)f.R[i] - aR[i]) * t); aG[i] = (float)(aG[i] + ((double)f.G[i] - aG[i]) * t); aB[i] = (float)(aB[i] + ((double)f.B[i] - aB[i]) * t);
+    }
+  }
   if (!tick(pf, pctx, 1, 6)) return false;
   if (P.cPalette > 1) {
     Rng pr(seed * 977); auto pal = palette(aR, aG, aB, n, P.cPalette, pr);
@@ -520,14 +551,14 @@ static bool paintWatercolour(const Image& src, const Params& P, Result& res, Pro
     size_t j = (size_t)sy * w + sx, i = (size_t)y * w + x;
     wR[i] = aR[j]; wG[i] = aG[j]; wB[i] = aB[j];
   }
-  double br = std::max(1.0, bl * 0.25);
+  double br = std::max(1.0, bl * 0.14);
   boxBlur(wR, w, h, br, 2); boxBlur(wG, w, h, br, 2); boxBlur(wB, w, h, br, 2);
   if (!tick(pf, pctx, 2, 6)) return false;
   const double fade = P.wFade / 100; Plane F(n);
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
     size_t i = (size_t)y * w + x; double nx = ((double)x / w - 0.5) * 2, ny = ((double)y / h - 0.5) * 2;
     double r = std::sqrt(nx * nx * 0.9 + ny * ny * 0.9) + 0.35 * fbm(x / k / 260, y / k / 260, seed + 3, 4);
-    double vig = 1 - clamp((r - (1.15 - fade * 0.75)) / 0.28, 0, 1);
+    double vig = 1 - clamp((r - (1.2 - fade * 0.7)) / 0.1, 0, 1);
     double f = 1;
     f = std::min(f, fade > 0 ? vig : 1.0);
     F[i] = (float)clamp(f, 0, 1);
@@ -627,15 +658,41 @@ static bool paintWatercolour(const Image& src, const Params& P, Result& res, Pro
     Plane Hf(n);
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
       double X = x + P.ox, Y = y + P.oy;
-      Hf[(size_t)y * w + x] = (float)(fbm(X / k / 7, Y / k / 7, seed + 8, 3) * 0.7 + fbm(X / k / 1.8, Y / k / 1.8, seed + 9, 2) * 0.3);
+      Hf[(size_t)y * w + x] = (float)(std::fabs(fbm(X / k / 9, Y / k / 9, seed + 8, 3)) * -0.9 + fbm(X / k / 2.6, Y / k / 2.6, seed + 9, 2) * 0.35);
     }
-    push(res, litLayer(Hf, w, h, P.paperLight, P.wPaperTexture / 100 * 140 / std::max(0.6, k), false), PB_OVERLAY);
+    push(res, litLayer(Hf, w, h, P.paperLight, P.wPaperTexture / 100 * 75 / std::max(0.6, k), false), PB_OVERLAY);
   }
   res.w = w; res.h = h; res.hasPaper = true; res.paper = paper;
   return true;
 }
 
 // ---------------------------------------------------------------- shared 1.1 helpers
+// rounds off the colour regions: each pixel joins the region that holds most of its surroundings
+static U8 smoothLabels(const U8& lab, int w, int h, int count, double r) {
+  const size_t n = (size_t)w * h; Plane best(n, 0.f), m(n); U8 out(n, 0); r = std::max(1.0, r);
+  for (int c = 0; c < count; c++) {
+    for (size_t i = 0; i < n; i++) m[i] = lab[i] == c ? 1.f : 0.f;
+    boxBlur(m, w, h, r, 2);
+    for (size_t i = 0; i < n; i++) if (m[i] > best[i]) { best[i] = m[i]; out[i] = (uint8_t)c; }
+  }
+  return out;
+}
+// regions smaller than `area` pixels are painted over by whichever neighbour they touch most
+static void dropCrumbs(U8& lab, int w, int h, double area) {
+  const size_t n = (size_t)w * h; std::vector<uint8_t> seen(n, 0); std::vector<size_t> st; st.reserve(n); int cnt[256];
+  for (size_t i0 = 0; i0 < n; i0++) {
+    if (seen[i0]) continue;
+    const int c = lab[i0]; st.clear(); st.push_back(i0); seen[i0] = 1; std::fill(cnt, cnt + 256, 0);
+    for (size_t q = 0; q < st.size(); q++) {
+      const size_t i = st[q]; const int x = (int)(i % w), y = (int)(i / w);
+      const bool ok[4] = { x > 0, x < w - 1, y > 0, y < h - 1 }; const size_t nb[4] = { i - 1, i + 1, i - w, i + w };
+      for (int e = 0; e < 4; e++) if (ok[e]) { const size_t j = nb[e]; if (lab[j] != c) cnt[lab[j]]++; else if (!seen[j]) { seen[j] = 1; st.push_back(j); } }
+    }
+    if ((double)st.size() >= area) continue;
+    int b = -1, bc = 0; for (int l = 0; l < 256; l++) if (cnt[l] > bc) { bc = cnt[l]; b = l; }
+    if (b >= 0) for (size_t i : st) lab[i] = (uint8_t)b;
+  }
+}
 static Plane labelEdges(const U8& L, int w, int h) {
   Plane E((size_t)w * h, 0.f);
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
@@ -644,7 +701,6 @@ static Plane labelEdges(const U8& L, int w, int h) {
   }
   return E;
 }
-static inline double lineGain(double r) { return (2 * std::max(1.0, jround(r)) + 1) / 3; }
 static void dot(U8& out, int w, int h, double cx, double cy, double r, const double* col, double alpha) {
   double R1 = r + 1;
   int ya = (int)std::max(0.0, std::floor(cy - R1)), yb = (int)std::min((double)h - 1, std::ceil(cy + R1));
@@ -671,9 +727,13 @@ static bool paintInk(const Image& src, const Params& P, Result& res, ProgressFn 
   Rng pr(seed * 977); auto pal = palette(aR, aG, aB, n, count, pr);
   U8 lab(n);
   for (size_t i = 0; i < n; i++) lab[i] = (uint8_t)nearest(pal, aR[i], aG[i], aB[i]);
+  lab = smoothLabels(lab, w, h, (int)pal.size(), rad0 * 0.45);
+  Plane tone(n);
+  for (size_t i = 0; i < n; i++) tone[i] = (float)(lum(aR[i], aG[i], aB[i]) / 255);
+  boxBlur(tone, w, h, std::max(1.0, rad0 * 0.5), 2);
   const double flow = P.iFlow / 100, outside = P.fOutside / 100;
   const double D = rad0 * (0.3 + 1.2 * flow), sc = std::max(6.0, P.bSize * 12);
-  U8 L(n); Plane cR(n), cG(n), cB(n);
+  Plane T(n), cR(n), cG(n), cB(n); const double steps = 5.5 - 0.025 * P.cSimplify;
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
     size_t i = (size_t)y * w + x; double ux = x / k / sc, uy = y / k / sc;
     const double fc = 1; double d = D * (1 + (1 - fc) * (1 - outside) * 1.5);
@@ -681,11 +741,18 @@ static bool paintInk(const Image& src, const Params& P, Result& res, ProgressFn 
     int sx = (int)clamp(jround(x + d * (wx + 0.35 * fbm(ux * 3 + wx, uy * 3 + wy, seed + 23, 2))), 0, w - 1);
     int sy = (int)clamp(jround(y + d * (wy + 0.35 * fbm(ux * 3 - wy, uy * 3 + wx, seed + 24, 2))), 0, h - 1);
     size_t j = (size_t)sy * w + sx; const C3& c = pal[lab[j]];
-    L[i] = lab[j];
-    cR[i] = (float)(c[0] * 0.78 + aR[j] * 0.22); cG[i] = (float)(c[1] * 0.78 + aG[j] * 0.22); cB[i] = (float)(c[2] * 0.78 + aB[j] * 0.22);
+    // how wet it was here: each whole step is a tide line where a pour stopped
+    T[i] = (float)(tone[j] * steps + (0.35 + 0.75 * flow) * fbm(ux * 2.2 + 0.8 * wx, uy * 2.2 + 0.8 * wy, seed + 30, 4) + 8);
+    cR[i] = (float)(c[0] * 0.6 + aR[j] * 0.4); cG[i] = (float)(c[1] * 0.6 + aG[j] * 0.4); cB[i] = (float)(c[2] * 0.6 + aB[j] * 0.4);
   }
   { double br = std::max(1.0, (0.2 + P.iBlend / 100 * 0.5) * rad0); boxBlur(cR, w, h, br, 2); boxBlur(cG, w, h, br, 2); boxBlur(cB, w, h, br, 2); }
-  Plane E = labelEdges(L, w, h), Eb = blur(E, w, h, std::max(1.0, rad0 * 0.45), 2);
+  boxBlur(T, w, h, std::max(1.0, 1.2 * k), 2);
+  Plane Fr(n), DW(n);      // Fr: 0 at a tide line .. 1 at the next; DW: pixels to the nearest line, + inside the pour, - outside
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+    size_t i = (size_t)y * w + x; double gx = (double)T[(size_t)y * w + std::min(w - 1, x + 1)] - T[(size_t)y * w + std::max(0, x - 1)], gy = (double)T[(size_t)std::min(h - 1, y + 1) * w + x] - T[(size_t)std::max(0, y - 1) * w + x];
+    double g = std::max(jsHypot2(gx, gy) / 2, 0.0006 / k), f = T[i] - std::floor((double)T[i]);
+    Fr[i] = (float)f; DW[i] = (float)(f < 0.5 ? f / g : -(1 - f) / g);
+  }
   if (!tick(pf, pctx, 2, 5)) return false;
   {
     U8 sheen(n * 4);
@@ -698,7 +765,7 @@ static bool paintInk(const Image& src, const Params& P, Result& res, ProgressFn 
   {
     U8 pools(n * 4);
     for (size_t i = 0, p = 0; i < n; i++, p += 4) {
-      double mid = 1 - clamp(Eb[i] * 2.2, 0, 1), lift = 0.2 * mid * (0.6 + 0.4 * (0.5 + 0.5 * fbm((double)(i % w) / k / 110, (double)(i / w) / k / 110, seed + 26, 3)));
+      double mid = DW[i] >= 0 || Fr[i] < 0.9 ? 1 - std::exp(-(double)Fr[i] * 3.2) : 0.95, lift = (0.12 + 0.34 * mid) * (0.6 + 0.4 * (0.5 + 0.5 * fbm((double)(i % w) / k / 110, (double)(i / w) / k / 110, seed + 26, 3)));
       pools[p] = u8(clamp(cR[i] + (255 - cR[i]) * lift, 0, 255)); pools[p + 1] = u8(clamp(cG[i] + (255 - cG[i]) * lift, 0, 255)); pools[p + 2] = u8(clamp(cB[i] + (255 - cB[i]) * lift, 0, 255));
       pools[p + 3] = u8(jround(255 * (0.86 + 0.14 * (1 - mid))));
     }
@@ -732,11 +799,13 @@ static bool paintInk(const Image& src, const Params& P, Result& res, ProgressFn 
   }
   if (!tick(pf, pctx, 3, 5)) return false;
   if (P.iRim > 0) {
-    double rw = std::max(1.0, (1.2 + P.iRim / 100 * 3) * k * 2), rg = 2.4 * lineGain(rw); Plane Rb = blur(E, w, h, rw, 2);
+    double rw = std::max(1.0, (1.2 + P.iRim / 100 * 3) * k * 2), one = std::max(0.7, 0.8 * k);
     U8 out(n * 4, 0); double g = P.iRim / 100;
     for (size_t i = 0, p = 0; i < n; i++, p += 4) {
       double vary = 0.45 + 0.55 * (0.5 + 0.5 * fbm((double)(i % w) / k / 120, (double)(i / w) / k / 120, seed + 29, 2));
-      double a = std::max(clamp(Rb[i] * rg, 0, 1) * vary, ring[i] * 0.8) * g;
+      double d = DW[i], rim = d >= 0 ? 0.75 * std::exp(-d / rw) + 0.3 * std::exp(-d / (rw * 7)) : std::exp(-(d * d) / (one * one)) * 0.75;
+      double a = std::max(clamp(rim, 0, 1) * vary * vary * 1.5, ring[i] * 0.8) * g;
+      if (a < 0.004) continue;
       if (a <= 0) continue;
       out[p] = u8((double)cR[i] * cR[i] / 255 * 0.75); out[p + 1] = u8((double)cG[i] * cG[i] / 255 * 0.75); out[p + 2] = u8((double)cB[i] * cB[i] / 255 * 0.75); out[p + 3] = u8(jround(a * 255));
     }
@@ -747,14 +816,15 @@ static bool paintInk(const Image& src, const Params& P, Result& res, ProgressFn 
     double metal[3] = { 214, 172, 62 };
     if (P.iMetal == "silver") { metal[0] = 206; metal[1] = 208; metal[2] = 214; } else if (P.iMetal == "copper") { metal[0] = 190; metal[1] = 112; metal[2] = 58; }
     double v = P.iVeins / 100;
-    double lw = std::max(0.8, (2.4 + 3.6 * v) * k * 1.6), vg = 1.6 * lineGain(lw); Plane Vb = blur(E, w, h, lw, 2);
+    double lw = std::max(0.7, (1.6 + 2.6 * v) * k);
     U8 out(n * 4, 0);
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
       size_t i = (size_t)y * w + x, p = i * 4;
       double pick = smooth(0.78 - 0.32 * v, 0.88 - 0.32 * v, 0.5 + 0.5 * fbm(x / k / 260, y / k / 260, seed + 27, 2));
-      double a = clamp(Vb[i] * vg, 0, 1) * pick;
+      double wob = 0.35 + 1.1 * (0.5 + 0.5 * fbm(x / k / 45, y / k / 45, seed + 31, 2));
+      double a = clamp(lw * wob * (0.4 + 0.6 * pick) + 0.5 - std::fabs((double)DW[i]), 0, 1) * smooth(0, 0.3, pick);
       if (a <= 0.01) continue;
-      double sp = 0.72 + 0.5 * (0.5 + 0.5 * vnoise(x / k / 2.5, y / k / 2.5, seed + 28));
+      double sp = 0.78 + 0.45 * (0.5 + 0.5 * vnoise(x / k / 26, y / k / 26, seed + 28)) + 0.12 * vnoise(x / k / 3, y / k / 3, seed + 32);
       out[p] = u8(clamp(metal[0] * sp, 0, 255)); out[p + 1] = u8(clamp(metal[1] * sp, 0, 255)); out[p + 2] = u8(clamp(metal[2] * sp, 0, 255)); out[p + 3] = u8(jround(a * 255));
     }
     push(res, std::move(out), PB_NORMAL);
@@ -977,6 +1047,7 @@ static bool paintSpray(const Image& src, const Params& P, Result& res, ProgressF
   std::stable_sort(pal.begin(), pal.end(), [](const C3& a, const C3& b) { return lum(b[0], b[1], b[2]) - lum(a[0], a[1], a[2]) < 0; });
   U8 lab(n);
   for (size_t i = 0; i < n; i++) lab[i] = (uint8_t)nearest(pal, aR[i], aG[i], aB[i]);
+  lab = smoothLabels(lab, w, h, cans, rad0 * 0.2); dropCrumbs(lab, w, h, rad0 * rad0 * 3);
   const double outside = P.fOutside / 100, os = P.sOverspray / 100, sft = P.sSoft / 100;
   const double hr = std::max(1.0, (0.15 + os * 0.9) * rad0);
   const double er = std::max(1.0, 0.7 * k + sft * sft * rad0 * 1.6);
@@ -1149,7 +1220,7 @@ static bool paintPastel(const Image& src, const Params& P, Result& res, Progress
   RGB pp = hexC(P.pPaper, "#8E8D88"); const double paper[3] = { pp.r, pp.g, pp.b };
   const bool oil = P.pOil; const double tooth = P.pTooth / 100 * (oil ? 0.3 : 1), press = P.pPressure / 100;
   Plane T(n);
-  const double tz = std::max(2.5, 7 * k), tc = clamp(7 * k / 3, 0.35, 1);
+  const double tz = std::max(2.0, 4.5 * k), tc = clamp(4.5 * k / 2.5, 0.35, 1);
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
     double X = x + P.ox, Y = y + P.oy;
     T[(size_t)y * w + x] = (float)(0.5 + 0.5 * tc * (0.75 * fbm(X / tz, Y / tz * 0.55, seed + 41, 3) + 0.25 * vnoise(X / tz * 1.7, Y / tz * 1.7, seed + 42)));
@@ -1180,13 +1251,14 @@ static bool paintPastel(const Image& src, const Params& P, Result& res, Progress
     double cut = 0.22 + (1 - press) * 0.4 + tooth * 0.18;
     for (size_t i = 0; i < n; i++) {
       double a = buf.PA[i]; if (a <= 0) continue;
-      double m = 1 - amt * 0.65 * (1 - smooth(cut - 0.22, cut + 0.22, T[i]));
+      double lim = cut - 0.3 * (a - 0.7);          // where strokes pile up the chalk fills the hollows too
+      double m = 1 - amt * 0.6 * (1 - smooth(lim - 0.26, lim + 0.26, T[i]));
       buf.P0[i] = (float)(buf.P0[i] * m); buf.P1[i] = (float)(buf.P1[i] * m); buf.P2[i] = (float)(buf.P2[i] * m); buf.PA[i] = (float)(buf.PA[i] * m);
     }
   };
   const double fOut = P.fOutside / 100; const int passes = (int)clamp(jround(P.bDetail), 1, 4); const double follow = fixed ? 1 : P.bFollow / 100;
   const double radB = rad0 * (oil ? 0.55 : 0.42);
-  Buf buf(n);
+  Buf buf(n); const Plane under[3] = { ctx.cv[0], ctx.cv[1], ctx.cv[2] }; const double edges = P.bEdges / 100;
   for (int p = 0; p < passes; p++) {
     if (!tick(pf, pctx, 2 + p, passes + 4)) return false;
     double r = std::max(std::max(0.6, 3 * k), radB * std::pow(0.6, p));
@@ -1195,11 +1267,13 @@ static bool paintPastel(const Image& src, const Params& P, Result& res, Progress
     PassOpts o; o.seed = seed * 31 + p; o.radius = r; o.spacing = r * 1.1; o.fillAll = p == 0; o.thresh = 30 + 10 * p;
     o.minLen = std::max(2.0, jround(3 * P.bLength)); o.maxLen = std::max(3.0, jround(7 * P.bLength)); o.step = 0.7; o.follow = follow;
     o.jitter = P.bRandomness / 100 * (fixed ? 0.15 : 0.45); o.stopAfter = 2; o.stopDiff = 140; o.outsideSuppress = (1 - fOut) * 3; o.outsideGrow = (1 - fOut) * 0.7;
-    o.colourFn = CF_PASTEL; o.style = style;
+    o.colourFn = CF_PASTEL; o.style = style; o.edges = edges;
     strokePass(ctx, buf, rf, o, pt);
+    canvasFrom(ctx.cv, under, buf, n);
   }
   breakUp(buf, 1);
   U8 strokes = bufToRGBA(buf, n);
+  for (int c = 0; c < 3; c++) ctx.cv[c] = under[c];
   overCanvas(ctx.cv, strokes, n);
   push(res, std::move(strokes), PB_NORMAL);
   {
@@ -1210,7 +1284,7 @@ static bool paintPastel(const Image& src, const Params& P, Result& res, Progress
     double r = std::max(std::max(0.6, 3 * k), radB * 0.5);
     const Plane* rf[3] = { &hR, &hG, &hB };
     PassOpts o; o.seed = seed * 53; o.radius = r; o.spacing = r * 1.6; o.fillAll = false; o.thresh = 60; o.minLen = 2; o.maxLen = std::max(3.0, jround(5 * P.bLength));
-    o.step = 0.7; o.follow = follow; o.jitter = 0.2; o.stopAfter = 1; o.stopDiff = 255; o.outsideSuppress = (1 - fOut) * 3; o.outsideGrow = 0; o.colourFn = CF_PASTEL_HI; o.style = style;
+    o.step = 0.7; o.follow = follow; o.jitter = 0.2; o.stopAfter = 1; o.stopDiff = 255; o.outsideSuppress = (1 - fOut) * 3; o.outsideGrow = 0; o.colourFn = CF_PASTEL_HI; o.style = style; o.edges = std::max(edges, 0.7);
     strokePass(ctx, hb, rf, o, pt);
     breakUp(hb, 1);
     push(res, bufToRGBA(hb, n), PB_NORMAL);

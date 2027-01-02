@@ -4,7 +4,7 @@ const { clone, merge } = require("../core/imgmath.js");
 const DEFAULTS = {
   style: "oil",
   seed: 1,
-  brush: { size: 40, length: 1, detail: 3, randomness: 30, follow: 70, tool: "brush", mix: 30 },
+  brush: { size: 40, length: 1, detail: 3, randomness: 30, follow: 70, tool: "brush", mix: 30, edges: 60 },
   colour: { simplify: 50, saturation: 15, warmth: 0, jitter: 20, palette: 0 },
   texture: { impasto: 55, light: 135, bristle: 50, canvas: 30, canvasScale: 7, lift: 0, thickLights: 45 },
   water: { paperColour: "#F7F2E6", density: 85, wetEdge: 60, granulation: 45, bleed: 14, paperTexture: 45, pencil: 40, splashes: 0, splashSize: 70, fade: 45 },

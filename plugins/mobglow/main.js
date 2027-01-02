@@ -132,6 +132,7 @@ const panel = createToolPanel({
         sliderRow("Saturation", "glow.sat", 0, 100, 1, ""),
         colourOn, colourHex
       ], { section: "controls", advanced: [
+        sliderRow("Keep Detail", "glow.detail", 0, 100, 1, ""),
         sliderRow("Hot Core", "glow.core", 0, 100, 1, ""),
         sliderRow("Gamma", "glow.gamma", 0.1, 3, 0.01, ""),
         sliderRow("Spread", "glow.falloff", 0, 100, 1, "")

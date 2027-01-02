@@ -5,6 +5,19 @@
 const M = require("../core/imgmath.js");
 const { clamp } = M;
 
+// smooth value noise for the datamosh field (0..1); the C++ and OBS twins use the same hash idea
+const MOSH_KEEP = 0.3;
+function moshHash(x, y, s) {
+  let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1274126177)) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+function moshNoise(x, y, s) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = moshHash(ix, iy, s), b = moshHash(ix + 1, iy, s), c = moshHash(ix, iy + 1, s), d = moshHash(ix + 1, iy + 1, s);
+  return a + (b - a) * u + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
+}
+
 const QY = [16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99];
 const QC = [17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99].concat(new Array(32).fill(99));
 function qTable(base, quality) {
@@ -109,22 +122,26 @@ async function render(src, P, hooks) {
     for (const C of [R, G, B]) for (let i = 0; i < n; i++) C[i] = Math.round(clamp(C[i], 0, 255) / 255 * lv) / lv * 255;
   }
   const rnd = M.rng(P.glitch.seed * 7919 + 1);
-  // datamosh: blocks drag their content along a direction
+  // datamosh: patches of blocks slide along a direction together, the way a stale motion
+  // vector drags a whole region, and the edges of the real picture keep showing through
   if (P.mosh.amount > 0) {
-    const bs = Math.max(2, Math.round(P.mosh.block * sc)), ang = P.mosh.dir * Math.PI / 180;
-    const dx = Math.round(Math.cos(ang) * bs), dy = Math.round(-Math.sin(ang) * bs);
-    const nbx = Math.ceil(w / bs), nby = Math.ceil(h / bs);
+    const bs = Math.max(2, Math.round(P.mosh.block * sc)), ang = P.mosh.dir * Math.PI / 180, sd = P.glitch.seed * 101;
+    const nbx = Math.ceil(w / bs), nby = Math.ceil(h / bs), nb = nbx * nby;
+    const pick = new Float32Array(nb);
+    for (let by = 0; by < nby; by++) for (let bx = 0; bx < nbx; bx++) pick[by * nbx + bx] = 0.75 * moshNoise(bx / 5, by / 3, sd) + 0.25 * moshHash(bx, by, sd + 9);
+    const cut = Float32Array.from(pick).sort()[clamp(Math.round(nb * (1 - P.mosh.amount / 100)), 0, nb - 1)];
+    const r0 = Float32Array.from(R), g0 = Float32Array.from(G), b0 = Float32Array.from(B);
     for (let by = 0; by < nby; by++) for (let bx = 0; bx < nbx; bx++) {
-      if (rnd() > P.mosh.amount / 100) continue;
-      const steps = 1 + Math.floor(rnd() * 6);
-      for (let s = 1; s <= steps; s++) {
-        const ox = bx * bs + dx * s, oy = by * bs + dy * s;
-        for (let y = 0; y < bs; y++) for (let x = 0; x < bs; x++) {
-          const sx = bx * bs + x, sy = by * bs + y, tx = ox + x, ty = oy + y;
-          if (sx >= w || sy >= h || tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
-          const si = sy * w + sx, ti = ty * w + tx;
-          R[ti] = R[si]; G[ti] = G[si]; B[ti] = B[si];
-        }
+      if (pick[by * nbx + bx] < cut) continue;
+      const len = bs * (1 + 9 * moshNoise(bx / 7, by / 7, sd + 31)), a = ang + (moshNoise(bx / 8, by / 8, sd + 57) - 0.5) * 1.1;
+      const dx = Math.round(Math.cos(a) * len), dy = Math.round(-Math.sin(a) * len);
+      const x0 = bx * bs, y0 = by * bs, x1 = Math.min(w, x0 + bs), y1 = Math.min(h, y0 + bs), cnt = (x1 - x0) * (y1 - y0);
+      let mr = 0, mg = 0, mb = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * w + x; mr += r0[i]; mg += g0[i]; mb += b0[i]; }
+      mr /= cnt; mg /= cnt; mb /= cnt;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const i = y * w + x, j = clamp(y - dy, 0, h - 1) * w + clamp(x - dx, 0, w - 1);
+        R[i] = r0[j] + (r0[i] - mr) * MOSH_KEEP; G[i] = g0[j] + (g0[i] - mg) * MOSH_KEEP; B[i] = b0[j] + (b0[i] - mb) * MOSH_KEEP;
       }
     }
     await yieldFn();

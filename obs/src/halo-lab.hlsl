@@ -1,7 +1,7 @@
 // ---- Halo Lab body (port of plugins/mobglow/js/engine.js) ----
 // One pass: bright pass with a soft knee in linear light, spread over a spiral of
 // taps from tight to wide (Falloff sets the mix), optional lens streaks, added as
-// light with a soft shoulder. Photoshop measures the picture's brightest lights
+// light with a ceiling. Photoshop measures the picture's brightest lights
 // first; a live filter can't, so here the reference level is fixed at white.
 
 float lab_hash(float2 p)
@@ -27,9 +27,15 @@ float3 lab_tosrgb(float3 c)
     return float3(lab_tosrgb1(c.r), lab_tosrgb1(c.g), lab_tosrgb1(c.b));
 }
 
-float lab_shoulder1(float x)
+// how much of the pixel the glow covers: one amount for the three channels, so a red light
+// stays red however strong it gets, with a ceiling so lit areas keep their drawing
+float3 lab_cover(float3 g)
 {
-    return x <= 0.8 ? x : 0.8 + 0.2 * (1.0 - exp(-(x - 0.8) / 0.2));
+    float mx = max(g.r, max(g.g, g.b));
+    if (mx <= 0.000001) return float3(0.0, 0.0, 0.0);
+    float t = 0.7 * (1.0 - exp(-mx / 0.7));
+    float3 u = g / mx;
+    return t * (u + (1.0 - u) * 0.224 * smoothstep(1.5, 7.0, mx));
 }
 
 float lab_hue(float3 c)
@@ -147,11 +153,10 @@ float4 mainImage(VertData v_in) : TARGET
     float gn = lab_hash(floor(uv * sz) + frac(elapsed_time * 3.7) * 61.0) * 2.0 - 1.0;
     g += gn * grain_amt / 100.0 * 0.12 * min(1.0, (g.r + g.g + g.b) * 2.0);
 
-    // add as light with a soft shoulder over the (optionally darkened) picture
+    // add as light with a ceiling over the (optionally darkened) picture
     float fd = 1.0 - saturate(darken / 100.0) * src.a;
     float3 base = lab_lin(src.rgb * src.a * fd);
-    float3 lit = base + max(g, float3(0.0, 0.0, 0.0));
-    float3 o = lab_tosrgb(max(base, float3(lab_shoulder1(lit.r), lab_shoulder1(lit.g), lab_shoulder1(lit.b))));
+    float3 o = lab_tosrgb(base + (1.0 - base) * lab_cover(max(g, float3(0.0, 0.0, 0.0))));
     float oa = max(src.a, saturate(max(o.r, max(o.g, o.b))));
     float3 orgb = o / max(oa, 0.0001);
     return lerp(src, float4(orgb, oa), amt);

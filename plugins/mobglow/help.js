@@ -13,6 +13,7 @@ module.exports = {
   "glow.threshold": "Which tones glow, from 0 (everything, even dark tones) to 1 (only pure white). 0.55 glows the bright half.",
   "glow.edge": "Threshold falloff. Soft fades tones in gently for smooth glows; Hard cuts sharply so only tones past the Threshold glow, for dense glows.",
   "glow.cutoff": "Leaves the very brightest spots out of the glow, so only mid-tones light up.",
+  "glow.detail": "Keeps the drawing and colour of lit areas under the glow. 0 lets strong light burn out to white.",
   "glow.fade": "Calms the overexposed core of the glow so it keeps its colour instead of burning out.",
   "glow.core": "Burns the brightest part of the glow to white, like the core of a neon tube.",
   "glow.gamma": "Shapes the glow. Low values keep a wide gentle haze; high values keep it tight around the lights.",

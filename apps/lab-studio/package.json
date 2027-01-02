@@ -29,6 +29,13 @@
       "node_modules/three/package.json",
       "node_modules/three/LICENSE",
       "node_modules/gifenc/**",
+      "node_modules/onnxruntime-common/**",
+      "!node_modules/onnxruntime-node/bin/**",
+      "node_modules/onnxruntime-node/bin/napi-v6/${platform}/${arch}/**",
+      "!node_modules/onnxruntime-web/{lib,docs}/**",
+      "!node_modules/onnxruntime-web/dist/**",
+      "node_modules/onnxruntime-web/dist/ort.node.min.js",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}",
       "node_modules/utif2/UTIF.js",
       "node_modules/utif2/package.json",
       "node_modules/utif2/LICENSE",
@@ -36,6 +43,10 @@
       "node_modules/mediabunny/dist/bundles/mediabunny.cjs",
       "node_modules/mediabunny/package.json",
       "node_modules/mediabunny/LICENSE"
+    ],
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/**",
+      "node_modules/onnxruntime-web/**"
     ],
     "mac": {
       "category": "public.app-category.graphics-design",
@@ -62,6 +73,8 @@
   "dependencies": {
     "gifenc": "1.0.3",
     "mediabunny": "1.66.8",
+    "onnxruntime-node": "1.31.1",
+    "onnxruntime-web": "1.31.1",
     "three": "0.180.0",
     "utif2": "4.1.0"
   }

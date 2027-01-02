@@ -90,7 +90,7 @@ async function loop() {
     status("Rendering...", "busy");
     try {
       if (st.mode === "effects") await renderEffects(); else if (st.mode === "pixel") await renderPixel(); else if (st.mode === "print") await renderPrint();
-      status(previewNote() + " in " + Math.round(performance.now() - t0) + " ms", "ok");
+      const bad = st.mode === "effects" && plus.problem; status(bad || previewNote() + " in " + Math.round(performance.now() - t0) + " ms", bad ? "err" : "ok");
     } catch (e) { console.error(e); status("Render failed: " + e.message, "err"); }
   }
   running = false;
@@ -112,13 +112,14 @@ function fxName() {
 function fxSlug() { const live = st.fx.filter((s) => s.on); return live.length === 1 ? slug(Tools.tool(live[0].tool).name) : live.length ? "stack" : "original"; }
 async function renderEffects() {
   await plus.frameIn();
-  const { prev, full } = st.img, r = await Stack.render(plus.steps(st.pos), prev, full, Object.assign({ cache: st.fxCache }, plus.options()));
-  st.last = { rgb: r.rgb };
-  plus.paint(r.rgb, prev);
+  const { prev, full } = st.img, steps = plus.steps(st.pos), aim = await plus.aimed(prev, steps, st.pos), r = await Stack.render(steps, aim, full, Object.assign({ cache: st.fxCache }, plus.options()));
+  st.last = { rgb: r.rgb, alpha: r.alpha, img: aim };
+  plus.paint(r.rgb, aim, r.alpha);
 }
 // full size, in the background thread
-function renderFull(src, layers) {
-  return Render.render({ steps: plus.steps(st.pos), src, full: src, layers, tone: plus.options().tone }, onStep);
+async function renderFull(src, layers) {
+  const steps = plus.steps(st.pos);
+  return Render.render({ steps, src: await plus.aimed(src, steps, st.pos, true), full: src, layers, tone: plus.options().tone }, onStep);
 }
 function onStep(i, n, tool) { status("Rendering full size: " + (n > 1 ? "effect " + (i + 1) + "/" + n + ", " : "") + Tools.tool(tool).name + "...", "busy"); }
 // the stack list: top row works first, each row works on the result above it

@@ -131,6 +131,7 @@ function host() { if (!ps) throw new Error("Photoshop is not available"); return
 
 const CACHE_MAX = 1024;          // preview subject mask is kept at this size per document
 let cache = null;                // { key, w, h, data:Uint8Array }
+let picked = null;               // the same, from the user's own selection: takes the place of Select Subject
 
 function docSize(doc) { return { W: Math.round(Number(doc.width) || 1), H: Math.round(Number(doc.height) || 1) }; }
 
@@ -169,6 +170,15 @@ async function subjectMask(doc, full, appName) {
   return out;
 }
 
+// the current selection becomes the target (kept up to 4096 px) until forgetSelection(). Throws when nothing is selected
+async function useSelection(doc, appName) {
+  const { W, H } = docSize(doc), sc = Math.min(1, 4096 / Math.max(W, H)); let m = null;
+  await runModal(appName + ": reading the selection", async () => { m = await readSelection(doc, W, H, sc < 1 ? { width: Math.max(1, Math.round(W * sc)), height: Math.max(1, Math.round(H * sc)) } : null); }, { docId: doc.id });
+  if (!m || !m.data.some((v) => v > 127)) throw new Error("Nothing is selected. Select the object first.");
+  picked = Object.assign({ key: doc.id + ":" + W + "x" + H }, m);
+}
+function forgetSelection() { picked = null; }
+
 // cut the panel's source region out of a whole-document mask and scale it to the source size
 function fitToSource(mask, W, H, r) {
   const sw = r.src.w, sh = r.src.h, sc = r.scale || 1, o = r.origin || { left: 0, top: 0 };
@@ -187,7 +197,8 @@ async function addSubject(doc, r, phase, appName, force) {
   const { W, H } = docSize(doc);
   const key = doc.id + ":" + W + "x" + H;
   let mask;
-  if (phase === "apply") mask = await subjectMask(doc, true, appName);
+  if (picked && picked.key === key) mask = picked;
+  else if (phase === "apply") mask = await subjectMask(doc, true, appName);
   else {
     if (force || !cache || cache.key !== key) { const m = await subjectMask(doc, false, appName); cache = Object.assign({ key }, m); }
     mask = cache;
@@ -298,4 +309,4 @@ function prepareSourceFor(getState, appName) {
   };
 }
 
-module.exports = { build, smartDepth, range, addSubject, addDepthLayer, layerById, clearCache, fitToSource, getDepth, depthSourceCard, prepareSourceFor };
+module.exports = { build, smartDepth, range, addSubject, useSelection, forgetSelection, addDepthLayer, layerById, clearCache, fitToSource, getDepth, depthSourceCard, prepareSourceFor };

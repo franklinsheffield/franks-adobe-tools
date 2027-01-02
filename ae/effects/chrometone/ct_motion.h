@@ -54,7 +54,7 @@ inline Params morph(const Params& A, const Params& B, double t) {
   o.bandPhase = L(A.bandPhase, B.bandPhase); o.bandSoft = L(A.bandSoft, B.bandSoft); o.bandMix = L(A.bandMix, B.bandMix);
   o.depth = L(A.depth, B.depth); o.angle = L(A.angle, B.angle); o.gloss = L(A.gloss, B.gloss); o.spec = L(A.spec, B.spec); o.reliefSoft = L(A.reliefSoft, B.reliefSoft);
   o.grain = L(A.grain, B.grain); o.bloom = L(A.bloom, B.bloom); o.mix = L(A.mix, B.mix);
-  o.key = L(A.key, B.key); o.bevel = L(A.bevel, B.bevel); o.horizon = L(A.horizon, B.horizon); o.wave = L(A.wave, B.wave); o.waveSize = L(A.waveSize, B.waveSize);
+  o.key = L(A.key, B.key); o.bevel = L(A.bevel, B.bevel); o.body = L(A.body, B.body); o.detail = L(A.detail, B.detail); o.horizon = L(A.horizon, B.horizon); o.wave = L(A.wave, B.wave); o.waveSize = L(A.waveSize, B.waveSize);
   o.exDepth = L(A.exDepth, B.exDepth); o.exAngle = L(A.exAngle, B.exAngle); o.exPersp = L(A.exPersp, B.exPersp);
   o.exShade = L(A.exShade, B.exShade); o.exLines = L(A.exLines, B.exLines); o.exShadow = L(A.exShadow, B.exShadow);
   for (int i = 0; i < 4; i++) { o.glow[i].color = H(A.glow[i].color, B.glow[i].color); o.glow[i].size = L(A.glow[i].size, B.glow[i].size); o.glow[i].strength = L(A.glow[i].strength, B.glow[i].strength); }

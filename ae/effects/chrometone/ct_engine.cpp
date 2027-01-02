@@ -61,20 +61,21 @@ static double noise1(double x, double seed) {
 }
 
 // ---------------------------------------------------------------- fx: mask
-struct Pick { bool outline; bool key; };
-static Pick pickMode(const Image& src, int from) {
-  if (from == FROM_BRIGHTNESS) return { false, false };
+struct Pick { bool outline; bool key; bool photo = false; };
+// Auto on a full picture with a sky-and-ground look: the picture itself becomes the embossed metal (photoFace)
+static Pick pickMode(const Image& src, int from, bool horizon) {
+  if (from == FROM_BRIGHTNESS) return Pick{ false, false, false };
   const int w = src.w, h = src.h; const size_t n = (size_t)w * h;
   size_t transp = 0;
   for (size_t i = 0; i < n; i++) if (src.A[i] < 128) transp++;
-  if (transp > n * 0.02) return { true, false };
-  if (from == FROM_OUTLINE) return { true, true };
+  if (transp > n * 0.02) return Pick{ true, false, false };
+  if (from == FROM_OUTLINE || from == FROM_SOLID) return Pick{ true, true, false };
   auto lum = [&](size_t i) { return (0.2126 * src.R[i] + 0.7152 * src.G[i] + 0.0722 * src.B[i]) / 255; };
   int dark = 0, cnt = 0;
   int stepX = std::max(1, (int)std::floor(w / 64.0)), stepY = std::max(1, (int)std::floor(h / 64.0));
   for (int x = 0; x < w; x += stepX) { cnt += 2; if (lum(x) < 0.2) dark++; if (lum((size_t)(h - 1) * w + x) < 0.2) dark++; }
   for (int y = 0; y < h; y += stepY) { cnt += 2; if (lum((size_t)y * w) < 0.2) dark++; if (lum((size_t)y * w + w - 1) < 0.2) dark++; }
-  return dark >= cnt * 0.8 ? Pick{ true, true } : Pick{ false, false };
+  return dark >= cnt * 0.8 ? Pick{ true, true, false } : Pick{ false, false, horizon };
 }
 static Plane shapeMask(const Image& src, const Plane& L, bool keyOn, double keyPct) {
   size_t n = (size_t)src.w * src.h; Plane M(n);
@@ -94,7 +95,7 @@ static void edt1d(const std::vector<double>& f, int n, std::vector<double>& d, s
   k = 0;
   for (int q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (double)(q - v[k]) * (q - v[k]) + f[v[k]]; }
 }
-static Plane insideDistance(const Plane& M, int w, int h) {
+static Plane insideDistance(const Plane& M, int w, int h, bool open = false) {
   size_t n = (size_t)w * h; Plane D(n); int m = std::max(w, h);
   std::vector<double> f(m), dd(m), z(m + 1); std::vector<int> v(m);
   for (size_t i = 0; i < n; i++) D[i] = M[i] >= 0.5f ? (float)1e20 : 0.f;
@@ -109,7 +110,7 @@ static Plane insideDistance(const Plane& M, int w, int h) {
     edt1d(f, w, dd, v, z);
     for (int x = 0; x < w; x++) {
       double r = std::sqrt(dd[x]);
-      r = std::min(r, std::min((double)x + 1, std::min((double)w - x, std::min((double)y + 1, (double)h - y))));
+      r = open ? std::min(r, (double)w + h) : std::min(r, std::min((double)x + 1, std::min((double)w - x, std::min((double)y + 1, (double)h - y))));
       D[o + x] = M[o + x] > 0 ? (float)std::max(0.0, r - 0.5 + ((double)M[o + x] - 0.5)) : 0.f;
     }
   }
@@ -373,6 +374,79 @@ static bool outlineFace(const Plane& M, int w, int h, const Params& P, double sc
   return true;
 }
 
+// ---------------------------------------------------------------- 4.0: solid chrome (engine.js solidFace, fx.js inflate)
+static Plane inflate(const Plane& M, int w, int h) {
+  const double k = std::min(1.0, 120.0 / std::max(w, h)); const int sw = std::max(4, (int)jsRound(w * k)), sh = std::max(4, (int)jsRound(h * k)), n = sw * sh;
+  Plane m(n, 0.f), U(n, 0.f), cnt(n, 0.f), out((size_t)w * h, 0.f);
+  for (int y = 0; y < h; y++) { const int q = std::min(sh - 1, (int)((double)y * sh / h)) * sw; for (int x = 0; x < w; x++) { const int j = q + std::min(sw - 1, (int)((double)x * sw / w)); m[j] += M[(size_t)y * w + x]; cnt[j]++; } }
+  double area = 0; for (int i = 0; i < n; i++) { m[i] = cnt[i] ? (float)((double)m[i] / cnt[i]) : 0.f; area += m[i]; }
+  if (area < 1) return out;
+  // the picture's own edge is where the camera stopped, not where the object ends: no wall there
+  for (int it = 0; it < 260; it++) for (int c = 0; c < 2; c++) for (int y = 0; y < sh; y++) for (int x = (y + c) & 1; x < sw; x += 2) {
+    const int i = y * sw + x; if (m[i] < 0.02) continue;
+    const double a = U[x ? i - 1 : i], b = U[x < sw - 1 ? i + 1 : i], d = U[y ? i - sw : i], e = U[y < sh - 1 ? i + sw : i];
+    U[i] = (float)(U[i] + 1.85 * (((a + b + d + e + 1) * 0.25) * m[i] - U[i])); if (U[i] < 0) U[i] = 0.f;
+  }
+  for (int y = 0; y < h; y++) {
+    const double fy = clamp((y + 0.5) * sh / h - 0.5, 0, sh - 1); const int y0 = (int)fy, y1 = std::min(sh - 1, y0 + 1); const double ty = fy - y0;
+    for (int x = 0; x < w; x++) {
+      const double fx = clamp((x + 0.5) * sw / w - 0.5, 0, sw - 1); const int x0 = (int)fx, x1 = std::min(sw - 1, x0 + 1); const double tx = fx - x0;
+      const double v = (U[y0 * sw + x0] * (1 - tx) + U[y0 * sw + x1] * tx) * (1 - ty) + (U[y1 * sw + x0] * (1 - tx) + U[y1 * sw + x1] * tx) * ty;
+      out[(size_t)y * w + x] = (float)(std::sqrt(2 * v) / k);
+    }
+  }
+  return out;
+}
+// blur that only mixes values from inside the target
+static void spread(Plane& F, const Plane& M, int w, int h, double r) {
+  Plane W = M; for (size_t i = 0; i < F.size(); i++) F[i] *= M[i];
+  boxBlur(F, w, h, r, 2); boxBlur(W, w, h, r, 2);
+  for (size_t i = 0; i < F.size(); i++) F[i] = W[i] > 1e-4 ? (float)((double)F[i] / W[i]) : 0.f;
+}
+static void solidFace(const Plane& M, const Plane& L, int w, int h, const Params& P, double sc, Face& F) {
+  const size_t n = (size_t)w * h; const double body = clamp(P.body / 100, 0, 1), det = clamp(P.detail / 100, 0, 1);
+  BBox bb = bbox(M, w, h); F.bb = bb;
+  const double bh = std::max(1, bb.b - bb.t + 1), bwd = std::max(1, bb.r - bb.l + 1), size = std::sqrt(bh * bwd);
+  F.D = insideDistance(M, w, h, true); Plane H = inflate(M, w, h);
+  const double bw = std::max(1.0, std::min(P.bevel * sc, size * 0.08));
+  for (size_t i = 0; i < n; i++) { if (M[i] <= 0) continue; const double t = std::min(F.D[i] / bw, 1.0); H[i] = (float)(H[i] * body + std::sqrt(std::max(0.0, 1 - (1 - t) * (1 - t))) * bw * 0.9); }
+  spread(H, M, w, h, std::max(1.0, size / 260));
+  Plane Lf = L, Lw = L; const double fine = std::max(std::max(1.0, size / 260), (1 + P.blur * 0.5) * sc);
+  boxBlur(Lf, w, h, fine, 3); boxBlur(Lw, w, h, std::max(fine + 2, size / 28), 2);
+  for (size_t i = 0; i < n; i++) H[i] = (float)(H[i] + ((double)Lf[i] - Lw[i]) * det * size * 0.035);
+  Plane Hb = H; spread(Hb, M, w, h, std::max(2.0, size / 30));
+  const double depth = P.depth / 100, tilt = 0.5 + 1.3 * depth, az = P.angle * PI / 180, el = 50 * PI / 180;
+  const double lx = std::cos(az) * std::cos(el), ly = -std::sin(az) * std::cos(el), lz = std::sin(el);
+  double hx = lx, hy = ly, hz = lz + 1; const double hl = jsHypot3(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
+  const double shin = 6 + P.gloss * 1.6, sAmt = P.spec / 100; const bool horizon = P.reflect == RF_HORIZON, inv = P.invert;
+  auto lut = gradientLUT(P.stops), sky = gradientLUT(P.sky), ground = gradientLUT(P.ground);
+  const double bc = P.bandCount, bph = P.bandPhase / 360, bmix = P.bandMix / 100, bsoft = P.bandSoft / 100;
+  const double hz0 = P.horizon / 100 + P.horizonY / bh, amp = P.wave / 100 * 0.16, freq = 1.5 + P.waveSize / 100 * 6, turn = P.horizonX * sc / bwd;
+  F.R.assign(n * 3, 0.f); F.S.assign(n, 0.f);
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+    const size_t i = (size_t)y * w + x; if (M[i] <= 0) continue;
+    const size_t xa = x > 0 && M[i - 1] > 0.3 ? i - 1 : i, xb = x < w - 1 && M[i + 1] > 0.3 ? i + 1 : i, ya = y > 0 && M[i - w] > 0.3 ? i - w : i, yb = y < h - 1 && M[i + w] > 0.3 ? i + w : i;
+    const double gx = xb > xa ? ((double)H[xb] - H[xa]) / (double)(xb - xa) * tilt : 0, gy = yb > ya ? ((double)H[yb] - H[ya]) / (double)((yb - ya) / w) * tilt : 0;
+    const double nl = jsHypot3(gx, gy, 1), nx = -gx / nl, ny = -gy / nl, nz = 1 / nl;
+    const double rx = 2 * nz * nx + (x - (bb.l + bb.r) / 2.0) / size * 0.25, ry = clamp(2 * nz * ny + (y - (bb.t + bb.b) / 2.0) / size * 0.3, -1, 1), rz = 2 * nz * nz - 1;
+    const double u = 0.5 + std::asin(ry) / PI, side = std::atan2(rx, rz + 1.001) + turn; double c[3];
+    if (horizon) {
+      const double hv = clamp(hz0 + amp * (0.7 * noise1(side * freq, 7) + 0.3 * noise1(side * freq * 2.7, 13)), 0.05, 0.95), m = smooth(hv - 0.012, hv + 0.012, u);
+      const int us = (int)jsRound(clamp(u / hv, 0, 1) * 255) * 3, ug = (int)jsRound(clamp((u - hv) / (1 - hv), 0, 1) * 255) * 3;
+      for (int k = 0; k < 3; k++) c[k] = sky[us + k] + ((double)ground[ug + k] - sky[us + k]) * m;
+    } else {
+      double t = clamp(1 - u + 0.1 * std::sin(side * 2), 0, 1); if (inv) t = 1 - t;
+      if (bc > 0 && bmix > 0) t = t + (bandShape(t * bc + bph, P.bandShape, bsoft) - t) * bmix;
+      const int q = (int)jsRound(clamp(t, 0, 1) * 255) * 3; for (int k = 0; k < 3; k++) c[k] = lut[q + k];
+    }
+    const double diff = std::max(0.0, nx * lx + ny * ly + nz * lz), hollow = clamp(1 + ((double)H[i] - Hb[i]) / (size * 0.03), 0.25, 1);
+    const double keep = 1 - 0.45 * det * (1 - clamp(0.35 + L[i] * 1.3, 0, 1));
+    const double m = clamp(1 - depth * 0.55 * (1 - diff / lz), 0.15, 1.25) * (0.45 + 0.55 * hollow) * keep, fr = std::pow(1 - nz, 4) * 0.5;
+    for (int k = 0; k < 3; k++) F.R[i * 3 + k] = (float)(c[k] * m + (255 - c[k] * m) * fr);
+    F.S[i] = (float)clamp(std::pow(std::max(0.0, nx * hx + ny * hy + nz * hz), shin) * sAmt * hollow, 0, 1);
+  }
+}
+
 // ---------------------------------------------------------------- 1.1: extras
 static bool anyShine(const Params& P) { return P.glOn || P.swOn || P.rimOn || P.arcOn; }
 static bool extrasOn(const Params& P) {
@@ -526,18 +600,53 @@ static std::vector<float> flattenLayers(const std::vector<const L4*>& layers, si
   return out;
 }
 
+// Photo Chrome for sky-and-ground looks: twin of photoChrome() in plugins/chrometone/js/engine.js
+static void photoFace(const Plane& L, int w, int h, const Params& P, double sc, Plane& R, Plane& S) {
+  const size_t n = (size_t)w * h;
+  Plane H = L; boxBlur(H, w, h, std::max(1.0, (2 + P.blur) * sc), 3);
+  Plane A = L; boxBlur(A, w, h, std::max(2.0, 10 * sc), 2);
+  const double depth = std::max(0.15, P.depth / 100), str = 10 * depth / std::max(0.25, sc);
+  const double az = P.angle * PI / 180, el = 50 * PI / 180;
+  const double lx = std::cos(az) * std::cos(el), ly = -std::sin(az) * std::cos(el), lz = std::sin(el);
+  double hx = lx, hy = ly, hz = lz + 1; const double hl = jsHypot3(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
+  const double shin = 4 + P.gloss * 1.2, sAmt = P.spec / 100;
+  auto sky = gradientLUT(P.sky), ground = gradientLUT(P.ground);
+  const double hz0 = P.horizon / 100 + P.horizonY / h, amp = P.wave / 100 * 0.12, freq = 1.5 + P.waveSize / 100 * 10;
+  std::vector<double> hline(w);
+  for (int x = 0; x < w; x++) { const double fx = (x + P.horizonX * sc) / w; hline[x] = clamp(hz0 + amp * (0.7 * noise1(fx * freq, 7) + 0.3 * noise1(fx * freq * 2.7, 13)), 0.05, 0.95); }
+  R.assign(n * 3, 0.f); S.assign(n, 0.f);
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+    const size_t i = (size_t)y * w + x;
+    const double gx = ((double)H[(size_t)y * w + std::min(x + 1, w - 1)] - H[(size_t)y * w + std::max(x - 1, 0)]) * 0.5 * str;
+    const double gy = ((double)H[(size_t)std::min(y + 1, h - 1) * w + x] - H[(size_t)std::max(y - 1, 0) * w + x]) * 0.5 * str;
+    const double nl = jsHypot3(gx, gy, 1), nx = -gx / nl, ny = -gy / nl, nz = 1 / nl;
+    const double u = clamp(0.5 + ny * 0.95 + ((double)y / h - 0.5) * 0.3 + std::fabs(nx) * 0.06, 0, 1);
+    const double hv = hline[x], t = smooth(hv - 0.02, hv + 0.02, u);
+    const int us = (int)jsRound(clamp(u / hv, 0, 1) * 255) * 3, ug = (int)jsRound(clamp((u - hv) / (1 - hv), 0, 1) * 255) * 3;
+    const double diff = std::max(0.0, nx * lx + ny * ly + nz * lz);
+    const double amb = 0.18 + 0.82 * std::pow(clamp(A[i] * 0.6 + L[i] * 0.4, 0, 1), 0.55);
+    const double m = clamp((1 - depth * 0.6 * (1 - diff / lz)) * amb, 0, 1.4);
+    for (int c = 0; c < 3; c++) R[i * 3 + c] = (float)((sky[us + c] + ((double)ground[ug + c] - sky[us + c]) * t) * m);
+    S[i] = (float)clamp(std::pow(std::max(0.0, nx * hx + ny * hy + nz * hz), shin) * sAmt * amb, 0, 1);
+  }
+}
+
 bool render(const Image& src, const Params& P, Layer& outL, ProgressFn pf, void* ctx) {
   const int w = src.w, h = src.h; const size_t n = (size_t)w * h;
   const double sc = P.scale;
   auto prog = [&](int d) { return !pf || pf(ctx, d, 10); };
   Plane L(n);
   for (size_t i = 0; i < n; i++) L[i] = (float)((0.2126 * src.R[i] + 0.7152 * src.G[i] + 0.0722 * src.B[i]) / 255);
-  Pick pick = pickMode(src, P.from);
+  Pick pick = pickMode(src, P.from, P.reflect == RF_HORIZON);
   bool outline = pick.outline;
   Plane Mf; if (outline) Mf = shapeMask(src, L, pick.key, P.key);
   Plane R, S; Face F; bool haveFace = false;
   if (outline) {
-    outlineFace(Mf, w, h, P, sc, F); R = F.R; S = F.S; haveFace = true;
+    if (P.from == FROM_SOLID) solidFace(Mf, L, w, h, P, sc, F); else outlineFace(Mf, w, h, P, sc, F);
+    R = F.R; S = F.S; haveFace = true;
+  } else if (pick.photo) {
+    photoFace(L, w, h, P, sc, R, S);
+    if (!prog(4)) return false;
   } else {
     if (P.blur > 0) boxBlur(L, w, h, P.blur * sc, 3);
     if (!prog(2)) return false;

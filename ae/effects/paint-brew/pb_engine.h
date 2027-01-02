@@ -15,7 +15,7 @@ struct Params {
   int style = ST_OIL;
   double seed = 1;
   // brush
-  double bSize = 40, bLength = 1, bDetail = 3, bRandomness = 30, bFollow = 70; std::string bTool = "brush"; double bMix = 30;
+  double bSize = 40, bLength = 1, bDetail = 3, bRandomness = 30, bFollow = 70; std::string bTool = "brush"; double bMix = 30, bEdges = 60;
   // colour
   double cSimplify = 50, cSaturation = 15, cWarmth = 0, cJitter = 20, cPalette = 0;
   // texture

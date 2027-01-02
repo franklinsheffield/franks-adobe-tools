@@ -175,5 +175,6 @@ Public domain; credit is not required, but we give it.
 
 - three.js (MIT) with fflate (MIT) in its file readers, earcut (ISC), opentype.js (MIT), Clipper by Angus Johnson, JavaScript version by Timo (Boost Software License 1.0), Manifold (Apache 2.0), Rapier (Apache 2.0), ONNX Runtime Web (MIT), Electron and Chromium (MIT / BSD and others, see the app's LICENSES.chromium.html).
 - Pixel Scape's AI depth for pictures: Depth Anything V2 Small (Lihe Yang and others), code and weights Apache 2.0, ONNX version by onnx-community. Not bundled: the app downloads it when AI depth is first used. The Base, Large and Giant sizes have a non-commercial licence and are not used.
+- Lab Studio's Target object: IS-Net general use, SlimSAM 77 and Depth Anything V2 Small. Not bundled, downloaded on first use. Licences, and one question to settle before selling: `apps/lab-studio/THIRD-PARTY.md`.
 - Pixel Scape's FBX writer is our own; its fixed file id and footer bytes are the ones Assimp's exporter uses (BSD-3-Clause). Autodesk's FBX SDK is not used.
 - astronomy-engine (MIT) in the Oracle Chamber.

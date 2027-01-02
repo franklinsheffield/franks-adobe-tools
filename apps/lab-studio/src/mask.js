@@ -1,27 +1,33 @@
 "use strict";
 // Effect masks: where in the picture one effect of the stack works. No DOM.
 // The mask is always read from the picture that went into the stack, so effects above it never move it.
-const Tone = require("./tone.js");
+const Tone = require("./tone.js"), Target = require("./target.js");
 const KINDS = [
   ["none", "Whole picture"], ["bright", "Bright areas"], ["dark", "Dark areas"], ["mid", "Middle tones"], ["colour", "One colour"], ["vivid", "Strong colours"],
-  ["detail", "Detailed areas"], ["smooth", "Smooth areas"], ["oval", "Oval"], ["box", "Box"], ["linear", "Gradient"], ["stripes", "Stripes"], ["picture", "Mask picture"]
+  ["detail", "Detailed areas"], ["smooth", "Smooth areas"], ["oval", "Oval"], ["box", "Box"], ["linear", "Gradient"], ["stripes", "Stripes"], ["picture", "Mask picture"], ["target", "Target object"]
 ];
 // which dials each kind shows
 const D = (k, label, min, max, def, help) => ({ k, label, min, max, def, help });
 const LEVEL = D("level", "Level", 0, 100, 50, "Where the mask starts. Higher = fewer areas."), SOFT = D("soft", "Soft edge", 0, 100, 25, "How gently the mask fades out."), FEATHER = D("feather", "Feather", 0, 100, 0, "Blurs the finished mask.");
 const X = D("x", "Across", 0, 100, 50, "Position from left to right."), Y = D("y", "Down", 0, 100, 50, "Position from top to bottom."), W = D("w", "Width", 1, 200, 60, "Width as a share of the picture."), H = D("h", "Height", 1, 200, 60, "Height as a share of the picture."), ANGLE = D("angle", "Angle", -180, 180, 0, "Turns the shape, in degrees.");
 const DIALS = {
-  none: [], bright: [LEVEL, SOFT, FEATHER], dark: [LEVEL, SOFT, FEATHER], mid: [LEVEL, SOFT, FEATHER],
+  none: [], target: [D("grow", "Grow", -100, 100, 0, "Moves the edge of the cut-out out or in."), FEATHER], bright: [LEVEL, SOFT, FEATHER], dark: [LEVEL, SOFT, FEATHER], mid: [LEVEL, SOFT, FEATHER],
   colour: [D("range", "Range", 1, 100, 25, "How close a colour must be to the picked one."), SOFT, FEATHER], vivid: [LEVEL, SOFT, FEATHER],
   detail: [LEVEL, SOFT, FEATHER], smooth: [LEVEL, SOFT, FEATHER], oval: [X, Y, W, H, ANGLE, SOFT], box: [X, Y, W, H, ANGLE, SOFT],
   linear: [X, Y, ANGLE, D("soft", "Length", 0, 100, 50, "How long the fade is.")], stripes: [D("count", "Stripes", 1, 60, 8, "How many stripes fit across the picture."), D("level", "Thickness", 1, 99, 50, "How much of each stripe is covered."), ANGLE, SOFT], picture: [FEATHER]
 };
+// what is left around a target: [value, label]
+const BEHIND = [["keep", "Keep"], ["clear", "Remove (transparent)"], ["black", "Black"], ["white", "White"]];
 const HEX = /^#[0-9a-f]{6}$/i;
 const val = (m, d) => (Number.isFinite(m[d.k]) ? Math.max(d.min, Math.min(d.max, m[d.k])) : d.def);
 function clean(m) {
   if (!m || typeof m !== "object" || !DIALS[m.kind] || m.kind === "none") return null;
   const o = { kind: m.kind }; for (const d of DIALS[m.kind]) o[d.k] = val(m, d);
   if (m.invert) o.invert = true;
+  if (m.kind === "target") {
+    const p = m.point; if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) o.point = { x: Math.max(0, Math.min(100, p.x)), y: Math.max(0, Math.min(100, p.y)), at: Math.max(0, Math.round(p.at) || 0) };
+    o.behind = BEHIND.some((b) => b[0] === m.behind) ? m.behind : "keep";
+  }
   if (m.kind === "colour") o.colour = HEX.test(m.colour) ? m.colour : "#ff3030";
   if (m.kind === "picture") { const p = m.picture; if (!p || !(p.w > 0 && p.h > 0 && p.w * p.h <= 262144) || typeof p.b64 !== "string" || Buffer.from(p.b64, "base64").length !== p.w * p.h) return null; o.picture = { w: p.w, h: p.h, b64: p.b64, name: String(p.name || "picture").slice(0, 80) }; }
   return o;
@@ -34,9 +40,15 @@ function pic(p) { let d = decoded.get(p.b64); if (!d) { d = Buffer.from(p.b64, "
 function make(src, mask) {
   const m = clean(mask); if (!m) return null;
   const { w, h, data } = src, n = w * h, out = new Float32Array(n), soft = Math.max(0.004, (m.soft || 0) / 100), lv = (m.level == null ? 50 : m.level) / 100;
+  if (m.kind === "target") {   // found by src/target.js before the render. Not found (yet) = the effect covers everything
+    const t = src.targets && src.targets[Target.keyOf(m.point)]; if (!t || t.length !== n) return null;
+    let a = t; if (m.grow) { const r = Math.max(1, Math.round(Math.max(w, h) * Math.abs(m.grow) / 100 * 0.025)), b = Tone.boxBlur(Float32Array.from(t), w, h, r), at = m.grow > 0 ? 0.12 : 0.88; a = b.map((v) => ss((v - at) / 0.12 + 0.5)); }
+    out.set(a);
+  }
   const ramp = (v) => ss((v - lv) / soft + 0.5);
   const lum = (i) => (data[i * 4] * 0.2126 + data[i * 4 + 1] * 0.7152 + data[i * 4 + 2] * 0.0722) / 255;
-  if (m.kind === "bright") for (let i = 0; i < n; i++) out[i] = ramp(lum(i));
+  if (m.kind === "target") { /* done above */ }
+  else if (m.kind === "bright") for (let i = 0; i < n; i++) out[i] = ramp(lum(i));
   else if (m.kind === "dark") for (let i = 0; i < n; i++) out[i] = ramp(1 - lum(i));
   else if (m.kind === "mid") for (let i = 0; i < n; i++) out[i] = ramp(1 - Math.abs(lum(i) - 0.5) * 2);
   else if (m.kind === "vivid") for (let i = 0; i < n; i++) out[i] = ramp((Math.max(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) - Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])) / 255);
@@ -69,4 +81,4 @@ function make(src, mask) {
 }
 // under where the mask is 0, over where it is 1 (both RGB bytes)
 function lerp(under, over, M) { const out = new Uint8Array(over.length); for (let i = 0; i < M.length; i++) for (let c = 0; c < 3; c++) { const u = under[i * 3 + c]; out[i * 3 + c] = Math.round(u + (over[i * 3 + c] - u) * M[i]); } return out; }
-module.exports = { KINDS, DIALS, clean, make, lerp };
+module.exports = { KINDS, DIALS, BEHIND, clean, make, lerp };

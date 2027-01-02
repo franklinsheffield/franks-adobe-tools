@@ -16,7 +16,7 @@ inline bool setParam(Params& P, const std::string& k, const std::string& v) {
     {"bands.count", &P.bandCount}, {"bands.phase", &P.bandPhase}, {"bands.soft", &P.bandSoft}, {"bands.mix", &P.bandMix},
     {"relief.depth", &P.depth}, {"relief.angle", &P.angle}, {"relief.gloss", &P.gloss}, {"relief.spec", &P.spec}, {"relief.soft", &P.reliefSoft},
     {"finish.grain", &P.grain}, {"finish.bloom", &P.bloom}, {"finish.mix", &P.mix},
-    {"surface.key", &P.key}, {"surface.bevel", &P.bevel}, {"surface.horizon", &P.horizon}, {"surface.wave", &P.wave}, {"surface.waveSize", &P.waveSize},
+    {"surface.key", &P.key}, {"surface.bevel", &P.bevel}, {"surface.body", &P.body}, {"surface.detail", &P.detail}, {"surface.horizon", &P.horizon}, {"surface.wave", &P.wave}, {"surface.waveSize", &P.waveSize},
     {"extrude.depth", &P.exDepth}, {"extrude.angle", &P.exAngle}, {"extrude.persp", &P.exPersp}, {"extrude.shade", &P.exShade}, {"extrude.lines", &P.exLines}, {"extrude.shadow", &P.exShadow},
     {"shine.glints.count", &P.glCount}, {"shine.glints.size", &P.glSize}, {"shine.glints.rays", &P.glRays}, {"shine.glints.rot", &P.glRot},
     {"shine.sweep.angle", &P.swAngle}, {"shine.sweep.pos", &P.swPos}, {"shine.sweep.width", &P.swWidth}, {"shine.sweep.strength", &P.swStrength},
@@ -37,7 +37,7 @@ inline bool setParam(Params& P, const std::string& k, const std::string& v) {
   if (k == "surface.ground") { P.ground = brew::parseStops(v); return true; }
   if (k == "extrude.stops") { P.exStops = brew::parseStops(v); return true; }
   if (k == "bands.shape") { P.bandShape = enumOf(v, {"sine", "triangle", "hard"}); return true; }
-  if (k == "surface.from") { P.from = enumOf(v, {"brightness", "auto", "outline"}); return true; }
+  if (k == "surface.from") { P.from = enumOf(v, {"brightness", "auto", "outline", "solid"}); return true; }
   if (k == "surface.profile") { P.profile = enumOf(v, {"chamfer", "round", "rim"}); return true; }
   if (k == "surface.reflect") { P.reflect = enumOf(v, {"gradient", "horizon"}); return true; }
   if (k.compare(0, 13, "glow.modules.") == 0 && k.size() > 15) {
