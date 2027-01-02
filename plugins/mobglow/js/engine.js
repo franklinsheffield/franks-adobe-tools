@@ -419,4 +419,4 @@ async function render(src, P, hooks) {
   return { w, h, layers, notes: [], overSource: true };
 }
 
-module.exports = { render, composite: M.composite, demoImage: M.demoImage };
+module.exports = { render, needsDepth: AIR.needsDepth, composite: M.composite, demoImage: M.demoImage };

@@ -18,6 +18,14 @@ module.exports = async function (t) {
     const row = (y) => m.rgba[(y * w + 48) * 4 + 3];
     assert.ok(row(2) > 100, "far " + row(2)); assert.ok(row(h - 2) < 10, "near " + row(h - 2)); assert.ok(row(2) > row(30));
   });
+  await t("Glow: mist says when it needs depth, and follows a ready depth field", async () => {
+    const need = (p) => G.needsDepth(GS.merge(GS.DEFAULTS, p));
+    assert.strictEqual(need({}), false); assert.strictEqual(need({ mist: { on: true } }), true); assert.strictEqual(need({ spot: { on: true } }), true);
+    assert.strictEqual(need({ spot: { on: true, depth: 0 } }), false); assert.strictEqual(need({ mist: { on: true }, depth: { source: "brightness" } }), false);
+    const src = Object.assign(flat(90), { depth: Float32Array.from({ length: w * h }, (_, i) => (i % w) / (w - 1)) });
+    const m = layer(await glow(src, { mist: { on: true, amount: 80 } }), "Mist"), at = (x) => m.rgba[(32 * w + x) * 4 + 3];
+    assert.ok(at(2) > 100 && at(w - 3) < 10, "left is far, right is near: " + at(2) + " " + at(w - 3));
+  });
   await t("Glow: spotlight darkens the surroundings and leaves the pool lit", async () => {
     const src = flat(120), r = await glow(src, { spot: { on: true, beam: 0, cy: 60 } }), c = G.composite(r, { type: "white" }, src);
     const at = (x, y) => c[(y * w + x) * 3];

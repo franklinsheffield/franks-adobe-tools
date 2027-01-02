@@ -13,11 +13,13 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a || 1e-6), 0, 1); 
 const pct = (v, d) => clamp(v == null ? d : v, 0, 100) / 100;
 
 const wants = (P) => !!((P.mist || {}).on || (P.spot || {}).on);
+// true when a real depth field would change the picture; a host with the depth AI (Lab Studio) then fills src.depth (0 far .. 1 near)
+const needsDepth = (P) => ((P.depth || {}).source !== "brightness") && !!(((P.mist || {}).on && P.mist.amount > 0) || ((P.spot || {}).on && P.spot.depth > 0));
 
 // 0 = near, 1 = far
 function farField(src, P) {
   const w = src.w, h = src.h, n = w * h, d = P.depth || {};
-  const has = d.source === "layer" ? src.depthMap : src.subject || src.depth;
+  const has = d.source === "brightness" || src.depth || (d.source === "layer" ? src.depthMap : src.subject);
   const F = new Float32Array(n);
   if (!has) { for (let y = 0; y < h; y++) F.fill(1 - smooth(0.3, 1, y / Math.max(1, h - 1)), y * w, (y + 1) * w); return F; }
   const D = DS.build(src, { scale: P.scale, depth: Object.assign({}, d, { auto: true, smooth: 1.5 }) }).D;
@@ -110,4 +112,4 @@ function apply(src, P, planes, px) {
   return res;
 }
 
-module.exports = { apply, wants, farField, darksMask, aim };
+module.exports = { apply, wants, needsDepth, farField, darksMask, aim };
