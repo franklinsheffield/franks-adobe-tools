@@ -10,12 +10,15 @@ import { createMirror } from "../mirror.js";
 import { settles, bare, follow as snowStays, homeOf, rest as snowRest, bends } from "../lying.js";
 import * as BITS from "../particledraw.js";
 import PT from "../../engine/particles.js";
+import GM from "../../engine/game.js";
+import { Doll, sit, createFight } from "./fight.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), D2R = Math.PI / 180, STEP = 1 / 60, SKIN = 0.02;
-const GAME = { view: "Eyes", speed: 4, jump: 1.2, gravity: 15, loop: "There and back", goal: "Reach the goal", title: "", win: "You made it", start: null };
+const GAME = GM.DEFAULTS;
 const TOUCH = ["Collect", "Goal", "Danger", "Bounce", "Checkpoint"];   // roles that do something when the player touches them
 const LOOKS = { Filmic: THREE.AgXToneMapping, Punchy: THREE.ACESFilmicToneMapping, Natural: THREE.NeutralToneMapping };
-const KEYS = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r", Space: "jump", ShiftLeft: "run", ShiftRight: "run" };
+const KEYS = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r", Space: "jump", ShiftLeft: "run", ShiftRight: "run", KeyC: "sneak", KeyX: "roll", KeyF: "hit", KeyE: "block", KeyQ: "swap" };
+const ACTS = ["sneak", "roll", "hit", "block", "swap"];   // what the set decides: fight.js
 
 // the sky is a picture around everything. three.js would leave an ordinary picture out of the film look, so it is drawn here
 const SKY_VERT = "varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position.z = gl_Position.w * 0.99999; }";
@@ -51,6 +54,9 @@ export async function start(root, bytes, opt) {
 
   // ---- what moves by itself
   const clip = (name) => gltf.animations.find((a) => a.name === name), mixers = [], motion = clip("Motion"), folk = clip("Characters"), moved = new Set(), travels = new Set();
+  // the one you play and the enemies go their own way, so the film leaves them alone
+  const foesAt = model.children.filter((n) => (n.userData.pixelScape || {}).role === "Enemy"), own = [...foesAt, ...model.children.filter((n) => (n.userData.pixelScape || {}).role === "Player").slice(0, 1)];
+  for (const c of [motion, folk]) if (c) c.tracks = c.tracks.filter((t) => { let n = THREE.PropertyBinding.findNode(model, THREE.PropertyBinding.parseTrackName(t.name).nodeName); while (n && n.parent !== model) n = n.parent; return !own.includes(n); });
   const play = (c) => { const m = new THREE.AnimationMixer(model), a = m.clipAction(c); a.play(); mixers.push(m); return { m, length: c.duration }; }, onTime = motion ? play(motion) : null, onFoot = folk ? play(folk) : null;
   if (motion) motion.tracks.forEach((t) => { const p = THREE.PropertyBinding.parseTrackName(t.name), n = THREE.PropertyBinding.findNode(model, p.nodeName); if (n) { moved.add(n); if (p.propertyName === "position") travels.add(n); } });
   let back = false; const walkers = [];   // characters that walk along: they turn round on the way back
@@ -76,6 +82,7 @@ export async function start(root, bytes, opt) {
     const x = n.userData.pixelScape || {}; if (x.light || n.isLight || n.isCamera) continue; const role = x.role || "Solid";
     if (role === "Water") { n.traverse((o) => { o.castShadow = false; if (o.isMesh) sea = o; }); if (sea && !Array.isArray(sea.material)) { bare(sea.material); sea.material.needsUpdate = true; } if (water == null) water = new THREE.Box3().setFromObject(n).max.y; continue; }
     if (role === "Player" && !hero) { hero = { node: n, extra: !!x.extra }; continue; }
+    if (role === "Enemy") { bounds.union(new THREE.Box3().setFromObject(n, true)); continue; }   // fight.js
     const th = { node: n, role, x, body: null, colliders: [], box: new THREE.Box3().setFromObject(n, true), moves: moved.has(n), on: true }; if (role !== "Ground") bounds.union(th.box); else ground = n; things.push(th);
     if (travels.has(n) && n.children.length) { let bones = false; n.traverse((o) => { if (o.isBone) bones = true; }); if (bones) walkers.push(n.children[0]); }
     if (role !== "Walk through") solid(th);
@@ -120,18 +127,20 @@ export async function start(root, bytes, opt) {
   const show = (th, on) => { th.on = on; th.node.visible = on; th.colliders.forEach((c) => c.setEnabled(on)); };
 
   // ---- the player
-  let H = 1.8, R = 0.3; const acts = {}; let heroMix = null, seat = null;
-  if (hero) {   // it stands inside a holder: the holder has its feet at 0 and turns
-    const n = hero.node; n.matrixWorld.decompose(T, Q, S); const own = new THREE.Box3().setFromObject(n, true); hero.at = V((own.min.x + own.max.x) / 2, own.min.y, (own.min.z + own.max.z) / 2); const size = own.getSize(V());
+  let H = 1.8, R = 0.3, long = 1, acts = {}, doll = null, seat = null;
+  if (hero) {
+    const n = hero.node, q = sit(scene, n), size = q.size; hero.at = q.at; hero.yaw = q.heading + Math.PI; seat = q.seat; long = Math.max(size.x, size.z);
     if (!hero.extra) { H = clamp(size.y, 0.4, 4); R = clamp(Math.min(size.x, size.z) * 0.4, 0.12, H * 0.45); if (R > 0.35 * H / 1.8 && n.children.length) R = 0.3 * H / 1.8; }
-    const way = (n.userData.pixelScape || {}).face || 0, face = V(Math.sin(way), 0, Math.cos(way)).applyQuaternion(Q); hero.yaw = Math.atan2(-face.x, -face.z); seat = new THREE.Group(); scene.add(seat); seat.position.copy(hero.at); seat.rotation.y = hero.yaw + Math.PI; seat.updateMatrixWorld(true); seat.attach(n);
-    heroMix = new THREE.AnimationMixer(n); gltf.animations.forEach((a, i) => { const x = (gltf.parser.json.animations[i].extras || {}).pixelScape; if (!x || !x.move) return; const act = heroMix.clipAction(a); if (x.move === "jump") { act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; } act.play(); act.setEffectiveWeight(x.move === "idle" ? 1 : 0); acts[x.move] = { act, w: x.move === "idle" ? 1 : 0, speed: (x.speed || 0) * S.z }; });
+    doll = new Doll(gltf, n, seat, q.scale); acts = doll.acts;
   }
   const ball = Math.max(0.01, H / 2 - R), eye = H * 0.92, capsule = new RAPIER.Capsule(ball, R), feeler = new RAPIER.Capsule(ball, R + 0.08), body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()), me = world.createCollider(RAPIER.ColliderDesc.capsule(ball, R), body);
   const ctl = world.createCharacterController(SKIN); ctl.enableAutostep(0.25 * H, 0.1, true); ctl.enableSnapToGround(0.22 * H); ctl.setMaxSlopeClimbAngle(52 * D2R); ctl.setMinSlopeSlideAngle(58 * D2R); ctl.setApplyImpulsesToDynamicBodies(true); ctl.setCharacterMass(70);
   const SOLIDS = RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, NOROT = { x: 0, y: 0, z: 0, w: 1 }, mid = (p) => ({ x: p.x, y: p.y + H / 2 + SKIN, z: p.z }), still = (c) => { const t = byCollider.get(c.handle); return !!t && t.role !== "Push"; };
+  const pos = V(), vel = V(), state = {}; let turnTo = null, heading = 0;
+  const fight = createFight({ scene, gltf, world, nodes: foesAt, G, SET: (GM.SETS[G.set] || GM.SETS.Explorer).can, SKIN, doll, H, R, long, things, pos, vel, state, floor: (...a) => floor(...a), water, deep: Math.min(bounds.min.y, 0) - 25,
+    clear: (a, b) => { const d = T.copy(b).sub(a), l = d.length(); return l < 0.01 || !world.castRay(new RAPIER.Ray(a, d.divideScalar(l)), l, true, SOLIDS, undefined, undefined, undefined, still); }, push: (x, z) => { body.setTranslation(mid(pos), true); world.propagateModifiedBodyPositionsToColliders(); ctl.disableSnapToGround(); ctl.computeColliderMovement(me, { x, y: 0.001, z }, SOLIDS); const m = ctl.computedMovement(); pos.x += m.x; pos.z += m.z; }, heading: (a) => { if (a != null) turnTo = a; return heading; }, aim: () => state.yaw + Math.PI, view: () => state.view, beep: (...a) => beep(...a), say: (t) => say(t), hud: () => hud(), die: () => die(), left: () => { gates(); if (!fight.left() && G.goal === "Beat everyone") win(); hud(); } });
   world.step();   // so that the questions below can be asked
-  const pos = V(), vel = V(), spawn = { p: V(), yaw: 0 }, state = { time: 0, clock: 0, got: 0, all: things.filter((t) => t.role === "Collect").length, falls: 0, won: false, started: false, paused: true, text: "", grounded: false, swimming: false, yaw: 0, pitch: 0, view: G.view, pos, vel };
+  const spawn = { p: V(), yaw: 0 }; Object.assign(state, { time: 0, clock: 0, got: 0, all: things.filter((t) => t.role === "Collect").length, falls: 0, won: false, started: false, paused: true, text: "", grounded: false, swimming: false, yaw: 0, pitch: 0, view: G.view, pos, vel });
   const floor = (x, y, z, far) => { const hit = world.castRay(new RAPIER.Ray({ x, y, z }, { x: 0, y: -1, z: 0 }), far || 4000, false, SOLIDS, undefined, me, undefined, still); return hit ? y - hit.timeOfImpact : null; };
   const roomAt = (p) => !world.intersectionWithShape({ x: p.x, y: p.y + H / 2 + 0.06, z: p.z }, NOROT, capsule, SOLIDS, undefined, me);
   function findStart() {
@@ -148,16 +157,17 @@ export async function start(root, bytes, opt) {
   }
   function place(p) { pos.copy(p); vel.set(0, 0, 0); body.setTranslation(mid(pos), true); world.propagateModifiedBodyPositionsToColliders(); standing = null; }
   function respawn() { place(spawn.p); state.yaw = spawn.yaw; state.pitch = state.view === "Eyes" ? 0 : -0.25; }
-  let held = false, tap = 0, standing = null, air = 0, wish = 0, heading = 0, dist = 0; const keys = {}, stick = { x: 0, y: 0 }, saved = things.filter((t) => t.body).map((t) => ({ t, p: t.body.translation(), q: t.body.rotation() }));
+  let held = false, tap = 0, standing = null, air = 0, wish = 0, dist = 0, drop = 0, landed = 9, soft = true; const keys = {}, stick = { x: 0, y: 0 }, saved = things.filter((t) => t.body).map((t) => ({ t, p: t.body.translation(), q: t.body.rotation() }));
   Object.defineProperty(keys, "jump", { enumerable: true, configurable: true, get: () => held, set: (v) => { if (v && !held) tap = 0.12; held = !!v; } });   // a quick tap between two pictures still jumps
-  findStart(); const first = { p: spawn.p.clone(), yaw: spawn.yaw }; respawn(); heading = state.yaw;
+  for (const k of ACTS) { let on = false; Object.defineProperty(keys, k, { enumerable: true, configurable: true, get: () => on, set: (v) => { if (!!v !== on) { on = !!v; fight.key(k, on); } } }); }
+  findStart(); const first = { p: spawn.p.clone(), yaw: spawn.yaw }; respawn(); heading = state.yaw + Math.PI;
   function restart() {
     spawn.p.copy(first.p); spawn.yaw = first.yaw; things.forEach((t) => { show(t, true); t.used = false; }); saved.forEach(({ t, p, q }) => { if (t.role === "Push") { t.body.setTranslation(p, true); t.body.setRotation(q, true); t.body.setLinvel({ x: 0, y: 0, z: 0 }, true); t.body.setAngvel({ x: 0, y: 0, z: 0 }, true); } });
-    Object.assign(state, { time: 0, got: 0, falls: 0, won: false, text: "" }); if (!state.all) openGates(); respawn(); hud();
+    Object.assign(state, { time: 0, got: 0, falls: 0, won: false, text: "" }); fight.reset(true); gates(); respawn(); hud();
   }
-  const openGates = () => things.forEach((t) => { if (t.role === "Gate") show(t, false); });
+  const openGates = () => things.forEach((t) => { if (t.role === "Gate") show(t, false); }), gates = () => { if (state.got >= state.all && !fight.left()) openGates(); };
   function win() { if (state.won) return; state.won = true; beep([523, 659, 784, 1047], 0.12); hud(); }
-  function die() { state.falls++; beep([220, 150], 0.1); respawn(); hud(); }
+  function die() { state.falls++; beep([220, 150], 0.1); respawn(); fight.reset(false); heading = state.yaw + Math.PI; hud(); }
 
   // ---- one step of the game
   const dir = V(), delta = V(), q2 = new THREE.Quaternion();
@@ -176,16 +186,16 @@ export async function start(root, bytes, opt) {
     if (standing && standing.on && standing.moves) { carry(standing); if (delta.length() < 3) { pos.add(delta); const e = new THREE.Euler().setFromQuaternion(q2, "YXZ"); if (state.view === "Eyes") state.yaw += e.y; } }
     // where to
     const fx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + stick.x, fz = (keys.f ? 1 : 0) - (keys.b ? 1 : 0) - stick.y; dir.set(fx, 0, -fz); const push = Math.min(1, dir.length()); if (push > 0.01) dir.normalize().applyAxisAngle(UP, state.yaw); else dir.set(0, 0, 0);
-    const feet = water != null ? water - pos.y : -1; state.swimming = feet > H * 0.6; const fast = G.speed * push * (keys.run ? 1.8 : 1) * (state.swimming ? 0.6 : 1), grip = 1 - Math.exp(-dt * (state.grounded || state.swimming ? 14 : 4)); vel.x += (dir.x * fast - vel.x) * grip; vel.z += (dir.z * fast - vel.z) * grip;
+    const feet = water != null ? water - pos.y : -1; state.swimming = feet > H * 0.6; const fast = fight.before(dt, dir, G.speed * push * (keys.run ? 1.8 : 1) * (state.swimming ? 0.6 : 1)) * (landed < 0.3 ? 0.35 : 1), grip = 1 - Math.exp(-dt * (state.grounded || state.swimming ? 14 : 4)); vel.x += (dir.x * fast - vel.x) * grip; vel.z += (dir.z * fast - vel.z) * grip;
     air = state.grounded ? 0 : air + dt; wish = held || tap > 0 ? wish + dt : 0;
     if (state.swimming) { const up = clamp((feet - H * 0.72) * 6, -2, 2.5) + (keys.jump ? 1.5 : 0); vel.y += (up - vel.y) * (1 - Math.exp(-dt * 5)); if (keys.jump && feet < H * 0.85) vel.y = Math.sqrt(2 * G.gravity * G.jump) * 0.8; }
-    else { vel.y -= G.gravity * dt; if ((held || tap > 0) && wish < 0.15 && air < 0.1 && G.jump > 0) { vel.y = Math.sqrt(2 * G.gravity * G.jump); air = 1; tap = 0; state.grounded = false; if (acts.jump) acts.jump.act.reset().play(); beep([330, 440], 0.04, 0.3); } }
+    else { vel.y -= G.gravity * dt; if ((held || tap > 0) && wish < 0.15 && air < 0.1 && G.jump > 0 && !fight.facing()) { vel.y = Math.sqrt(2 * G.gravity * G.jump); air = 1; tap = 0; state.grounded = false; beep([330, 440], 0.04, 0.3); } }
     tap = Math.max(0, tap - dt);
     vel.y = Math.max(vel.y, -60);
     // move, sliding along walls
     body.setTranslation(mid(pos), true); world.propagateModifiedBodyPositionsToColliders(); if (vel.y > 0.1 || !state.grounded) { ctl.disableSnapToGround(); ctl.disableAutostep(); } else { ctl.enableSnapToGround(0.22 * H); ctl.enableAutostep(0.25 * H, 0.1, true); }   // steps are climbed on foot, not in the air
     const down = vel.y * dt; ctl.computeColliderMovement(me, { x: vel.x * dt, y: Math.abs(down) < 1e-4 ? -1e-4 : down, z: vel.z * dt }, SOLIDS);   // asked to move by exactly nothing, Rapier answers with a jump
-    const m = ctl.computedMovement(); state.grounded = ctl.computedGrounded() && vel.y <= 0.1; const wanted = vel.y * dt;
+    const m = ctl.computedMovement(), flew = !state.grounded; state.grounded = ctl.computedGrounded() && vel.y <= 0.1; if (!state.grounded) drop = Math.max(0, -vel.y); else if (flew) { if (air > 0.25) { soft = drop < 9; landed = soft ? 0.3 : 0; if (!soft) beep([90], 0.06, 1); } drop = 0; } landed += dt; const wanted = vel.y * dt;
     if (vel.y > 0 && m.y < wanted * 0.5) vel.y = 0; if (state.grounded) vel.y = Math.max(vel.y, -1); pos.x += m.x; pos.y += m.y; pos.z += m.z; const went = Math.hypot(m.x, m.z) / dt, asked = Math.hypot(vel.x, vel.z); if (asked > 0.1 && went < asked * 0.3) { vel.x = m.x / dt; vel.z = m.z / dt; }
     body.setTranslation(mid(pos), true); world.propagateModifiedBodyPositionsToColliders();
     // what is underfoot, and what is touched
@@ -195,7 +205,7 @@ export async function start(root, bytes, opt) {
     if (state.dead) { state.dead = false; die(); } else if (pos.y < Math.min(bounds.min.y, 0) - 25) die();
     // signs
     let text = ""; for (const t of things) if (t.role === "Message" && t.on) { if (t.moves) t.box.setFromObject(t.node); if (t.box.distanceToPoint(T.set(pos.x, pos.y + H / 2, pos.z)) < 1.8) text = t.x.text || ""; } if (text !== state.text) { state.text = text; hud(); }
-    act(dt, went); track();
+    fight.step(dt); act(dt, went); track();
   }
   // ---- fire, smoke, sparks: worked out from the time by the same engine as in the editor. It asks where the source was when a particle
   // left it, so the places of everything that moves are kept for as long as its particles live
@@ -203,7 +213,7 @@ export async function start(root, bytes, opt) {
   function placeOf(n, plain) { const p = V(), q = new THREE.Quaternion(), s = V(); n.matrixWorld.decompose(p, q, s); const e = M.makeRotationFromQuaternion(q).elements; return { t: state.clock, x: p.x, y: p.y, z: p.z, s: 1, sx: plain ? 1 : s.x, sy: plain ? 1 : s.y, sz: plain ? 1 : s.z, m: [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]] }; }
   scene.traverse((n) => {
     const x = n.userData.pixelScape, e = x && x.emit; if (!e || !PT.KINDS[e.kind]) return; let mount = null, skin = null, mesh = null; n.traverse((o) => { if ((o.userData.pixelScape || {}).emitter) mount = o; if (o.isSkinnedMesh) skin = skin || o; if (o.isMesh) mesh = mesh || o; });
-    const th = things.find((t) => t.node === n), on = e.from === "Limb" && mount ? mount : e.from === "Surface" && mesh ? mesh : x.creature ? n.children[0] : n, moves = on === mount || !!skin || (th ? th.moves || th.role === "Push" : moved.has(n) || !!(hero && hero.node === n)), E = { e, on, th, past: [], moves, base: 0 }, o = E.o = { id: emitters.length + 1, emit: e };
+    const th = things.find((t) => t.node === n), on = e.from === "Limb" && mount ? mount : e.from === "Surface" && mesh ? mesh : x.creature ? n.children[0] : n, moves = on === mount || !!skin || (th ? th.moves || th.role === "Push" : moved.has(n) || own.includes(n)), E = { e, on, th, past: [], moves, base: 0 }, o = E.o = { id: emitters.length + 1, emit: e };
     if (e.from === "Surface" && mesh) { const g = mesh.geometry, P = g.getAttribute("position"); o.mesh = { v: Float32Array.from({ length: P.count * 3 }, (_, i) => P.getComponent(Math.floor(i / 3), i % 3)), f: g.index ? g.index.array : Uint32Array.from({ length: P.count }, (_, i) => i) };
       if (skin === mesh) { const v = V(), now = new Float32Array(P.count * 3); let at = -1; E.body = () => ({ get positions() { if (at !== state.clock) { at = state.clock; for (let i = 0; i < P.count; i++) skin.getVertexPosition(i, v).toArray(now, i * 3); } return now; } }); } }
     o.where = (t) => { t += E.base; const L = E.past; let a = 0, b = L.length - 1; if (t <= L[0].t) return L[0]; if (t >= L[b].t) return L[b]; while (b - a > 1) { const k = (a + b) >> 1; if (L[k].t <= t) a = k; else b = k; } const p = L[a], q = L[b], u = (t - p.t) / (q.t - p.t || 1); return Object.assign({}, u < 0.5 ? p : q, { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u, z: p.z + (q.z - p.z) * u }); };
@@ -223,29 +233,33 @@ export async function start(root, bytes, opt) {
     if (x || z) { pos.x += x; pos.z += z; body.setTranslation(mid(pos), true); world.propagateModifiedBodyPositionsToColliders(); }
   }
   function touch(t) {
-    if (t.role === "Collect") { show(t, false); state.got++; beep([660, 990], 0.06); if (state.got >= state.all) { openGates(); if (G.goal === "Collect everything") win(); } hud(); }
+    if (t.role === "Collect") { show(t, false); state.got++; beep([660, 990], 0.06); if (state.got >= state.all) { gates(); if (G.goal === "Collect everything") win(); } hud(); }
     else if (t.role === "Goal") { if (G.goal === "Reach the goal") win(); }
     else if (t.role === "Danger") state.dead = true;
-    else if (t.role === "Bounce") { if (standing === t || vel.y <= 0 && pos.y > t.box.min.y) { vel.y = t.x.power || 12; state.grounded = false; standing = null; air = 1; if (acts.jump) acts.jump.act.reset().play(); beep([260, 520], 0.05); } }
+    else if (t.role === "Bounce") { if (standing === t || vel.y <= 0 && pos.y > t.box.min.y) { vel.y = t.x.power || 12; state.grounded = false; standing = null; air = 1; beep([260, 520], 0.05); } }
     else if (t.role === "Checkpoint" && !t.used) { t.used = true; spawn.p.copy(pos); spawn.yaw = state.yaw; beep([520, 780], 0.07); say("Checkpoint"); }
   }
-  // the character: turn towards where it goes, and fade between standing, walking, running and jumping
+  // the character: turn towards where it goes, and fade between standing, walking, running, sprinting, sneaking, swimming and being in the air
   function act(dt, went) {
-    if (!seat) return; seat.position.copy(pos); if (went > 0.2 && dir.lengthSq() > 0) { const to = Math.atan2(dir.x, dir.z); let d = (to - heading) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; heading += d * (1 - Math.exp(-dt * 12)); } seat.rotation.y = heading; seat.visible = state.view !== "Eyes";
-    if (!acts.idle) return; const w = acts.walk ? acts.walk.speed || 1.4 : 1.4, r = acts.run ? acts.run.speed || 3 : 3, up = !!acts.jump && !state.grounded && !state.swimming && air > 0.12, run = clamp((went - w) / Math.max(0.1, r - w), 0, 1), want = { jump: up ? 1 : 0, run: up ? 0 : went > w ? run : 0, walk: up ? 0 : went > w ? 1 - run : clamp(went / w, 0, 1), idle: 0 }; want.idle = up ? 0 : Math.max(0, 1 - want.run - want.walk);
-    for (const k in acts) { const a = acts[k]; a.w += (want[k] - a.w) * (1 - Math.exp(-dt * 12)); a.act.setEffectiveWeight(a.w); if (k === "walk" || k === "run") a.act.setEffectiveTimeScale(clamp(went / (a.speed || 1), 0.5, 2.2)); } heroMix.update(dt);
+    const to = turnTo != null ? turnTo : !fight.facing() && went > 0.2 && dir.lengthSq() > 0 ? Math.atan2(dir.x, dir.z) : null; if (to != null) { const d = to - heading; heading += (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * (1 - Math.exp(-dt * (turnTo != null ? 30 : 12))); } turnTo = null;
+    if (!seat) return; seat.position.copy(pos); seat.rotation.y = heading; seat.visible = state.view !== "Eyes"; const sp = (k, d) => (acts[k] && acts[k].speed) || d;
+    const up = !state.grounded && !state.swimming && air > 0.12, w = sp("walk", 1.4), r = Math.max(w + 0.1, sp("run", 3)), f = Math.max(r + 0.1, sp("sprint", 1e3)), rest = fight.hero.block ? "block" : fight.hero.sneak ? "crouch" : fight.fighting() ? "guard" : "idle", want = {};
+    if (up || landed < 0.6 && acts.jump && went < 0.5) { want.jump = 1; } else if (state.swimming) { const k = clamp(went / 0.8, 0, 1); want.swim = k; want.tread = 1 - k; } else if (fight.hero.block && acts.block) want.block = 1; else if (fight.hero.sneak) { const k = clamp(went / (sp("sneak", 0.7) * 0.7), 0, 1); want.sneak = k; want.crouch = 1 - k; }
+    else if (went <= w) { want.walk = went / w; want[rest] = 1 - want.walk; } else { const a = clamp((went - w) / (r - w), 0, 1), b = clamp((went - r) / (f - r), 0, 1); want.sprint = a * b; want.run = a * (1 - b); want.walk = 1 - a; }
+    if (acts.jump) { const a = acts.jump, v0 = Math.sqrt(2 * G.gravity * Math.max(0.2, G.jump)), u = up ? (vel.y > 0 ? 0.3 + 0.2 * (1 - Math.min(1, vel.y / v0)) : 0.5 + Math.min(0.1, -vel.y * 0.02) + (drop > 7 ? 0.025 * Math.sin(state.clock * 9) : 0)) : Math.min(1, 0.72 + Math.max(0, landed) * 0.46); a.act.time = u * a.long; }   // the picture of the jump follows how the body really rises and falls, however long that takes
+    if (acts.block) acts.block.act.time = acts.block.long * (0.1 + Math.min(0.2, fight.hero.block * 1.4)); doll.step(dt, want, went);
   }
 
   // ---- the camera
-  const look = V(), from = V(), far = 2.6 * H + 0.4; dist = far;
+  const look = V(), from = V(), far = (fight.foes.length ? 3.1 : 2.6) * H + 0.4; dist = far; let low = 0;
   function aim(dt) {
-    camera.rotation.order = "YXZ"; if (state.view === "Eyes") { camera.position.set(pos.x, pos.y + eye, pos.z); camera.rotation.set(state.pitch, state.yaw, 0); }
+    camera.rotation.order = "YXZ"; if (state.view === "Eyes") { low += ((fight.hero.sneak || fight.hero.busy && fight.hero.busy.kind === "roll" ? 0.34 : landed < 0.25 && !soft ? 0.16 : 0) * H - low) * (1 - Math.exp(-dt * 9)); camera.position.set(pos.x, pos.y + eye - low, pos.z); camera.rotation.set(state.pitch, state.yaw, (state.hurt || 0) * 0.05); }
     else {
       from.set(pos.x, pos.y + H * 0.9, pos.z); look.set(0, 0, 1).applyEuler(new THREE.Euler(state.pitch, state.yaw, 0, "YXZ")); const hit = world.castShape(from, NOROT, look, new RAPIER.Ball(0.15), 0, far, false, SOLIDS, undefined, me, undefined, still), want = hit ? Math.max(0.3, hit.time_of_impact) : far; dist = want < dist ? want : dist + (want - dist) * (1 - Math.exp(-dt * 6));
       camera.position.copy(from).addScaledVector(look, dist); camera.rotation.set(state.pitch, state.yaw, 0);
     }
     if (sun) { const u = 52 / 2048; sun.target.position.set(Math.round(pos.x / u) * u, pos.y, Math.round(pos.z / u) * u); sun.position.copy(sun.target.position).addScaledVector(sunWay, -120); }   // the shadows follow the player
-    const under = water != null && camera.position.y < water; tint.style.opacity = under ? 1 : 0;
+    const under = water != null && camera.position.y < water; tint.style.opacity = under ? 1 : 0; ouch.style.opacity = Math.min(1, state.hurt || 0) * 0.55; for (const f of fight.foes) for (const b of [f.back, f.fill]) if (b.visible) b.renderOrder = b === f.fill ? 11 : 10;
   }
 
   // ---- words on the screen
@@ -254,14 +268,16 @@ export async function start(root, bytes, opt) {
 .psgame-count,.psgame-note,.psgame-sign{position:absolute;left:50%;transform:translateX(-50%);padding:8px 16px;border-radius:12px;background:#0b0f14b8;pointer-events:none;text-align:center;transition:opacity .25s}.psgame-count{top:18px;font-variant-numeric:tabular-nums}.psgame-note{top:66px}.psgame-sign{bottom:12%;max-width:min(560px,80vw);font-size:18px;padding:14px 22px;white-space:pre-wrap}
 .psgame-dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fffb;pointer-events:none}.psgame-tint{position:absolute;inset:0;background:#0a3a4d99;opacity:0;pointer-events:none}
 .psgame-cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#05080c99;text-align:center;padding:24px;cursor:pointer}.psgame-cover[hidden]{display:none}.psgame-cover h1{font-size:clamp(28px,6vw,56px);line-height:1.1;margin:0;font-weight:700;text-wrap:balance}.psgame-cover p{margin:0;opacity:.85;max-width:560px}.psgame-cover button{font:600 18px/1 inherit;font-family:inherit;padding:14px 30px;border:0;border-radius:12px;background:#5effc8;color:#04110c;cursor:pointer}
-.psgame-jump{position:absolute;right:28px;bottom:36px;width:76px;height:76px;border-radius:50%;background:#ffffff2e;border:2px solid #fff8;display:none;align-items:center;justify-content:center;font-size:14px}.psgame-stick{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fff6;display:none;pointer-events:none}.psgame.touch .psgame-jump{display:flex}.psgame.touch .psgame-dot{display:none}`;
-  root.classList.add("psgame"); root.appendChild(css); const tint = el("tint"), dot = el("dot"), count = el("count"), note = el("note"), sign = el("sign"), stickEl = el("stick"), jumpEl = el("jump", "Jump"), cover = el("cover"), h1 = document.createElement("h1"), p1 = document.createElement("p"), go = document.createElement("button"), p2 = document.createElement("p"); go.type = "button"; cover.append(h1, p1, go, p2);
+.psgame-ouch{position:absolute;inset:0;background:radial-gradient(#f0201000 45%,#f02010);opacity:0;pointer-events:none}.psgame-life{position:absolute;left:20px;bottom:20px;display:flex;gap:5px;pointer-events:none}.psgame-life i{width:22px;height:9px;border-radius:4px;background:#0b0f14b8;box-shadow:0 0 0 1px #fff5}.psgame-life i.on{background:#5effc8}.psgame-life.low i.on{background:#ff5a4d}.psgame.touch .psgame-life{bottom:auto;top:20px}
+.psgame-jump,.psgame-btn{position:absolute;right:28px;bottom:36px;width:76px;height:76px;border-radius:50%;background:#ffffff2e;border:2px solid #fff8;display:none;align-items:center;justify-content:center;font-size:14px}.psgame-stick{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fff6;display:none;pointer-events:none}.psgame-btn{width:60px;height:60px;font-size:13px}.psgame.touch .psgame-jump,.psgame.touch .psgame-btn{display:flex}.psgame.touch .psgame-dot{display:none}`;
+  root.classList.add("psgame"); root.appendChild(css); const tint = el("tint"), ouch = el("ouch"), life = el("life"), dot = el("dot"), count = el("count"), note = el("note"), sign = el("sign"), stickEl = el("stick"), jumpEl = el("jump", "Jump"), CAN = (GM.SETS[G.set] || GM.SETS.Explorer).can, btns = [["hit", "Hit", 118, 30], ["roll", "Roll", 32, 126], ["block", "Block", 112, 104], ["sneak", "Sneak", 112, 104], ["sword", "Sword", 190, 30]].filter((b) => CAN.includes(b[0])).map(([k, t, x, y]) => { const b = el("btn", t); b.style.right = x + "px"; b.style.bottom = y + "px"; return [k === "sword" ? "swap" : k, b]; }), cover = el("cover"), h1 = document.createElement("h1"), p1 = document.createElement("p"), go = document.createElement("button"), p2 = document.createElement("p"); go.type = "button"; cover.append(h1, p1, go, p2);
   const clockText = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0"), touchy = () => root.classList.contains("touch"); let noteT = 0;
-  const task = () => { const n = state.all, find = n ? "Collect " + (n === 1 ? "the 1 thing" : "all " + n) : ""; return G.goal === "Collect everything" && n ? find + "." : G.goal === "Reach the goal" && things.some((t) => t.role === "Goal") ? (find && things.some((t) => t.role === "Gate") ? find + " to open the gate, then reach the goal." : "Reach the goal.") : "Have a look around."; };
+  const task = () => { const foes = fight.foes.length; if (G.goal === "Beat everyone" && foes) return foes === 1 ? "Beat the enemy." : "Beat " + (foes === 2 ? "both" : "all " + foes) + " enemies."; const n = state.all, find = n ? "Collect " + (n === 1 ? "the 1 thing" : "all " + n) : ""; return G.goal === "Collect everything" && n ? find + "." : G.goal === "Reach the goal" && things.some((t) => t.role === "Goal") ? (find && things.some((t) => t.role === "Gate") ? find + " to open the gate, then reach the goal." : "Reach the goal.") : "Have a look around."; };
   function hud() {
-    count.textContent = state.all ? state.got + " / " + state.all : ""; count.style.opacity = state.all && state.started ? 1 : 0; sign.textContent = state.text; sign.style.opacity = state.text ? 1 : 0; note.style.opacity = noteT > 0 ? 1 : 0; dot.style.display = state.view === "Eyes" ? "" : "none";
+    const foes = fight.foes.length, down = foes - fight.left(), h = fight.hero; count.textContent = [state.all ? state.got + " / " + state.all : "", foes ? "Beaten " + down + " / " + foes : ""].filter(Boolean).join("   "); count.style.opacity = (state.all || foes) && state.started ? 1 : 0;
+    life.style.display = foes && state.started ? "" : "none"; while (life.children.length < h.max) life.appendChild(document.createElement("i")); [...life.children].forEach((n, i) => { n.className = i < Math.ceil(h.hp) ? "on" : ""; }); life.classList.toggle("low", h.hp <= h.max * 0.34); sign.textContent = state.text; sign.style.opacity = state.text ? 1 : 0; note.style.opacity = noteT > 0 ? 1 : 0; dot.style.display = state.view === "Eyes" ? "" : "none";
     cover.hidden = !(state.paused || state.won); if (cover.hidden) return; h1.textContent = state.won ? G.win : G.title || env.name || model.name || "Pixel Scape"; p1.textContent = state.won ? "Time " + clockText(state.time) + (state.all ? ", collected " + state.got + " of " + state.all : "") : state.started ? "Paused" : task(); go.textContent = state.won ? "Play again" : state.started ? "Carry on" : "Play";
-    p2.textContent = touchy() ? "Left thumb walks, right thumb looks." : "W A S D or arrows to walk, mouse to look, Space to jump, Shift to run. V changes the view, R starts again, M turns sound off, Esc stops.";
+    p2.textContent = touchy() ? "Left thumb walks, right thumb looks." : "W A S D or arrows to walk, mouse to look, Space to jump, Shift to run." + (acts.strike ? " Click or F to strike." : (CAN.includes("hit") ? " Click or F to hit." : "") + (CAN.includes("block") ? " Right button or E to block." : "") + (CAN.includes("sword") ? " Q draws the sword." : "") + (acts.roll ? " X to roll." : "") + (CAN.includes("sneak") ? " Hold C to sneak." : "")) + " V changes the view, R starts again, M turns sound off, Esc stops.";
   }
   function say(t) { note.textContent = t; noteT = 2; hud(); }
 
@@ -281,6 +297,8 @@ export async function start(root, bytes, opt) {
   });
   on(window, "keyup", (e) => { const k = KEYS[e.code]; if (k) keys[k] = false; });
   on(canvas, "mousemove", (e) => { if (document.pointerLockElement === canvas) turn(e.movementX * 0.0022, e.movementY * 0.0022); });
+  on(canvas, "mousedown", (e) => { if (document.pointerLockElement !== canvas) return; if (e.button === 0) keys.hit = true; else if (e.button === 2) keys.block = true; }); on(window, "mouseup", (e) => { if (e.button === 0) keys.hit = false; else if (e.button === 2) keys.block = false; }); on(canvas, "contextmenu", (e) => e.preventDefault());
+  for (const [k, b] of btns) { on(b, "pointerdown", (e) => { e.preventDefault(); keys[k] = true; }); for (const ev of ["pointerup", "pointercancel"]) on(b, ev, () => { keys[k] = false; }); }
   function view() { state.view = state.view === "Eyes" ? "Behind" : "Eyes"; dist = 0.5; state.pitch = state.view === "Eyes" ? 0 : -0.25; if (seat) seat.visible = state.view !== "Eyes"; hud(); }
   const fingers = new Map(); on(canvas, "pointerdown", (e) => {
     if (e.pointerType === "touch") { root.classList.add("touch"); const left = e.clientX - root.getBoundingClientRect().left < root.clientWidth * 0.45 && ![...fingers.values()].some((f) => f.left); fingers.set(e.pointerId, { left, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); if (left) { const b = root.getBoundingClientRect(); stickEl.style.display = "block"; stickEl.style.left = e.clientX - b.left + "px"; stickEl.style.top = e.clientY - b.top + "px"; } canvas.setPointerCapture(e.pointerId); }
@@ -292,8 +310,8 @@ export async function start(root, bytes, opt) {
   const dead = (v) => (Math.abs(v) < 0.15 ? 0 : v); let padWas = {}, padOff = !navigator.getGamepads;
   function pad(dt) {
     if (padOff) return; let g = null; try { g = [...navigator.getGamepads()].find(Boolean); } catch (e) { padOff = true; } if (!g) return;   // a page inside another page may not be allowed to ask
-    const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed), now = { a: b(0), start: b(9), y: b(3), run: b(10) || b(5) };
-    if (!fingers.size) { stick.x = dead(g.axes[0] || 0); stick.y = dead(g.axes[1] || 0); } turn(dead(g.axes[2] || 0) * dt * 2.6, dead(g.axes[3] || 0) * dt * 2); if (now.a !== padWas.a) { if (now.a && (state.paused || state.won)) begin(); else keys.jump = now.a; } if (now.run !== padWas.run) keys.run = now.run; if (now.start && !padWas.start) { if (state.paused) begin(); else pause(); } if (now.y && !padWas.y) view(); padWas = now;
+    const b = (i) => !!(g.buttons[i] && g.buttons[i].pressed), now = { a: b(0), start: b(9), y: b(3), run: b(10) || b(5), hit: b(2) || b(7), roll: b(1), block: b(4), sneak: b(6), swap: b(12) };
+    if (!fingers.size) { stick.x = dead(g.axes[0] || 0); stick.y = dead(g.axes[1] || 0); } turn(dead(g.axes[2] || 0) * dt * 2.6, dead(g.axes[3] || 0) * dt * 2); if (now.a !== padWas.a) { if (now.a && (state.paused || state.won)) begin(); else keys.jump = now.a; } if (now.run !== padWas.run) keys.run = now.run; for (const k of ACTS) if (now[k] !== padWas[k]) keys[k] = now[k]; if (now.start && !padWas.start) { if (state.paused) begin(); else pause(); } if (now.y && !padWas.y) view(); padWas = now;
   }
 
   // ---- the picture, and the clock that drives it all
@@ -308,7 +326,7 @@ export async function start(root, bytes, opt) {
     if (!state.paused && !state.won) { const n = Math.max(1, Math.ceil(real / 0.02)); for (let i = 0; i < n; i++) one(real / n); } aim(real); paint();
     slow = slow * 0.95 + real * 0.05; if (slow > 0.026 && ratio > 0.75 && t > 3000) { ratio = Math.max(0.75, ratio * 0.8); renderer.setPixelRatio(ratio); size(); slow = STEP; }   // a slow computer gets a coarser picture, not a slower game
   }
-  if (!state.all) openGates(); size(); hud(); aim(1); await renderer.compileAsync(scene, camera); if (!opt.still) raf = requestAnimationFrame(frame);
+  gates(); size(); hud(); aim(1); await renderer.compileAsync(scene, camera); if (!opt.still) raf = requestAnimationFrame(frame);
   function stop() { over = true; cancelAnimationFrame(raf); watch.disconnect(); off.forEach((f) => f()); if (document.pointerLockElement === canvas) document.exitPointerLock(); if (audio) audio.close(); if (mirror) mirror.dispose(); world.free(); renderer.dispose(); renderer.forceContextLoss(); root.textContent = ""; }
-  return { paint, mirror, emitters, state, keys, stick, things, step, draw, begin, pause, restart, view, place: (x, y, z) => place(V(x, y, z)), stop, scene, camera, renderer, env, game: G, size: { height: H, radius: R }, acts, get standing() { return standing; }, floor, spawn };
+  return { paint, mirror, emitters, state, keys, stick, things, step, draw, begin, pause, restart, view, place: (x, y, z) => place(V(x, y, z)), stop, scene, camera, renderer, env, game: G, size: { height: H, radius: R }, acts, get standing() { return standing; }, get heading() { return heading; }, floor, spawn, fight, doll };
 }

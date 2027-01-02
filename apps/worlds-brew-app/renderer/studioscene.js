@@ -134,7 +134,7 @@ export async function buildScene(data0, cam0, opt, hooks) {
   const dusting = async (name, x, o, rig, who) => {
     const F = o.mesh.f, n = F.length, M = new THREE.Matrix4().compose(new THREE.Vector3(...x.t), new THREE.Quaternion(...x.q), new THREE.Vector3(...x.s)), S = who.strips, g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), N = new Float32Array(n * 3), low = new Float32Array(n).fill(1), NM = new THREE.Matrix3().getNormalMatrix(M).elements, moment = (st, t, keep) => { const r = rig.poseAt(st, t); if (keep) for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { P[i * 3 + k] = r.positions[F[i] * 3 + k]; N[i * 3 + k] = r.normals[F[i] * 3 + k]; } for (let i = 0; i < n; i++) { const v = F[i] * 3, a = r.normals[v], b = r.normals[v + 1], c = r.normals[v + 2]; low[i] = Math.min(low[i], (NM[1] * a + NM[4] * b + NM[7] * c) / (Math.hypot(NM[0] * a + NM[3] * b + NM[6] * c, NM[1] * a + NM[4] * b + NM[7] * c, NM[2] * a + NM[5] * b + NM[8] * c) || 1)); } };
     moment(S, 0, true); if (film && S.length) for (let i = 1; i <= 12; i++) moment(S, film.dur * i / 12);
-    if (who.hero) for (const id of rig.creature ? ["creature:idle", "creature:walk", "creature:run"] : PLAY.map((q) => q[1])) { const q = (rig.creature ? load("../engine/creature.js").movesFor(rig.rig) : load("../engine/charmotion.js").allMoves()).find((m) => m.id === id); if (q) for (let i = 0; i < 6; i++) moment([{ clip: id, start: 0, length: q.length + 1, from: 0, speed: 1, blend: 0 }], q.length * i / 6); }
+    if (who.hero || who.foe) for (const id of rig.creature ? ["creature:idle", "creature:walk", "creature:run", ...load("../engine/game.js").beastMoves(who.foe ? "Enemy" : "Player", load("../engine/game.js").settings(data0.game).set).map((q) => "creature:" + q[1][0])] : bagOf(who, data0).map((q) => q[1])) { const q = (rig.creature ? load("../engine/creature.js").movesFor(rig.rig) : load("../engine/charmotion.js").allMoves()).find((m) => m.id === id); if (q) for (let i = 0; i < 6; i++) moment([{ clip: id, start: 0, length: q.length + 1, from: 0, speed: 1, blend: 0 }], q.length * i / 6); }
     g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); const snow = snowShape({ geometry: g, matrixWorld: M, userData: {} }, lie, { least: low, track: true }); if (!snow) return null;
     const { mats, J, K, map, skin } = rig.skinAt(S, 0), A = snow.getAttribute("position").array, D = snow.getAttribute("normal").array, share = snow.getAttribute("share").array, from = snow.getAttribute("from").array, c = from.length, joints = new Uint16Array(c * 4), weights = new Float32Array(c * 4), back = M.clone().invert(), B = new THREE.Matrix4(), p = new THREE.Vector3(), d = new THREE.Vector3(), sum = new Map();
     for (let i = 0; i < c; i++) {   // the shares of its triangle's corners, the four largest; then back to where the skin was tied to the bones
@@ -200,27 +200,29 @@ export async function buildScene(data0, cam0, opt, hooks) {
     const shot = (scene, c) => { const pc = new THREE.PerspectiveCamera(); placeCamera(pc, c, opt.aspect); const filmH = 2 * LENS.fovToMM(c.fov, scene.camSensor) * Math.tan(c.fov * D2R / 2), mini = Math.max(0.1, scene.camMini || 1); return { name: "Camera", t: pc.position.toArray(), q: pc.quaternion.toArray(), mm: LENS.fovToMM(c.fov, scene.camSensor), filmH, filmW: filmH * opt.aspect, near: pc.near, far: pc.far, fStop: scene.camDof ? Math.max(0.5, scene.camF || 2.8) / mini : 0, focus: LENS.focusDist(scene, c) }; };
     if (opt.camera) sc.camera = shot(data, cam);
     if (film) { say("Motion..."); await breathe(); animate(sc, data0, film, made, shot); for (const [res, s] of covers) if (res.anim) s.anim = res.anim; for (const [s, t] of marks) if (t > 0) s.anim = { s: Float64Array.from({ length: sc.frames * 3 }, (_, i) => (Math.floor(i / 3) / sc.fps + 1e-6 >= t ? 1 : 0.001)) }; }
-    if (folk.size || herd.size) perform(sc, data0, film, folk, opt, herd);
+    if (folk.size || herd.size || (opt.game && opt.hero)) perform(sc, data0, film, folk, opt, herd);
     return sc;
   } finally { trash.forEach((t) => t.dispose()); world.dispose(); r.dispose(); r.forceContextLoss(); }
 }
 // ---- .glb: characters keep their bones when they have moves to play or are the one you play. The others go in as ordinary models
-const PLAY = [["idle", "idle"], ["walk", "walk"], ["run", "jog"], ["jump", "jump"]];
+// what those in a game can do: engine/game.js has the lists. "fights" = there is somebody to be hurt by
+const fighting = (data) => data.objs.some((o) => o.type !== "light" && load("../engine/game.js").role(o) === "Enemy");
+const bagOf = (who, data) => { const GAME = load("../engine/game.js"); return GAME.movesOf(who.foe ? "Enemy" : "Player", GAME.settings(data.game).set, who.foe ? GAME.foe(who.o).arms : "", fighting(data)); };
 function cast(data0, data, opt) {
   const out = new Map(), CM = load("../engine/charmotion.js"), GAME = load("../engine/game.js"); let hero = null;
   data.objs.forEach((o) => {
-    const role = o.type === "light" ? "" : GAME.role(o), strips = data0.motion && opt.motion ? MO.strips(data0.motion, o.id) : [], me = role === "Player" && !hero; if (me) hero = o; if (o.type !== "mesh" || !o.rig || (o.sim && o.sim.on !== false) || !(me || strips.length)) return;
+    const role = o.type === "light" ? "" : GAME.role(o), strips = data0.motion && opt.motion ? MO.strips(data0.motion, o.id) : [], me = role === "Player" && !hero, foe = role === "Enemy"; if (me) hero = o; if (o.type !== "mesh" || !o.rig || (o.sim && o.sim.on !== false) || !(me || foe || strips.length)) return;
     let c = null; try { c = CM.loadCharacter(o.rig.glb); } catch (e) { return; } if (!c.humanoid || c.count * 3 !== o.mesh.v.length) return; const rest = c.poseAt([], 0).positions; for (let i = 0; i < rest.length; i++) if (Math.abs(rest[i] - o.mesh.v[i]) > 1e-3) return;   // sculpted since: its own shape matters more than its bones
-    out.set(o, { glb: o.rig.glb, centre: c.centre, half: c.half, rig: c, strips, o, hero: me });
+    out.set(o, { glb: o.rig.glb, centre: c.centre, half: c.half, rig: c, strips, o, hero: me, foe });
   });
   return out;
 }
 function perform(sc, data0, film, folk, opt, herd) {
   const B = load("../engine/glb.js"); sc.characters = []; sc.clips = [];
-  for (const c of folk.values()) { if (!c.t) continue; sc.characters.push(c); if (c.hero) moves(sc, c, B); else if (film) act(sc, c, c.rig, c.strips, c.o, B); }
-  for (const c of herd.values()) { const m = c.mesh; if (!m || !m.skin) continue; if (c.hero) prowl(sc, c, B); else if (film && c.strips.length) act(sc, m, c.rig, c.strips, c.o, B); }
+  for (const c of folk.values()) { if (!c.t) continue; sc.characters.push(c); if (c.hero || c.foe) moves(sc, c, B, bagOf(c, data0)); else if (film) act(sc, c, c.rig, c.strips, c.o, B); }
+  for (const c of herd.values()) { const m = c.mesh; if (!m || !m.skin) continue; if (c.hero || c.foe) prowl(sc, c, B, data0); else if (film && c.strips.length) act(sc, m, c.rig, c.strips, c.o, B); }
   if (opt.game && opt.hero && ![...folk.values()].some((c) => c.hero) && !data0.objs.some((o) => o.type !== "light" && load("../engine/game.js").role(o) === "Player")) {   // nobody chosen: the sample character
-    const c = load("../engine/charmotion.js").loadCharacter(opt.hero), who = { name: "Player", t: [0, 0.9, 0], q: [0, 0, 0, 1], s: [0.9, 0.9, 0.9], glb: opt.hero, centre: c.centre, half: c.half, rig: c, extras: { role: "Player", extra: true } }; sc.characters.push(who); moves(sc, who, B);
+    const c = load("../engine/charmotion.js").loadCharacter(opt.hero), who = { name: "Player", t: [0, 0.9, 0], q: [0, 0, 0, 1], s: [0.9, 0.9, 0.9], glb: opt.hero, centre: c.centre, half: c.half, rig: c, extras: { role: "Player", extra: true } }; sc.characters.push(who); moves(sc, who, B, bagOf(who, data0));
   }
 }
 function act(sc, x, rig, strips, o, B) {   // the moves on the timeline as bone keys. A walk carries its character forward
@@ -228,16 +230,25 @@ function act(sc, x, rig, strips, o, B) {   // the moves on the timeline as bone 
   const a = x.anim = x.anim || {}, n = sc.frames, was = a.t, V = new THREE.Vector3(), Q = new THREE.Quaternion(), t = new Float64Array(n * 3);
   for (let f = 0; f < n; f++) { if (a.q) Q.fromArray(a.q, f * 4); else Q.fromArray(x.q); V.set(side[f] * x.s[0] * (a.s ? a.s[f * 3] : 1), 0, travel[f] * x.s[2] * (a.s ? a.s[f * 3 + 2] : 1)).applyQuaternion(Q); for (let k = 0; k < 3; k++) t[f * 3 + k] = (was ? was[f * 3 + k] : x.t[k]) + V.getComponent(k); } a.t = t;
 }
-function moves(sc, c, B) { const all = load("../engine/charmotion.js").allMoves(); for (const [name, id] of PLAY) { const m = all.find((q) => q.id === id), k = B.bake(c.rig, [{ clip: id, start: 0, length: m.length + 1, from: 0, speed: 1, blend: 0 }], m.length, 30); sc.clips.push({ name: "Player " + name, character: c, times: k.times, bones: k.bones, extras: { move: name, speed: m.speed * c.rig.scale / c.half } }); } }
+// each move as a clip of its own. extras: speed = how fast it goes forward by itself, hit = when a blow lands (seconds). Where the body runs
+// ahead of an even speed (a roll) or leaves the ground (a jump), drift and lift say by how much, so a game can move it instead
+function moves(sc, c, B, list) {
+  const all = load("../engine/charmotion.js").allMoves(), role = (r) => { const j = ((c.rig.target || {}).joints || []).find((q) => q.role === r); return j ? j.name : null; }, hand = role("rightHand") || role("rightLowerArm");
+  for (const [name, id, hit] of list) {
+    const m = all.find((q) => q.id === id); if (!m) continue; const strip = [{ clip: id, start: 0, length: m.length + 1, from: 0, speed: 1, blend: 0 }], k = B.bake(c.rig, strip, m.length, 30), x = { move: name, speed: m.speed * c.rig.scale / c.half }; if (hit) x.hit = +(m.length * hit).toFixed(3); if (name === "sword" && hand) x.hand = hand;
+    if (name === "roll" || name === "jump") { const at = (t) => c.rig.bonesAt(strip, t).bones, low = (b) => Math.min(...b.map((q) => q.m[13])), root = (b) => (b.find((q) => !q.parent) || b[0]).m, a = at(0), n = 24, row = Array.from({ length: n + 1 }, (_, i) => { const b = at(m.length * i / n); return +((name === "roll" ? root(b)[14] - root(a)[14] : Math.max(0, low(b) - low(a))) / c.half).toFixed(4); }); x[name === "roll" ? "drift" : "lift"] = row; }
+    sc.clips.push({ name: (c.foe ? c.name : "Player") + " " + name, character: c, times: k.times, bones: k.bones, extras: x });
+  }
+}
 
 // ---- .glb: creatures (0.24). Their bones were made here, so there is no file to put in: the skin and bones are written from the rig
 function beasts(data0, data, opt) {
   const out = new Map(), GAME = load("../engine/game.js"), CR = load("../engine/creature.js"); let hero = null;
   data.objs.forEach((o) => {
-    const me = o.type !== "light" && !hero && GAME.role(o) === "Player", strips = data0.motion && opt.motion ? MO.strips(data0.motion, o.id) : []; if (me) hero = o; if (o.type !== "mesh" || !o.rig || !o.rig.creature || (o.sim && o.sim.on !== false) || !(me || strips.length || (sparks(o) && o.emit.from === "Limb"))) return;
+    const me = o.type !== "light" && !hero && GAME.role(o) === "Player", foe = o.type !== "light" && GAME.role(o) === "Enemy", strips = data0.motion && opt.motion ? MO.strips(data0.motion, o.id) : []; if (me) hero = o; if (o.type !== "mesh" || !o.rig || !o.rig.creature || (o.sim && o.sim.on !== false) || !(me || foe || strips.length || (sparks(o) && o.emit.from === "Limb"))) return;
     let c = null; try { c = CR.creatureOf(o.mesh, o.rig.creature); } catch (e) { return; } const Q = new THREE.Quaternion(), P = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const bonesAt = (S, t) => { const r = c.bonesAt(S, t), M = r.lines.map((l) => new THREE.Matrix4().compose(P.fromArray(l.a), Q.fromArray(l.turn), one).elements); return { travel: r.travel, bones: c.bones.map((b, k) => ({ node: k, m: M[k], parent: b.up < 0 ? null : M[b.up] })) }; };
-    out.set(o.id, { c, o, strips, hero: me, rig: { half: 1, bonesAt } });
+    out.set(o.id, { c, o, strips, hero: me, foe, rig: { half: 1, bonesAt } });
   });
   return out;
 }
@@ -248,11 +259,14 @@ function dress(m, who, o) {
   const e = m.extras.emit, q = e && e.from === "Limb" ? load("../engine/creature.js").limbAt(c, [], 0, e.limb) : null; if (q) { const L = c.rig.limbs[e.limb], l = c.limbs[L.role === "jaw" && L.on != null ? L.on : e.limb], k = l.first + l.n - 1; m.skin.mounts.push({ name: m.name + " " + e.kind, bone: k, t: sub(q.at, c.bones[k].a), q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...q.dir).normalize()).toArray(), extras: { emitter: true } }); }
   m.extras.creature = true; who.mesh = m;
 }
-function prowl(sc, who, B) {   // a creature you play: its own ways to stand, walk and run
+function prowl(sc, who, B, data0) {   // a creature you play or fight: its own ways to stand, walk and run, and its blows
   const m = who.mesh, can = new Map(load("../engine/creature.js").movesFor(who.c.rig).map((q) => [q.id.slice(9), q])), side = who.c.rig.side, fade = 0.4;
   for (const [name, list] of [["idle", ["idle"]], ["walk", side ? ["sidle", "walk", "slither"] : ["walk", "slither"]], ["run", side ? ["scuttle", "run"] : ["run"]]]) {
     const id = list.find((k) => can.has(k)); if (!id) continue; const L = can.get(id).length, long = B.bake(who.rig, [{ clip: "creature:" + id, start: 0, length: L + fade + 1, from: 0, speed: 1, blend: 0 }], L + Math.min(fade, L * 0.4), 30), n = Math.round(L * 30), x = long.side[n], z = long.travel[n], k = B.round(long, n / 30);
-    if (name === "walk") m.extras.face = Math.atan2(x, z); sc.clips.push({ name: "Player " + name, character: m, times: k.times, bones: k.bones, extras: { move: name, speed: Math.hypot(x, z) / (n / 30) } });
+    if (name === "walk") m.extras.face = Math.atan2(x, z); sc.clips.push({ name: (who.foe ? m.name : "Player") + " " + name, character: m, times: k.times, bones: k.bones, extras: { move: name, speed: Math.hypot(x, z) / (n / 30) } });
+  }
+  const GAME = load("../engine/game.js"); for (const [name, list, hit] of GAME.beastMoves(who.foe ? "Enemy" : "Player", GAME.settings(data0.game).set)) {
+    const id = list.find((k) => can.has(k)); if (!id) continue; const L = can.get(id).length, k = B.bake(who.rig, [{ clip: "creature:" + id, start: 0, length: L + 1, from: 0, speed: 1, blend: 0 }], L, 30); sc.clips.push({ name: (who.foe ? m.name : "Player") + " " + name, character: m, times: k.times, bones: k.bones, extras: Object.assign({ move: name, speed: 0 }, hit ? { hit } : {}) });
   }
 }
 // ---- .glb: what comes off a thing, for the game: engine/particles.js runs there too. null = nothing
