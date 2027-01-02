@@ -20,8 +20,8 @@ module.exports = async function (t) {
   };
   const run = (src, p, extra) => { const P = S.merge(S.DEFAULTS, p); Object.assign(P, { scale: 0.12, fullH: src.h / 0.12, fullW: src.w / 0.12 }, extra || {}); return E.render(src, P, {}); };
 
-  await t("Paint Brew engine: 21 looks, deterministic, full-size layers, the right stack per style", async () => {
-    assert.strictEqual(S.PRESETS.length, 21);   // 3 white-edged watercolour looks removed (Frank 2026-11-25)
+  await t("Paint Brew engine: 26 looks, deterministic, full-size layers, the right stack per style", async () => {
+    assert.strictEqual(S.PRESETS.length, 26);   // 3 white-edged watercolour looks removed (Frank 2026-11-25)
     const src = E.demoImage(120, 90);
     const seen = new Set();
     for (const pr of S.PRESETS) {
@@ -223,10 +223,14 @@ module.exports = async function (t) {
     // focus: less pigment detail outside for spray (bigger overspray), pastel keeps fewer strokes outside
     const n = 120 * 90, focus = new Float32Array(n);
     for (let y = 0; y < 90; y++) for (let x = 0; x < 60; x++) focus[y * 120 + x] = 1;
-    const pf = await run(Object.assign({}, src, { focus }), { style: "pastel", focus: { outside: 0 } });
-    const stk = pf.layers.find((L) => L.name === "Strokes").rgba; let li = 0, lo = 0;
-    for (let y = 0; y < 90; y++) for (let x = 0; x < 120; x++) { const a = stk[(y * 120 + x) * 4 + 3]; if (x < 55) li += a; else if (x > 65) lo += a; }
-    assert.ok(lo < li, "fewer pastel strokes outside the focus (" + lo + " vs " + li + ")");
+    // (4.0: measured as detail, not chalk: bigger strokes cover the paper just as well, but follow the photo less closely)
+    const miss = async (outside) => {
+      const stk = (await run(Object.assign({}, src, { focus }), { style: "pastel", focus: { outside } })).layers.find((L) => L.name === "Strokes").rgba; let e = 0, k = 0;
+      for (let y = 0; y < 90; y++) for (let x = 66; x < 120; x++) { const i = (y * 120 + x) * 4; if (stk[i + 3] < 30) continue; for (let c = 0; c < 3; c++) e += Math.abs(stk[i + c] - src.data[i + c]); k++; }
+      return e / k;
+    };
+    const loose = await miss(0), full = await miss(100);
+    assert.ok(loose > full * 1.02, "pastel paints looser outside the focus (" + loose.toFixed(2) + " vs " + full.toFixed(2) + ")");
   });
 
   await t("Paint Brew panel: six style buttons, one style card at a time, swatch + hex colours", async () => {
@@ -300,7 +304,7 @@ module.exports = async function (t) {
     assert.ok(P.host.calls.some((c) => c[0] === "createLayerGroup" && /Pastel/.test(c[1])), "group named for the style: " + JSON.stringify(P.host.calls.filter((c) => c[0] === "createLayerGroup")));
   });
 
-  await t("Paint Brew panel matches its golden fingerprint (UI, 21 looks, Apply)", () => {
+  await t("Paint Brew panel matches its golden fingerprint (UI, 26 looks, Apply)", () => {
     const outp = execFileSync(process.execPath, [path.join(__dirname, "fingerprint.js"), DIR], { encoding: "utf8", env: process.env, timeout: 600000 });
     const got = JSON.parse(outp), gp = path.join(__dirname, "paint-brew.golden.json");
     if (process.env.UPDATE_GOLDEN || !fs.existsSync(gp)) fs.writeFileSync(gp, JSON.stringify(got, null, 1) + "\n");

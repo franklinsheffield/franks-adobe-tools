@@ -24,7 +24,9 @@ function noise1(x, seed) {
 }
 
 // ---------------------------------------------------------------- mask
-// Decide how the surface is built: "outline" (from alpha or keyed dark bg) or "brightness".
+// Decide how the surface is built: "outline" (from alpha or keyed dark bg), "photo" or "brightness".
+// Auto on a full photo has no shape to bevel. A sky-and-ground look needs a surface to reflect in,
+// so the photo itself becomes the embossed metal; a gradient look colours the brightness.
 function pickMode(src, surf) {
   const from = surf.from || "brightness";
   if (from === "brightness") return { mode: "brightness" };
@@ -42,7 +44,7 @@ function pickMode(src, surf) {
   const stepX = Math.max(1, Math.floor(w / 64)), stepY = Math.max(1, Math.floor(h / 64));
   for (let x = 0; x < w; x += stepX) { cnt += 2; if (lum(x) < 0.2) dark++; if (lum((h - 1) * w + x) < 0.2) dark++; }
   for (let y = 0; y < h; y += stepY) { cnt += 2; if (lum(y * w) < 0.2) dark++; if (lum(y * w + w - 1) < 0.2) dark++; }
-  return dark >= cnt * 0.8 ? { mode: "outline", key: true } : { mode: "brightness" };
+  return dark >= cnt * 0.8 ? { mode: "outline", key: true } : surf.reflect === "horizon" ? { mode: "photo" } : { mode: "brightness" };
 }
 
 // coverage 0..1: alpha, times a soft key on brightness when keying a dark background

@@ -6,6 +6,7 @@
 // Textures (wall, paper tooth, metallic sparkle) are generated in code.
 // ======================================================================
 const M = require("../core/imgmath.js");
+const GRAF = require("./graffiti.js");
 const { clamp } = M;
 const REF = 3000;
 
@@ -26,6 +27,38 @@ function setup(src, P) {
   const focus = I.focusOf(src, n);
   return { I, w, h, n, k, R, G, B, focus, seed: (P.seed | 0) + 1, rad0: Math.max(0.8, P.brush.size * k), simp: 0.25 + P.colour.simplify / 100 };
 }
+// rounds off the colour regions and drops crumbs: each pixel joins the region that holds most of its surroundings
+function smoothLabels(lab, w, h, count, r) {
+  const n = w * h, best = new Float32Array(n), out = new Uint8Array(n);
+  r = Math.max(1, r);
+  for (let c = 0; c < count; c++) {
+    const m = new Float32Array(n);
+    for (let i = 0; i < n; i++) m[i] = lab[i] === c ? 1 : 0;
+    M.boxBlur(m, w, h, r, 2);
+    for (let i = 0; i < n; i++) if (m[i] > best[i]) { best[i] = m[i]; out[i] = c; }
+  }
+  return out;
+}
+// regions smaller than `area` pixels are painted over by whichever neighbour they touch most
+function dropCrumbs(lab, w, h, area) {
+  const n = w * h, seen = new Uint8Array(n), st = new Int32Array(n), cnt = new Int32Array(256);
+  for (let i0 = 0; i0 < n; i0++) {
+    if (seen[i0]) continue;
+    const c = lab[i0]; let len = 0, q = 0; st[len++] = i0; seen[i0] = 1; cnt.fill(0);
+    while (q < len) {
+      const i = st[q++], x = i % w, y = (i / w) | 0;
+      for (let e = 0; e < 4; e++) {
+        const j = e === 0 ? (x > 0 ? i - 1 : -1) : e === 1 ? (x < w - 1 ? i + 1 : -1) : e === 2 ? (y > 0 ? i - w : -1) : (y < h - 1 ? i + w : -1);
+        if (j < 0) continue;
+        if (lab[j] !== c) cnt[lab[j]]++; else if (!seen[j]) { seen[j] = 1; st[len++] = j; }
+      }
+    }
+    if (len >= area) continue;
+    let b = -1, bc = 0; for (let l = 0; l < 256; l++) if (cnt[l] > bc) { bc = cnt[l]; b = l; }
+    if (b >= 0) for (let q2 = 0; q2 < len; q2++) lab[st[q2]] = b;
+  }
+  return lab;
+}
 // 1 where a pixel's label differs from its right or lower neighbour
 function labelEdges(L, w, h) {
   const E = new Float32Array(w * h);
@@ -35,9 +68,6 @@ function labelEdges(L, w, h) {
   }
   return E;
 }
-// a box-blurred 2 px edge peaks at 2/(2r+1): scale it back so a line keeps the
-// strength it has at r = 1 (the small preview) at any size
-const lineGain = (r) => (2 * Math.max(1, Math.round(r)) + 1) / 3;
 function fillRGBA(rgb, n, a) {
   const out = new Uint8Array(n * 4);
   for (let i = 0, p = 0; i < n; i++, p += 4) { out[p] = rgb[0]; out[p + 1] = rgb[1]; out[p + 2] = rgb[2]; out[p + 3] = a; }
@@ -70,13 +100,17 @@ async function paintInk(src, P, hooks) {
   await yieldFn();
   const count = P.colour.palette > 1 ? P.colour.palette : 7;
   const pal = I.palette(aR, aG, aB, n, count, M.rng(seed * 977));
-  const lab = new Uint8Array(n);
+  let lab = new Uint8Array(n);
   for (let i = 0; i < n; i++) lab[i] = I.nearest(pal, aR[i], aG[i], aB[i]);
+  lab = smoothLabels(lab, w, h, pal.length, rad0 * 0.45);
+  const tone = new Float32Array(n);
+  for (let i = 0; i < n; i++) tone[i] = lum(aR[i], aG[i], aB[i]) / 255;
+  M.boxBlur(tone, w, h, Math.max(1, rad0 * 0.5), 2);
   // pour: domain-warp the colour regions along a smooth noise field
   prog("Pouring the ink...");
   const flow = Q.flow / 100, outside = P.focus.outside / 100;
   const D = rad0 * (0.3 + 1.2 * flow), sc = Math.max(6, P.brush.size * 12);
-  const L = new Uint8Array(n), cR = new Float32Array(n), cG = new Float32Array(n), cB = new Float32Array(n);
+  const T = new Float32Array(n), steps = 5.5 - 0.025 * P.colour.simplify, cR = new Float32Array(n), cG = new Float32Array(n), cB = new Float32Array(n);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, ux = x / k / sc, uy = y / k / sc;
     const fc = focus ? focus[i] : 1, d = D * (1 + (1 - fc) * (1 - outside) * 1.5);
@@ -84,13 +118,20 @@ async function paintInk(src, P, hooks) {
     const sx = clamp(Math.round(x + d * (wx + 0.35 * I.fbm(ux * 3 + wx, uy * 3 + wy, seed + 23, 2))), 0, w - 1);
     const sy = clamp(Math.round(y + d * (wy + 0.35 * I.fbm(ux * 3 - wy, uy * 3 + wx, seed + 24, 2))), 0, h - 1);
     const j = sy * w + sx, c = pal[lab[j]];
-    L[i] = lab[j];
-    cR[i] = c[0] * 0.78 + aR[j] * 0.22; cG[i] = c[1] * 0.78 + aG[j] * 0.22; cB[i] = c[2] * 0.78 + aB[j] * 0.22;
+    // how wet it was here: the picture's tones plus slow eddies. Each whole step is a tide line where a pour stopped.
+    T[i] = tone[j] * steps + (0.35 + 0.75 * flow) * I.fbm(ux * 2.2 + 0.8 * wx, uy * 2.2 + 0.8 * wy, seed + 30, 4) + 8;
+    cR[i] = c[0] * 0.6 + aR[j] * 0.4; cG[i] = c[1] * 0.6 + aG[j] * 0.4; cB[i] = c[2] * 0.6 + aB[j] * 0.4;
   }
   await yieldFn();
   { const br = Math.max(1, (0.2 + Q.blend / 100 * 0.5) * rad0); M.boxBlur(cR, w, h, br, 2); M.boxBlur(cG, w, h, br, 2); M.boxBlur(cB, w, h, br, 2); }   // a little blending always: no sampling grain
   // ink migrates to the drying edge: pools are lighter in the middle
-  const E = labelEdges(L, w, h), Eb = M.boxBlur(Float32Array.from(E), w, h, Math.max(1, rad0 * 0.45), 2);
+  M.boxBlur(T, w, h, Math.max(1, 1.2 * k), 2);
+  const F = new Float32Array(n), DW = new Float32Array(n);      // F: 0 at a tide line .. 1 at the next; DW: pixels to the nearest line, + inside the pour, - outside
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, gx = T[y * w + Math.min(w - 1, x + 1)] - T[y * w + Math.max(0, x - 1)], gy = T[Math.min(h - 1, y + 1) * w + x] - T[Math.max(0, y - 1) * w + x];
+    const g = Math.max(Math.hypot(gx, gy) / 2, 0.0006 / k), f = T[i] - Math.floor(T[i]);
+    F[i] = f; DW[i] = f < 0.5 ? f / g : -(1 - f) / g;
+  }
   const layers = [];
   const sheen = new Uint8Array(n * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -100,7 +141,7 @@ async function paintInk(src, P, hooks) {
   layers.push({ name: "Gloss paper", rgba: sheen, blend: "NORMAL" });
   const pools = new Uint8Array(n * 4);
   for (let i = 0, p = 0; i < n; i++, p += 4) {
-    const mid = 1 - clamp(Eb[i] * 2.2, 0, 1), lift = 0.2 * mid * (0.6 + 0.4 * (0.5 + 0.5 * I.fbm((i % w) / k / 110, ((i / w) | 0) / k / 110, seed + 26, 3)));
+    const mid = DW[i] >= 0 || F[i] < 0.9 ? 1 - Math.exp(-F[i] * 3.2) : 0.95, lift = (0.12 + 0.34 * mid) * (0.6 + 0.4 * (0.5 + 0.5 * I.fbm((i % w) / k / 110, ((i / w) | 0) / k / 110, seed + 26, 3)));
     pools[p] = clamp(cR[i] + (255 - cR[i]) * lift, 0, 255); pools[p + 1] = clamp(cG[i] + (255 - cG[i]) * lift, 0, 255); pools[p + 2] = clamp(cB[i] + (255 - cB[i]) * lift, 0, 255);
     pools[p + 3] = Math.round(255 * (0.86 + 0.14 * (1 - mid)));
   }
@@ -137,11 +178,14 @@ async function paintInk(src, P, hooks) {
   }
   if (Q.rim > 0) {
     prog("Drying rims...");
-    const rw = Math.max(1, (1.2 + Q.rim / 100 * 3) * k * 2), rg = 2.4 * lineGain(rw), Rb = M.boxBlur(Float32Array.from(E), w, h, rw, 2);
+    const rw = Math.max(1, (1.2 + Q.rim / 100 * 3) * k * 2), one = Math.max(0.7, 0.8 * k);
     const out = new Uint8Array(n * 4), g = Q.rim / 100;
     for (let i = 0, p = 0; i < n; i++, p += 4) {
       const vary = 0.45 + 0.55 * (0.5 + 0.5 * I.fbm((i % w) / k / 120, ((i / w) | 0) / k / 120, seed + 29, 2));
-      const a = Math.max(clamp(Rb[i] * rg, 0, 1) * vary, ring[i] * 0.8) * g;
+      // pigment is carried to the rim: sharp on the outside, fading back into the pool, with a wide soft shade behind it
+      const d = DW[i], rim = d >= 0 ? 0.75 * Math.exp(-d / rw) + 0.3 * Math.exp(-d / (rw * 7)) : Math.exp(-(d * d) / (one * one)) * 0.75;
+      const a = Math.max(clamp(rim, 0, 1) * vary * vary * 1.5, ring[i] * 0.8) * g;
+      if (a < 0.004) continue;
       if (a <= 0) continue;
       out[p] = cR[i] * cR[i] / 255 * 0.75; out[p + 1] = cG[i] * cG[i] / 255 * 0.75; out[p + 2] = cB[i] * cB[i] / 255 * 0.75; out[p + 3] = Math.round(a * 255);
     }
@@ -152,15 +196,16 @@ async function paintInk(src, P, hooks) {
   if (Q.veins > 0) {
     prog("Metallic veins...");
     const metal = METALS[Q.metal] || METALS.gold, v = Q.veins / 100;
-    const lw = Math.max(0.8, (2.4 + 3.6 * v) * k * 1.6), vg = 1.6 * lineGain(lw), Vb = M.boxBlur(Float32Array.from(E), w, h, lw, 2);
+    const lw = Math.max(0.7, (1.6 + 2.6 * v) * k);
     const out = new Uint8Array(n * 4);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x, p = i * 4;
       // only some edges carry a vein; more of them as Veins goes up
       const pick = smooth(0.78 - 0.32 * v, 0.88 - 0.32 * v, 0.5 + 0.5 * I.fbm(x / k / 260, y / k / 260, seed + 27, 2));
-      const a = clamp(Vb[i] * vg, 0, 1) * pick;
+      const wob = 0.35 + 1.1 * (0.5 + 0.5 * I.fbm(x / k / 45, y / k / 45, seed + 31, 2));          // a drawn line: swells and thins
+      const a = clamp(lw * wob * (0.4 + 0.6 * pick) + 0.5 - Math.abs(DW[i]), 0, 1) * smooth(0, 0.3, pick);
       if (a <= 0.01) continue;
-      const sp = 0.72 + 0.5 * (0.5 + 0.5 * I.vnoise(x / k / 2.5, y / k / 2.5, seed + 28));
+      const sp = 0.78 + 0.45 * (0.5 + 0.5 * I.vnoise(x / k / 26, y / k / 26, seed + 28)) + 0.12 * I.vnoise(x / k / 3, y / k / 3, seed + 32);
       out[p] = clamp(metal[0] * sp, 0, 255); out[p + 1] = clamp(metal[1] * sp, 0, 255); out[p + 2] = clamp(metal[2] * sp, 0, 255); out[p + 3] = Math.round(a * 255);
     }
     layers.push({ name: "Metallic veins", rgba: out, blend: "NORMAL" });
@@ -392,8 +437,9 @@ async function paintSpray(src, P, hooks) {
   }
   const cans = clamp(Math.round(Q.cans), 3, 8);
   const pal = I.palette(aR, aG, aB, n, cans, M.rng(seed * 977)).sort((a, b) => lum(b[0], b[1], b[2]) - lum(a[0], a[1], a[2]));   // lightest first
-  const lab = new Uint8Array(n);
+  let lab = new Uint8Array(n);
   for (let i = 0; i < n; i++) lab[i] = I.nearest(pal, aR[i], aG[i], aB[i]);
+  lab = dropCrumbs(smoothLabels(lab, w, h, cans, rad0 * 0.2), w, h, rad0 * rad0 * 3);          // a stencil is cut with a blade: clean curves, no crumbs
   const outside = P.focus.outside / 100, os = Q.overspray / 100, sft = (Q.soft == null ? 0 : Q.soft) / 100;
   const hr = Math.max(1, (0.15 + os * 0.9) * rad0);
   // soft edges: a wider fade, broken up into spray dots like a real can held further from the wall
@@ -448,7 +494,13 @@ async function paintSpray(src, P, hooks) {
     await yieldFn();
   }
   const E = labelEdges(lab, w, h);
-  if (Q.speckle > 0) {
+  const messy = Q.splatter > 0, GO = messy ? { w, h, k, lab, pal, seed, Q, size: P.brush.size, vnoise: I.vnoise } : null;   // js/graffiti.js
+  if (messy) {
+    prog("Splatter...");
+    layers.push({ name: "Splatter", rgba: GRAF.splatter(GO), blend: "NORMAL" });
+    await yieldFn();
+  }
+  if (Q.speckle > 0 && !messy) {
     prog("Speckle and splats...");
     const out = new Uint8Array(n * 4), rnd = M.rng(seed * 811), sp = Q.speckle / 100, area = n / Math.max(0.01, k * k);
     const Eb = M.boxBlur(Float32Array.from(E), w, h, Math.max(1, hr), 2);
@@ -476,7 +528,11 @@ async function paintSpray(src, P, hooks) {
     layers.push({ name: "Speckle", rgba: out, blend: "NORMAL" });
     await yieldFn();
   }
-  if (Q.drips > 0) {
+  if (Q.drips > 0 && messy) {
+    prog("Drips...");
+    layers.push({ name: "Drips", rgba: GRAF.drips(GO), blend: "NORMAL" });
+    await yieldFn();
+  } else if (Q.drips > 0) {
     prog("Drips...");
     const out = new Uint8Array(n * 4), rnd = M.rng(seed * 1999), dr = Q.drips / 100;
     const cnt = Math.round(dr * 50 * Math.sqrt(n / Math.max(1, k * k)) / 400 + dr * 6);
@@ -582,8 +638,8 @@ async function paintPastel(src, P, hooks) {
   prog("Toned paper...");
   // tooth: a fine bumpy grain the chalk catches on
   const T = new Float32Array(n);
-  // grain is 7 units; below ~3 px (small previews) it is averaged out instead of drawn as pixel noise
-  const tz = Math.max(2.5, 7 * k), tc = clamp(7 * k / 3, 0.35, 1);
+  // grain is 4.5 units; below ~2.5 px (small previews) it is averaged out instead of drawn as pixel noise
+  const tz = Math.max(2, 4.5 * k), tc = clamp(4.5 * k / 2.5, 0.35, 1);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) T[y * w + x] = 0.5 + 0.5 * tc * (0.75 * I.fbm(x / tz, y / tz * 0.55, seed + 41, 3) + 0.25 * I.vnoise(x / tz * 1.7, y / tz * 1.7, seed + 42));
   {
     const out = new Uint8Array(n * 4);
@@ -618,13 +674,14 @@ async function paintPastel(src, P, hooks) {
     const cut = 0.22 + (1 - press) * 0.4 + tooth * 0.18;
     for (let i = 0; i < n; i++) {
       const a = buf.PA[i]; if (a <= 0) continue;
-      const m = 1 - amt * 0.65 * (1 - smooth(cut - 0.22, cut + 0.22, T[i]));
+      const lim = cut - 0.3 * (a - 0.7);          // where strokes pile up the chalk fills the hollows too
+      const m = 1 - amt * 0.6 * (1 - smooth(lim - 0.26, lim + 0.26, T[i]));
       buf.P0[i] *= m; buf.P1[i] *= m; buf.P2[i] *= m; buf.PA[i] *= m;
     }
   };
   const fOut = P.focus.outside / 100, passes = clamp(Math.round(Br.detail), 1, 4), follow = Q.hatch === "fixed" ? 1 : Br.follow / 100;
   const radB = rad0 * (oil ? 0.55 : 0.42);
-  const buf = makeBuf(n);
+  const buf = makeBuf(n), under = ctx.canvas.map((c) => Float32Array.from(c)), edges = (Br.edges == null ? 60 : Br.edges) / 100;
   for (let p = 0; p < passes; p++) {
     prog("Strokes (pass " + (p + 1) + " of " + passes + ")...");
     const r = Math.max(0.6, 3 * k, radB * Math.pow(0.6, p));
@@ -632,11 +689,13 @@ async function paintPastel(src, P, hooks) {
     await yieldFn();
     await I.strokePass(ctx, buf, ref, { seed: seed * 31 + p, radius: r, spacing: r * 1.1, fillAll: p === 0, thresh: 30 + 10 * p, minLen: Math.max(2, Math.round(3 * Br.length)), maxLen: Math.max(3, Math.round(7 * Br.length)),
       step: 0.7, follow, jitter: Br.randomness / 100 * (Q.hatch === "fixed" ? 0.15 : 0.45), stopAfter: 2, stopDiff: 140,
-      outsideSuppress: (1 - fOut) * 3, outsideGrow: (1 - fOut) * 0.7, colourFn, style }, yieldFn);
+      outsideSuppress: (1 - fOut) * 3, outsideGrow: (1 - fOut) * 0.7, colourFn, style, edges }, yieldFn);
+    I.canvasFrom(ctx.canvas, under, buf, n);
   }
   breakUp(buf, 1);
   const strokes = I.bufToRGBA(buf, n);
   layers.push({ name: "Strokes", rgba: strokes, blend: "NORMAL" });
+  for (let c = 0; c < 3; c++) ctx.canvas[c].set(under[c]);
   I.overCanvas(ctx.canvas, strokes, n);
   await yieldFn();
   prog("Highlights...");
@@ -649,7 +708,7 @@ async function paintPastel(src, P, hooks) {
     for (let i = 0; i < n; i++) { const b = L0[i] > 185; hR[i] = b ? 255 : ctx.canvas[0][i]; hG[i] = b ? 255 : ctx.canvas[1][i]; hB[i] = b ? 255 : ctx.canvas[2][i]; }
     const r = Math.max(0.6, 3 * k, radB * 0.5);
     await I.strokePass(ctx, hb, [hR, hG, hB], { seed: seed * 53, radius: r, spacing: r * 1.6, fillAll: false, thresh: 60, minLen: 2, maxLen: Math.max(3, Math.round(5 * Br.length)),
-      step: 0.7, follow, jitter: 0.2, stopAfter: 1, stopDiff: 255, outsideSuppress: (1 - fOut) * 3, outsideGrow: 0, colourFn: (col, r2, x, y) => hiFn([R[y * w + x], G[y * w + x], B[y * w + x]], r2), style }, yieldFn);
+      step: 0.7, follow, jitter: 0.2, stopAfter: 1, stopDiff: 255, outsideSuppress: (1 - fOut) * 3, outsideGrow: 0, colourFn: (col, r2, x, y) => hiFn([R[y * w + x], G[y * w + x], B[y * w + x]], r2), style, edges: Math.max(edges, 0.7) }, yieldFn);
     breakUp(hb, 1);
     layers.push({ name: "Highlights", rgba: I.bufToRGBA(hb, n), blend: "NORMAL" });
   }

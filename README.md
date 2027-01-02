@@ -143,7 +143,7 @@ The tools read the brightness and edges of your image, so strong, clean artwork 
 **Best pictures:** grayscale or photos with smooth light-to-dark shading, such as portraits, faces and landscapes. Busy, noisy images give messy lines.
 
 ### Frank's Mobglow Brew
-**What:** a realistic, dreamy glow: the lights in your picture spill soft, coloured haze over the untouched original. There are 8 looks, including Dreamy, Fog City, Neon Rain, Soft Portrait and Blue Hour.
+**What:** a realistic, dreamy glow: the lights in your picture spill soft, coloured haze over the untouched original. There are 26 looks in 6 styles (Glow, Neon, Shine, Glitch, Chromatic and Haze), including Dreamy, Pro Mist, Film Halation and Clean Sparkle.
 **How:** pick a look, then set **Radius** (how far the light spreads), **Strength**, **Threshold** (which lights glow), **Gamma**, **Saturation** and an optional **Color** tint. Use the eyedropper key and then click the preview to take the glow colour from the picture. Drag the **Before / After** line on the preview to compare, then click **Render**. Afterwards, the brush key adds a mask so you can paint glow away with black.
 **Best pictures:** night scenes, neon, city lights, portraits with bright highlights, and logos or type on a dark or transparent background.
 
@@ -158,7 +158,7 @@ The tools read the brightness and edges of your image, so strong, clean artwork 
 **Best pictures:** bold, high-contrast graphics, pixel art and portraits. Very fine detail can shimmer, so raise the screen lines.
 
 ### Frank's Paint Brew
-**What:** turns a photo into an editable painting in six styles: **Oil**, **Watercolour**, **Impressionism**, **Alcohol Ink**, **Spray Paint** and **Pastel**. Each painting is built from separate stroke and texture layers. There are 21 looks.
+**What:** turns a photo into an editable painting in six styles: **Oil**, **Watercolour**, **Impressionism**, **Alcohol Ink**, **Spray Paint** and **Pastel**. Each painting is built from separate stroke and texture layers. There are 26 looks.
 
 **Update 2026-11-25:** the three white-edged watercolour looks (Loose Wash, Ink and Wash, Splash Pop) were removed. The Watercolour style is still in the Style menu. In After Effects and Premiere, Look menu entries after Golden Hour move up three places; a Paint Lab effect already on a clip keeps its control values.
 **How:** pick a style and a look, then set the brush size and detail. Choose paper, wall and ink colours from the swatches, the hex box or the colour picker in the panel. Spray Paint has a **Wall** card for the surface (brick, wood, stucco), grime, cracks, and the paint's blend and opacity. Optionally pick a selection or mask under **Focus** to keep the subject sharp, then click **Apply**. **Print-ready copy** upscales small photos to 300 ppi on a duplicate first.

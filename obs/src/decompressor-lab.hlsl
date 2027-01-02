@@ -4,7 +4,7 @@
 // quantise with the JPEG tables, inverse DCT) on that block, then bit crush or fax.
 // Pixel sort marches along the run of in-range pixels and lays a dark-to-bright ramp.
 // Differences from Photoshop: generations are one pass with a lower quality (no
-// repeated round trips), mosh blocks pull from upstream instead of being pushed,
+// repeated round trips), a moved mosh block does not carry the edges of what it covers,
 // and fax uses noise in place of the sideways error carry. Glitch speed reseeds live.
 
 float lab_hash(float2 p)
@@ -39,6 +39,26 @@ float3 lab_rgb(float3 y)
     return float3(y.x + 1.402 * cr, y.x - 0.344136 * cb - 0.714136 * cr, y.x + 1.772 * cb) / 255.0;
 }
 
+// smooth noise 0..1 for the datamosh field
+float lab_mnoise(float2 p, float s)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float2 o = float2(s * 1.37, s * 2.11);
+    float a = lab_hash(i + o);
+    float b = lab_hash(i + float2(1.0, 0.0) + o);
+    float c = lab_hash(i + float2(0.0, 1.0) + o);
+    float d = lab_hash(i + float2(1.0, 1.0) + o);
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+// level of the pick noise that lets about `share` of the blocks through (bell-shaped around 0.5)
+float lab_mosh_cut(float share)
+{
+    float s = clamp(share, 0.001, 0.999);
+    return s >= 0.999 ? -1.0 : 0.5 + 0.115 * log((1.0 - s) / s);
+}
+
 // where this pixel reads from after glitch slices and datamosh (pixel coords)
 float2 lab_remap(float2 px, float seed, float ref)
 {
@@ -54,24 +74,14 @@ float2 lab_remap(float2 px, float seed, float ref)
     }
     px.x = px.x - W * floor(px.x / W);
     if (mosh_amount > 0.0) {
-        // a moshed block is copied 1-6 blocks along Direction; copies of copies make the long smears
+        // patches of blocks slide along Direction together (as in Photoshop; the share of moved blocks is approximate here)
         float bs = max(2.0, floor(mosh_block * ref + 0.5));
-        float an = mosh_dir * 0.0174533;
-        float2 d = float2(floor(cos(an) * bs + 0.5), floor(-sin(an) * bs + 0.5));
-        for (int pass = 0; pass < 4; pass++) {
-            bool moved = false;
-            for (int s = 1; s <= 6; s++) {
-                float fs = float(s);
-                float2 b = floor((px - d * fs) / bs);
-                float pick = lab_hash(b + float2(seed * 1.7, 3.0));
-                float steps = 1.0 + floor(lab_hash(b + float2(5.0, seed * 2.3)) * 6.0);
-                if (pick <= mosh_amount / 100.0 && steps >= fs) {
-                    px = px - d * fs;
-                    moved = true;
-                    break;
-                }
-            }
-            if (!moved) break;
+        float2 b = floor(px / bs);
+        float pick = 0.75 * lab_mnoise(b / float2(5.0, 3.0), seed) + 0.25 * lab_hash(b + float2(seed * 1.7, 3.0));
+        if (pick >= lab_mosh_cut(mosh_amount / 100.0)) {
+            float len = bs * (1.0 + 9.0 * lab_mnoise(b / 7.0, seed + 31.0));
+            float an = mosh_dir * 0.0174533 + (lab_mnoise(b / 8.0, seed + 57.0) - 0.5) * 1.1;
+            px = px - floor(float2(cos(an), -sin(an)) * len + 0.5);
         }
     }
     return clamp(px, float2(0.0, 0.0), uv_size - 1.0);

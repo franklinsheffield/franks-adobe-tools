@@ -24,7 +24,7 @@ function choicesAt(id, path) {
 const ANGLES = {
   "chrometone": { "bands.phase": [0, 360], "relief.angle": [0, 360], "extrude.angle": [0, 360], "shine.sweep.angle": [0, 180], "shine.glints.rot": [0, 90] },
   "depthtone": { "light.angle": [0, 360] },
-  "mobglow": { "shine.angle": [-90, 90], "chroma.angle": [-180, 180] },
+  "mobglow": { "spot.angle": [-80, 80], "shine.angle": [-90, 90], "chroma.angle": [-180, 180] },
   "decompressor": { "mosh.dir": [0, 360] },
   "crt-phaser": { "phase.angle": [0, 180] },
   "paint-brew": { "texture.light": [0, 360], "pastel.angle": [0, 180] },

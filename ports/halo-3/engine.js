@@ -13,8 +13,9 @@ for (let i = 0; i < 256; i++) { const c = i / 255; TO_LIN[i] = c <= 0.04045 ? c 
 function fromSrgb(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
 function toSrgb(x) { x = x <= 0 ? 0 : x >= 1 ? 1 : x; return x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055; }
 // soft shoulder: values above KNEE roll off towards 1 instead of clipping
-const KNEE = 0.8;
-function shoulder(x) { return x <= KNEE ? x : KNEE + (1 - KNEE) * (1 - Math.exp(-(x - KNEE) / (1 - KNEE))); }
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a || 1e-6), 0, 1); return t * t * (3 - 2 * t); };
+// 4.1 output (shared with plugins/mobglow): half the glow may cover a pixel's own drawing, as Keep Detail 60
+const KEEP = 0.6, CEIL = 1 - 0.5 * KEEP;
 
 // average-downsample a plane by an integer factor
 function down(f, w, h, d) {
@@ -35,15 +36,26 @@ function upAdd(acc, s, w, h, d, k) {
     }
   }
 }
+// box blur with a fractional radius (three passes ~ gaussian), edges held
+function softBox(f, w, h, r, passes) {
+  const ri = Math.floor(r), fr = r - ri, k = 1 / (2 * r + 1), tmp = new Float32Array(Math.max(w, h));
+  const line = (o, st, len) => {
+    const at = (i) => f[o + (i < 0 ? 0 : i >= len ? len - 1 : i) * st];
+    let acc = 0; for (let i = -ri; i <= ri; i++) acc += at(i);
+    for (let i = 0; i < len; i++) { const a = at(i - ri - 1), b = at(i + ri + 1); tmp[i] = (acc + fr * (a + b)) * k; acc += b - at(i - ri); }
+    for (let i = 0; i < len; i++) f[o + i * st] = tmp[i];
+  };
+  for (let p = 0; p < passes; p++) { for (let y = 0; y < h; y++) line(y * w, 1, w); for (let x = 0; x < w; x++) line(x, w, h); }
+  return f;
+}
 // Gaussian-like blur of radius r (3 box passes), done at reduced size for big radii
 function blurAdd(acc, plane, w, h, r, k) {
   const rb = r / 1.7;
-  if (rb < 1) { for (let i = 0; i < acc.length; i++) acc[i] += plane[i] * k; return; }
   let d = 1;
   while (rb / (d * 2) >= 4 && d < 64) d *= 2;
-  if (d === 1) { const b = M.boxBlur(Float32Array.from(plane), w, h, rb, 3); for (let i = 0; i < acc.length; i++) acc[i] += b[i] * k; return; }
+  if (d === 1) { const b = softBox(Float32Array.from(plane), w, h, rb, 3); for (let i = 0; i < acc.length; i++) acc[i] += b[i] * k; return; }
   const s = down(plane, w, h, d);
-  M.boxBlur(s.f, s.w, s.h, rb / d, 3);
+  softBox(s.f, s.w, s.h, rb / d, 3);
   upAdd(acc, s, w, h, d, k);
 }
 
@@ -146,20 +158,23 @@ async function render(src, P, hooks) {
     }
     await yieldFn();
   }
-  // 4. add as light with a soft shoulder, then store it as a Screen layer:
+  // 4. add as light, hue-true and with a ceiling (one amount for the three channels), then store it as a Screen layer:
   //    screen(S, Gl) = 1 - (1 - S)(1 - Gl)  =>  Gl = 1 - (1 - O) / (1 - S)
   const gAmt = (fin.grain || 0) / 100 * 0.12, dkA = clamp((fin.darken || 0) / 100, 0, 1);
   const glow = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
     let nz = 0;
     if (gAmt) { const x = i % w, y = (i / w) | 0; nz = M.hashNoise(Math.round(x / sc), Math.round(y / sc), 7) * gAmt * Math.min(1, (GR[i] + GG[i] + GB[i]) * 2); }
-    const fd = 1 - dkA * A[i], gl = [GR[i] + nz, GG[i] + nz, GB[i] + nz];
+    const fd = 1 - dkA * A[i], r = Math.max(0, GR[i] + nz), gg = Math.max(0, GG[i] + nz), b = Math.max(0, GB[i] + nz), mx = Math.max(r, gg, b);
+    glow[i * 4 + 3] = 255;
+    if (mx <= 1e-6) continue;
+    const t = CEIL * (1 - Math.exp(-mx / CEIL)), wh = 0.35 * (1 - 0.6 * KEEP) * smooth(1.5, 7, mx), dn = M.hashNoise(i % w, (i / w) | 0, 11) * 0.5;
+    const gl = [r, gg, b].map((v) => t * (v / mx + (1 - v / mx) * wh));
     for (let c = 0; c < 3; c++) {
       const S = d[i * 4 + c] / 255 * fd, pl = fd === 1 ? [LR, LG, LB][c][i] : fromSrgb(S);   // the base under the glow (after Background darken)
-      const O = toSrgb(Math.max(pl, shoulder(pl + Math.max(0, gl[c]))));
-      glow[i * 4 + c] = S >= 0.999 ? 0 : Math.round(clamp(1 - (1 - O) / (1 - S), 0, 1) * 255);
+      const O = toSrgb(pl + (1 - pl) * gl[c]), v = clamp(1 - (1 - O) / (1 - S), 0, 1) * 255;
+      glow[i * 4 + c] = S >= 0.999 || v < 0.25 ? 0 : clamp(Math.round(v + dn), 0, 255);
     }
-    glow[i * 4 + 3] = 255;
   }
   const layers = [];
   if (fin.darken > 0) {

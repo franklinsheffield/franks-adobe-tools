@@ -14,10 +14,17 @@
 // Sizes are "px at 3000 px long side", so a 1200 px and a 3000 px photo,
 // and the small preview, all get the same look.  k = real px per unit.
 // src.focus (optional Float32Array 0..1) marks the subject.
+// 4.0 (2027-01): round abstraction (no square blocks), flow that carries on from
+// the nearest strong edges instead of random swirls, every pass checks the canvas
+// as painted so far, strokes stay inside their own shape (Edge control), long
+// strokes in calm areas and short ones on detail, broken colour that averages
+// back to the photo, watercolour with a detail glaze and hard drying edges.
 // ======================================================================
 const M = require("../core/imgmath.js");
 const { clamp } = M;
+const DOTS = require("./dots.js");
 const REF = 3000;
+const rgbOf = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null; };
 const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ---------------------------------------------------------------- noise
@@ -80,21 +87,21 @@ function nearest(C, r, g, b) {
 
 // ---------------------------------------------------------------- analysis
 const blur = (f, w, h, r, p) => M.boxBlur(Float32Array.from(f), w, h, r, p || 3);
-// Kuwahara-style abstraction: four quadrant means, weighted by 1/variance^2
+// Kuwahara-style abstraction: eight soft round lobes around the pixel, weighted by 1/variance^2
 function abstraction(R, G, B, w, h, rad) {
   rad = Math.max(1, Math.round(rad));
-  const n = w * h, L = new Float32Array(n), L2 = new Float32Array(n);
+  const n = w * h, L = new Float32Array(n), L2 = new Float32Array(n), br = Math.max(1, rad * 0.6);
   for (let i = 0; i < n; i++) { const l = 0.299 * R[i] + 0.587 * G[i] + 0.114 * B[i]; L[i] = l; L2[i] = l * l; }
-  const mR = M.boxBlur(Float32Array.from(R), w, h, rad, 1), mG = M.boxBlur(Float32Array.from(G), w, h, rad, 1), mB = M.boxBlur(Float32Array.from(B), w, h, rad, 1);
-  const mL = M.boxBlur(L, w, h, rad, 1), mL2 = M.boxBlur(L2, w, h, rad, 1);
+  const bl = (f) => M.boxBlur(f, w, h, br, 2);
+  const mR = bl(Float32Array.from(R)), mG = bl(Float32Array.from(G)), mB = bl(Float32Array.from(B)), mL = bl(L), mL2 = bl(L2);
+  const V = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const v = Math.max(0, mL2[i] - mL[i] * mL[i]) + 4; V[i] = 1 / (v * v); }
   const oR = new Float32Array(n), oG = new Float32Array(n), oB = new Float32Array(n);
-  const off = [[-rad, -rad], [rad, -rad], [-rad, rad], [rad, rad]];
+  const q = Math.max(1, Math.round(rad * 0.71)), off = [[rad, 0], [q, q], [0, rad], [-q, q], [-rad, 0], [-q, -q], [0, -rad], [q, -q]];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let sw = 0, r = 0, g = 0, b = 0;
-    for (let q = 0; q < 4; q++) {
-      const j = clamp(y + off[q][1], 0, h - 1) * w + clamp(x + off[q][0], 0, w - 1);
-      const v = Math.max(0, mL2[j] - mL[j] * mL[j]) + 4;
-      const wt = 1 / (v * v);
+    for (let o = 0; o < 8; o++) {
+      const j = clamp(y + off[o][1], 0, h - 1) * w + clamp(x + off[o][0], 0, w - 1), wt = V[j];
       sw += wt; r += mR[j] * wt; g += mG[j] * wt; b += mB[j] * wt;
     }
     const i = y * w + x;
@@ -102,7 +109,7 @@ function abstraction(R, G, B, w, h, rad) {
   }
   return [oR, oG, oB];
 }
-// flow field (edge tangent) + edge strength; flat areas follow a smooth noise field
+// flow field (edge tangent) + edge strength; flat areas follow the nearest strong edges, then a slow drift
 function flowField(R, G, B, w, h, k, seed) {
   const n = w * h, L = new Float32Array(n);
   for (let i = 0; i < n; i++) L[i] = (0.299 * R[i] + 0.587 * G[i] + 0.114 * B[i]) / 255;
@@ -115,19 +122,19 @@ function flowField(R, G, B, w, h, k, seed) {
     const i = y * w + x;
     Exx[i] = gx * gx; Eyy[i] = gy * gy; Exy[i] = gx * gy; E[i] = Math.hypot(gx, gy);
   }
-  const tr = Math.max(1, 6 * k);
-  M.boxBlur(Exx, w, h, tr, 3); M.boxBlur(Eyy, w, h, tr, 3); M.boxBlur(Exy, w, h, tr, 3);
+  // the same structure tensor at three reaches: where the fine one sees nothing, the wider ones carry the edges' direction on
+  const lev = [6, 30, 110].map((u) => { const r = Math.max(1, u * k); return [Exx, Eyy, Exy].map((f) => blur(f, w, h, r)); }), gains = [400, 1600, 5000];
   const TX = new Float32Array(n), TY = new Float32Array(n);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x, a = Exx[i], b = Eyy[i], c = Exy[i];
-    const d = Math.sqrt((a - b) * (a - b) + 4 * c * c), sum = a + b + 1e-9;
-    const coh = clamp(d / sum, 0, 1) * clamp(sum * 400, 0, 1);
-    // gradient angle doubled; tangent = gradient + 90deg
-    let c2 = (a - b) / (d + 1e-12), s2 = 2 * c / (d + 1e-12);
-    c2 = -c2; s2 = -s2;
-    const na = fbm(x / k / 420, y / k / 420, seed, 2) * Math.PI * 2;
-    const nc = Math.cos(na), ns = Math.sin(na);
-    const mc = c2 * coh + nc * (1 - coh), ms = s2 * coh + ns * (1 - coh);
+    const i = y * w + x, na = (0.35 + 0.5 * fbm(x / k / 900, y / k / 900, seed, 2)) * Math.PI * 2;
+    let mc = Math.cos(na), ms = Math.sin(na);
+    for (let q = 2; q >= 0; q--) {
+      const a = lev[q][0][i], b = lev[q][1][i], c = lev[q][2][i];
+      const d = Math.sqrt((a - b) * (a - b) + 4 * c * c), sum = a + b + 1e-9;
+      const coh = clamp(d / sum * (q ? 1.6 : 1), 0, 1) * clamp(sum * gains[q], 0, 1);
+      // gradient angle doubled; tangent = gradient + 90deg
+      mc = -(a - b) / (d + 1e-12) * coh + mc * (1 - coh); ms = -2 * c / (d + 1e-12) * coh + ms * (1 - coh);
+    }
     const ang = 0.5 * Math.atan2(ms, mc);
     TX[i] = Math.cos(ang); TY[i] = Math.sin(ang);
   }
@@ -149,11 +156,12 @@ function bufToRGBA(buf, n) {
 }
 // ex (optional): { col2, thick } - a second colour the brush picked up (streaks in along the stroke) and a thickness factor
 function rasterStroke(ctx, buf, pts, rad, col, sid, st, ex) {
-  const { w, h, mark, cov, H } = ctx;
+  const { w, h, mark, cov, H } = ctx, clip = ex && ex.clip;
   const nSeg = Math.max(1, pts.length - 1), single = pts.length === 1;
   const knife = !!st.knife, nBr = knife ? 26 : st.bristles, seedB = sid * 7 + 3;
   const aa = Math.min(1, (knife ? 0.7 : 1.2) / Math.max(0.5, rad));
   const col2 = ex && ex.col2, mix = col2 ? (st.mix || 0) : 0, thick = st.thick * (ex && ex.thick != null ? ex.thick : 1);
+  const body = ex && ex.body != null ? ex.body : 1;
   // per-bristle colour shift and dry-brush cut, per-segment edge wobble (precomputed for speed)
   const BN = new Float32Array(nBr + 1), CUT = new Float32Array(nBr + 1), SW = new Float32Array(nBr + 1);
   for (let b = 0; b <= nBr; b++) {
@@ -192,13 +200,17 @@ function rasterStroke(ctx, buf, pts, rad, col, sid, st, ex) {
       let a = clamp((1 - v) / aa, 0, 1) * st.load;
       // bristles and ridges follow the stroke's direction: measured straight across it, never round a joint
       const vp = Math.min(0.999, Math.abs(dx * py - dy * px) / len / rr);
-      const bi = Math.min(nBr, Math.floor((side * vp + 1) * 0.5 * nBr));
-      const bn = BN[bi];
+      const bf0 = (side * vp + 1) * 0.5 * nBr, bi = Math.min(nBr - 1, Math.floor(bf0));
+      const bn = BN[bi] + (BN[bi + 1] - BN[bi]) * (bf0 - bi);      // soft tracks: one bristle blends into the next
       if (over > 0) { const lim = st.cap * (0.725 + 0.275 * bn); if (over > lim) continue; a *= clamp((lim - over) * rad / 1.2, 0, 1); }
       if (st.dry > 0 && !single) { const cut = CUT[bi]; if (u > cut) a *= clamp(1 - (u - cut) * 12, 0, 1); }
       if (a <= 0.003) continue;
       const i = y * w + x;
-      const bf = 1 + st.bristle * bn * (knife ? 0.35 : 1);
+      if (clip) {          // Edge control: the brush lifts where the photo turns into another shape
+        const e = Math.abs(clip.R[i] - clip.c[0]) + Math.abs(clip.G[i] - clip.c[1]) + Math.abs(clip.B[i] - clip.c[2]);
+        if (e > clip.lo) { a *= 1 - smoothstep(clip.lo, clip.hi, e); if (a <= 0.003) continue; }
+      }
+      const bf = 1 + st.bristle * body * bn * (knife ? 0.35 : 1);
       let r0 = col[0], r1 = col[1], r2 = col[2];
       if (mix > 0) { const mw = SW[bi] * (0.35 + 0.65 * uu); if (mw > 0) { r0 += (col2[0] - r0) * mw; r1 += (col2[1] - r1) * mw; r2 += (col2[2] - r2) * mw; } }
       const c0 = clamp(r0 * bf, 0, 255), c1 = clamp(r1 * bf, 0, 255), c2 = clamp(r2 * bf, 0, 255);
@@ -239,23 +251,25 @@ async function strokePass(ctx, buf, ref, o, yieldFn) {
   let count = 0;
   for (let q = 0; q < order.length; q++) {
     const cx = (order[q] % gw) * cell, cy = Math.floor(order[q] / gw) * cell;
-    let best = -1, bi = -1, sum = 0, cnt = 0;
+    let best = -1, bi = -1, sum = 0, cnt = 0, s0 = 0, s1 = 0, s2 = 0;
     for (let y = cy; y < Math.min(h, cy + cell); y++) for (let x = cx; x < Math.min(w, cx + cell); x++) {
       const i = y * w + x;
-      const e = canvas ? Math.abs(canvas[0][i] - rR[i]) + Math.abs(canvas[1][i] - rG[i]) + Math.abs(canvas[2][i] - rB[i]) : 0;
-      sum += e; cnt++;
+      const e0 = canvas ? canvas[0][i] - rR[i] : 0, e1 = canvas ? canvas[1][i] - rG[i] : 0, e2 = canvas ? canvas[2][i] - rB[i] : 0, e = Math.abs(e0) + Math.abs(e1) + Math.abs(e2);
+      sum += e; s0 += e0; s1 += e1; s2 += e2; cnt++;
       if (e > best) { best = e; bi = i; }
     }
     if (bi < 0) continue;
     let px = bi % w, py = (bi / w) | 0;
     if (o.fillAll) { px = Math.min(w - 1, cx + Math.floor(rnd() * cell)); py = Math.min(h - 1, cy + Math.floor(rnd() * cell)); }
     const fc = focus ? focus[py * w + px] : 1;
-    const th = o.thresh * (1 + (1 - fc) * o.outsideSuppress);
-    if (!o.fillAll && sum / cnt < th) continue;
+    const th = o.thresh * (1 + (1 - fc) * o.outsideSuppress) * (1 + (o.calm || 0) * (1 - (o.busy ? o.busy[py * w + px] : 1)));      // calm areas keep their broad strokes
+    // optical: dabs of different colour that average to the photo already count as right
+    if (!o.fillAll && (o.optical ? 0.3 * sum + 0.7 * (Math.abs(s0) + Math.abs(s1) + Math.abs(s2)) : sum) / cnt < th) continue;
     const i0 = py * w + px;
     let col = [rR[i0], rG[i0], rB[i0]];
+    const clipC = o.edges > 0 ? { R: rR, G: rG, B: rB, c: col, lo: 230 - 185 * o.edges, hi: (230 - 185 * o.edges) * 1.9 } : null;
     if (o.colourFn) col = o.colourFn(col, rnd, px, py);
-    const rad = o.radius * (1 + (1 - fc) * o.outsideGrow) * (0.85 + 0.3 * rnd());
+    const rad = o.radius * (1 + (1 - fc) * o.outsideGrow) * (0.85 + 0.3 * rnd()) * (o.busy ? 1.3 - 0.55 * o.busy[i0] : 1);
     // trace along the flow
     const pts = [[px, py]];
     let dxp = TX[i0], dyp = TY[i0];
@@ -284,9 +298,9 @@ async function strokePass(ctx, buf, ref, o, yieldFn) {
     }
     // draw with every second traced point: same curve, about half the overdraw
     const dpts = pts.length > 3 ? pts.filter((q, qi) => qi % 2 === 0 || qi === pts.length - 1) : pts;
-    let ex = null;
-    if (o.style.mix > 0 || o.thickLights > 0) {
-      ex = {};
+    let ex = clipC ? { clip: clipC } : null;
+    if (o.style.mix > 0 || o.thickLights > 0 || o.flatThin > 0) {
+      ex = ex || {};
       if (o.style.mix > 0) {
         // the brush picks up a neighbouring colour: from the end of the stroke, or beside it
         const e = pts[pts.length - 1], side = (rnd() < 0.5 ? -1 : 1) * rad * 1.6;
@@ -294,11 +308,17 @@ async function strokePass(ctx, buf, ref, o, yieldFn) {
         ex.col2 = o.colourFn ? o.colourFn([rR[j2], rG[j2], rB[j2]], rnd, sx, sy) : [rR[j2], rG[j2], rB[j2]];
       }
       if (o.thickLights > 0) { const l = (0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]) / 255; ex.thick = 1 - o.thickLights + o.thickLights * (0.25 + 1.1 * l); }
+      // thin, smooth paint on flat areas, body where the picture is busy
+      if (o.flatThin && o.busy) { ex.body = 1 - o.flatThin + o.flatThin * o.busy[i0]; ex.thick = (ex.thick == null ? 1 : ex.thick) * ex.body; }
     }
     rasterStroke(ctx, buf, dpts, rad, col, ++ctx.sid, o.style, ex);
     if (++count % 400 === 0) await yieldFn();
   }
   return count;
+}
+// canvas = the strokes painted so far over what was under them
+function canvasFrom(canvas, under, buf, n) {
+  for (let i = 0; i < n; i++) { const t = 1 - buf.PA[i]; canvas[0][i] = buf.P0[i] + under[0][i] * t; canvas[1][i] = buf.P1[i] + under[1][i] * t; canvas[2][i] = buf.P2[i] + under[2][i] * t; }
 }
 // canvas = layer over canvas (straight colour)
 function overCanvas(canvas, rgba, n) {
@@ -363,9 +383,25 @@ async function paintStrokes(src, P, hooks, kind) {
   await yieldFn();
   const focus = focusOf(src, n);
   const ctx = { w, h, TX: flow.TX, TY: flow.TY, focus, mark: new Int32Array(n), cov: new Float32Array(n), sid: 0, canvas: null, H: kind === "oil" ? new Float32Array(n) : null };
-  const rad0 = Math.max(0.8, B.size * k);
+  const rad0 = Math.max(0.8, B.size * k), edges = (B.edges == null ? 60 : B.edges) / 100;
   const simp = 0.25 + C.simplify / 100;
+  // how busy the photo is around each pixel: big strokes in calm areas, small ones on detail
+  const busy = blur(flow.E, w, h, Math.max(1, rad0 * 0.8), 2);
+  for (let i = 0; i < n; i++) busy[i] = clamp(busy[i] * 3.2, 0, 1);
   const layers = [];
+  if (kind === "impressionism" && B.dots > 0) {
+    prog("Laying dots of colour...");
+    const ab = abstraction(R, G, Bl, w, h, Math.max(1, rad0 * 0.22 * simp));
+    layers.push({ name: "Ground", rgba: DOTS.ground(blur(R, w, h, rad0), blur(G, w, h, rad0), blur(Bl, w, h, rad0), n, rgbOf(B.ground)), blend: "NORMAL" });
+    await yieldFn();
+    const d = DOTS.paint({ w, h, k, R: ab[0], G: ab[1], B: ab[2], TX: flow.TX, TY: flow.TY, busy, focus, rad: rad0, passes: clamp(Math.round(B.detail), 1, 4), length: B.length,
+      random: B.randomness / 100, follow: B.follow / 100, amt: B.dots / 100, gap: (B.gap || 0) / 100, bristle: T.bristle / 100, seed, outside: P.focus.outside / 100 });
+    layers.push(...d.groups);
+    await yieldFn();
+    if (T.canvas > 0) { const wv = weaveField(w, h, k, T.canvasScale, seed + 5); for (let i = 0; i < n; i++) d.H[i] += wv[i] * T.canvas / 100 * (1 - 0.6 * clamp(d.H[i], 0, 1)); }
+    layers.push({ name: "Paint relief", rgba: litLayer(M.boxBlur(d.H, w, h, Math.max(1, 0.8 * k), 1), w, h, T.light, 26 + T.bristle * 0.5, null), blend: "OVERLAY" });
+    return { w, h, layers, notes: [] };
+  }
   // ground / underpainting
   prog("Underpainting...");
   let gR, gG, gB;
@@ -386,11 +422,15 @@ async function paintStrokes(src, P, hooks, kind) {
   };
   const brokenFn = (col, r) => {
     let c = pal ? pal[nearest(pal, col[0], col[1], col[2])] : col;
-    const hsv = rgb2hsv(c[0], c[1], c[2]);
-    return hsv2rgb(hsv[0] + (r() - 0.5) * 0.22 * jit, hsv[1] * (1 + 0.3 * jit) + (r() - 0.5) * 0.35 * jit, hsv[2] * (1 + (r() - 0.5) * 0.4 * jit));
+    // neighbours lean opposite ways around the true colour (warm beside cool, light beside dark), so the eye mixes them back to it;
+    // near white and near black there is little room for colour, so a pale sky stays a pale sky
+    const l = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255, room = 0.18 + 0.82 * clamp(4.4 * l * (1 - l), 0, 1), sat = 1 + 0.35 * jit;
+    const th = (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 2.2 - 0.6, m = jit * room * 62 * (0.45 + 0.55 * r()), dl = (r() - 0.5) * 62 * jit * room;
+    const a = Math.cos(th) * m, b = Math.sin(th) * m, L = l * 255;
+    return [L + (c[0] - L) * sat + a + dl, L + (c[1] - L) * sat - (0.299 * a + 0.114 * b) / 0.587 + dl, L + (c[2] - L) * sat + b + dl].map((v) => clamp(v, 0, 255));
   };
   const style = kind === "oil"
-    ? { bristles: 7 + Math.round(B.size / 6), bristle: 0.06 + T.bristle / 100 * 0.18, rough: 0.12, dry: B.tool === "knife" ? 0.05 + B.randomness / 100 * 0.1 : 0.12 + B.randomness / 100 * 0.2, load: 1, thick: 1,
+    ? { bristles: 12 + Math.round(B.size / 4), bristle: 0.06 + T.bristle / 100 * 0.18, rough: 0.12, dry: B.tool === "knife" ? 0.05 + B.randomness / 100 * 0.1 : 0.12 + B.randomness / 100 * 0.2, load: 1, thick: 1,
         cap: B.tool === "knife" ? 0.06 : 0.35, knife: B.tool === "knife", mix: (B.mix || 0) / 100 }
     : { bristles: 5, bristle: 0.04 + T.bristle / 100 * 0.12, rough: 0.2, dry: 0.05, load: 0.96, thick: 1, cap: 0.6 };
   const passes = clamp(Math.round(B.detail), 1, 4);
@@ -401,10 +441,10 @@ async function paintStrokes(src, P, hooks, kind) {
   for (const [gname, idxs] of groups) {
     const use = idxs.filter((p) => p < passes);
     if (!use.length) continue;
-    const buf = makeLayerBuf(n);
+    const buf = makeLayerBuf(n), under = ctx.canvas.map((c) => Float32Array.from(c));
     for (const p of use) {
       prog(gname + " (pass " + (p + 1) + " of " + passes + ")...");
-      const minR = (kind === "oil" ? 5 : 4) * k;
+      const minR = (kind === "oil" ? 6.5 : 4) * k;
       if (p > 0 && rad0 * Math.pow(kind === "oil" ? 0.5 : 0.55, p - 1) <= minR * 1.05) continue;   // already at the finest useful size
       const r = Math.max(0.6, minR, rad0 * Math.pow(kind === "oil" ? 0.5 : 0.55, p));
       const refAbs = abstraction(R, G, Bl, w, h, Math.max(1, r * 0.5 * simp));
@@ -417,10 +457,11 @@ async function paintStrokes(src, P, hooks, kind) {
         : { seed: seed * 31 + p, radius: r, spacing: r * 1.05, fillAll: p === 0, thresh: 34 + 10 * p, minLen: Math.max(1, Math.round(2 * B.length)), maxLen: Math.max(2, Math.round(3.2 * B.length)),
             step: 0.8, follow: follow * 0.6, jitter: 0.35 + B.randomness / 100 * 0.9, stopAfter: 1, stopDiff: 200,
             outsideSuppress: (1 - fOut) * 3, outsideGrow: (1 - fOut) * 0.7, colourFn: brokenFn, style };
+      o.edges = edges * (p === 0 ? 0.75 : 1); o.busy = busy; o.calm = kind === "oil" ? 0.7 + 0.9 * p : 0.5 * p; o.optical = kind !== "oil"; o.flatThin = kind === "oil" && B.tool !== "knife" ? 0.8 : 0;
       await strokePass(ctx, buf, refAbs, o, yieldFn);
+      canvasFrom(ctx.canvas, under, buf, n);          // the next pass looks at the picture as it stands now
     }
     const rgba = bufToRGBA(buf, n);
-    overCanvas(ctx.canvas, rgba, n);
     layers.push({ name: gname, rgba, blend: "NORMAL" });
     await yieldFn();
   }
@@ -463,6 +504,14 @@ async function paintWatercolour(src, P, hooks) {
   const rad0 = Math.max(0.8, B.size * k), simp = 0.25 + C.simplify / 100;
   let [aR, aG, aB] = abstraction(R, G, Bl, w, h, rad0 * 0.5 * simp);
   [aR, aG, aB] = abstraction(aR, aG, aB, w, h, rad0 * 0.3 * simp);
+  {
+    // second glaze: once the first wash is dry, the darker detail goes on top with a smaller brush
+    const [fR, fG, fB] = abstraction(R, G, Bl, w, h, Math.max(1, rad0 * 0.16 * simp));
+    for (let i = 0; i < n; i++) {
+      const dl = 0.299 * (aR[i] - fR[i]) + 0.587 * (aG[i] - fG[i]) + 0.114 * (aB[i] - fB[i]), t = 0.85 * smoothstep(4, 26, dl) + 0.45 * smoothstep(10, 50, -dl);
+      aR[i] += (fR[i] - aR[i]) * t; aG[i] += (fG[i] - aG[i]) * t; aB[i] += (fB[i] - aB[i]) * t;
+    }
+  }
   await yieldFn();
   if (C.palette > 1) {
     const pal = palette(aR, aG, aB, n, C.palette, M.rng(seed * 977));
@@ -477,7 +526,7 @@ async function paintWatercolour(src, P, hooks) {
     const j = sy * w + sx, i = y * w + x;
     wR[i] = aR[j]; wG[i] = aG[j]; wB[i] = aB[j];
   }
-  const br = Math.max(1, bl * 0.25);
+  const br = Math.max(1, bl * 0.14);
   M.boxBlur(wR, w, h, br, 2); M.boxBlur(wG, w, h, br, 2); M.boxBlur(wB, w, h, br, 2);
   await yieldFn();
   // fade to paper away from the subject
@@ -505,7 +554,7 @@ async function paintWatercolour(src, P, hooks) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, nx = (x / w - wcx) * 2 * wsx, ny = (y / h - wcy) * 2 * wsy;
     const r = Math.sqrt(nx * nx * 0.9 + ny * ny * 0.9) + 0.35 * fbm(x / k / 260, y / k / 260, seed + 3, 4);
-    const vig = 1 - clamp((r - (1.15 - fade * 0.75)) / 0.28, 0, 1);
+    const vig = 1 - clamp((r - (1.2 - fade * 0.7)) / 0.1, 0, 1);
     let f = focus ? (F[i] + (1 - F[i]) * outside) : 1;
     f = Math.min(f, fade > 0 ? vig : 1);
     F[i] = clamp(f, 0, 1);
@@ -606,8 +655,8 @@ async function paintWatercolour(src, P, hooks) {
   if (W.paperTexture > 0) {
     prog("Paper texture...");
     const Hf = new Float32Array(n);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) Hf[y * w + x] = fbm(x / k / 7, y / k / 7, seed + 8, 3) * 0.7 + fbm(x / k / 1.8, y / k / 1.8, seed + 9, 2) * 0.3;
-    layers.push({ name: "Paper texture", rgba: litLayer(Hf, w, h, 135, W.paperTexture / 100 * 140 / Math.max(0.6, k), null), blend: "OVERLAY" });
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) Hf[y * w + x] = Math.abs(fbm(x / k / 9, y / k / 9, seed + 8, 3)) * -0.9 + fbm(x / k / 2.6, y / k / 2.6, seed + 9, 2) * 0.35;   // cold-pressed: soft pits, fine felt
+    layers.push({ name: "Paper texture", rgba: litLayer(Hf, w, h, 135, W.paperTexture / 100 * 75 / Math.max(0.6, k), null), blend: "OVERLAY" });
   }
   return { w, h, layers, paper, notes: [] };
 }
@@ -648,4 +697,4 @@ function demoImage(w, h) {
 }
 
 module.exports = { render, composite, demoImage, _internal: { rasterStroke, vnoise, fbm, abstraction, flowField, rgb2hsv, hsv2rgb, weaveField,
-  opaquePlanes, adjustColour, focusOf, palette, nearest, blur, strokePass, bufToRGBA, overCanvas } };
+  opaquePlanes, adjustColour, focusOf, palette, nearest, blur, strokePass, bufToRGBA, overCanvas, canvasFrom } };
