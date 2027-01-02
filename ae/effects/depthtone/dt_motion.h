@@ -15,12 +15,11 @@ struct DtMotion {
 // Pulse/Flicker = brightness.
 inline Params applyMotion(Params P, const DtMotion& dm, const brew::Motion& m, const brew::Clock& c) {
   if (!c.on) return P;
-  const double TAU = 6.28318530717958647692;
   if (dm.flow != 0) { double ph = c.drift(dm.flow, 1); P.depthPhase = ph - std::floor(ph); }
-  P.lightAngle = std::fmod(P.lightAngle + m.spin * c.te, 360);
+  P.lightAngle = std::fmod(P.lightAngle + c.spin(m.spin), 360);
   P.shiftX += c.drift(m.driftX, 0); P.shiftY += c.drift(m.driftY, 0);
-  if (dm.fogBreathe > 0) P.fog = brew::clamp(P.fog + dm.fogBreathe * 0.5 * (1 + std::sin(TAU * c.cycles(dm.fogRate))), 0, 100);
-  if (dm.rangeWave > 0) { double s = dm.rangeWave / 100 * 30 * std::sin(TAU * c.cycles(dm.rangeRate)); P.near_ = brew::clamp(P.near_ + s, 1, 100); P.far_ = brew::clamp(P.far_ + s, 0, 99); }
+  if (dm.fogBreathe > 0) P.fog = brew::clamp(P.fog + dm.fogBreathe * 0.5 * (1 + brew::swell(m, c, dm.fogRate)), 0, 100);
+  if (dm.rangeWave > 0) { double s = dm.rangeWave / 100 * 30 * brew::swell(m, c, dm.rangeRate); P.near_ = brew::clamp(P.near_ + s, 1, 100); P.far_ = brew::clamp(P.far_ + s, 0, 99); }
   return P;
 }
 
@@ -50,8 +49,8 @@ inline bool renderOne(const brew::Image& src, const Params& P, bool overOriginal
   return true;
 }
 
-inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const DtMotion& dm, const brew::Motion& m,
-                        const brew::Clock& c, bool overOriginal, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+inline bool renderAt(const brew::Image& src, const Params& A, const Params* B, const DtMotion& dm, const brew::Motion& m,
+                        const brew::Clock& c, bool overOriginal, brew::OutImage& out, brew::ProgressFn pf, void* ctx) {
   double t = B ? brew::clamp(m.morph / 100, 0, 1) : 0, g = brew::motionGain(m, c);
   Params base = B ? morph(A, *B, t) : A;
   if (!renderOne(src, applyMotion(base, dm, m, c), overOriginal, g, out, pf, ctx)) return false;
@@ -64,6 +63,12 @@ inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B
   }
   brew::motionPost(m, c, src, out, A.scale);
   return true;
+}
+
+// The same, with the end of a loop melted into its start when needed (core/motion.h)
+inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const DtMotion& dm, const brew::Motion& m,
+                        const brew::Clock& c, bool overOriginal, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+  return brew::loopRender(c, out, [&](const brew::Clock& k, brew::OutImage& o) { return renderAt(src, A, B, dm, m, k, overOriginal, o, pf, ctx); });
 }
 
 }

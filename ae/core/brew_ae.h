@@ -2,6 +2,7 @@
 // world <-> float planes, render clock, progress. Include after the AE SDK headers.
 #pragma once
 #include "motion.h"
+#include "motion2_ae.h"
 #include "brew_layers.h"
 #include <string>
 
@@ -10,7 +11,6 @@ using namespace brew;
 
 static const char* BOILS = "Off|Every frame|On 2s|On 3s|On 4s|On 6s|On 12s";
 static const int BOIL_N[] = { 0, 1, 2, 3, 4, 6, 12 };
-static const char* REVEALS = "Fade|Wipe|Dissolve|Scan down";
 
 #define BREW_FS(NAME, VMIN, VMAX, SMIN, SMAX, DFLT, PREC, ID) \
   AEFX_CLR_STRUCT(def); PF_ADD_FLOAT_SLIDERX(NAME, VMIN, VMAX, SMIN, SMAX, DFLT, PREC, 0, 0, ID);
@@ -40,8 +40,8 @@ inline PF_Err addMotion(PF_InData* in_data, int base, const char* spinName, cons
   BREW_FS("Jitter (px)", 0, 50, 0, 20, 0, 1, base + MO_JIT);
   BREW_FS("Jitter rate (Hz)", 0, 30, 0, 30, 12, 1, base + MO_JITR);
   BREW_FS("Reveal (%)", 0, 100, 0, 100, 100, 1, base + MO_REVEAL);
-  AEFX_CLR_STRUCT(def); PF_ADD_POPUP("Reveal mode", 4, 1, REVEALS, base + MO_REVMODE);
-  AEFX_CLR_STRUCT(def); PF_ADD_ANGLE("Wipe angle", 0, base + MO_REVANG);
+  AEFX_CLR_STRUCT(def); PF_ADD_POPUP("Reveal mode", 8, 1, brewm2::REVEALS8, base + MO_REVMODE);
+  AEFX_CLR_STRUCT(def); PF_ADD_ANGLE("Wipe + sweep angle", 0, base + MO_REVANG);
   BREW_ENDTOPIC(base + MO_END);
   return err;
 }
@@ -53,7 +53,7 @@ inline bool bv(PF_ParamDef* p[], int i) { return p[i]->u.bd.value != 0; }
 inline std::string hexOf(const PF_Pixel& c) { char b[8]; snprintf(b, sizeof b, "#%02X%02X%02X", c.red, c.green, c.blue); return b; }
 inline std::string cv(PF_ParamDef* p[], int i) { return hexOf(p[i]->u.cd.value); }
 
-inline Motion readMotion(PF_ParamDef* p[], int base, int morphIdx) {
+inline Motion readMotion(PF_ParamDef* p[], int base, int morphIdx, int base2) {
   Motion m;
   m.animate = bv(p, base + MO_ANIMATE); m.speed = fv(p, base + MO_SPEED); m.loopFrames = std::round(fv(p, base + MO_LOOP));
   m.seed = std::round(fv(p, base + MO_SEED)); m.boil = BOIL_N[iclamp(pv(p, base + MO_BOIL) - 1, 0, 6)];
@@ -62,6 +62,7 @@ inline Motion readMotion(PF_ParamDef* p[], int base, int morphIdx) {
   m.jitter = fv(p, base + MO_JIT); m.jitterRate = fv(p, base + MO_JITR);
   m.reveal = fv(p, base + MO_REVEAL); m.revealMode = pv(p, base + MO_REVMODE) - 1; m.revealAngle = av(p, base + MO_REVANG);
   m.morph = fv(p, morphIdx);
+  brewm2::readMotion2(m, p, base2);
   return m;
 }
 

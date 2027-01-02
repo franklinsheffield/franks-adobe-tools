@@ -14,11 +14,10 @@ struct PbMotion {
 // wall / paper surface slides under the paint, Boil / Seed = re-paint the strokes; Pulse / Flicker = brightness.
 inline Params applyMotion(Params P, const PbMotion& pm, const brew::Motion& m, const brew::Clock& c) {
   if (!c.on) return P;
-  const double TAU = 6.28318530717958647692;
-  if (m.spin != 0) { P.tLight = std::fmod(P.tLight + m.spin * c.te, 360); P.paperLight = std::fmod(P.paperLight + m.spin * c.te, 360); }
+  if (m.spin != 0) { P.tLight = std::fmod(P.tLight + c.spin(m.spin), 360); P.paperLight = std::fmod(P.paperLight + c.spin(m.spin), 360); }
   P.ox += c.drift(m.driftX, 0) * P.scale; P.oy += c.drift(m.driftY, 0) * P.scale;
   if (m.boil > 0 || m.seed > 0) P.seed = P.seed + (m.boil > 0 ? (double)c.randomTick(m) * 17 : 0) + std::round(m.seed);
-  if (pm.breathe > 0) P.bSize = std::max(2.0, P.bSize * (1 + pm.breathe / 100 * 0.5 * std::sin(TAU * c.cycles(pm.breatheRate))));
+  if (pm.breathe > 0) P.bSize = std::max(2.0, P.bSize * (1 + pm.breathe / 100 * 0.5 * brew::swell(m, c, pm.breatheRate)));
   if (pm.paintOn > 0) P.reveal = brew::clamp(c.te / pm.paintOn, 0, 1);
   return P;
 }
@@ -63,8 +62,8 @@ inline Params morph(const Params& A, const Params& B, double t) {
   return o;
 }
 
-inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const PbMotion& pm, const brew::Motion& m,
-                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+inline bool renderAt(const brew::Image& src, const Params& A, const Params* B, const PbMotion& pm, const brew::Motion& m,
+                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf, void* ctx) {
   double t = B ? brew::clamp(m.morph / 100, 0, 1) : 0;
   Params base = B ? morph(A, *B, t) : A;
   if (!renderOut(src, applyMotion(base, pm, m, c), out, pf, ctx)) return false;
@@ -77,6 +76,12 @@ inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B
   brew::applyGain(out, brew::motionGain(m, c));
   brew::motionPost(m, c, src, out, A.scale);
   return true;
+}
+
+// The same, with the end of a loop melted into its start when needed (core/motion.h)
+inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const PbMotion& pm, const brew::Motion& m,
+                        const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+  return brew::loopRender(c, out, [&](const brew::Clock& k, brew::OutImage& o) { return renderAt(src, A, B, pm, m, k, o, pf, ctx); });
 }
 
 }

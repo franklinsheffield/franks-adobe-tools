@@ -19,11 +19,10 @@ struct DcMotion {
 // Boil/Seed = glitch slices and mosh re-roll, Pulse/Flicker = brightness.
 inline Params applyMotion(Params P, const DcMotion& dm, const brew::Motion& m, const brew::Clock& c) {
   if (!c.on) return P;
-  const double TAU = 6.28318530717958647692;
   P.gridX += c.drift(m.driftX, 8); P.gridY += c.drift(m.driftY, 8);
-  P.moshDir = std::fmod(P.moshDir + m.spin * c.te, 360);
+  P.moshDir = std::fmod(P.moshDir + c.spin(m.spin), 360);
   if (m.boil > 0 || m.seed > 0) P.seed = P.seed + (m.boil > 0 ? (double)c.randomTick(m) * 31 : 0) + m.seed;
-  if (dm.qualityWave > 0) P.quality = brew::clamp(P.quality * (1 + dm.qualityWave / 100 * std::sin(TAU * c.cycles(dm.qualityRate))), 1, 100);
+  if (dm.qualityWave > 0) P.quality = brew::clamp(P.quality * (1 + dm.qualityWave / 100 * brew::swell(m, c, dm.qualityRate)), 1, 100);
   if (dm.sliceRoll != 0) P.sliceRoll += c.drift(dm.sliceRoll, P.fullH > 0 ? P.fullH : 1080);
   return P;
 }
@@ -50,8 +49,8 @@ inline bool renderOne(const brew::Image& src, const Params& P, double gain, brew
 
 // `src` is the picture to decay (the temporal datamosh result when that is on); `orig` is the
 // untouched current frame used by Reveal.
-inline bool renderFrame(const brew::Image& src, const brew::Image& orig, const Params& A, const Params* B, const DcMotion& dm,
-                        const brew::Motion& m, const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+inline bool renderAt(const brew::Image& src, const brew::Image& orig, const Params& A, const Params* B, const DcMotion& dm,
+                        const brew::Motion& m, const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf, void* ctx) {
   double t = B ? brew::clamp(m.morph / 100, 0, 1) : 0, g = brew::motionGain(m, c);
   Params base = B ? morph(A, *B, t) : A;
   if (!renderOne(src, applyMotion(base, dm, m, c), g, out, pf, ctx)) return false;
@@ -63,6 +62,12 @@ inline bool renderFrame(const brew::Image& src, const brew::Image& orig, const P
   }
   brew::motionPost(m, c, orig, out, A.scale);
   return true;
+}
+
+// The same, with the end of a loop melted into its start when needed (core/motion.h)
+inline bool renderFrame(const brew::Image& src, const brew::Image& orig, const Params& A, const Params* B, const DcMotion& dm,
+                        const brew::Motion& m, const brew::Clock& c, brew::OutImage& out, brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+  return brew::loopRender(c, out, [&](const brew::Clock& k, brew::OutImage& o) { return renderAt(src, orig, A, B, dm, m, k, o, pf, ctx); });
 }
 
 }

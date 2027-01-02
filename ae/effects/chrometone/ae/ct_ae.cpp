@@ -39,6 +39,8 @@ enum {
   P_ARC_ON, P_ARC_COUNT, P_ARC_COL, P_ARC_SPREAD, T_SHINE_END,
   P_MO_BASE, P_MO_LAST = P_MO_BASE + MO_COUNT - 1,
   T_CM_START, P_CM_FLOW, P_CM_SWEEP, P_CM_TWINKLE, P_CM_TWINKLER, T_CM_END,
+  // Motion timing + sweep (3.1; shared, ae/core/motion2_ae.h)
+  P_M2_BASE, P_M2_LAST = P_M2_BASE + brewm2::M2_COUNT - 1,
   P_NUM
 };
 static const int GSTRIDE = T_G2_START - T_G1_START;
@@ -60,8 +62,8 @@ static PF_Err GlobalSetup(PF_InData* in_data, PF_OutData* out_data) {
 #define CHECK(NAME, V, ID) AEFX_CLR_STRUCT(def); PF_ADD_CHECKBOXX(NAME, (V) ? 1 : 0, 0, ID);
 #define POPUP(NAME, N, V, MENU, ID) AEFX_CLR_STRUCT(def); PF_ADD_POPUP(NAME, N, V, MENU, ID);
 
-// Lab 3.0 Effect Controls order: Motion, tool motion, Look + Primary, Advanced, Colour.
-static const int BLOCK_ORDER[] = { P_MO_BASE, T_CM_START, T_LOOK_START, T_METAL_START, T_TONE_START, T_REL_START, T_FIN_START, T_SURF_START, T_EX_START, T_SHINE_START };
+// Lab 3.1 Effect Controls order: Motion, Motion timing + sweep, tool motion, Look + Primary, Advanced, Colour.
+static const int BLOCK_ORDER[] = { P_MO_BASE, P_M2_BASE, T_CM_START, T_LOOK_START, T_METAL_START, T_TONE_START, T_REL_START, T_FIN_START, T_SURF_START, T_EX_START, T_SHINE_START };
 static const brew::ParamOrder PO(BLOCK_ORDER, (int)(sizeof BLOCK_ORDER / sizeof BLOCK_ORDER[0]), P_NUM);
 
 static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
@@ -72,6 +74,9 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
   for (int block : BLOCK_ORDER) switch (block) {
   case P_MO_BASE: {  // Motion
     if (!err) err = addMotion(in_data, P_MO_BASE, "Spin: light orbit (deg/s)", "Drift X: reflection scroll (px/s)", "Drift Y: horizon rise (px/s)");
+  } break;
+  case P_M2_BASE: {  // Motion timing + sweep
+    if (!err) err = brewm2::addMotion2(in_data, P_M2_BASE);
   } break;
   case T_CM_START: {  // Chrome motion
     BREW_TOPIC("Chrome motion", T_CM_START, false);
@@ -273,7 +278,7 @@ static PF_Err Render(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* para
   ct::Params B; const ct::Params* Bp = nullptr;
   int lb = params[P_LOOKB]->u.pd.value;
   if (lb >= 3) { ct::parseParams(B, ct::LOOKS[iclamp(lb - 3, 0, ct::LOOK_COUNT - 1)].text); B.scale = sc; Bp = &B; }
-  Motion m = readMotion(params, P_MO_BASE, P_MORPH);
+  Motion m = readMotion(params, P_MO_BASE, P_MORPH, P_M2_BASE);
   ct::CtMotion cm; cm.bandFlow = fv(params, P_CM_FLOW); cm.sweepTravel = fv(params, P_CM_SWEEP); cm.twinkle = fv(params, P_CM_TWINKLE); cm.twinkleRate = fv(params, P_CM_TWINKLER);
   Clock c = makeClock(in_data, m);
   OutImage out; Prog pr = { in_data };

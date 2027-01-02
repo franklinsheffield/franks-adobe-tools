@@ -478,6 +478,29 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
     assert.strictEqual(Schema.get(s.P, num.path), from); assert.strictEqual(s.blend.opacity, 100); assert.strictEqual(s.mask.x, 50);
     assert.strictEqual(Motion.between("#000000", "#ffffff", 0.5), "#808080");
   });
+  await t("motion: forward-only moves go one way and loop without a jump; whole-number dials glide, counts stay whole", async () => {
+    const a = T.demoImage(64, 48), N = 24, d = (x, y) => { let s = 0; for (let i = 0; i < x.length; i++) s += Math.abs(x[i] - y[i]); return s / x.length; };
+    const s = Stack.step("depthtone", T.looks("depthtone").findIndex((l, i) => Stack.step("depthtone", i).P.mode === "relief" || i === 7)), from = s.P.light.angle, dir = (i) => Motion.at([s], i / N)[0].P.light.angle;
+    s.anim = { "light.angle": { to: 360, wave: "turn", cycles: 1, phase: 0 } }; for (let i = 0; i < N; i++) assert.ok(Math.abs(((dir(i) - from - 360 * i / N) % 360 + 540) % 360 - 180) < 1e-6 && dir(i) >= 0 && dir(i) < 360, "turn " + i);
+    const m = Stack.step("mobglow", 0); m.anim = { "glow.strength": { to: m.P.glow.strength + 60, wave: "flow", cycles: 1, phase: 0 } };
+    const v = (i) => Motion.at([m], i / N); let last = -1; for (let i = 0; i < N; i++) { const x = v(i)[0].P.glow.strength; assert.ok(x > last); last = x; assert.strictEqual(!!v(i).melt, i > 18, "melts at the end only"); }
+    const f = []; for (let i = 0; i < N; i++) f.push((await Stack.render(v(i), a, a, { cache: [] })).rgb); const steps = f.map((x, i) => d(x, f[(i + 1) % N]));
+    assert.ok(steps[N - 1] <= Math.max(...steps.slice(0, N - 1)) * 1.3 + 0.2, "no jump where it loops: " + steps.map((x) => x.toFixed(2)).join(" ")); assert.ok(steps[3] > 0);
+    assert.ok(Math.abs(Motion.between(10, 11, 0.5) - 10.5) < 1e-9); for (const k of ["grid.count", "seed", "jpeg.generations", "screen.lines"]) assert.ok(Motion.counts(k), k); for (const k of ["bands.count", "glow.strength", "@mix"]) assert.ok(!Motion.counts(k), k);
+    assert.deepStrictEqual([0, 1].map((t) => Motion.wave("arrive", t, 1, 0)), [1, 0]); assert.deepStrictEqual([0, 0.45, 1].map((t) => Motion.wave("hold", t, 1, 0)), [0, 1, 0]);
+  });
+  await t("motion: every one-click move does something in every look of every tool, and uses dials that exist", async () => {
+    const Moves = require("../src/moves.js"), a = T.demoImage(48, 32), none = [], d = (x, y) => { let s = 0; for (let i = 0; i < x.length; i++) s += Math.abs(x[i] - y[i]); return s / x.length; };
+    for (const { id } of T.TOOLS) {
+      const seen = new Set(Object.values(Moves.MOVES[id]).flat().map((m) => (Array.isArray(m) ? m[0] : Object.keys(m)[0]))); for (const k of seen) assert.ok(typeof Schema.get(T.defaults(id), k.split(".")) === "number", id + " " + k);
+      const n = T.looks(id).length, looks = [0, Math.floor(n / 2), n - 1];
+      for (const l of looks) for (const [kind] of Moves.KINDS) { const s = Stack.step(id, l), plain = Object.assign({}, s, { blend: { mode: "NORMAL", opacity: 0 } }); if (d((await Stack.render([s], a, a, {})).rgb, (await Stack.render([plain], a, a, {})).rgb) < 1) continue;   // nothing for this look to work on in the test picture
+        const m = await Moves.pick([s], 0, kind, async (x) => (await Stack.render(x, a, a, {})).rgb); if (!m) none.push(id + " look " + l + " " + kind); else assert.deepStrictEqual(Motion.clean(Object.assign({}, s, m.mask && { mask: m.mask }), m.anim), m.anim); }
+    }
+    assert.deepStrictEqual(none, []);
+    const s = Stack.step("crt-phaser", 0), travel = (z) => Moves.options(s, "breathe", z).find((m) => Object.keys(m.anim).length === 1).anim, k = Object.keys(travel("clear"))[0], far = (z) => Math.abs(travel(z)[k].to - Motion.now(s, k));
+    assert.ok(far("gentle") < far("clear") && far("clear") < far("bold"), [far("gentle"), far("clear"), far("bold")].join()); assert.strictEqual(Object.keys(Moves.options(s, "breathe", "bold")[0].anim).length, 2);
+  });
   await t("looks: masks, moving dials, tone and loop length are saved; damaged ones are left out", () => {
     const s = Stack.step("mobglow", 0); s.mask = Mask.clean({ kind: "bright", level: 70 }); s.anim = { "@mix": { to: 20, wave: "pulse", cycles: 2, phase: 10 } };
     const tone = { pre: Tone.clean({ blur: 10 }), post: Tone.defaults() }, e = JSON.parse(JSON.stringify(Stack.saveStack("x", [s], { tone, motion: { secs: 2, fps: 12 } }))), back = Stack.loadStack(e)[0];

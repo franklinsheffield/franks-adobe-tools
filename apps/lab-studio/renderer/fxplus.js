@@ -3,7 +3,8 @@
 // app.js owns the picture and the render loop; this file owns these panels. Everything here reads and writes c.st.
 const { ipcRenderer } = require("electron");
 const path = require("path"), SRC = path.join(__dirname, "..", "src");
-const Tone = require(path.join(SRC, "tone.js")), Mask = require(path.join(SRC, "mask.js")), Motion = require(path.join(SRC, "motion.js")), Vary = require(path.join(SRC, "vary.js"));
+const Tone = require(path.join(SRC, "tone.js")), Mask = require(path.join(SRC, "mask.js")), Motion = require(path.join(SRC, "motion.js")), Vary = require(path.join(SRC, "vary.js")), Moves = require(path.join(SRC, "moves.js"));
+const Schema = require(path.join(SRC, "schema.js"));
 const Stack = require(path.join(SRC, "stack.js")), Raster = require(path.join(SRC, "raster.js")), Tools = require(path.join(SRC, "tools.js")), Formats = require(path.join(SRC, "formats.js")), Clip = require(path.join(SRC, "clip.js"));
 const { el, dial, card, choice } = require(path.join(__dirname, "dials.js"));
 const Render = require(path.join(__dirname, "render.js"));
@@ -66,6 +67,23 @@ function createPlus(c) {
   // a moving dial of one step: kept in the step, so it moves, copies, saves and undoes with it
   function animOf(s, key) {
     return { get: () => s.anim && s.anim[key], set(a) { const still = !animated(), next = Object.assign({}, s.anim); if (a) next[key] = a; else delete next[key]; s.anim = next; if (!Object.keys(next).length) delete s.anim; if (still && animated() && !isMoving(st.out.format)) st.out.format = "mp4"; buildTime(); schedule(); } };
+  }
+
+  // one click: this effect moves, with a dial that really changes this look
+  let moveSize = "bold";
+  async function moveIt(kind) {
+    if (!st.img) return status("Open an image first.", "err");
+    stop(); await c.whenIdle(); const s = c.cur(), src = Raster.fit(st.img.prev, 200), name = Moves.KINDS.find((k) => k[0] === kind)[1]; status("Finding what moves best in this look...", "busy"); await c.tick();
+    const own = (x) => (x === s && s.mask && s.mask.auto ? Object.assign({}, s, { mask: undefined }) : x), m = await Moves.pick(st.fx.map(own), st.fx.indexOf(s), kind, async (fx) => (await Stack.render(fx, src, st.img.full, options())).rgb, moveSize);
+    if (c.cur() !== s) return;
+    if (!m) return status(kind === "sweep" ? "This effect already has a mask. Take it off first, or press ~ beside one of its dials." : "That does not show in this look. Try another one, or press ~ beside a dial.", "err");
+    // takes the place of the last one-click move; dials you set moving yourself stay, and Build in goes together with the others
+    const keep = Object.assign({}, s.anim); for (const k of Object.keys(keep)) if (keep[k].auto && (keep[k].wave === "arrive") === (kind === "build")) delete keep[k];
+    if (!Object.keys(keep).some((k) => k.startsWith("@mask.")) && s.mask && s.mask.auto) delete s.mask;
+    for (const k of Object.keys(m.anim)) m.anim[k].auto = true;
+    if (m.mask) s.mask = Object.assign(m.mask, { auto: true });
+    s.on = true; s.anim = Object.assign(keep, m.anim); if (!isMoving(st.out.format)) st.out.format = "mp4";
+    c.showStep(); buildTime(); schedule(); status(name + " is on: " + Object.keys(m.anim).map((k) => (k === "@mix" ? "Mix" : k[0] === "@" ? "its mask" : Schema.label(k.split(".")))).join(", ") + " moves. Press Play under the picture.", "ok");
   }
 
   // ---------- tone and colour ----------
@@ -147,9 +165,11 @@ function createPlus(c) {
   function buildTime() {
     const on = st.mode === "effects" && animated(); $("timebar").hidden = !on; if (st.pos >= total()) st.pos = total() - 1; showPos();
     const box = $("motionCard"), was = box.querySelector("details"), k = card("motionBox", "Motion" + (animated() ? " (on)" : ""), "Moving dials and video clips.", was ? was.open : false); box.innerHTML = ""; box.append(k.d);
+    k.body.append(el("div", "hint-line", "Move this effect for me:"), ...[0, 3].map((i) => row(...Moves.KINDS.slice(i, i + 3).map(([id, name, help]) => button(name, help, () => moveIt(id).catch((e) => status("Could not move it: " + e.message, "err")))))));
+    k.body.append(field("How strong", "How far the one-click moves go. Bold moves two dials together where the look has them. Press the move again after changing this. Flow in a full circle and Sweep always cross the whole picture.", choice(moveSize, Moves.SIZES, "How strong", (v) => { moveSize = v; })));
     k.body.append(dial({ label: "Loop length", help: "Seconds until moving dials are back where they began.", min: 0.5, max: 20, step: 0.1, def: 3, get: () => st.motion.secs, set: (v) => { st.motion = Object.assign({}, st.motion, { secs: v }); if (st.pos >= total()) st.pos = total() - 1; showPos(); buildExport(); schedule(); } }));
     if (!st.clip) k.body.append(field("Frames / sec", "More is smoother and takes longer to export.", choice(String(st.motion.fps), ["8", "12", "15", "24", "25", "30", "50", "60"], "Frames per second", (v) => { st.motion = Object.assign({}, st.motion, { fps: +v }); showPos(); buildExport(); schedule(); })));
-    k.body.append(el("div", "hint-line", st.clip ? st.clip.info : moving() ? "Press Play under the picture." : "Press ~ beside any dial to make it move, or open a video or GIF."), row(button("Stop all dials", "Takes the movement off every dial of every effect.", () => { for (const s of st.fx) delete s.anim; c.showStep(); schedule(); })));
+    k.body.append(el("div", "hint-line", st.clip ? st.clip.info : moving() ? "Press Play under the picture." : "Press one of these, or ~ beside any dial. Or open a video or GIF."), row(button("Stop all dials", "Takes the movement off every dial of every effect.", () => { for (const s of st.fx) delete s.anim; c.showStep(); schedule(); })));
     buildExport();
   }
   async function openClip(file) {
@@ -288,6 +308,6 @@ function createPlus(c) {
   function sync() { buildMask(); buildTone(); buildTime(); $("viewbar").hidden = st.mode !== "effects"; if (st.mode !== "effects") { stop(); closeGrid(); } zoom(); }
   buildVary(); buildView(); wirePicture();
   $("playBtn").onclick = toggle; $("pos").oninput = () => { stop(); setPos(+$("pos").value); };
-  return { job, steps, options, frameIn, paint, redraw, changed, stop, opened, openClip, animOf, buildMask, buildTime, sync, still, stillExt, doExport, useMask, grid, varied, useSteps, toggle, setTool, animated, total, get tiles() { return tiles; }, get playing() { return !!play; }, get exporting() { return !!busy; } };
+  return { moveIt, job, steps, options, frameIn, paint, redraw, changed, stop, opened, openClip, animOf, buildMask, buildTime, sync, still, stillExt, doExport, useMask, grid, varied, useSteps, toggle, setTool, animated, total, get tiles() { return tiles; }, get playing() { return !!play; }, get exporting() { return !!busy; } };
 }
 module.exports = { state, createPlus };

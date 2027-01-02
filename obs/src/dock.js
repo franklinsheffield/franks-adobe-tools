@@ -6,7 +6,7 @@
 (function () {
   const LAB = window.LAB, TOOLS = LAB.TOOLS, LOOKS = LAB.LOOKS, ORDER = Object.keys(TOOLS);
   const FILTER_KIND = "shader_filter";
-  const MO = window.LabMotion;            // 1.3 Motion group (obs/src/motion.js)
+  const MO = window.LabMotion;            // Motion groups (obs/src/motion.js)
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const store = {
@@ -229,12 +229,15 @@
     if (!qTimer) qTimer = setTimeout(flush, fast ? 30 : 60);
   }
   function sendMany(t, vals, fast) { for (const k of Object.keys(vals)) sendParam(t, k, vals[k], fast); }
+  // a filter made by an older Lab Console doesn't know the new controls: make it again, once
+  const renewing = {};
+  function renew(t) { return renewing[t] || (renewing[t] = upgradeIfOld(t).finally(() => { delete renewing[t]; })); }
   async function flush() {
     qTimer = 0;
     for (const t of Object.keys(queue)) {
       const vals = queue[t]; delete queue[t];
-      const f = S.filters[t]; if (!f) continue;
-      try { await S.obs.call("SetSourceFilterSettings", { sourceName: S.target, filterName: f.name, filterSettings: toObs(t, vals), overlay: true }); }
+      if (!S.filters[t]) continue;
+      try { await renew(t); const f = S.filters[t]; await S.obs.call("SetSourceFilterSettings", { sourceName: S.target, filterName: f.name, filterSettings: toObs(t, vals), overlay: true }); }
       catch (e) { status(e.message, true); }
     }
   }
@@ -293,7 +296,7 @@
   }
   function ctlRow(t, p) {
     {
-      const row = el("div", "row ctl"); row.appendChild(el("span", "lbl", p.label.toUpperCase()));
+      const row = el("div", "row ctl"); row.appendChild(el("span", "lbl", p.label.toUpperCase())); if (p.help) row.title = p.help;
       const v = S.values[t][p.key];
       if (p.widget === "select" && p.options.length > 4) {
         const dd = el("select", "dd");
@@ -328,7 +331,7 @@
   }
 
   // ---------- motion (1.3): the After Effects Motion group, live ----------
-  const anims = {};
+  const anims = {}, taps = [];
   function stopAnim(t, kind) {
     for (const k of Object.keys(anims)) if (k.indexOf(t + ":") === 0 && (!kind || k === t + ":" + kind)) { cancelAnimationFrame(anims[k]); delete anims[k]; }
   }
@@ -362,7 +365,7 @@
     box.classList.toggle("hidden", !S.moOpen);
     const pg = el("div", "mopresets");
     for (const pr of MO.MOTION_PRESETS) {
-      const b = el("button", "btn", pr.name.toUpperCase());
+      const b = el("button", "btn", pr.name.toUpperCase()); b.title = pr.tip;
       b.onclick = () => {
         const v = MO.presetValues(pr, S.fps);
         Object.assign(S.values[t], v); sendMany(t, v);
@@ -377,12 +380,23 @@
       if (p.hidden) continue;
       if (p.group !== group) { group = p.group; box.appendChild(el("div", "grp", group.toUpperCase())); }
       box.appendChild(ctlRow(t, p));
+      if (p.key === "mo_tempo") {            // tap along to the track
+        const r = el("div", "row btns morow"), b = el("button", "btn", "TAP TEMPO"); b.title = "Tap along to your track, at least four times. Sets Tempo.";
+        const box2 = box.lastChild.querySelector(".num"), sl = box.lastChild.querySelector("input[type=range]");
+        b.onclick = () => {
+          taps.push(performance.now()); if (taps.length > 16) taps.shift();
+          const bpm = MO.tapTempo(taps); if (!bpm) { status("Keep tapping..."); return; }
+          sl.value = bpm; box2.value = fmt(p, bpm); sendParam(t, "mo_tempo", bpm); status("Tempo " + bpm + " BPM");
+        };
+        r.appendChild(b); box.appendChild(r);
+      }
     }
     // reveal in / out over N seconds
     const rr = el("div", "row btns morow");
     const rs = el("input", "num"); rs.id = "revSec"; rs.value = store.get("revSec", 2); rs.title = "Seconds";
     rs.onchange = () => store.set("revSec", moSeconds("revSec", 2));
     const rin = el("button", "btn", "REVEAL IN"), rout = el("button", "btn", "REVEAL OUT");
+    rin.title = "Brings the effect in over this many seconds, the way Reveal mode says."; rout.title = "Takes it out again.";
     rin.onclick = () => reveal(t, 0, 100, moSeconds("revSec", 2));
     rout.onclick = () => reveal(t, S.values[t].mo_reveal, 0, moSeconds("revSec", 2));
     rr.appendChild(rin); rr.appendChild(rout); rr.appendChild(rs); rr.appendChild(el("span", "lbl unit", "SEC"));

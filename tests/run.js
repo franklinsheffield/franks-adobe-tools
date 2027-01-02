@@ -351,6 +351,7 @@ async function t(name, fn) {
   await require("./ascii3.js")(t);
   await require("./ascii-lab.js")(t);
   await require("./illusion-lab.js")(t);
+  await require("../ae/tests/motion.js")(t);
   await require("./premiere-console.js")(t);
   await require("./ae-uxp-console.js")(t);
   await require("./obs.js")(t);

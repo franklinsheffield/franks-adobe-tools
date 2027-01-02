@@ -33,7 +33,7 @@ inline Params applyMotion(Params P, const CrtMotion& cm, const brew::Motion& m, 
   P.scanShift += c.drift(cm.rollSpeed * lineFull + m.driftY, lineFull);
   P.maskShiftX += c.drift(m.driftX, maskPeriod);
   // vertical hold: the whole picture rolls
-  if (cm.holdSpeed != 0) { double r = c.cycles(cm.holdSpeed); P.holdRoll = r - std::floor(r); }
+  if (cm.holdSpeed != 0) { double r = c.drift(cm.holdSpeed, 1); P.holdRoll = r - std::floor(r); }
   // random parts: snow every frame, or boil every N frames
   if (cm.snow > 0 || m.boil > 0) { P.noiseSeed = (double)(tick + 1); P.snow = cm.snow; }
   // brightness: shared pulse/flicker + tube flicker
@@ -63,7 +63,7 @@ inline Params applyMotion(Params P, const CrtMotion& cm, const brew::Motion& m, 
     P.fieldShift += c.drift(cm.fieldFlow, 1);
     P.flowX += c.drift(cm.warpFlow + m.driftX, 0);
     P.flowY += c.drift(m.driftY, 0);
-    if (m.spin != 0) P.phAngle = std::fmod(P.phAngle + m.spin * c.te, 360);
+    if (m.spin != 0) P.phAngle = std::fmod(P.phAngle + c.spin(m.spin), 360);
   }
   return P;
 }
@@ -107,9 +107,9 @@ namespace crt {
 // One AE frame: Look A (+ optional Look B morph) -> motion -> engine -> Jitter/Reveal.
 // When the two looks differ in a switch (mode, mask, tint, colour), both sides are
 // rendered and crossfaded so the morph never jumps.
-inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const CrtMotion& cm,
+inline bool renderAt(const brew::Image& src, const Params& A, const Params* B, const CrtMotion& cm,
                         const brew::Motion& m, const brew::Clock& c, brew::OutImage& out,
-                        brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+                        brew::ProgressFn pf, void* ctx) {
   double t = B ? brew::clamp(m.morph / 100, 0, 1) : 0;
   Params base = B ? morph(A, *B, t) : A;
   if (!render(src, applyMotion(base, cm, m, c), out, pf, ctx)) return false;
@@ -125,6 +125,13 @@ inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B
   }
   brew::motionPost(m, c, src, out, A.scale);
   return true;
+}
+
+// The same, with the end of a loop melted into its start when needed (core/motion.h)
+inline bool renderFrame(const brew::Image& src, const Params& A, const Params* B, const CrtMotion& cm,
+                        const brew::Motion& m, const brew::Clock& c, brew::OutImage& out,
+                        brew::ProgressFn pf = nullptr, void* ctx = nullptr) {
+  return brew::loopRender(c, out, [&](const brew::Clock& k, brew::OutImage& o) { return renderAt(src, A, B, cm, m, k, o, pf, ctx); });
 }
 
 } // namespace crt

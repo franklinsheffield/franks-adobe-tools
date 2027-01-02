@@ -34,6 +34,8 @@ enum {
   T_PAS_START, P_P_PAPER, P_P_TOOTH, P_P_SMUDGE, P_P_PRESS, P_P_HATCH, P_P_ANGLE, P_P_OIL, T_PAS_END,
   P_MO_BASE, P_MO_LAST = P_MO_BASE + MO_COUNT - 1,
   T_PM_START, P_PM_PAINTON, P_PM_BREATHE, P_PM_BREATHER, T_PM_END,
+  // Motion timing + sweep (3.1; shared, ae/core/motion2_ae.h)
+  P_M2_BASE, P_M2_LAST = P_M2_BASE + brewm2::M2_COUNT - 1,
   P_NUM
 };
 static const char* STYLES = "Oil|Watercolour|Impressionism|Alcohol Ink|Spray Paint|Pastel";
@@ -69,8 +71,8 @@ static PF_Err GlobalSetup(PF_InData* in_data, PF_OutData* out_data) {
 #define CHECK(NAME, V, ID) AEFX_CLR_STRUCT(def); PF_ADD_CHECKBOXX(NAME, (V) ? 1 : 0, 0, ID);
 #define POPUP(NAME, N, V, MENU, ID) AEFX_CLR_STRUCT(def); PF_ADD_POPUP(NAME, N, V, MENU, ID);
 
-// Lab 3.0 Effect Controls order: Motion, tool motion, Look + Primary, Advanced, Colour.
-static const int BLOCK_ORDER[] = { P_MO_BASE, T_PM_START, T_LOOK_START, T_STY_START, T_BR_START, T_TEX_START, T_WAT_START, T_INK_START, T_SPR_START, T_WALL_START, T_PAS_START, T_COL_START };
+// Lab 3.1 Effect Controls order: Motion, Motion timing + sweep, tool motion, Look + Primary, Advanced, Colour.
+static const int BLOCK_ORDER[] = { P_MO_BASE, P_M2_BASE, T_PM_START, T_LOOK_START, T_STY_START, T_BR_START, T_TEX_START, T_WAT_START, T_INK_START, T_SPR_START, T_WALL_START, T_PAS_START, T_COL_START };
 static const brew::ParamOrder PO(BLOCK_ORDER, (int)(sizeof BLOCK_ORDER / sizeof BLOCK_ORDER[0]), P_NUM);
 
 static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
@@ -81,6 +83,9 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
   for (int block : BLOCK_ORDER) switch (block) {
   case P_MO_BASE: {  // Motion
     if (!err) err = addMotion(in_data, P_MO_BASE, "Spin: light orbit (deg/s)", "Drift X: surface slide (px/s)", "Drift Y: surface slide (px/s)");
+  } break;
+  case P_M2_BASE: {  // Motion timing + sweep
+    if (!err) err = brewm2::addMotion2(in_data, P_M2_BASE);
   } break;
   case T_PM_START: {  // Paint motion
     BREW_TOPIC("Paint motion", T_PM_START, false);
@@ -272,7 +277,7 @@ static PF_Err Render(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* para
   pb::Params B; const pb::Params* Bp = nullptr;
   int lb = params[P_LOOKB]->u.pd.value;
   if (lb >= 3) { pb::parseParams(B, pb::LOOKS[iclamp(lb - 3, 0, pb::LOOK_COUNT - 1)].text); B.scale = sc; Bp = &B; }
-  Motion m = readMotion(params, P_MO_BASE, P_MORPH);
+  Motion m = readMotion(params, P_MO_BASE, P_MORPH, P_M2_BASE);
   pb::PbMotion pm; pm.paintOn = fv(params, P_PM_PAINTON); pm.breathe = fv(params, P_PM_BREATHE); pm.breatheRate = fv(params, P_PM_BREATHER);
   Clock c = makeClock(in_data, m);
   OutImage out; Prog pr = { in_data };

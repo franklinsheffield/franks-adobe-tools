@@ -28,6 +28,8 @@ enum {
   T_FIN_START, P_MIX, T_FIN_END,
   P_MO_BASE, P_MO_LAST = P_MO_BASE + MO_COUNT - 1,
   T_DM_START, P_DM_IEVERY, P_DM_BLEED, P_DM_SEARCH, P_DM_QWAVE, P_DM_QRATE, P_DM_ROLL, T_DM_END,
+  // Motion timing + sweep (3.1; shared, ae/core/motion2_ae.h)
+  P_M2_BASE, P_M2_LAST = P_M2_BASE + brewm2::M2_COUNT - 1,
   P_NUM
 };
 static const char* CHROMAS = "4:4:4 (no bleed)|4:2:0 (JPEG)|4:1:1 (video smear)";
@@ -42,8 +44,8 @@ static PF_Err GlobalSetup(PF_InData* in_data, PF_OutData* out_data) {
   return PF_Err_NONE;
 }
 
-// Lab 3.0 Effect Controls order: Motion, tool motion, Look + Primary, Advanced, Colour.
-static const int BLOCK_ORDER[] = { P_MO_BASE, T_DM_START, T_LOOK_START, T_JPEG_START, T_CRUSH_START, T_MOSH_START, T_GL_START, T_FIN_START };
+// Lab 3.1 Effect Controls order: Motion, Motion timing + sweep, tool motion, Look + Primary, Advanced, Colour.
+static const int BLOCK_ORDER[] = { P_MO_BASE, P_M2_BASE, T_DM_START, T_LOOK_START, T_JPEG_START, T_CRUSH_START, T_MOSH_START, T_GL_START, T_FIN_START };
 static const brew::ParamOrder PO(BLOCK_ORDER, (int)(sizeof BLOCK_ORDER / sizeof BLOCK_ORDER[0]), P_NUM);
 
 static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
@@ -54,6 +56,9 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
   for (int block : BLOCK_ORDER) switch (block) {
   case P_MO_BASE: {  // Motion
     if (!err) err = addMotion(in_data, P_MO_BASE, "Spin: mosh direction (deg/s)", "Drift X: block crawl (px/s)", "Drift Y: block crawl (px/s)");
+  } break;
+  case P_M2_BASE: {  // Motion timing + sweep
+    if (!err) err = brewm2::addMotion2(in_data, P_M2_BASE);
   } break;
   case T_DM_START: {  // Decay motion
     BREW_TOPIC("Decay motion", T_DM_START, false);
@@ -143,7 +148,7 @@ static PF_Err Render(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* para
   dc::Params B; const dc::Params* Bp = nullptr;
   int lb = params[P_LOOKB]->u.pd.value;
   if (lb >= 3) { dc::parseParams(B, dc::LOOKS[iclamp(lb - 3, 0, dc::LOOK_COUNT - 1)].text); B.scale = sc; B.fullH = A.fullH; Bp = &B; }
-  Motion m = readMotion(params, P_MO_BASE, P_MORPH);
+  Motion m = readMotion(params, P_MO_BASE, P_MORPH, P_M2_BASE);
   dc::DcMotion dm; dm.iEvery = std::round(fv(params, P_DM_IEVERY)); dm.bleed = fv(params, P_DM_BLEED); dm.search = fv(params, P_DM_SEARCH);
   dm.qualityWave = fv(params, P_DM_QWAVE); dm.qualityRate = fv(params, P_DM_QRATE); dm.sliceRoll = fv(params, P_DM_ROLL);
   Clock c = makeClock(in_data, m);

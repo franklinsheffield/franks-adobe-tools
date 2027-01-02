@@ -29,6 +29,8 @@ enum {
   T_LIGHT_START, P_LANGLE, P_SHADOW, P_LSTR, T_LIGHT_END,
   P_MO_BASE, P_MO_LAST = P_MO_BASE + MO_COUNT - 1,
   T_DM_START, P_DM_FLOW, P_DM_FOGB, P_DM_FOGR, P_DM_RANGE, P_DM_RANGER, T_DM_END,
+  // Motion timing + sweep (3.1; shared, ae/core/motion2_ae.h)
+  P_M2_BASE, P_M2_LAST = P_M2_BASE + brewm2::M2_COUNT - 1,
   P_NUM
 };
 static const char* STYLES = "Contour lines|Terraces|Relief";
@@ -42,8 +44,8 @@ static PF_Err GlobalSetup(PF_InData* in_data, PF_OutData* out_data) {
   return PF_Err_NONE;
 }
 
-// Lab 3.0 Effect Controls order: Motion, tool motion, Look + Primary, Advanced, Colour.
-static const int BLOCK_ORDER[] = { P_MO_BASE, T_DM_START, T_LOOK_START, T_DEPTH_START, T_STYLE_START, T_LINES_START, T_LIGHT_START, T_COL_START };
+// Lab 3.1 Effect Controls order: Motion, Motion timing + sweep, tool motion, Look + Primary, Advanced, Colour.
+static const int BLOCK_ORDER[] = { P_MO_BASE, P_M2_BASE, T_DM_START, T_LOOK_START, T_DEPTH_START, T_STYLE_START, T_LINES_START, T_LIGHT_START, T_COL_START };
 static const brew::ParamOrder PO(BLOCK_ORDER, (int)(sizeof BLOCK_ORDER / sizeof BLOCK_ORDER[0]), P_NUM);
 
 static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
@@ -54,6 +56,9 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
   for (int block : BLOCK_ORDER) switch (block) {
   case P_MO_BASE: {  // Motion
     if (!err) err = addMotion(in_data, P_MO_BASE, "Spin: light orbit (deg/s)", "Drift X: depth slide (px/s)", "Drift Y: depth slide (px/s)");
+  } break;
+  case P_M2_BASE: {  // Motion timing + sweep
+    if (!err) err = brewm2::addMotion2(in_data, P_M2_BASE);
   } break;
   case T_DM_START: {  // Depth motion
     BREW_TOPIC("Depth motion", T_DM_START, false);
@@ -160,7 +165,7 @@ static PF_Err Render(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* para
   dt::Params B; const dt::Params* Bp = nullptr;
   int lb = params[P_LOOKB]->u.pd.value;
   if (lb >= 3) { dt::parseParams(B, dt::LOOKS[iclamp(lb - 3, 0, dt::LOOK_COUNT - 1)].text); B.scale = sc; B.fullH = A.fullH; Bp = &B; }
-  Motion m = readMotion(params, P_MO_BASE, P_MORPH);
+  Motion m = readMotion(params, P_MO_BASE, P_MORPH, P_M2_BASE);
   dt::DtMotion dm; dm.flow = fv(params, P_DM_FLOW); dm.fogBreathe = fv(params, P_DM_FOGB); dm.fogRate = fv(params, P_DM_FOGR);
   dm.rangeWave = fv(params, P_DM_RANGE); dm.rangeRate = fv(params, P_DM_RANGER);
   Clock c = makeClock(in_data, m);

@@ -26,14 +26,17 @@ function colour(value, label, on) { const c = el("input"); c.type = "color"; c.v
 function choice(value, options, label, on) { const s = el("select"); for (const o of options) { const [v, n] = Array.isArray(o) ? o : [o, o]; s.appendChild(new Option(n, v)); } s.value = value; s.setAttribute("aria-label", label); s.onchange = () => on(s.value); return s; }
 
 // the settings of one moving dial, shown under it
-function motionEditor(o, off) {
+function motionEditor(o, again) {
   const a = Object.assign({}, o.anim.get()), box = el("div", "anim"), change = () => o.anim.set(Object.assign({}, a));
+  if (!o.turn && a.wave === "turn") a.wave = "flow";
   const row = (label, help, ...kids) => { const f = el("div", "field"); const n = el("span", "", label); n.title = help; f.title = help; f.append(n, ...kids); return f; };
-  if (o.kind === "color") box.append(row("Moves to", "The colour it travels to. The colour above is where it starts.", colour(a.to, o.label + " moves to", (v) => { a.to = v; change(); })));
+  const waves = Motion.WAVES.filter(([w]) => w !== "turn" || o.turn);
+  box.append(row("Movement", "How it travels between the two values.", choice(a.wave, waves, o.label + " movement", (v) => { a.wave = v; change(); again(); })));
+  if (a.wave === "turn") box.append(row("Direction", "Which way round it goes.", choice(a.to < o.get() ? "down" : "up", [["up", "Clockwise"], ["down", "Anticlockwise"]], o.label + " direction", (v) => { a.to = v === "up" ? o.max : o.min; if (a.to === o.get()) a.to += v === "up" ? 1 : -1; change(); })));
+  else if (o.kind === "color") box.append(row("Moves to", "The colour it travels to. The colour above is where it starts.", colour(a.to, o.label + " moves to", (v) => { a.to = v; change(); })));
   else { const s = slider(a.to, { label: o.label + " moves to", min: o.min, max: o.max, step: o.step }, (v) => { a.to = v; change(); }); box.append(row("Moves to", "The value it travels to. The dial above is where it starts.", s.r, s.b)); }
-  box.append(row("Movement", "How it travels between the two values.", choice(a.wave, Motion.WAVES, o.label + " movement", (v) => { a.wave = v; change(); })));
   const c = slider(a.cycles, { label: o.label + " times per loop", min: 1, max: 32, step: 1 }, (v) => { a.cycles = v; change(); }), p = slider(a.phase, { label: o.label + " offset", min: 0, max: 100, step: 1 }, (v) => { a.phase = v; change(); });
-  box.append(row("Repeats", "How often it moves in one loop.", c.r, c.b), row("Offset", "Starts later in the movement, so dials do not all move together.", p.r, p.b));
+  if (a.wave !== "flow") box.append(row("Repeats", "How often it moves in one loop.", c.r, c.b), row("Offset", "Starts later in the movement, so dials do not all move together.", p.r, p.b));
   return box;
 }
 
@@ -51,10 +54,10 @@ function dial(o) {
   if (o.anim && (o.kind === "color" || !o.kind || o.kind === "number")) {
     const b = el("button", "wave", "~"); b.setAttribute("aria-label", "Move " + o.label + " over time"); b.title = "Make this dial move over time. Press again to stop it."; row.append(b);
     let ed = null;
-    const paint = () => { const on = !!o.anim.get(); b.classList.toggle("on", on); if (ed) ed.remove(); ed = on ? motionEditor(o) : null; if (ed) wrap.append(ed); };
+    const paint = () => { const on = !!o.anim.get(); b.classList.toggle("on", on); if (ed) ed.remove(); ed = on ? motionEditor(o, paint) : null; if (ed) wrap.append(ed); };
     b.onclick = () => {
       const v = o.get();
-      o.anim.set(o.anim.get() ? null : { to: o.kind === "color" ? "#FFFFFF" : v < (o.min + o.max) / 2 ? o.max : o.min, wave: "sine", cycles: 1, phase: 0 }); paint();
+      o.anim.set(o.anim.get() ? null : { to: o.kind === "color" ? "#FFFFFF" : v < (o.min + o.max) / 2 ? o.max : o.min, wave: o.turn ? "turn" : "sine", cycles: 1, phase: 0 }); paint();
     };
     paint();
   }

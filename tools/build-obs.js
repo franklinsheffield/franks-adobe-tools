@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const { execFileSync } = require("child_process");
 const ROOT = path.resolve(__dirname, ".."), OBS = path.join(ROOT, "obs"), SRC = path.join(OBS, "src");
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const P = require(path.join(SRC, "params.js"));
 
 function shaderText(t) {
@@ -22,7 +22,7 @@ function shaderText(t) {
     (T.motionInBody ? MOTION_ENTRY.replace("v2.uv = lab_fwd(uv - j);", "v2.uv = uv - j;   // this tool moves its own pattern (lab_fwd in the body)") : MOTION_ENTRY);
 }
 
-// 1.3 Motion: obs/src/motion.hlsl wraps every effect body (see the notes at its top)
+// Motion: obs/src/motion.hlsl wraps every effect body (see the notes at its top)
 const MOTION_SRC = fs.readFileSync(path.join(SRC, "motion.hlsl"), "utf8").split("//@ENTRY@");
 const MOTION_PRE = MOTION_SRC[0], MOTION_ENTRY = MOTION_SRC[1];
 function withMotion(body, name) {

@@ -47,6 +47,8 @@
       <label class="field" data-help="Output size. Full keeps the source size."><span>Size</span>
         <select id="size"><option value="0">Full</option><option value="2560">1440p</option><option value="1920">1080p</option><option value="1280">720p</option><option value="854">480p</option></select></label>
       <label class="field" data-help="GIF frame rate. Lower = smaller file."><span>GIF fps</span><input type="range" id="gifFps" min="5" max="30" value="15"><output id="gifFpsOut">15</output></label>
+      <label class="field" data-help="Melts the end of the film into its start, so it repeats without a jump and always runs forward. The film gets shorter by this time."><span>Seamless loop</span>
+        <select id="loop"><option value="0" selected>Off</option><option value="0.25">Short melt</option><option value="0.75">Medium melt</option><option value="1.5">Long melt</option></select></label>
       <label class="switch" data-help="Carry the original audio into MP4, MOV and WebM."><input type="checkbox" id="audio" checked><span></span>Keep audio</label>
       <label class="field" data-help="Higher looks cleaner and makes a bigger file. Mosh pictures are hard to compress, so High or Best is worth it."><span>Quality</span>
         <select id="quality"><option value="medium">Medium</option><option value="high" selected>High</option><option value="best">Best</option></select></label>

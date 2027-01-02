@@ -40,7 +40,14 @@ function toned(img, tone, full, cache, slot) {
 }
 // cache is an array kept by the caller: a step whose input and settings did not change is not rendered again.
 // o: { cache, onStep(i, n, step), layers: true to also get every step's own layers in `done`, tone: { pre, post } }
+// steps.melt (motion.js): the end of a one-way loop, mixed with the start of its next pass
 async function render(steps, src, full, o) {
+  if (steps.melt && steps.melt.k > 0 && !(o && o.layers)) {
+    const cache = o && o.cache; if (cache && !cache.next) cache.next = [];
+    const a = await render(steps.slice(), src, full, o), b = await render(steps.melt.steps, src, full, Object.assign({}, o, { cache: cache && cache.next })), k = steps.melt.k, rgb = new Uint8Array(a.rgb.length);
+    for (let i = 0; i < rgb.length; i++) rgb[i] = Math.round(a.rgb[i] + (b.rgb[i] - a.rgb[i]) * k);
+    return { rgb, done: a.done };
+  }
   const { cache, onStep, layers, tone } = o || {};
   const start = toned(src, tone && tone.pre, full, cache, "pre");
   let input = start, rgb = null, out = null; const done = [], live = steps.filter((s) => s.on), keep = [];

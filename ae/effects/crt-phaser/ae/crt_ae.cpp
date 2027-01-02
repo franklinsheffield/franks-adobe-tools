@@ -14,6 +14,7 @@
 #include "../crt_presets.h"
 #include "brew_ae_version.h"
 #include "param_order.h"
+#include "motion2_ae.h"
 #include <string>
 #include <cstring>
 
@@ -38,6 +39,8 @@ enum {
   P_MO_PULSE, P_MO_PULSER, P_MO_FLICK, P_MO_FLICKR, P_MO_JIT, P_MO_JITR, P_MO_REVEAL, P_MO_REVMODE, P_MO_REVANG, T_MO_END,
   // CRT motion
   T_CM_START, P_CM_ROLL, P_CM_HOLD, P_CM_SNOW, P_CM_FLICK, P_CM_GRATE, P_CM_GLEN, P_CM_GAMT, P_CM_WOBBLE, P_CM_FLOW, P_CM_WARP, T_CM_END,
+  // Motion timing + sweep (3.1; shared, ae/core/motion2_ae.h)
+  P_M2_BASE, P_M2_LAST = P_M2_BASE + brewm2::M2_COUNT - 1,
   P_NUM
 };
 
@@ -46,7 +49,6 @@ static const char* TINTS_S = "Full colour|Green mono|Amber mono|White mono";
 static const char* MODES = "Off (classic tube)|Waveform|Linear|Flux|Flux Dots";
 static const char* BOILS = "Off|Every frame|On 2s|On 3s|On 4s|On 6s|On 12s";
 static const int BOIL_N[] = { 0, 1, 2, 3, 4, 6, 12 };
-static const char* REVEALS = "Fade|Wipe|Dissolve|Scan down";
 
 static std::string lookMenu(bool withNone) {
   std::string s = withNone ? "None|(-|" : "";
@@ -74,8 +76,8 @@ static PF_Err GlobalSetup(PF_InData* in_data, PF_OutData* out_data) {
   return PF_Err_NONE;
 }
 
-// Lab 3.0 Effect Controls order: Motion, tool motion, Look + Primary, Advanced, Colour.
-static const int BLOCK_ORDER[] = { T_MO_START, T_CM_START, T_LOOK_START, T_SCREEN_START, T_TUBE_START, T_PHASE_START, T_PHLOOK_START, T_PHCOL_START };
+// Lab 3.1 Effect Controls order: Motion, Motion timing + sweep, tool motion, Look + Primary, Advanced, Colour.
+static const int BLOCK_ORDER[] = { T_MO_START, P_M2_BASE, T_CM_START, T_LOOK_START, T_SCREEN_START, T_TUBE_START, T_PHASE_START, T_PHLOOK_START, T_PHCOL_START };
 static const brew::ParamOrder PO(BLOCK_ORDER, (int)(sizeof BLOCK_ORDER / sizeof BLOCK_ORDER[0]), P_NUM);
 
 static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
@@ -103,9 +105,12 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
     FS("Jitter (px)", 0, 50, 0, 20, 0, 1, P_MO_JIT);
     FS("Jitter rate (Hz)", 0, 30, 0, 30, 12, 1, P_MO_JITR);
     FS("Reveal (%)", 0, 100, 0, 100, 100, 1, P_MO_REVEAL);
-    AEFX_CLR_STRUCT(def); PF_ADD_POPUP("Reveal mode", 4, 1, REVEALS, P_MO_REVMODE);
-    AEFX_CLR_STRUCT(def); PF_ADD_ANGLE("Wipe angle", 0, P_MO_REVANG);
+    AEFX_CLR_STRUCT(def); PF_ADD_POPUP("Reveal mode", 8, 1, brewm2::REVEALS8, P_MO_REVMODE);
+    AEFX_CLR_STRUCT(def); PF_ADD_ANGLE("Wipe + sweep angle", 0, P_MO_REVANG);
     ENDTOPIC(T_MO_END);
+  } break;
+  case P_M2_BASE: {  // Motion timing + sweep
+    if (!err) err = brewm2::addMotion2(in_data, P_M2_BASE);
   } break;
   case T_CM_START: {  // CRT motion
     TOPIC("CRT motion", T_CM_START, false);
@@ -237,6 +242,7 @@ static Motion readMotion(PF_ParamDef* p[]) {
   m.jitter = fv(p, P_MO_JIT); m.jitterRate = fv(p, P_MO_JITR);
   m.reveal = fv(p, P_MO_REVEAL); m.revealMode = pv(p, P_MO_REVMODE) - 1; m.revealAngle = av(p, P_MO_REVANG);
   m.morph = fv(p, P_MORPH);
+  brewm2::readMotion2(m, p, P_M2_BASE);
   return m;
 }
 static crt::CrtMotion readCrtMotion(PF_ParamDef* p[]) {

@@ -29,6 +29,15 @@ New in 2.4:
 - Runs on Electron 45. It needs macOS 13 or later, or 64-bit Windows 10 or later.
 - An app menu with shortcuts (Open, Open Recent, Export, Undo, the four tabs), and one window instead of a second copy of the app.
 
+New in 2.5: motion
+
+- **One-click moves** in the Motion card: Flow, Sweep, Breathe, Alive, Hits and Build in. Each picks dials that suit the effect and checks that
+  the picture really moves (`src/moves.js`). A second move replaces the first; Build in adds to it; dials you set by hand stay.
+  **How strong** (Gentle, Clear, Bold) sets how far they go; Bold is the default and moves two dials together.
+- **Flow** runs a dial forward only and melts the end of the loop into its start, so nothing plays backwards. Circle dials (angles, hue) can
+  **turn** all the way round. New movements Arrive (moves once, then rests) and Hold.
+- Moving dials no longer jump in whole steps where the effect can take values in between.
+
 New in 2.3:
 
 - **Print Lab prints on shirts**: a white underbase with choke and trap for screen print, and DTF film files. See Print Lab below.

@@ -133,9 +133,30 @@ test("2.3 mute, solo, order, and effects on top do not build up in the mosh", ()
   const alone = M.createMosher({ layers: [bend], seed: 1 }), want = m.map((f, i) => alone.step(f, i)); assert.strictEqual(hash(on[N - 1]), hash(want[N - 1]), "bend lies on top of the plain melt"); assert.notStrictEqual(hash(fed[N - 1]), hash(on[N - 1]));
 });
 test("2.3 motion, push and refresh", () => {
-  const still = Array.from({ length: 10 }, () => clip[0]), go = render(still, [{ fx: "drift", in: 0, out: 10, params: { amount: 1, residual: 0, flow: 0.5, heading: 0 } }]);
+  const still = Array.from({ length: 10 }, () => clip[0]), go = render(still, [{ fx: "drift", in: 0, out: 10, params: { amount: 1, residual: 0, flow: 0.625, heading: 0 } }]);
   const x = 60; assert.deepStrictEqual(px3(go[3], x, 48), px3(clip[0], x - 6, 48).map((v) => v), "0 degrees moves right, 2 px a frame at this size");
   const r = render(clip, [{ fx: "melt", in: CUT, out: N, params: { refresh: 4 } }]); assert.strictEqual(hash(r[CUT + 4]), hash(clip[CUT + 4])); assert.notStrictEqual(hash(r[CUT + 5]), hash(clip[CUT + 5]));
+});
+test("2.4 a slow push really moves, without blur: 0.3 pixels a frame is 9 pixels after 30", () => {
+  const still = Array.from({ length: 31 }, () => clip[0]), go = render(still, [{ fx: "drift", in: 0, out: 31, params: { amount: 1, residual: 0, flow: 0.3 / (160 * 0.02), heading: 0 } }]), last = go[30], W = last.w;
+  const off = (dx) => { let s = 0; for (let y = 20; y < 76; y++) for (let x = 20; x < 140; x++) s += Math.abs(last.data[(y * W + x) * 4] - clip[0].data[(y * W + x - dx) * 4]); return s; };
+  const best = [...Array(16).keys()].sort((a, b) => off(a) - off(b))[0]; assert(best >= 8 && best <= 10, "moved " + best); assert.strictEqual(off(best), 0, "every pixel is an original one");
+});
+test("2.4 pull and twist turn around the middle; at rest nothing changes", () => {
+  const f = M.zeroField({ w: 160, h: 96 }, 16); assert.strictEqual(M.steer(f, { gain: 1, flow: 0, pull: 0, twist: 0 }, 160, 96), f);
+  const at = (fd, x, y) => { const k = Math.floor(y / 16) * fd.bw + Math.floor(x / 16); return [fd.mx[k], fd.my[k]]; };
+  const out = M.steer(f, { pull: 1 }, 160, 96); assert(at(out, 150, 90)[0] < -1 && at(out, 150, 90)[1] < -1 && at(out, 5, 5)[0] > 1, "pixels come from nearer the middle: the picture grows");
+  const tw = M.steer(f, { twist: 5 }, 160, 96); assert(at(tw, 150, 48)[1] < -3 && at(tw, 5, 48)[1] > 3, "right side comes from above: clockwise");
+});
+test("2.4 motion smaller than an analysis pixel is found; a still picture stays still", () => {
+  const big = (dx) => { const w = 1280, h = 320, d = new Uint8Array(w * h * 4).fill(255); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = 128 + 60 * Math.sin((x - dx) / 23) + 50 * Math.sin(y / 17 + (x - dx) / 41); d.fill(v, (y * w + x) * 4, (y * w + x) * 4 + 3); } return { w, h, data: d }; };
+  const a = M.analyse(big(0)), b = M.analyse(big(2)), f = M.motion(a, b, 32), mid = [...f.mx].sort((x, y) => x - y)[f.mx.length >> 1]; assert(mid < -0.9 && mid > -3.1, "2 pixels of a 4 pixel step: " + mid); assert(M.motion(a, a, 32).mx.every((v) => v === 0));
+});
+test("2.4 key curves start slow or end slow; seamless loop joins the last picture to the first", () => {
+  const k = [[0, 0], [10, 1]]; assert(M.valueAt(k, 3, "in") < 0.05 && M.valueAt(k, 3, "out") > 0.6); for (const c of Object.keys(M.CURVES)) assert.deepStrictEqual([M.valueAt(k, 0, c), M.valueAt(k, 10, c)], [0, 1]);
+  const { leadFor, looper } = require("../src/loop.js"); assert.deepStrictEqual([leadFor(0, 24, 99, 9, 9), leadFor(1, 24, 99, 9, 9), leadFor(5, 24, 30, 9, 9), leadFor(5, 60, 9999, 3840, 2160)], [0, 24, 10, 12]);
+  const n = 30, L = 8, one = (v) => ({ w: 1, h: 1, data: Uint8Array.from([v, v, v, 255]) }), r = looper(n, L), out = []; for (let i = 0; i < n; i++) { const f = r.push(one(i * 8), i); if (f) out.push(f.data[0]); }
+  assert.strictEqual(out.length, r.count); assert.strictEqual(out[0], L * 8); assert(Math.abs(out[out.length - 1] - (L - 1) * 8) < 12, "ends where the first picture begins: " + out.slice(-3));
 });
 test("2.3 new masks stay in 0..1 and really split the picture; the colour mask finds the orange disc", () => {
   for (const kind of Object.keys(M.MASKS).filter((k) => k !== "none" && k !== "map" && k !== "moving")) { const m = M.maskFor({ kind }, clip[2]); let lo = 9, hi = -9; for (const v of m) { lo = Math.min(lo, v); hi = Math.max(hi, v); } assert(lo >= 0 && hi <= 1 && hi - lo > 0.5, kind + " " + lo + ".." + hi); assert(MASK[kind].every((k) => MASK_CONTROLS[k])); }

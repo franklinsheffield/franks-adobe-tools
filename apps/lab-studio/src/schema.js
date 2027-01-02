@@ -33,7 +33,7 @@ const ANGLES = {
 };
 function numRange(id, path, def, cur) {
   const turn = (ANGLES[id] || {})[path.join(".")];
-  if (turn) return { min: Math.min(turn[0], cur), max: Math.max(turn[1], cur), step: 1 };
+  if (turn) return Object.assign({ min: Math.min(turn[0], cur), max: Math.max(turn[1], cur), step: 1 }, turn[1] - turn[0] === 360 ? { turn: true } : {});   // turn: goes all the way round
   const m = Math.max(Math.abs(def), Math.abs(cur));
   const integer = Number.isInteger(def) && Number.isInteger(cur);
   let max = m <= 1 && !integer ? 2 : m <= 10 ? (integer ? 20 : 10) : m <= 100 ? 100 : m <= 360 ? 360 : Math.ceil(m * 2 / 100) * 100;
@@ -64,4 +64,4 @@ function build(id, P) {
   for (const g of groups) (g.items.length === 1 ? general.items : out).push(...(g.items.length === 1 ? g.items : [g]));
   return general.items.length ? [general].concat(out) : out;
 }
-module.exports = { build, get, set, choicesAt };
+module.exports = { build, label, get, set, choicesAt };

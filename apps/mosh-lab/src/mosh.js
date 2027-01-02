@@ -57,6 +57,20 @@ function sad(cur, ref, w, h, bx, by, bs, dx, dy, best) {
   return s;
 }
 
+// the same for a shift that is not whole: mixes the four pixels around each point
+function sadBetween(cur, ref, w, h, bx, by, bs, dx, dy, best) {
+  const ix = Math.floor(dx), iy = Math.floor(dy), tx = dx - ix, ty = dy - iy; let s = 0;
+  for (let j = 0; j < bs && by + j < h; j++) {
+    const y = by + j, r0 = clamp(y + iy, 0, h - 1) * w, r1 = clamp(y + iy + 1, 0, h - 1) * w;
+    for (let i = 0; i < bs && bx + i < w; i++) {
+      const x = bx + i, x0 = clamp(x + ix, 0, w - 1), x1 = clamp(x + ix + 1, 0, w - 1), a = ref[r0 + x0] + (ref[r0 + x1] - ref[r0 + x0]) * tx, b = ref[r1 + x0] + (ref[r1 + x1] - ref[r1 + x0]) * tx, v = cur[y * w + x] - (a + (b - a) * ty);
+      s += v < 0 ? -v : v;
+    }
+    if (s >= best) return s;
+  }
+  return s;
+}
+
 // Motion field: for each block of cur, where its pixels came from in ref (cur(x) ~ ref(x + mv)).
 // Three-step search seeded with zero and the left/top neighbours' vectors. Vectors in FULL-frame pixels.
 function motion(refA, curA, blockFull) {
@@ -80,6 +94,11 @@ function motion(refA, curA, blockFull) {
         if (c < best) { best = c; bdx = dx; bdy = dy; }
       }
     }
+    // slow motion lies between two analysis pixels (6 source pixels apart in 1080p): look at the halves, then the quarters around the best match, like codecs do
+    if (best > bs * bs * 0.25) for (const q of [0.5, 0.25]) {
+      const cx = bdx, cy = bdy; best *= 0.97;
+      for (const [ox, oy] of [[q, 0], [-q, 0], [0, q], [0, -q]]) { const c = sadBetween(cur, ref, w, h, px, py, bs, cx + ox, cy + oy, best); if (c < best) { best = c; bdx = cx + ox; bdy = cy + oy; } }
+    }
     mx[b] = bdx / curA.s; my[b] = bdy / curA.s;
     total += best;
   }
@@ -90,11 +109,17 @@ function zeroField(f, block) {
   return { bw, bh, block, mx: new Float32Array(bw * bh), my: new Float32Array(bw * bh), err: 0 };
 }
 function scaleField(fd, k) { return { ...fd, mx: fd.mx.map((v) => v * k), my: fd.my.map((v) => v * k) }; }
-// 2.3: Motion (gain) and Push (a steady flow in one direction). Resting values give the same field back.
-function steer(fd, P, w) {
-  const g = P.gain == null ? 1 : P.gain, f = (P.flow || 0) * w * 0.02; if (g === 1 && !f) return fd;
-  const a = (P.heading || 0) * Math.PI / 180, dx = -Math.cos(a) * f, dy = -Math.sin(a) * f;
-  return { ...fd, mx: fd.mx.map((v) => v * g + dx), my: fd.my.map((v) => v * g + dy) };
+// 2.3: Motion (gain) and Push (a steady flow in one direction). 2.4: Pull (out of or into the middle) and Twist (around it).
+// Resting values give the same field back.
+function steer(fd, P, w, h) {
+  const g = P.gain == null ? 1 : P.gain, f = (P.flow || 0) * w * 0.02, z = (P.pull || 0) * 0.04, tw = (P.twist || 0) * Math.PI / 180; if (g === 1 && !f && !z && !tw) return fd;
+  const a = (P.heading || 0) * Math.PI / 180, dx = -Math.cos(a) * f, dy = -Math.sin(a) * f, mx = new Float32Array(fd.mx.length), my = new Float32Array(mx.length);
+  const k = 1 - z, c = Math.cos(tw) * k - 1, s = Math.sin(tw) * k;            // where a pixel came from: turned back and scaled around the middle
+  for (let by = 0, i = 0; by < fd.bh; by++) for (let bx = 0; bx < fd.bw; bx++, i++) {
+    const x = (bx + 0.5) * fd.block - w / 2, y = (by + 0.5) * fd.block - (h || w) / 2;
+    mx[i] = fd.mx[i] * g + dx + x * c + y * s; my[i] = fd.my[i] * g + dy + y * c - x * s;
+  }
+  return { ...fd, mx, my };
 }
 function addField(a, b, decay) {
   // accumulated motion (Drift): a*decay + b; fields must share a grid
@@ -103,8 +128,13 @@ function addField(a, b, decay) {
   return { ...b, mx, my };
 }
 
+// Pixels can only be fetched from whole places, and mixing neighbours would blur the picture away within seconds. So each frame rounds from
+// a different point (n = frame number): a flow of 0.3 pixels a frame moves one pixel on three frames out of ten, instead of never.
+// Whole vectors, zero included, are not changed by it.
+const spread = (n, k) => { const v = (n || 0) * k; return v - Math.floor(v) - 0.5; };
 // Motion compensation: out(x) = ref(x + mv(block of x)). smooth: bilinear between block vectors (liquid), else blocky.
-function compensate(ref, fd, smooth) {
+function compensate(ref, fd, smooth, n) {
+  const ox = spread(n, 0.6180339887498949), oy = spread(n, 0.7548776662466927);
   const { w, h, data: s } = ref, out = new Uint8Array(s.length), B = fd.block, bw = fd.bw, bh = fd.bh;
   for (let y = 0; y < h; y++) {
     const fy = y / B - 0.5, by0 = clamp(Math.floor(fy), 0, bh - 1), by1 = clamp(by0 + 1, 0, bh - 1), ty = clamp(fy - by0, 0, 1);
@@ -119,7 +149,7 @@ function compensate(ref, fd, smooth) {
       } else {
         const k = byN * bw + Math.min(bw - 1, Math.floor(x / B)); vx = fd.mx[k]; vy = fd.my[k];
       }
-      const sx = clamp(Math.round(x + vx), 0, w - 1), sy = clamp(Math.round(y + vy), 0, h - 1), i = (y * w + x) * 4, j = (sy * w + sx) * 4;
+      const sx = clamp(Math.round(x + vx + ox), 0, w - 1), sy = clamp(Math.round(y + vy + oy), 0, h - 1), i = (y * w + x) * 4, j = (sy * w + sx) * 4;
       out[i] = s[j]; out[i + 1] = s[j + 1]; out[i + 2] = s[j + 2]; out[i + 3] = 255;
     }
   }
@@ -250,7 +280,7 @@ function findCuts(analysed, threshold) {
 // ---------- effects ----------
 // Each effect: defaults (its controls are in controls.js) + a frame step. `feeds`: Melt, Bloom, Drift and Vector swap pick up the result and
 // drag it along; the others lie on top. Params are 0..1 unless noted. Ranges are [in, out) in frame indices.
-const STEER = { gain: 1, flow: 0, heading: 0, refresh: 0 };
+const STEER = { gain: 1, flow: 0, heading: 0, pull: 0, twist: 0, refresh: 0 };
 const EFFECTS = {
   melt:  { name: "Melt",        help: "Keyframe drop: the old picture keeps its pixels and is dragged by the new motion.", defaults: { amount: 1, residual: 0.15, block: 16, smooth: false, ...STEER } },
   bloom: { name: "Bloom",       help: "Repeats one frame's motion so pixels pour out in one direction.", defaults: { amount: 1, repeat: 1, block: 16, smooth: true, residual: 0, ...STEER } },
@@ -277,13 +307,14 @@ const MOTION_FX = new Set(["melt", "bloom", "drift", "swap"]);
 // ---------- 2.0: keyframes and mosh masks ----------
 // keys: [[frame, value 0..1], ...] (any order). Linear between keys, flat before the first / after the last.
 // No keys = 1 (full strength). Multiplies the layer's Amount.
-// curve: linear, smooth (eases in and out of every key) or hold (jumps at every key)
+// curve: linear, smooth (eases in and out of every key), in (starts slow), out (ends slow) or hold (jumps at every key)
+const CURVES = { linear: "Straight", smooth: "Smooth", in: "Ease in", out: "Ease out", hold: "Jump" };
 function valueAt(keys, i, curve) {
   const k = keys.slice().sort((a, b) => a[0] - b[0]);
   if (i <= k[0][0]) return k[0][1];
   for (let j = 1; j < k.length; j++) if (i <= k[j][0]) {
     const a = k[j - 1], b = k[j]; if (curve === "hold") return i === b[0] ? b[1] : a[1];
-    let t = (i - a[0]) / Math.max(1e-9, b[0] - a[0]); if (curve === "smooth") t = t * t * (3 - 2 * t); return a[1] + (b[1] - a[1]) * t;
+    let t = (i - a[0]) / Math.max(1e-9, b[0] - a[0]); if (curve === "smooth") t = t * t * (3 - 2 * t); else if (curve === "in") t = t * t * t; else if (curve === "out") t = 1 - (1 - t) ** 3; return a[1] + (b[1] - a[1]) * t;
   }
   return k[k.length - 1][1];
 }
@@ -398,8 +429,8 @@ function createMosher(plan) {
       const every = Math.round(P.refresh || 0);
       if (every && i > mo.in && (i - mo.in) % every === 0) { out = copy(frame); acc = null; frozen = null; }
       else {
-        const pred = compensate(carry, steer(field, P, frame.w), P.smooth);
-        if (P.residual > 0 && mo.fx !== "swap") addResidual(pred, frame, compensate(prevReal, field, P.smooth), P.residual);
+        const pred = compensate(carry, steer(field, P, frame.w, frame.h), P.smooth, i);
+        if (P.residual > 0 && mo.fx !== "swap") addResidual(pred, frame, compensate(prevReal, field, P.smooth, i), P.residual);
         const m = maskFor(mask, frame, field);
         out = m ? blendMasked(pred, frame, m, k) : k >= 1 ? pred : mixInto(copy(frame), pred, k);
       }
@@ -506,7 +537,7 @@ const FOLLOW = {
   vocals: { name: "Vocals", keys: levelKeys }, other: { name: "Other instruments", keys: levelKeys }
 };
 
-module.exports = {
+module.exports = { CURVES, steer,
   valueAt, settingsAt, audible, BLENDS, blendLayer,
   envelope, maskFor, blendMasked, beatKeys, levelKeys, FOLLOW, MASKS,
   EFFECTS, LOOKS, MOTION_FX, createMosher, lookLayers, findCuts, cutScore, analyse, motion, compensate, zeroField,
