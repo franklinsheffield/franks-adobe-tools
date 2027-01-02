@@ -348,6 +348,7 @@ async function t(name, fn) {
   await require("./modal-guard.js")(t);
   await require("./brand.js")(t);
   await require("./upgrades3.js")(t);
+  await require("./algorithms.js")(t);
   await require("./ascii3.js")(t);
   await require("./ascii-lab.js")(t);
   await require("./illusion-lab.js")(t);

@@ -30,6 +30,19 @@ static void dctPlane(Plane& P, int w, int h, const std::vector<double>& qt, int 
   }
 }
 
+// smooth value noise for the datamosh field (0..1), twin of moshNoise in plugins/decompressor/js/engine.js
+static const double MOSH_KEEP = 0.3;
+static double moshHash(int x, int y, int s) {
+  uint32_t n = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + (uint32_t)s * 1274126177u;
+  n = (n ^ (n >> 13)) * 1274126177u;
+  return (n ^ (n >> 16)) / 4294967296.0;
+}
+static double moshNoise(double x, double y, int s) {
+  const double fxx = std::floor(x), fyy = std::floor(y), fx = x - fxx, fy = y - fyy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const int ix = (int)fxx, iy = (int)fyy;
+  const double a = moshHash(ix, iy, s), b = moshHash(ix + 1, iy, s), c = moshHash(ix, iy + 1, s), d = moshHash(ix + 1, iy + 1, s);
+  return a + (b - a) * u + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
+}
+
 bool render(const Image& src, const Params& P, Layer& outL, ProgressFn pf, void* ctx) {
   const int w = src.w, h = src.h; const size_t n = (size_t)w * h; const double sc = P.scale;
   Plane R(n), G(n), B(n);
@@ -70,21 +83,26 @@ bool render(const Image& src, const Params& P, Layer& outL, ProgressFn pf, void*
     for (Plane* Cp : { &R, &G, &B }) for (size_t i = 0; i < n; i++) (*Cp)[i] = (float)(jsRound(clamp((*Cp)[i], 0, 255) / 255 * lv) / lv * 255);
   }
   Rng rnd(P.seed * 7919 + 1);
+  // datamosh: patches of blocks slide along a direction together; the picture's own edges keep showing through
   if (P.moshAmount > 0) {
-    const int bs = std::max(2, (int)jsRound(P.moshBlock * sc)); const double ang = P.moshDir * 3.14159265358979323846 / 180;
-    const int dx = (int)jsRound(std::cos(ang) * bs), dy = (int)jsRound(-std::sin(ang) * bs);
-    const int nbx = (int)std::ceil((double)w / bs), nby = (int)std::ceil((double)h / bs);
+    const int bs = std::max(2, (int)jsRound(P.moshBlock * sc)); const double ang = P.moshDir * 3.14159265358979323846 / 180; const int sd = (int)(P.seed * 101);
+    const int nbx = (int)std::ceil((double)w / bs), nby = (int)std::ceil((double)h / bs), nb = nbx * nby;
+    std::vector<float> pick(nb);
+    for (int by = 0; by < nby; by++) for (int bx = 0; bx < nbx; bx++) pick[by * nbx + bx] = (float)(0.75 * moshNoise(bx / 5.0, by / 3.0, sd) + 0.25 * moshHash(bx, by, sd + 9));
+    std::vector<float> sorted = pick; std::sort(sorted.begin(), sorted.end());
+    const float cut = sorted[(size_t)clamp(jsRound(nb * (1 - P.moshAmount / 100)), 0, nb - 1)];
+    const Plane r0 = R, g0 = G, b0 = B;
     for (int by = 0; by < nby; by++) for (int bx = 0; bx < nbx; bx++) {
-      if (rnd() > P.moshAmount / 100) continue;
-      int steps = 1 + (int)std::floor(rnd() * 6);
-      for (int s = 1; s <= steps; s++) {
-        int ox = bx * bs + dx * s, oy = by * bs + dy * s;
-        for (int y = 0; y < bs; y++) for (int x = 0; x < bs; x++) {
-          int sx = bx * bs + x, sy = by * bs + y, tx = ox + x, ty = oy + y;
-          if (sx >= w || sy >= h || tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
-          size_t si = (size_t)sy * w + sx, ti = (size_t)ty * w + tx;
-          R[ti] = R[si]; G[ti] = G[si]; B[ti] = B[si];
-        }
+      if (pick[by * nbx + bx] < cut) continue;
+      const double len = bs * (1 + 9 * moshNoise(bx / 7.0, by / 7.0, sd + 31)), a = ang + (moshNoise(bx / 8.0, by / 8.0, sd + 57) - 0.5) * 1.1;
+      const int dx = (int)jsRound(std::cos(a) * len), dy = (int)jsRound(-std::sin(a) * len);
+      const int x0 = bx * bs, y0 = by * bs, x1 = std::min(w, x0 + bs), y1 = std::min(h, y0 + bs), cnt = (x1 - x0) * (y1 - y0);
+      double mr = 0, mg = 0, mb = 0;
+      for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) { size_t i = (size_t)y * w + x; mr += r0[i]; mg += g0[i]; mb += b0[i]; }
+      mr /= cnt; mg /= cnt; mb /= cnt;
+      for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
+        size_t i = (size_t)y * w + x, j = (size_t)std::min(h - 1, std::max(0, y - dy)) * w + std::min(w - 1, std::max(0, x - dx));
+        R[i] = (float)(r0[j] + (r0[i] - mr) * MOSH_KEEP); G[i] = (float)(g0[j] + (g0[i] - mg) * MOSH_KEEP); B[i] = (float)(b0[j] + (b0[i] - mb) * MOSH_KEEP);
       }
     }
   }

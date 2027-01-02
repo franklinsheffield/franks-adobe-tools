@@ -9,7 +9,7 @@ namespace pb {
 inline bool setParam(Params& P, const std::string& k, const std::string& v) {
   std::map<std::string, double*> nums = {
     {"seed", &P.seed}, {"scale", &P.scale}, {"fullW", &P.fullW}, {"fullH", &P.fullH},
-    {"brush.size", &P.bSize}, {"brush.length", &P.bLength}, {"brush.detail", &P.bDetail}, {"brush.randomness", &P.bRandomness}, {"brush.follow", &P.bFollow}, {"brush.mix", &P.bMix},
+    {"brush.size", &P.bSize}, {"brush.length", &P.bLength}, {"brush.detail", &P.bDetail}, {"brush.randomness", &P.bRandomness}, {"brush.follow", &P.bFollow}, {"brush.mix", &P.bMix}, {"brush.edges", &P.bEdges},
     {"colour.simplify", &P.cSimplify}, {"colour.saturation", &P.cSaturation}, {"colour.warmth", &P.cWarmth}, {"colour.jitter", &P.cJitter}, {"colour.palette", &P.cPalette},
     {"texture.impasto", &P.tImpasto}, {"texture.light", &P.tLight}, {"texture.bristle", &P.tBristle}, {"texture.canvas", &P.tCanvas}, {"texture.canvasScale", &P.tCanvasScale},
     {"texture.lift", &P.tLift}, {"texture.thickLights", &P.tThickLights},

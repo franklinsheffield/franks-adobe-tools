@@ -97,10 +97,7 @@ float lab_spot(int k, float u, float v)
         d = min(d, (X - 1.0) * (X - 1.0) + (Y - 1.7320508) * (Y - 1.7320508));
         return min(1.0, sqrt(d) / 0.57735);
     }
-    if (k == 7) {
-        float t = sqrt(x * x + y * y) / 1.41421356 * 2.5;
-        return abs(frac(t) - 0.5) * 2.0;
-    }
+    if (k == 7) return abs(y);      // a line screen bent round the picture's centre (see lab_screen_thr)
     if (k == 8) return min(1.0, abs(y + 0.4 * sin(3.14159265 * x)) / 1.4);
     return (1.0 - cos(3.14159265 * x) * cos(3.14159265 * y)) / 2.0;
 }
@@ -115,6 +112,7 @@ float lab_screen_thr(float2 p, int k, float cell, float ang)
     float vs = k == 6 ? 1.7320508 : 1.0;
     float u = (p.x * c + p.y * s) / cp;
     float v = (-p.x * s + p.y * c) / (cp * vs);
+    if (k == 7) v = length(p - (uv_size - 1.0) * 0.5) / cp - ang / 90.0;      // concentric rings
     float t = lab_rank(k, saturate(lab_spot(k, frac(u), frac(v))));
     if (k == 10) t = clamp(t + (lab_hash(floor(p) + float2(7.0, 7.0) + boil_seed()) - 0.5) * 0.32, 0.0005, 0.9995);
     return t;
