@@ -269,11 +269,11 @@ function depthSourceCard(ui, kit, opts) {
   });
   const refind = el("button", { class: "btn small", text: "Find subject again" });
   refind.addEventListener("click", () => { clearCache(); forceNext = true; if (o.refind) o.refind(); kit.touch(); });
-  ui.bind(() => { const d = s().depth; layerLine.textContent = d.layerId != null ? "Depth layer: " + (d.layerName || "#" + d.layerId) + " (hide it before Apply)" : "No depth layer chosen yet."; });
+  ui.bind(() => { const d = s().depth; layerLine.textContent = d.layerId != null ? "Depth layer: " + (d.layerName || "#" + d.layerId) + " (hide it before Apply)" : "No depth layer chosen yet. Place a depth map from Lab Studio over the picture, select it, then press the button."; });
   return card("Depth source", [
     segGroup("depth.source", [
       { v: "smart", l: "Smart", t: "Photoshop's Select Subject lifts the subject off a floor plane. Automatic." },
-      { v: "layer", l: "Depth layer", t: "A depth map layer, e.g. Filter > Neural Filters > Depth Blur > Output depth map only. Best quality." },
+      { v: "layer", l: "Depth layer", t: "A depth map of the same picture as a layer. Best quality. Export one from Lab Studio, or use Neural Filters > Depth Blur." },
       { v: "brightness", l: "Brightness", t: "Bright areas come forward." }
     ], "big"),
     when(el("div", { class: "row wrap" }, [refind]), () => s().depth.source === "smart"),

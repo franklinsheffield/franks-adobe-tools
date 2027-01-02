@@ -3,6 +3,12 @@
 The Lab effects as a standalone desktop app (Mac + Windows), for artists who work in Affinity, Procreate, Krita or
 Clip Studio and can't run Photoshop plugins. Spec: https://claude.ai/artifact/BXxogwPBuyKRk1oi5tvNHW
 
+**AI depth:** Depth, ASCII's depth colours, Illusion and Scanline's Lidar read near and far from the picture itself (**Depth > Source > AI depth**) instead of
+from brightness. The model (50 MB) downloads once, then works offline; pictures are never uploaded. Without it those effects use brightness and the status
+line says so. Clips keep one near and far from start to end and are steadied from frame to frame. **Show the depth map** turns the effect into the map itself,
+so Export saves it as a picture or video: in Photoshop use it as the *Depth layer*; in After Effects, Premiere Pro and OBS put Depth or Scanline on the
+exported map, where bright is near. Engine, scores and licences: `shared/depth-ai/README.md`. Check: `tests/depth-ui.js`.
+
 ## Modes
 
 **Effects:** Dithers, Chroma, Depth, Glow, Decompressor, Scanline, Paint, ASCII and Illusion Lab (225 built-in looks). Open or drop an image,
