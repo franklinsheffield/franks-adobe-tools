@@ -1,0 +1,73 @@
+{
+  "name": "puppet-lab",
+  "productName": "Puppet Lab",
+  "version": "0.7.0",
+  "description": "Puppet Lab (PU-17): make puppets, creatures and cute characters, perform them live by webcam or microphone in OBS and Cast Spells, or turn a voice recording into a vertical clip",
+  "type": "module",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "npm run vendor && electron .",
+    "test": "node --test tests/*.test.mjs",
+    "vendor": "node scripts/vendor.mjs",
+    "play-take": "node scripts/play-take.mjs",
+    "make-oracle": "node scripts/make-oracle.mjs",
+    "make-hosts": "node scripts/make-hosts.mjs",
+    "make-originals": "node scripts/make-originals.mjs",
+    "postinstall": "node scripts/vendor.mjs",
+    "dist:mac": "npm run vendor && electron-builder --mac --publish never",
+    "dist:win": "npm run vendor && electron-builder --win zip --x64 --publish never"
+  },
+  "devDependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "ag-psd": "34.2.8",
+    "electron": "38.2.0",
+    "electron-builder": "26.0.12",
+    "mediabunny": "1.66.8",
+    "three": "0.180.0"
+  },
+  "build": {
+    "appId": "com.franks.puppetlab.app",
+    "productName": "Puppet Lab",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json",
+      "renderer/**",
+      "src/**",
+      "puppets/**",
+      "models/**",
+      "build/icon.png"
+    ],
+    "asar": true,
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "icon": "build/icon.png",
+      "identity": null,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Puppet Lab reads your face to move the character. The picture never leaves this computer.",
+        "NSMicrophoneUsageDescription": "Puppet Lab listens to how loud you speak to move the character's mouth. It only records when you press Record, and nothing leaves this computer."
+      },
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "publish": []
+  },
+  "engines": {
+    "node": ">=20 <24"
+  }
+}

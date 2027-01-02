@@ -1,0 +1,301 @@
+{
+ "format": "puppet-lab/1",
+ "credit": "Puppet Lab",
+ "frame": [-30, -30, 460, 430],
+ "cell": 7,
+ "floor": 400,
+ "lens": 560,
+ "shift": [26, 14],
+ "limits": {
+  "yaw": 30,
+  "pitch": 17,
+  "roll": 14
+ },
+ "eyes": [
+  {
+   "side": "L"
+  },
+  {
+   "side": "R"
+  }
+ ],
+ "name": "Jack",
+ "head": {
+  "x": 200,
+  "y": 154,
+  "r": [
+   [20, 30],
+   [66, 62],
+   [92, 90],
+   [130, 108],
+   [180, 108],
+   [226, 86],
+   [248, 40]
+  ]
+ },
+ "neck": [222, 300],
+ "pivot": [200, 256],
+ "mouth": {
+  "x": 200,
+  "y": 190,
+  "w": 128,
+  "smile": 9
+ },
+ "springs": [
+  {
+   "id": "stem",
+   "x": 200,
+   "y": 72,
+   "dir": [0, -1],
+   "len": 60,
+   "stiff": 190,
+   "damp": 7,
+   "drag": 0.001,
+   "max": 0.3
+  },
+  {
+   "id": "vine",
+   "x": 236,
+   "y": 66,
+   "dir": [1, 0],
+   "len": 90,
+   "stiff": 60,
+   "damp": 3,
+   "drag": 0.0012,
+   "max": 0.4
+  }
+ ],
+ "layers": [
+  {
+   "id": "halo",
+   "file": "halo.png",
+   "box": [37, 19, 326, 282],
+   "follow": 0.6,
+   "glow": [0.35, 1],
+   "moves": {
+    "part": "pulse",
+    "cx": 200,
+    "cy": 160,
+    "grow": 0.1
+   }
+  },
+  {
+   "id": "collar-back",
+   "file": "collar-back.png",
+   "box": [74, 186, 252, 110],
+   "depth": -20,
+   "bulge": 0
+  },
+  {
+   "id": "body",
+   "file": "body.png",
+   "box": [70, 232, 260, 174],
+   "follow": 0
+  },
+  {
+   "id": "stem",
+   "file": "stem.png",
+   "box": [156, 18, 66, 70],
+   "depth": 0,
+   "bulge": 20,
+   "spring": "stem",
+   "cell": 5
+  },
+  {
+   "id": "head",
+   "file": "head.png",
+   "box": [90, 61, 220, 189],
+   "depth": 0,
+   "bulge": 48
+  },
+  {
+   "id": "vine",
+   "file": "vine.png",
+   "box": [209, 50, 102, 38],
+   "depth": 10,
+   "bulge": 10,
+   "spring": "vine",
+   "cell": 5
+  },
+  {
+   "id": "leaf",
+   "file": "leaf.png",
+   "box": [108, 64, 82, 46],
+   "depth": 14,
+   "bulge": 16
+  },
+  {
+   "id": "eye-l",
+   "file": "eye-l.png",
+   "box": [123, 119, 58, 54],
+   "depth": 30,
+   "bulge": 12
+  },
+  {
+   "id": "iris-l",
+   "file": "iris-l.png",
+   "box": [142, 133, 20, 30],
+   "depth": 30,
+   "bulge": 12,
+   "clip": "eye-l",
+   "moves": {
+    "part": "iris",
+    "eye": 0,
+    "x": 8,
+    "y": 6
+   }
+  },
+  {
+   "id": "lid-l",
+   "file": "lid-l.png",
+   "box": [114, 72, 76, 51],
+   "depth": 30,
+   "bulge": 12,
+   "clip": "eye-l",
+   "moves": {
+    "part": "lidTop",
+    "eye": 0,
+    "y": 42
+   }
+  },
+  {
+   "id": "low-l",
+   "file": "low-l.png",
+   "box": [114, 164, 76, 54],
+   "depth": 30,
+   "bulge": 12,
+   "clip": "eye-l",
+   "moves": {
+    "part": "lidBottom",
+    "eye": 0,
+    "y": 14
+   }
+  },
+  {
+   "id": "rim-l",
+   "file": "rim-l.png",
+   "box": [120, 116, 64, 60],
+   "depth": 30,
+   "bulge": 12
+  },
+  {
+   "id": "brow-l",
+   "file": "brow-l.png",
+   "box": [111, 104, 76, 25],
+   "depth": 34,
+   "bulge": 12,
+   "moves": {
+    "part": "brow",
+    "eye": 0,
+    "y": 7
+   }
+  },
+  {
+   "id": "eye-r",
+   "file": "eye-r.png",
+   "box": [219, 119, 58, 54],
+   "depth": 30,
+   "bulge": 12
+  },
+  {
+   "id": "iris-r",
+   "file": "iris-r.png",
+   "box": [238, 133, 20, 30],
+   "depth": 30,
+   "bulge": 12,
+   "clip": "eye-r",
+   "moves": {
+    "part": "iris",
+    "eye": 1,
+    "x": 8,
+    "y": 6
+   }
+  },
+  {
+   "id": "lid-r",
+   "file": "lid-r.png",
+   "box": [210, 72, 76, 51],
+   "depth": 30,
+   "bulge": 12,
+   "clip": "eye-r",
+   "moves": {
+    "part": "lidTop",
+    "eye": 1,
+    "y": 42
+   }
+  },
+  {
+   "id": "low-r",
+   "file": "low-r.png",
+   "box": [210, 164, 76, 54],
+   "depth": 30,
+   "bulge": 12,
+   "clip": "eye-r",
+   "moves": {
+    "part": "lidBottom",
+    "eye": 1,
+    "y": 14
+   }
+  },
+  {
+   "id": "rim-r",
+   "file": "rim-r.png",
+   "box": [216, 116, 64, 60],
+   "depth": 30,
+   "bulge": 12
+  },
+  {
+   "id": "brow-r",
+   "file": "brow-r.png",
+   "box": [213, 104, 76, 25],
+   "depth": 34,
+   "bulge": 12,
+   "moves": {
+    "part": "brow",
+    "eye": 1,
+    "y": 7
+   }
+  },
+  {
+   "id": "nose",
+   "file": "nose.png",
+   "box": [185, 162, 30, 24],
+   "depth": 36,
+   "bulge": 12
+  },
+  {
+   "id": "mouth",
+   "file": "mouth.png",
+   "box": [131, 183, 138, 58],
+   "depth": 30,
+   "bulge": 14,
+   "moves": {
+    "part": "mouth"
+   }
+  },
+  {
+   "id": "mouth-line",
+   "file": "mouth-line.png",
+   "box": [129, 182, 142, 31],
+   "depth": 30,
+   "bulge": 14,
+   "moves": {
+    "part": "mouthLine"
+   }
+  },
+  {
+   "id": "embers",
+   "file": "embers.png",
+   "box": [48, 80, 303, 130],
+   "follow": 0,
+   "glow": [0.2, 1],
+   "moves": {
+    "part": "float",
+    "x": 6,
+    "y": 14,
+    "rate": 1.7,
+    "phase": 0
+   }
+  }
+ ]
+}
