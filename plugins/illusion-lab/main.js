@@ -1,5 +1,5 @@
 "use strict";
-// Illusion Lab - panel UI. Eight optical illusions made from the picture (js/engine.js).
+// Illusion Lab - panel UI. Ten optical illusions made from the picture (js/engine.js).
 const Engine = require("./js/engine.js");
 const { DEFAULTS, PRESETS, merge, clone } = require("./js/state.js");
 const { createToolPanel } = require("./core/toolpanel.js");
@@ -10,16 +10,16 @@ const { SUITE } = require("./core/brand.js");
 const APP = BRAND.NAME;
 let panel = null;
 const st = () => (panel ? panel._test.state : DEFAULTS);
-const usesDepth = (s) => Engine.USES_DEPTH.includes(s.style) || !!(s.view && s.view.depth);
+const usesDepth = (s) => Engine.needsSubject(s.style, s) || !!(s.view && s.view.depth);
 
 // Select Subject / the depth layer are read only when the chosen illusion needs depth
 async function prepareSource(doc, r, phase) { if (usesDepth(st())) await DS.prepareSourceFor(st, APP)(doc, r, phase); }
 
 panel = createToolPanel({
-  code: "IL-18", glow: "#ffa3d7", ui3: true, glass: true, help: HELP, version: "1.0",
+  code: "IL-18", glow: "#ffa3d7", ui3: true, glass: true, help: HELP, version: "1.1",
   appName: APP, title: APP, storeKey: APP, sub: "op art  /  false motion  /  hidden 3D", panelId: "illusionLabPanel",
   presetFile: "presets.json", sharedLooks: "illusion-lab", exportName: "illusion-lab-looks.json",
-  footer: APP + " 1.0  -  " + SUITE,
+  footer: APP + " 1.1  -  " + SUITE,
   colour: false,
   Engine, DEFAULTS, PRESETS, merge, clone, prepareSource,
   lookSample: require("./look-sample.js"),   // no subject mask: its lit face on black reads well as brightness depth
@@ -32,9 +32,11 @@ panel = createToolPanel({
     const inks = is("stripes", "bulge", "drift", "float", "stereo");
 
     const style = card("Illusion", [
-      segGroup("style", [{ v: "stripes", l: "Swell" }, { v: "bulge", l: "Bulge" }, { v: "drift", l: "Turn" }, { v: "float", l: "Float" }], "big"),
-      segGroup("style", [{ v: "grid", l: "Fill in" }, { v: "after", l: "After" }, { v: "stereo", l: "3D" }, { v: "droste", l: "Endless" }], "big"),
-      when(fader("Photo mix", "photo", 0, 100, 1, "%"), inks)
+      segGroup("style", [{ v: "drift", l: "Flow" }, { v: "loom", l: "Lean in" }, { v: "hole", l: "Hole" }, { v: "sparkle", l: "Sparks" }], "big"),
+      segGroup("style", [{ v: "stripes", l: "Swell" }, { v: "bulge", l: "Bulge" }, { v: "float", l: "Float" }], "big"),
+      segGroup("style", [{ v: "grid", l: "Fill in" }, { v: "after", l: "After" }, { v: "stereo", l: "3D" }], "big"),
+      when(fader("Photo mix", "photo", 0, 100, 1, "%"), is("stripes", "bulge", "drift", "float", "stereo", "hole", "loom", "sparkle")),
+      when(checkRow("Keep the subject a plain photo", "clear"), is("stripes", "bulge", "drift", "loom", "sparkle"))
     ]);
     const stripes = when(card("Swelling lines", [
       segGroup("stripes.shape", [{ v: "lines", l: "Lines" }, { v: "rings", l: "Rings" }]),
@@ -49,10 +51,38 @@ panel = createToolPanel({
       sliderRow("Disc size", "bulge.disc", 10, 100, 1, "%"),
       sliderRow("Gap", "bulge.gap", 0, 60, 1, "%")
     ]), is("bulge"));
-    const drift = when(card("Turning wheels", [
-      stepper("Wheels across", "drift.wheels", 1, 20, 1, ""),
-      stepper("Steps per ring", "drift.steps", 8, 72, 2, "")
+    const waves = () => s().drift.layout === "waves", wheels = () => s().drift.layout !== "waves";
+    const drift = when(card("Flowing steps", [
+      segGroup("drift.layout", [{ v: "waves", l: "Waves" }, { v: "wheels", l: "Wheels" }]),
+      when(stepper("Lanes across", "drift.lanes", 8, 48, 1, ""), waves),
+      when(stepper("Wheels across", "drift.wheels", 1, 12, 1, ""), wheels),
+      when(stepper("Steps per ring", "drift.steps", 8, 72, 2, ""), wheels),
+      checkRow("Subject flows the other way", "drift.flip"),
+      when(checkRow("Centre on the subject", "drift.centre"), wheels),
+      when(fader("Centre X", "drift.x", 0, 100, 1, "%"), () => wheels() && !s().drift.centre),
+      when(fader("Centre Y", "drift.y", 0, 100, 1, "%"), () => wheels() && !s().drift.centre)
     ]), is("drift"));
+    const loom = when(card("Lean-in rings", [
+      stepper("Rings", "loom.rings", 3, 12, 1, ""),
+      sliderRow("Box tilt", "loom.tilt", 5, 45, 1, "°"),
+      checkRow("Centre on the subject", "loom.centre"),
+      when(fader("Centre X", "loom.x", 0, 100, 1, "%"), () => !s().loom.centre),
+      when(fader("Centre Y", "loom.y", 0, 100, 1, "%"), () => !s().loom.centre)
+    ]), is("loom"));
+    const dark = () => s().hole.kind !== "glow";
+    const hole = when(card("Growing hole", [
+      segGroup("hole.kind", [{ v: "dark", l: "Dark hole" }, { v: "glow", l: "False glow" }]),
+      sliderRow("Size", "hole.size", 15, 150, 1, "%"),
+      when(stepper("Dots across", "hole.count", 8, 60, 1, ""), dark),
+      when(sliderRow("Dot size", "hole.dot", 0, 60, 1, "%"), dark),
+      checkRow("Put it behind the subject", "hole.behind"),
+      when(fader("Centre X", "hole.x", 0, 100, 1, "%"), () => !s().hole.behind),
+      when(fader("Centre Y", "hole.y", 0, 100, 1, "%"), () => !s().hole.behind)
+    ]), is("hole"));
+    const sparkle = when(card("Sparkling grid", [
+      stepper("Squares across", "sparkle.count", 5, 30, 1, ""),
+      sliderRow("Lane width", "sparkle.lane", 10, 35, 1, "%")
+    ]), is("sparkle"));
     const float = when(card("Floating checks", [
       stepper("Checks across", "float.count", 12, 200, 1, ""),
       sliderRow("Check length", "float.ratio", 2, 10, 0.5, "x"),
@@ -75,23 +105,16 @@ panel = createToolPanel({
       sliderRow("Finer grain", "stereo.grain", 0, 100, 1, "%"),
       checkRow("Guide dots at the top", "stereo.guide")
     ]), is("stereo"));
-    const droste = when(card("Endless picture", [
-      stepper("Spiral arms (0 = straight)", "droste.twist", -3, 3, 1, ""),
-      sliderRow("Inner size", "droste.size", 15, 80, 1, "%"),
-      fader("Centre X", "droste.x", 5, 95, 1, "%"),
-      fader("Centre Y", "droste.y", 5, 95, 1, "%"),
-      sliderRow("Frame", "droste.rim", 0, 100, 1, "%")
-    ]), is("droste"));
     const lined = is("stripes", "float");
     const tiles = is("bulge", "drift", "stereo");
     const lineBy = (v) => () => lined() && s().look.paint === v;
     const colour = when(card("Inks", [
       when(selectRow("Colour by", "look.paint", [{ v: "inks", l: "Two inks" }, { v: "depth", l: "Depth, far to near" }, { v: "photo", l: "Photo colours" }]), lined),
       when(kit.colourRow("Dark", "look.dark"), inks),
-      when(kit.colourRow("Light", "look.light"), () => tiles() || lineBy("inks")() || s().style === "droste"),
+      when(kit.colourRow("Light", "look.light"), () => tiles() || lineBy("inks")()),
       when(kit.colourRow("Shade (far)", "look.shade"), () => tiles() || lineBy("depth")()),
       when(kit.colourRow("Tint (near)", "look.tint"), () => tiles() || lineBy("depth")())
-    ], { section: "colour" }), () => inks() || s().style === "droste");
+    ], { section: "colour" }), inks);
     const source = when(DS.depthSourceCard(ui, kit), () => usesDepth(s()));
     const depth = when(card("Depth", [
       checkRow("Auto range", "depth.auto"),
@@ -100,7 +123,7 @@ panel = createToolPanel({
       when(fader("Near", "depth.near", 1, 100, 1, "%"), () => s().depth.auto === false),
       when(fader("Far", "depth.far", 0, 99, 1, "%"), () => s().depth.auto === false)
     ]), () => usesDepth(s()));
-    return [style, stripes, bulge, drift, float, grid, after, stereo, droste, source, depth, colour];
+    return [style, drift, loom, hole, sparkle, stripes, bulge, float, grid, after, stereo, source, depth, colour];
   }
 });
 if (typeof module !== "undefined" && module && module.exports) module.exports = panel;
