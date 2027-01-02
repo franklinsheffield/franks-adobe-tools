@@ -48,20 +48,21 @@ const PRESETS = [
   { cat: "Hidden 3D", name: "Magic 3D Photo Ink", p: { style: "stereo", photo: 100, depth: { smooth: 6 }, stereo: { grain: 70 } } }
 ];
 // Which settings do something in the chosen style: Lab Studio hides the rest. `path` is ["group", "key"].
-const ONLY = ["stripes", "bulge", "drift", "float", "grid", "after", "stereo", "hole", "loom", "sparkle"], CLEAR = ["stripes", "bulge", "drift", "loom", "sparkle"];
+// The ones in SUBJECT need Photoshop's Select Subject. Lab Studio has no subject mask, so there they stay hidden and the position dials show instead.
+const SUBJECT = ["clear", "drift.flip", "drift.centre", "hole.behind", "loom.centre"];
+const ONLY = ["stripes", "bulge", "drift", "float", "grid", "after", "stereo", "hole", "loom", "sparkle"];
 const PHOTO = ["stripes", "bulge", "drift", "float", "stereo", "hole", "loom", "sparkle"], INKS = ["stripes", "bulge", "drift", "float", "stereo"], DEPTH = ["stripes", "bulge", "float", "stereo"];
 function shows(P, path) {
   const [g, k] = path, st = P.style;
+  if (SUBJECT.includes(path.join("."))) return false;
   if (ONLY.includes(g)) {
     if (g !== st) return false;
     const o = P[g];
-    if (g === "drift") { const waves = o.layout === "waves"; if (k === "lanes") return waves; if (k === "wheels" || k === "steps" || k === "centre") return !waves; if (k === "x" || k === "y") return !waves && !o.centre; }
-    if (g === "loom" && (k === "x" || k === "y")) return !o.centre;
-    if (g === "hole") { if (k === "count" || k === "dot") return o.kind !== "glow"; if (k === "x" || k === "y") return !o.behind; }
+    if (g === "drift") { const waves = o.layout === "waves"; if (k === "lanes") return waves; if (k === "wheels" || k === "steps" || k === "x" || k === "y") return !waves; }
+    if (g === "hole") { if (k === "count" || k === "dot") return o.kind !== "glow"; }
     return true;
   }
   if (g === "photo") return PHOTO.includes(st);
-  if (g === "clear") return CLEAR.includes(st);
   if (g === "look") {
     if (k === "paint") return st === "stripes" || st === "float";
     if (st === "stripes" || st === "float") return k === "dark" || (k === "light" ? P.look.paint === "inks" : P.look.paint === "depth");
