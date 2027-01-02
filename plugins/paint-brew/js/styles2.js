@@ -6,6 +6,7 @@
 // Textures (wall, paper tooth, metallic sparkle) are generated in code.
 // ======================================================================
 const M = require("../core/imgmath.js");
+const GRAF = require("./graffiti.js");
 const { clamp } = M;
 const REF = 3000;
 
@@ -448,7 +449,13 @@ async function paintSpray(src, P, hooks) {
     await yieldFn();
   }
   const E = labelEdges(lab, w, h);
-  if (Q.speckle > 0) {
+  const messy = Q.splatter > 0, GO = messy ? { w, h, k, lab, pal, seed, Q, size: P.brush.size, vnoise: I.vnoise } : null;   // js/graffiti.js
+  if (messy) {
+    prog("Splatter...");
+    layers.push({ name: "Splatter", rgba: GRAF.splatter(GO), blend: "NORMAL" });
+    await yieldFn();
+  }
+  if (Q.speckle > 0 && !messy) {
     prog("Speckle and splats...");
     const out = new Uint8Array(n * 4), rnd = M.rng(seed * 811), sp = Q.speckle / 100, area = n / Math.max(0.01, k * k);
     const Eb = M.boxBlur(Float32Array.from(E), w, h, Math.max(1, hr), 2);
@@ -476,7 +483,11 @@ async function paintSpray(src, P, hooks) {
     layers.push({ name: "Speckle", rgba: out, blend: "NORMAL" });
     await yieldFn();
   }
-  if (Q.drips > 0) {
+  if (Q.drips > 0 && messy) {
+    prog("Drips...");
+    layers.push({ name: "Drips", rgba: GRAF.drips(GO), blend: "NORMAL" });
+    await yieldFn();
+  } else if (Q.drips > 0) {
     prog("Drips...");
     const out = new Uint8Array(n * 4), rnd = M.rng(seed * 1999), dr = Q.drips / 100;
     const cnt = Math.round(dr * 50 * Math.sqrt(n / Math.max(1, k * k)) / 400 + dr * 6);

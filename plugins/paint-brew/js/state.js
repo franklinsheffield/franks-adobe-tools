@@ -9,7 +9,7 @@ const DEFAULTS = {
   texture: { impasto: 55, light: 135, bristle: 50, canvas: 30, canvasScale: 7, lift: 0, thickLights: 45 },
   water: { paperColour: "#F7F2E6", density: 85, wetEdge: 60, granulation: 45, bleed: 14, paperTexture: 45, pencil: 40, splashes: 0, splashSize: 70, fade: 45 },
   ink: { flow: 55, rim: 60, cells: 45, blend: 40, veins: 35, metal: "gold" },
-  spray: { cans: 5, soft: 40, overspray: 50, speckle: 40, halftone: 0, drips: 30, dripLength: 50, outline: 30, highlight: 0, wall: "concrete", wallColour: "#A8A49C", relief: 50, bare: 0,
+  spray: { cans: 5, soft: 40, overspray: 50, speckle: 40, splatter: 0, halftone: 0, drips: 30, dripLength: 50, outline: 30, highlight: 0, wall: "concrete", wallColour: "#A8A49C", relief: 50, bare: 0,
     blend: "normal", paintOpacity: 100, grime: 20, cracks: 0,
     brickPattern: "running", brickSize: 100, mortar: 45, mortarColour: "#CFC8BA", brickVariation: 50,
     woodDir: "vertical", woodFinish: "raw", plankWidth: 100, grain: 60, knots: 30 },

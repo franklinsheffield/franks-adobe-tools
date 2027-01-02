@@ -15,6 +15,7 @@
 // Output: one Screen layer over the untouched original (default) or the glow
 // alone on a transparent layer set to Linear Dodge (Add).
 const M = require("../core/imgmath.js");
+const AIR = require("./air.js");
 const { clamp } = M;
 
 // sRGB <-> linear
@@ -298,6 +299,9 @@ async function render(src, P, hooks) {
     if (bl >= 1) for (const o of [GR, GG, GB]) { const b = M.boxBlur(o, w, h, bl / 1.7, 3); if (b !== o) o.set(b); }
     await yieldFn();
   }
+  // 5b. Mist, Spotlight and Keep darks (js/air.js)
+  const air = AIR.apply(src, P, { glow: [GR, GG, GB], lin: [LR, LG, LB], A, d }, px), B = air.base;
+  if (B) await yieldFn();
   // 6. finish: highlight fade / hot core, grain, then build the layer
   const hf = clamp(g.fade || 0, 0, 100) / 100 * 3, core = clamp(g.core || 0, 0, 100) / 100;
   const gAmt = (fin.grain || 0) / 100 * 0.12, dkA = clamp((fin.darken || 0) / 100, 0, 1);
@@ -318,7 +322,7 @@ async function render(src, P, hooks) {
     }
     const fd = 1 - dkA * A[i];
     for (let c = 0; c < 3; c++) {
-      const S = d[i * 4 + c] / 255 * fd, pl = fd === 1 ? [LR, LG, LB][c][i] : fromSrgb(S);
+      const S = (B ? B[i * 3 + c] : d[i * 4 + c] / 255) * fd, pl = fd === 1 && !B ? [LR, LG, LB][c][i] : fromSrgb(S);
       const O = toSrgb(Math.max(pl, shoulder(pl + Math.max(0, gl[c]))));
       glow[i * 4 + c] = S >= 0.999 ? 0 : Math.round(clamp(1 - (1 - O) / (1 - S), 0, 1) * 255);
     }
@@ -326,6 +330,7 @@ async function render(src, P, hooks) {
   }
   const layers = [];
   if (glitchOn) layers.push({ name: "Glitch", rgba: d, blend: "NORMAL" });
+  layers.push(...air.under);
   if (fin.darken > 0) {
     const dk = new Uint8Array(n * 4), a = Math.round(fin.darken / 100 * 255);
     for (let i = 0; i < n; i++) dk[i * 4 + 3] = Math.round(a * A[i]);
