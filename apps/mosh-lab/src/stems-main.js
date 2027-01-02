@@ -5,6 +5,7 @@ const fs = require("fs"), os = require("os"), path = require("path");
 const Stems = require("./stems.js");
 
 function mount(getWindow) {
+  if (!Stems.SPLITTER) return;
   const dir = () => path.join(app.getPath("userData"), "song-splitter");
   const tell = (e, m) => { if (!e.sender.isDestroyed()) e.sender.send("stems:progress", m); };
   let stop = null;   // cancels whatever is running

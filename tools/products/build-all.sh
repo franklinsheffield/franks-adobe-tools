@@ -51,6 +51,7 @@ S="$A/Lab-Stream-Pack"; mkdir -p "$S/stream-screens" "$S/crt-overlays"
 (cd "$S" && unzip -q "$R"/dist/lab-console-obs-*.zip)   # adds "Lab Console OBS/"
 cp "$W/stream/screens/"*.png "$S/stream-screens/"; cp -r "$W/stream/webcam-frames" "$S/"; cp "$W/texture-kit/crt-overlays/"*.png "$S/crt-overlays/"
 cp "$P/stream-pack-README.txt" "$S/README.txt"; cp "$P/LICENSE.txt" "$S/"
+node "$R/tools/build-store.js" --words "$A"   # no other company's product names in what is sold
 echo "8/8 zips"
 mkdir -p "$OUT/zips" "$OUT/store-images"
 for d in "$A"/*/; do n=$(basename "$d"); rm -f "$OUT/zips/$n.zip"; (cd "$A" && zip -qr -X "$OUT/zips/$n.zip" "$n"); done

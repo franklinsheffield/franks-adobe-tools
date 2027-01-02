@@ -19,6 +19,7 @@ const { createLibrary } = require("./core/library.js");
 const { createBatch, formatLog } = require("./core/batch.js");
 
 const BRAND = require("./brand.js");
+const licence = require("./licence/gate.js").create("batch");
 const { SUITE } = require("./core/brand.js");
 const TITLE = BRAND.NAME;
 const SETTINGS_FILE = "settings.json";
@@ -130,6 +131,7 @@ const batch = createBatch({
 // mode: undefined = full run, true = test first job, "sheet" = preview sheet, "failed" = re-run last failures
 async function brew(testOnly) {
   if (batch.running) return;
+  if (!licence.allow(setStatus)) return;
   const sheet = testOnly === "sheet", failedOnly = testOnly === "failed";
   if (sheet || failedOnly) testOnly = false;
   if (!entries.mockups || !entries.artwork || (!testOnly && !sheet && !entries.export)) { setStatus("Choose the Mockups, Artwork and Export folders first.", true); return; }
@@ -338,6 +340,7 @@ function build(root) {
     textRow("Suffix", "naming.suffix", "e.g. v2"),
     refs.example
   ]));
+  licence.cards(ui).forEach((c) => s.appendChild(c));
   lay.pinned.appendChild(ui.jumpStrip(secs, s));
   s.appendChild(el("div", { class: "foot", text: TITLE + " 3.0  -  " + SUITE }));
   ui.evenRows(document.getElementById("app") || s);   // 3.0 button rule

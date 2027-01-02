@@ -506,6 +506,7 @@ function createToolPanel(cfg) {
   }
   async function applyNow() {
     if (working) { if (cfg.cancellable) { cancelReq = true; setStatus("Cancelling..."); } return; }
+    if (cfg.licence && !cfg.licence.allow(setStatus)) return;
     let doc = PS.activeDoc();
     if (!doc) { setStatus("Open a document first. The preview is only using the demo image.", true); return; }
     const btn = refs.apply, tStart = Date.now();
@@ -907,7 +908,7 @@ function createToolPanel(cfg) {
       refs.apply,
       cfg.reEdit ? (() => { const b = el("button", { class: "btn small reedit", text: "Re-edit selected group", title: "Load the settings of a group this tool made" }); b.addEventListener("click", () => { reEditNow().catch((e) => setStatus("Re-edit failed: " + e.message, true)); }); return b; })() : null,
       el("div", { class: "hint", text: "Creates a layer group; your artwork is never changed. One undo step." })
-    ]))]));
+    ]))]).concat(cfg.licence ? cfg.licence.cards(ui) : []));
     if (ui.brand) top.appendChild(ui.jumpStrip(secs, layout.scroller));
     root.appendChild(el("div", { class: "foot", text: cfg.footer || (cfg.title + " 1.0  -  " + Brand.SUITE) }));
     refreshAll();
@@ -1046,6 +1047,7 @@ function createToolPanel(cfg) {
       cfg.reEdit ? (() => { const b = el("button", { class: "btn small reedit", text: "Re-edit selected group" }); b.addEventListener("click", () => { reEditNow().catch((e) => setStatus("Re-edit failed: " + e.message, true)); }); H(b, { key: "out.reedit", name: "Re-edit selected group", kind: "button" }); return b; })() : null,
       el("div", { class: "hint", text: "Apply makes one new layer group; your artwork is never changed. One undo step." })
     ])));
+    if (cfg.licence) cfg.licence.cards(ui).forEach((c) => sc.appendChild(c));
     sc.appendChild(el("div", { class: "foot", text: cfg.footer || (cfg.title + "  -  " + Brand.SUITE) }));
     // the section menu sits at the end of the effects row: GO opens a short list of sections
     const jump = ui.jumpStrip(secs, sc);

@@ -9,6 +9,7 @@ const { PALETTES, TONEMAPS } = require("./js/palettes.js");
 const PNG = require("./core/png.js");
 const PS = require("./core/ps-io.js");
 const BRAND = require("./brand.js");
+const licence = require("./licence/gate.js").create("dithers");
 const { SUITE } = require("./core/brand.js");
 const { createUI, getPath } = require("./core/ui.js");
 const QW = require("./core/quickwins.js");
@@ -441,6 +442,7 @@ function tryLayerTarget(doc) {
 
 // ---------------------------------------------------------------- apply
 async function applyNow() {
+  if (!licence.allow(setStatus)) return;
   const doc = PS.activeDoc();
   if (!doc) { setStatus("Open a document first. The preview is only using the demo image.", true); return; }
   const btn = refs.apply;
@@ -819,6 +821,7 @@ function build(root) {
     el("div", { class: "hint", text: "Creates a layer group of ink layers with transparent paper. One undo step." })
   ]));
 
+  licence.cards(ui).forEach((c) => root.appendChild(c));
   top.appendChild(ui.jumpStrip(secs, layout.scroller));
   root.appendChild(el("div", { class: "foot", text: BRAND.NAME + " 1.1  -  your artwork is never changed; results land in new layers." }));
 

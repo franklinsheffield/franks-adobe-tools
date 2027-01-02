@@ -49,7 +49,7 @@ Undo and My looks come from `shared/lab-state/`; edit there and run `node tools/
 ## Third-party
 
 Mediabunny (MPL-2.0, unmodified, video demux/decode/encode/mux through WebCodecs) and gifenc (MIT).
-Song splitter: ONNX Runtime Web (MIT, shipped) and HT-Demucs v4 by Meta (MIT) as an ONNX file by StemSplitio (MIT, downloaded on
+Song splitter: ONNX Runtime Web (MIT, shipped) and HT-Demucs v4 by Meta (weights for research only, so off in copies for sale) as an ONNX file by StemSplitio (MIT, downloaded on
 first use from huggingface.co/StemSplitio/htdemucs-onnx).
 
 ## New in 2.3

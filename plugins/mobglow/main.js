@@ -64,6 +64,7 @@ async function maskGlowAndBrush() {
 }
 
 const panel = createToolPanel({
+  licence: require("./licence/gate.js").create("glow"),
   code: "MG-04", glow: "#ff2fd6", ui3: true, glass: true, help: HELP, version: "4.0",
   autoTone: { on: false },
   appName: GROUP, title: GROUP, storeKey: BRAND.LEGACY, sub: "glow, neon, shine, glitch and chromatic light", panelId: "mobglowPanel",

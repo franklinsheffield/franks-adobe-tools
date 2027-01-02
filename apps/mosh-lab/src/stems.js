@@ -1,7 +1,7 @@
 "use strict";
 // Song splitter for "Follow": splits a clip's sound into drums, bass, other instruments and vocals on this computer
 // and keeps only how loud each part is in every video frame. No DOM.
-// Model: HT-Demucs v4 (Meta, MIT) as one ONNX file from StemSplitio/htdemucs-onnx (MIT). It is not shipped with the
+// Model: HT-Demucs v4 (Meta; code MIT, weights for research only) as one ONNX file from StemSplitio/htdemucs-onnx (MIT). It is not shipped with the
 // app: it is downloaded once, when the user agrees, and checked against its SHA-256.
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 
@@ -9,6 +9,9 @@ const MODEL = {
   file: "htdemucs-fp16weights.onnx", bytes: 165612636, sha256: "d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a",
   url: "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/d54ed9eb60e258ea82131c6ee14578628816456a/htdemucs_fp16weights.onnx"
 };
+// The model's author says its weights are "provided only for scientific purposes" (facebookresearch/demucs issue 327), whatever the
+// ONNX copy's page says. So copies for sale turn the splitter off: tools/build-store.js --apps sets this to false.
+const SPLITTER = true;
 const PARTS = ["drums", "bass", "other", "vocals"];   // the model's output order
 const RATE = 44100, SEG = 343980, EDGE = 42998;       // 7.8 s pieces; the ends of a piece (about 1 s) are less exact, so neighbours cover them
 const QUIET = 0.03;                                   // a part under 3% of the loudest part is leftover noise, not music
@@ -63,4 +66,4 @@ function normalise(raw) {
   PARTS.forEach((name, q) => { out[name] = top[q] < loud * QUIET || top[q] < 1e-4 ? null : raw[q].map((v) => v / top[q]); });
   return out;
 }
-module.exports = { MODEL, PARTS, RATE, SEG, modelPath, hasModel, download, pieces, levels, normalise };
+module.exports = { SPLITTER, MODEL, PARTS, RATE, SEG, modelPath, hasModel, download, pieces, levels, normalise };
