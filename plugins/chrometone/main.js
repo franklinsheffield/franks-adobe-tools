@@ -80,14 +80,22 @@ panel = createToolPanel({
     const outlineMode = () => !["brightness", "photo"].includes(st().surface.from);
     const photoMode = () => st().surface.from === "photo";
     const refind = el("button", { class: "btn small", text: "Find subject again" });
-    refind.addEventListener("click", () => { DS.clearCache(); subjectForce = true; kit.touch(); });
+    refind.addEventListener("click", () => { DS.clearCache(); DS.forgetSelection(); subjectForce = true; kit.touch(); });
+    const useSel = el("button", { class: "btn small", text: "Use my selection" });
+    useSel.addEventListener("click", async () => {
+      try { const { app } = require("photoshop"); if (!app.activeDocument) throw new Error("Open a document first."); await DS.useSelection(app.activeDocument, BRAND.NAME); kit.touch(); }
+      catch (e) { kit.setStatus(e.message, true); }
+    });
 
     // Surface (1.1)
     const horizonOn = () => (outlineMode() || photoMode()) && st().surface.reflect === "horizon";
     const surface = card("Surface", [
-      segGroup("surface.from", [{ v: "auto", l: "Auto", t: "Outline when the layer has transparency or sits on black, else the photo as embossed metal" }, { v: "outline", l: "Outline" }, { v: "brightness", l: "Brightness" },
+      segGroup("surface.from", [{ v: "auto", l: "Auto", t: "Outline when the layer has transparency or sits on black, else the photo as embossed metal" }, { v: "outline", l: "Outline" }, { v: "solid", l: "Solid", t: "The layer's own shape becomes one round 3D body of metal. For cut-out objects, type and logos" }, { v: "brightness", l: "Brightness" },
         { v: "photo", l: "Photo", t: "The photo becomes embossed metal reflecting a sky and ground" }, { v: "subject", l: "Subject", t: "Select Subject gives the shape: bevel, rim and extrusion wrap the people" }]),
-      when(el("div", { class: "row wrap" }, [refind]), () => st().surface.from === "subject"),
+      when(el("div", { class: "row wrap" }, [refind, useSel]), () => st().surface.from === "subject"),
+      when(sliderRow("3D shape", "surface.body", 0, 100, 1, "%"), () => ["subject", "solid"].includes(st().surface.from)),
+      when(sliderRow("Photo detail", "surface.detail", 0, 100, 1, "%"), () => st().surface.from === "solid" || (st().surface.from === "subject" && st().surface.body > 0)),
+      when(segGroup("surface.behind", [{ v: "keep", l: "Keep background" }, { v: "remove", l: "Remove it" }]), () => st().surface.from === "subject"),
       when(sliderRow("Key out dark", "surface.key", 0, 100, 1, "%"), () => outlineMode() && st().surface.from !== "subject"),
       when(sliderRow("Bevel width", "surface.bevel", 0, 200, 1, " px"), outlineMode),
       when(segGroup("surface.profile", [{ v: "chamfer", l: "Chamfer" }, { v: "round", l: "Round" }, { v: "rim", l: "Rim + flat" }]), outlineMode),

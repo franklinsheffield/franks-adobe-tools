@@ -43,7 +43,7 @@ enum {
 };
 static const int GSTRIDE = T_G2_START - T_G1_START;
 static const char* SHAPES = "Sine|Triangle|Hard";
-static const char* FROMS = "Brightness (classic)|Auto|Outline (shape)";
+static const char* FROMS = "Brightness (classic)|Auto|Outline (shape)|Solid object (3D)";
 static const char* PROFILES = "Chamfer|Round|Rim";
 static const char* REFLECTS = "Metal gradient|Horizon (sky + ground)";
 static const char* GTYPES = "Dreamy|Halo|Neon|Bloom|Inner";
@@ -132,7 +132,7 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data) {
   } break;
   case T_SURF_START: {  // Surface
     BREW_TOPIC("Surface", T_SURF_START, true);
-    POPUP("Build from", 3, D.from + 1, FROMS, P_FROM);
+    POPUP("Build from", 4, D.from + 1, FROMS, P_FROM);
     BREW_FS("Dark key (%)", 0, 95, 0, 60, D.key, 0, P_KEY);
     BREW_FS("Bevel (px)", 1, 200, 1, 120, D.bevel, 0, P_BEVEL);
     POPUP("Profile", 3, D.profile + 1, PROFILES, P_PROFILE);
@@ -213,7 +213,7 @@ static ct::Params readLook(PF_ParamDef* p[]) {
   P.bandSoft = fv(p, P_BSOFT); P.bandMix = fv(p, P_BMIX);
   P.depth = fv(p, P_DEPTH); P.angle = std::fmod(av(p, P_ANGLE) + 3600, 360); P.gloss = fv(p, P_GLOSS); P.spec = fv(p, P_SPEC); P.reliefSoft = fv(p, P_RSOFT);
   P.grain = fv(p, P_GRAIN); P.bloom = fv(p, P_BLOOM); P.mix = fv(p, P_MIX);
-  P.from = iclamp(pv(p, P_FROM) - 1, 0, 2); P.key = fv(p, P_KEY); P.bevel = fv(p, P_BEVEL);
+  P.from = iclamp(pv(p, P_FROM) - 1, 0, 3); P.key = fv(p, P_KEY); P.bevel = fv(p, P_BEVEL);
   P.profile = iclamp(pv(p, P_PROFILE) - 1, 0, 2); P.reflect = iclamp(pv(p, P_REFLECT) - 1, 0, 1);
   P.horizon = fv(p, P_HORIZON); P.wave = fv(p, P_WAVE); P.waveSize = fv(p, P_WAVESIZE);
   P.sky.clear(); P.ground.clear();

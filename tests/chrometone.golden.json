@@ -20,7 +20,7 @@
   "Blend",
   "Output"
  ],
- "controls": "input:233 select:18 button:190 textarea:0",
+ "controls": "input:235 select:18 button:194 textarea:0",
  "previewDefault": "59c4d4011150",
  "presets": [
   "Chrome - Liquid Silver = 59c4d4011150",
@@ -56,10 +56,12 @@
   "Photo chrome - Photo Chrome = 7049c42c6452",
   "Photo chrome - Photo Chrome Desert = 42f0f0a7595e",
   "Photo chrome - Photo Liquid Gold = 83c53710c587",
-  "Photo chrome - Subject Chrome = cfa6c56b79bd",
-  "Photo chrome - Subject Desert 3D = b631d305501a"
+  "Photo chrome - Subject Chrome = 5b48de56d855",
+  "Photo chrome - Subject Desert 3D = b631d305501a",
+  "Photo chrome - Subject Gold = d15fef30cfa0",
+  "Photo chrome - Subject Black Mirror = 1a6a179c8117"
  ],
- "statusAfterPresets": "Preview 360 x 270 in N ms  |  3 layers",
+ "statusAfterPresets": "Preview 360 x 270 in N ms  |  2 layers",
  "applyCalls": [
   "executeAsModal|Chroma Lab: reading pixels",
   "getPixels|{\"left\":0,\"top\":0,\"right\":400,\"bottom\":300}|null",

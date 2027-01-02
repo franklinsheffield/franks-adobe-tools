@@ -6,7 +6,7 @@ const path = require("path"), SRC = path.join(__dirname, "..", "src");
 const Tone = require(path.join(SRC, "tone.js")), Mask = require(path.join(SRC, "mask.js")), Motion = require(path.join(SRC, "motion.js")), Vary = require(path.join(SRC, "vary.js"));
 const Stack = require(path.join(SRC, "stack.js")), Raster = require(path.join(SRC, "raster.js")), Tools = require(path.join(SRC, "tools.js")), Formats = require(path.join(SRC, "formats.js")), Clip = require(path.join(SRC, "clip.js"));
 const { el, dial, card, choice } = require(path.join(__dirname, "dials.js"));
-const Render = require(path.join(__dirname, "render.js"));
+const Render = require(path.join(__dirname, "render.js")), { createTargets } = require(path.join(__dirname, "targets.js"));
 const $ = (id) => document.getElementById(id);
 const FULL_MAX = 10000, PLAY_MAX = 480, PLAY_FRAMES = 300, HAND = 384;
 
@@ -26,6 +26,8 @@ function createPlus(c) {
   const total = () => (st.clip ? st.clip.frames : moving() ? loop() : 1);
   const steps = (i) => (moving() ? Motion.at(st.fx, (i % loop()) / loop()) : st.fx);
   const options = () => ({ tone: st.tone });
+  // the picture with the objects the effects aim at already found (see targets.js)
+  const targets = createTargets(c), aimed = (img, list, i, strict) => targets.add(img, list, st.clip ? { clip: st.clip, index: i } : { full: st.img.full }, strict);
 
   // ---------- mask ----------
   let tool = null, brush = 12;   // tool = what a click on the picture does: "colour", "place", "paint" or "erase"
@@ -48,6 +50,12 @@ function createPlus(c) {
         row(pick("paint", "Paint", "Then drag over the picture where the effect should work."), pick("erase", "Erase", "Then drag over the picture to take the effect away.")),
         dial({ label: "Brush size", help: "Size of the Paint and Erase brush.", min: 1, max: 60, get: () => brush, set: (v) => { brush = v; }, def: 12 }));
       if (s.mask.picture.name) k.body.append(el("div", "hint-line", s.mask.picture.name));
+    }
+    if (s.mask.kind === "target") {
+      const p = s.mask.point;
+      k.body.append(row(Object.assign(button("Main subject", "Finds the object that stands out by itself.", () => { const m = Object.assign({}, s.mask); delete m.point; change(m); buildMask(); }), { className: p ? "" : "on" }), pick("target", "Pick on picture", "Then click the object in the picture. In a video it is followed from there.")),
+        field("Background", "What stays around the object. Transparent works in PNG, WebP and TIFF files; other files get white.", choice(s.mask.behind, Mask.BEHIND, "Background", (v) => { put("behind", v); buildExport(); })),
+        el("div", "hint-line", p ? "Aimed at the object you clicked" + (st.clip ? " in frame " + (p.at + 1) : "") + "." : "Aimed at the main subject."));
     }
     for (const d of Mask.DIALS[s.mask.kind]) k.body.append(dial({ label: d.label, help: d.help, min: d.min, max: d.max, def: d.def, get: () => s.mask[d.k], set: (v) => put(d.k, v), anim: animOf(s, "@mask." + d.k) }));
     k.body.append(dial({ label: "Swap sides", help: "Works everywhere except the masked part.", kind: "bool", def: false, get: () => !!s.mask.invert, set: (v) => put("invert", v) }),
@@ -101,7 +109,7 @@ function createPlus(c) {
     const list = [st.fx].concat(Array.from({ length: 9 }, () => varied(seed())));
     for (let i = 0; i < list.length; i++) {
       status("Variation " + i + " of 9...", "busy"); await c.tick(); if (run !== varyRun) return;
-      const r = await Stack.render(moving() ? Motion.at(list[i], 0) : list[i], src, st.img.full, options()); if (run !== varyRun) return;
+      const r = await Stack.render(moving() ? Motion.at(list[i], 0) : list[i], await aimed(src, list[i], st.pos), st.img.full, options()); if (run !== varyRun) return;
       const b = el("button", "tile"), cv = el("canvas"), names = list[i].filter((s) => s.on).map((s) => Tools.tool(s.tool).name.replace(" Lab", "") + " - " + Stack.lookName(s)).join(" + ") || "Original"; cv.width = src.w; cv.height = src.h;
       cv.getContext("2d").putImageData(new ImageData(Raster.rgbToRgba(r.rgb, src.w, src.h), src.w, src.h), 0, 0);
       b.append(cv, el("span", "", i ? i + ". " + names : "What you have")); b.title = i ? "Use this one" : "Keep what you have"; b.onclick = () => (i ? useSteps(list[i]) : closeGrid()); box.append(b); tiles.push(b);
@@ -131,15 +139,15 @@ function createPlus(c) {
       if (!films) {
         const got = [], cache = [], still = st.clip ? null : Raster.fit(st.img.prev, PLAY_MAX), full = st.img.full; let i = 0;
         const add = async (img) => {
-          const r = await Stack.render(steps(i), img, full, Object.assign({ cache }, options()));
-          got.push(await createImageBitmap(new ImageData(Raster.rgbToRgba(r.rgb, img.w, img.h), img.w, img.h))); i++;
+          const at = i, r = await Stack.render(steps(at), await aimed(img, steps(at), at), full, Object.assign({ cache }, options())); if (me !== run) return false;
+          got.push(await createImageBitmap(new ImageData(r.alpha ? Raster.cutOut(r.rgb, Stack.cut(img, r.alpha)) : Raster.rgbToRgba(r.rgb, img.w, img.h), img.w, img.h))); i++;
           status("Preparing preview " + i + "/" + n + "...", "busy"); await c.tick(); return me === run;
         };
         if (still) { while (i < n) if (!(await add(still))) return; } else for await (const f of st.clip.src.each(0, n, PLAY_MAX)) if (!(await add(f))) return;
         films = got;
       }
       const cv = $("view"), p = (play = { raf: 0, at: 0 }), t0 = performance.now(), rate = fps(); cv.width = films[0].width; cv.height = films[0].height;
-      const show = () => { const i = Math.floor((performance.now() - t0) / 1000 * rate) % films.length; p.at = i; cv.getContext("2d").drawImage(films[i], 0, 0); $("pos").value = i; $("posOut").textContent = (i + 1) + " / " + total(); p.raf = requestAnimationFrame(show); }; show(); zoom();
+      const show = () => { const i = Math.floor((performance.now() - t0) / 1000 * rate) % films.length; p.at = i; const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(films[i], 0, 0); $("pos").value = i; $("posOut").textContent = (i + 1) + " / " + total(); p.raf = requestAnimationFrame(show); }; show(); zoom();
       status("Playing a small preview" + (n < total() ? " of the first " + n + " frames" : "") + ". Export renders every frame at full quality.", "ok");
     } catch (e) { console.error(e); stop(); status("Preview failed: " + e.message, "err"); }
   }
@@ -170,11 +178,11 @@ function createPlus(c) {
 
   // ---------- view: zoom, split, preview quality, mask overlay ----------
   let maskSeen = null;
-  function redraw() { if (st.mode === "effects" && st.last && st.last.rgb && st.img && !play) paint(st.last.rgb, st.img.prev); }
-  function paint(rgb, prev) {
+  function redraw() { if (st.mode === "effects" && st.last && st.last.rgb && st.img && !play) paint(st.last.rgb, st.last.img || st.img.prev, st.last.alpha); }
+  function paint(rgb, prev, alpha) {
     const w = prev.w, h = prev.h; let px = rgb; const v = st.view, s = c.cur();
     if (v.mask && s.mask) { const m = steps(st.pos)[st.cur].mask, key = JSON.stringify(m); if (!maskSeen || maskSeen.img !== prev || maskSeen.key !== key) maskSeen = { img: prev, key, M: Mask.make(prev, m) }; const M = maskSeen.M; if (M) { px = new Uint8Array(rgb); for (let i = 0; i < M.length; i++) { const k = (1 - M[i]) * 0.65; px[i * 3] += (255 - px[i * 3]) * k; px[i * 3 + 1] *= 1 - k; px[i * 3 + 2] *= 1 - k; } } }
-    c.draw(px, w, h, keepsClear() ? prev : null);
+    c.draw(px, w, h, keepsClear() || (alpha && st.out.clear && holdsClear(st.out.format)) ? Stack.cut(keepsClear() ? prev : solid(prev), alpha) : null);
     if (v.split) {
       const x = Math.round(v.at * w), g = $("view").getContext("2d"), d = new ImageData(new Uint8ClampedArray(prev.data), w, h);
       if (x > 0) g.putImageData(d, 0, 0, 0, 0, x, h);
@@ -207,6 +215,7 @@ function createPlus(c) {
     cv.addEventListener("pointerdown", (e) => {
       if (st.mode !== "effects" || !st.img || e.button) return; const p = at(e), s = c.cur();
       if (tool === "colour") { const f = st.img.prev, i = (Math.min(f.h - 1, Math.floor(p.y * f.h)) * f.w + Math.min(f.w - 1, Math.floor(p.x * f.w))) * 4; s.mask = Object.assign({}, s.mask, { colour: "#" + [0, 1, 2].map((k) => f.data[i + k].toString(16).padStart(2, "0")).join("").toUpperCase() }); setTool(tool); buildMask(); return schedule(); }
+      if (tool === "target") { s.mask = Object.assign({}, s.mask, { point: { x: Math.round(p.x * 1000) / 10, y: Math.round(p.y * 1000) / 10, at: st.clip ? st.pos : 0 } }); setTool(tool); buildMask(); return schedule(); }
       if (tool === "place") drag = "place";
       else if (tool === "paint" || tool === "erase") {
         stop(); let m = s.mask.picture; if (m.w * m.h < 100) m = blank();
@@ -225,7 +234,9 @@ function createPlus(c) {
 
   // ---------- export ----------
   // transparent artwork stays transparent in the files that can hold it
+  const solid = (img) => { if (!Raster.clear(img)) return img; const data = new Uint8Array(img.data); for (let i = 3; i < data.length; i += 4) data[i] = 255; return { w: img.w, h: img.h, c: 4, data }; };
   const holdsClear = (f) => ["png", "webp", "tiff", "pngs", "sheet"].includes(f), keepsClear = () => !!(st.img && st.img.clear && st.out.clear && holdsClear(st.out.format));
+  const removes = () => st.fx.some((s) => s.on && s.mask && s.mask.kind === "target" && s.mask.behind === "clear");
   const isMoving = (f) => Clip.MOVING.some((m) => m[0] === f);
   let busy = null;
   function buildExport() {
@@ -234,7 +245,7 @@ function createPlus(c) {
     const sel = el("select"); for (const [title, list, off] of [["Picture", Formats.STILL, false], ["Animation" + (can ? "" : " (needs a clip or a moving dial)"), Clip.MOVING, !can]]) { const g = el("optgroup"); g.label = title; for (const [v, n] of list) { const x = new Option(n, v); x.disabled = off; g.append(x); } sel.append(g); }
     sel.id = "outFormat"; sel.value = o.format; sel.onchange = () => { o.format = sel.value; buildExport(); redraw(); };
     k.body.append(field("Format", "The kind of file to save.", sel));
-    if (st.img && st.img.clear) {
+    if (st.img && (st.img.clear || removes())) {
       if (holdsClear(o.format)) k.body.append(dial({ label: "Transparent", help: "Keeps the empty parts of your artwork empty. An effect that reaches past the edge, like a glow, is cut off there. Off puts it on white.", kind: "bool", def: true, get: () => o.clear, set: (v) => { o.clear = v; redraw(); } }));
       else k.body.append(el("div", "hint-line", "This format can't be transparent: the artwork is saved on white."));
     }
@@ -253,15 +264,16 @@ function createPlus(c) {
   // one picture through the whole stack at the chosen size. src: a full-size image
   async function still(src, file, onStep) {
     const o = st.out, k = Math.min(o.scale, FULL_MAX / Math.max(src.w, src.h)), work = k === 1 ? src : Raster.resize(src, Math.max(1, Math.round(src.w * k)), Math.max(1, Math.round(src.h * k)));
-    const cut = o.clear && holdsClear(stillExt()) && !st.clip && Raster.clear(src), r = await Render.render({ steps: steps(st.pos), src: work, full: src, tone: options().tone }, onStep);
-    await ipcRenderer.invoke("fs:write", file, Buffer.from(await Formats.encode(r.rgb, work.w, work.h, { format: stillExt(), quality: o.quality, dpi: o.dpi, cut: cut ? work : null })));
+    const own = o.clear && holdsClear(stillExt()) && !st.clip && Raster.clear(src), list = steps(st.pos), aim = await targets.add(work, list, st.clip ? { clip: st.clip, index: st.pos } : { full: src }, true);
+    const r = await Render.render({ steps: list, src: aim, full: src, tone: options().tone }, onStep), cut = own || (r.alpha && o.clear && holdsClear(stillExt()));
+    await ipcRenderer.invoke("fs:write", file, Buffer.from(await Formats.encode(r.rgb, work.w, work.h, { format: stillExt(), quality: o.quality, dpi: o.dpi, cut: cut ? Stack.cut(own ? work : solid(work), r.alpha) : null })));
     return { w: work.w, h: work.h };
   }
   async function animation(file) {
     const o = st.out, cache = [], full = st.img.full, clear = keepsClear(), me = busy, t0 = performance.now(); let last = 0;
       return await Clip.save({
         clip: st.clip && st.clip.src, still: st.clip ? null : full, format: o.format, from: o.from, to: o.to, fps: fps(), max: o.max, sound: o.sound, file, write: (f, b) => ipcRenderer.invoke("fs:write", f, b),
-        render: async (img, i) => { const { rgb } = await Stack.render(steps(o.from + i), img, full, Object.assign({ cache }, options())); return clear ? Raster.cutOut(rgb, img) : Raster.rgbToRgba(rgb, img.w, img.h); },
+        render: async (img, i) => { const at = o.from + i, { rgb, alpha } = await Stack.render(steps(at), await aimed(img, steps(at), at, true), full, Object.assign({ cache }, options())); return clear || (alpha && o.clear && holdsClear(o.format)) ? Raster.cutOut(rgb, Stack.cut(clear ? img : solid(img), alpha)) : Raster.rgbToRgba(rgb, img.w, img.h); },
         stopped: () => me.stop,
         onFrame: async (i, n) => { const now = performance.now(); if (now - last > 150 || i === n) { last = now; const left = Math.round((now - t0) / i * (n - i) / 1000); status("Exporting frame " + i + "/" + n + (left > 2 ? ", about " + left + " s left" : "") + "...", "busy"); await c.tick(); } }
       });
@@ -288,6 +300,6 @@ function createPlus(c) {
   function sync() { buildMask(); buildTone(); buildTime(); $("viewbar").hidden = st.mode !== "effects"; if (st.mode !== "effects") { stop(); closeGrid(); } zoom(); }
   buildVary(); buildView(); wirePicture();
   $("playBtn").onclick = toggle; $("pos").oninput = () => { stop(); setPos(+$("pos").value); };
-  return { job, steps, options, frameIn, paint, redraw, changed, stop, opened, openClip, animOf, buildMask, buildTime, sync, still, stillExt, doExport, useMask, grid, varied, useSteps, toggle, setTool, animated, total, get tiles() { return tiles; }, get playing() { return !!play; }, get exporting() { return !!busy; } };
+  return { job, steps, options, aimed, get problem() { return targets.problem; }, frameIn, paint, redraw, changed, stop, opened, openClip, animOf, buildMask, buildTime, sync, still, stillExt, doExport, useMask, grid, varied, useSteps, toggle, setTool, animated, total, get tiles() { return tiles; }, get playing() { return !!play; }, get exporting() { return !!busy; } };
 }
 module.exports = { state, createPlus };

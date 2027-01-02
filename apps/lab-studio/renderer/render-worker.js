@@ -7,7 +7,7 @@ onmessage = async (e) => {
   try {
     const r = await Stack.render(steps, src, full, { tone, layers, onStep: (i, n, s) => postMessage({ id, step: [i, n, s.tool] }) });
     const done = r.done.map((d) => ({ tool: d.step.tool, layers: d.r.res.layers.filter((x) => !x.hidden).map((L) => ({ name: L.name, rgba: L.rgba, mask: L.mask, color: L.color })) }));
-    postMessage({ id, rgb: r.rgb, done }, done.length ? [] : [r.rgb.buffer]);
+    postMessage({ id, rgb: r.rgb, done, alpha: r.alpha }, done.length ? [] : [r.rgb.buffer]);
   } catch (err) { postMessage({ id, error: err.message }); }
 };
 postMessage({ ready: true });

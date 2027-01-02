@@ -5,7 +5,7 @@
 // Also the settings side of My looks: what a saved look holds, and reading looks exported from the Photoshop panels.
 const path = require("path");
 const T = require("./tools.js"), Raster = require("./raster.js"), Looks = require("./state/looks.js");
-const Tone = require("./tone.js"), Mask = require("./mask.js"), Motion = require("./motion.js");
+const Tone = require("./tone.js"), Mask = require("./mask.js"), Motion = require("./motion.js"), Target = require("./target.js");
 const Blend = require(path.join(__dirname, "..", "engines", "core", "blend.js"));
 const MAX = 16;
 
@@ -15,6 +15,7 @@ function step(tool, look) { return { tool, look: look || 0, P: T.settingsFor(too
 function scaled(s, src, full) {
   const Q = JSON.parse(JSON.stringify(s.P)); Q.scale = src.w / full.w; Q.fullW = full.w; Q.fullH = full.h;
   if (s.tool === "dithers-brew") Q.ppi = Q.ppi || 300;
+  if (s.tool === "chrometone" && src.subject && Q.surface) Q.surface.from = "subject";
   return Q;
 }
 // back to the look the step started from
@@ -23,6 +24,12 @@ function reset(s) { s.P = s.base ? JSON.parse(JSON.stringify(s.base)) : T.settin
 function ownAnim(s) { return Object.fromEntries(Object.entries(s.anim || {}).filter(([k]) => k[0] === "@")); }
 function lookName(s) { const l = T.looks(s.tool)[s.look]; return l ? l.name : s.name || "Custom"; }
 function opaque(rgb, w, h) { const d = Raster.rgbToRgba(rgb, w, h); return { w, h, c: 4, data: new Uint8Array(d.buffer) }; }
+// Chroma works on a shape: give it the target's cut-out and depth, so the metal follows the object
+function aimed(s, input, src) {
+  if (s.tool !== "chrometone" || !(src.targets || src.depth)) return input;
+  const key = Target.aim(s), subject = key && src.targets && src.targets[key];
+  return subject || src.depth ? Object.assign({}, input, subject ? { subject } : {}, src.depth ? { depth: src.depth, depthRange: subject && src.ranges ? src.ranges[key] : undefined } : {}) : input;
+}
 function onWhite(src) { return Raster.mix(new Uint8Array(src.w * src.h * 3), src, 0); }
 function blended(r, src, tool, blend) {
   const b = Blend.norm(blend);
@@ -39,20 +46,25 @@ function toned(img, tone, full, cache, slot) {
   return out;
 }
 // cache is an array kept by the caller: a step whose input and settings did not change is not rendered again.
+// Returns alpha (0..1 per pixel) when a step removes the background: the result itself stands on white, cut() makes it transparent.
 // o: { cache, onStep(i, n, step), layers: true to also get every step's own layers in `done`, tone: { pre, post } }
 async function render(steps, src, full, o) {
   const { cache, onStep, layers, tone } = o || {};
   const start = toned(src, tone && tone.pre, full, cache, "pre");
-  let input = start, rgb = null, out = null; const done = [], live = steps.filter((s) => s.on), keep = [];
+  let input = start, rgb = null, out = null, alpha = null; const done = [], live = steps.filter((s) => s.on), keep = [];
   for (let i = 0; i < live.length; i++) {
-    const s = live[i], key = s.tool + JSON.stringify(s.P) + full.w + "x" + full.h;
+    const s = live[i], key = s.tool + JSON.stringify(s.P) + full.w + "x" + full.h + (Target.aim(s) || "");
     let c = cache && cache.find((x) => x.input === input && x.key === key);
-    if (!c) { if (onStep) await onStep(i, live.length, s); c = { input, key, r: await T.render(s.tool, input, scaled(s, input, full)) }; }
+    if (!c) { if (onStep) await onStep(i, live.length, s); const aim = aimed(s, input, src); c = { input, key, r: await T.render(s.tool, aim, scaled(s, aim, full)) }; }
     const bk = JSON.stringify([Blend.norm(s.blend), s.mask || 0]);
     if (c.bk !== bk) {
       c.bk = bk; c.rgb = blended(c.r, input, s.tool, s.blend); c.out = null;
-      const M = Mask.make(src, s.mask); if (M) c.rgb = Mask.lerp(onWhite(input), c.rgb, M);
+      let M = Mask.make(src, s.mask); const behind = M && s.mask.behind;
+      if (M && s.tool === "chrometone" && Target.aim(s) && behind && behind !== "keep") M = M.map((v) => Math.min(1, Math.max(0, (v - 0.35) / 0.4)));   // no faint photo left around the metal
+      if (M) c.rgb = Mask.lerp(behind && behind !== "keep" ? new Uint8Array(M.length * 3).fill(behind === "black" ? 0 : 255) : onWhite(input), c.rgb, M);
+      c.alpha = behind === "clear" ? M : null;
     }
+    if (c.alpha) alpha = alpha ? alpha.map((v, j) => v * c.alpha[j]) : c.alpha;   // removed backgrounds add up
     rgb = c.rgb; if (cache) keep.push(c); if (layers) done.push({ step: s, r: c.r });
     if (!c.out) c.out = opaque(rgb, src.w, src.h);
     input = out = c.out;
@@ -60,8 +72,11 @@ async function render(steps, src, full, o) {
   if (cache) cache.splice(0, cache.length, ...keep);
   if (!rgb) rgb = onWhite(start);
   if (tone && Tone.active(tone.post)) rgb = onWhite(toned(out || start, tone.post, full, cache, "post"));
-  return { rgb, done };
+  return { rgb, done, alpha };
 }
+
+// the picture whose transparency a result keeps: img itself, and whatever a step removed around its target
+function cut(img, alpha) { if (!alpha) return img; const data = new Uint8Array(img.data); for (let i = 0; i < alpha.length; i++) data[i * 4 + 3] = Math.round(data[i * 4 + 3] * alpha[i]); return { w: img.w, h: img.h, c: 4, data }; }
 
 // ---------- looks ----------
 function saveStep(name, s) {
@@ -105,4 +120,4 @@ function toolOf(e) {
 // Colour Deck and switched-off cards exist only in the Photoshop panels
 function lossy(e) { const p = e.p || {}; return !!((p.deck && p.deck.mode && p.deck.mode !== "off") || (Array.isArray(p._off) && p._off.length)); }
 
-module.exports = { MAX, MODES: Blend.MODES, step, reset, ownAnim, lookName, loadTone, render, saveStep, saveStack, loadStep, loadStack, toolOf, lossy };
+module.exports = { MAX, MODES: Blend.MODES, step, reset, ownAnim, lookName, loadTone, render, cut, saveStep, saveStack, loadStep, loadStack, toolOf, lossy };

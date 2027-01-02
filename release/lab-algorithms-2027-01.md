@@ -17,6 +17,12 @@ Same looks, same controls, better pictures. Saved looks load unchanged; they ren
 - Datamosh slides patches of the picture together and keeps it readable.
 - Concentric rings draws rings around the picture's centre. Angle slides the rings.
 
+## Chroma: solid 3D objects
+- A target becomes one round, solid piece of metal instead of a flat shape with a bevelled edge. New dials: **3D shape** and **Photo detail**. Subject Chrome now reflects a studio instead of a brown and blue horizon; Subject Gold and Subject Black Mirror are new.
+- Lab Studio: **Target object** in the Mask card finds the main subject or the object you click, follows it through a video, and can remove the background. Works for every effect; for Chroma a depth map shapes the metal.
+- Photoshop: **Use my selection** makes any selection the target, **Remove it** drops the background, and **Solid** builds the body from a cut-out layer.
+- After Effects and Premiere: Build from > **Solid object (3D)** does the same for a layer with transparency (for example after Roto Brush). They have no depth map and no dials for 3D shape and Photo detail yet.
+
 ## Where
 - Photoshop and Lab Studio: everything.
 - After Effects and Premiere: everything except Glow's newer Photoshop controls. Their Glow stays on the 3.0 looks and controls and gets the new colour handling. Edge control has no slider there yet and stays at 60.

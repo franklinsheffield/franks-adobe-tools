@@ -42,4 +42,15 @@ module.exports = async (t) => {
     const P = S.merge(S.DEFAULTS, S.PRESETS.find((p) => p.name === "Sunset Slab").p); P.scale = 1; const o = M.composite(await E.render(src, P), { type: "black" }, src); let sat = 0; for (let i = 0; i < 160 * 120; i++) sat += Math.max(o[i * 3], o[i * 3 + 1], o[i * 3 + 2]) - Math.min(o[i * 3], o[i * 3 + 1], o[i * 3 + 2]);
     assert.ok(sat / (160 * 120) > 30, "colour in the metal: " + (sat / 19200).toFixed(1));
   });
+  await t("Better output: Subject chrome is a solid body, follows a depth map, and can drop the background", async () => {
+    const E = R("plugins/chrometone/js/engine.js"), S = R("plugins/chrometone/js/state.js"), FX = R("plugins/chrometone/js/fx.js"), w = 160, h = 120, n = w * h;
+    const subject = new Float32Array(n).map((_, i) => (Math.hypot(i % w - 80, ((i / w) | 0) - 60) < 42 ? 1 : 0)), src = Object.assign(canvas(w, h, () => [120, 120, 120]), { subject });
+    const H = FX.inflate(subject, w, h), at = (x, y) => y * w + x; assert.ok(H[at(80, 60)] > H[at(105, 60)] && H[at(105, 60)] > H[at(118, 60)] && H[at(118, 60)] > 0 && H[at(10, 10)] === 0, "a dome: high in the middle, nothing outside");
+    const run = async (surface, extra) => { const P = S.merge(S.DEFAULTS, S.merge(S.PRESETS.find((p) => p.name === "Subject Chrome").p, { surface, finish: { bloom: 0 } })); P.scale = 1; P.out.layers = "merged"; return E.render(Object.assign({}, src, extra), P); };
+    const spread = (r) => { const o = E.composite(r, { type: "black" }); let lo = 255, hi = 0; for (let i = 0; i < n; i++) if (Math.hypot(i % w - 80, ((i / w) | 0) - 60) < 25) { lo = Math.min(lo, o[i * 3]); hi = Math.max(hi, o[i * 3]); } return hi - lo; };
+    const solid = spread(await run({ body: 75 })); assert.ok(solid > 90, "light and dark run over the middle of the body: " + solid);
+    const gone = E.composite(await run({ behind: "remove" }), { type: "black" }), kept = E.composite(await run({ behind: "keep" }), { type: "black" }); assert.strictEqual(gone[at(6, 6) * 3], 0); assert.ok(Math.abs(kept[at(6, 6) * 3] - 120) < 3, "the photo stays when it is kept");
+    const depth = new Float32Array(n).map((_, i) => (i % w) / w), a = E.composite(await run({}), { type: "black" }), b = E.composite(await run({}, { depth }), { type: "black" }), c = E.composite(await run({}, { depth: depth.map((v) => v * 0.5 + 0.2), depthRange: [0.2, 0.7] }), { type: "black" }), d = E.composite(await run({}, { depth, depthRange: [0, 1] }), { type: "black" });
+    const diff = (x, y) => x.reduce((q, v, i) => q + Math.abs(v - y[i]), 0) / x.length; assert.ok(diff(a, b) > 3, "the depth map shapes the metal"); assert.ok(diff(c, d) < 1, "a clip's depth range takes out brightness changes: " + diff(c, d));
+  });
 };

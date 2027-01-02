@@ -28,7 +28,9 @@ let worst = 0, fails = 0;
   for (const c of cases) {
     const src = c.shape ? shapeImage(c.w, c.h) : M.demoImage(c.w, c.h);
     fs.writeFileSync(path.join(tmp, "in.rgba"), Buffer.from(src.data));
-    for (const pr of PRESETS) {
+    // Solid object: no look asks for it yet, so two are tried with it on the transparent shape
+    const list = tool === "chrometone" && c.shape ? PRESETS.concat(["Liquid Silver", "Pure Chrome Horizon"].map((name) => ({ name: name + " solid", p: merge(PRESETS.find((x) => x.name === name).p, { surface: { from: "solid" } }) }))) : PRESETS;
+    for (const pr of list) {
       const P = merge(DEFAULTS, pr.p); P.scale = c.scale; if (P.out) P.out.layers = "merged"; if (c.fullH) { P.fullH = c.fullH; P.fullW = c.fullW; }
       if (tool === "dithers-brew") P.ppi = c.ppi || 300;
       const res = await Engine.render(src, P);

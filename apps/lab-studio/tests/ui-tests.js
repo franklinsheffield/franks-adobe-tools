@@ -28,7 +28,7 @@ async function t(name, f) { if (process.env.ONLY && !name.includes(process.env.O
 const W = 240, H = 180, disc = new Uint8Array(W * H * 4), flat = new Uint8Array(W * H * 3);
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, a = Math.max(0, Math.min(1, 70.5 - Math.hypot(x - W / 2, y - H / 2))); disc.set([220, 40, 30, Math.round(a * 255)], i * 4); flat.set([x, y, 90], i * 3); }
 fs.mkdirSync(at("batch")); fs.mkdirSync(at("watch")); fs.mkdirSync(kept);
-fs.writeFileSync(at("disc.png"), PNG(disc, W, H, 4)); fs.writeFileSync(at("flat.tif"), tiff(flat, W, H, 300)); fs.writeFileSync(at("batch", "a.png"), PNG(flat, W, H, 3)); fs.writeFileSync(at("batch", "a.tiff"), tiff(flat, W, H, 300)); fs.writeFileSync(at("batch", "bad.png"), "nope"); fs.writeFileSync(at("note.txt"), "x");
+fs.writeFileSync(at("disc.png"), PNG(disc, W, H, 4)); { const on = new Uint8Array(W * H * 3); for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) on[i * 3 + c] = Math.round(disc[i * 4 + c] * disc[i * 4 + 3] / 255 + 200 * (1 - disc[i * 4 + 3] / 255)); fs.writeFileSync(at("flat-disc.png"), PNG(on, W, H, 3)); } fs.writeFileSync(at("flat.tif"), tiff(flat, W, H, 300)); fs.writeFileSync(at("batch", "a.png"), PNG(flat, W, H, 3)); fs.writeFileSync(at("batch", "a.tiff"), tiff(flat, W, H, 300)); fs.writeFileSync(at("batch", "bad.png"), "nope"); fs.writeFileSync(at("note.txt"), "x");
 fs.writeFileSync(at("mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="red"/></svg>');
 
 (async () => {
@@ -101,6 +101,13 @@ fs.writeFileSync(at("mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBo
       await Clip.save({ clip: c, from: 0, to: c.frames, fps: c.fps, format: "mp4", file: "x", write() {}, render: (img, i) => { n++; if (!same(img, first[i])) out.push("film frame " + i); return new Uint8ClampedArray(img.data); } }); if (n !== 96) out.push(n + " film frames");
       c.close(); return out.slice(0, 8);
     }, path.join(ROOT, "..", "mosh-lab", "tests", "clip.mp4")); assert.deepStrictEqual(bad, []);
+  });
+  // needs the models on disk (about 270 MB, src/models.js): LS_MODELS=folder
+  if (process.env.LS_MODELS) await t("target: the main subject and a clicked object are cut out, and the PNG is transparent around them", async () => {
+    await p.evaluate(() => document.getElementById("dropSample").click()); await until(async () => /1800 x 1042/.test(await text()), "the sample"); await open(at("flat-disc.png"));
+    const look = (point) => p.evaluate(async (point) => { const L = window.__ls, S = require(require("path").resolve(__dirname, "..", "src", "stack.js")); L.st.fx = [S.step("chrometone", 0)]; L.st.fx[0].mask = { kind: "target", behind: "clear", grow: 0, feather: 0, ...(point ? { point } : {}) }; L.st.cur = 0; L.plus.sync(); L.schedule(); await L.whenIdle(); return document.getElementById("view").classList.contains("clear"); }, point);
+    for (const point of [null, { x: 50, y: 50, at: 0 }]) { assert.ok(await look(point)); assert.match(await text(), /^led ok/); await save("png", at("cut.png")); assert.strictEqual((await pixel(at("cut.png"), 4, 4))[3], 0); assert.ok((await pixel(at("cut.png"), 120, 90))[3] > 250); }
+    await p.evaluate(() => { const L = window.__ls; L.st.fx = [require(require("path").resolve(__dirname, "..", "src", "stack.js")).step("mobglow", 0)]; L.plus.sync(); });
   });
   await t("a 3D model opens and turns into eight views", async () => {
     await open(path.join(ROOT, "..", "worlds-brew-app", "characters", "pip.glb")); assert.match(await text(), /ok\|Pixel Lab.*8 frame/); await shot("6-model"); await mode("effects");

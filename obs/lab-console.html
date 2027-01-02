@@ -976,7 +976,7 @@ const DEFAULTS = {
   out: { source: "flat", layers: "split", hide: true },
   // 1.1 (all off by default, so classic looks and saved looks render exactly as in 1.0)
   surface: {
-    from: "brightness", key: 12, bevel: 30, profile: "chamfer", reflect: "gradient", horizon: 52, wave: 35, waveSize: 40,
+    from: "brightness", key: 12, body: 75, detail: 40, behind: "keep", bevel: 30, profile: "chamfer", reflect: "gradient", horizon: 52, wave: 35, waveSize: 40,
     sky: [{ p: 0, c: "#FFFFFF" }, { p: 55, c: "#BFD9FF" }, { p: 100, c: "#7FA8E8" }],
     ground: [{ p: 0, c: "#3A2418" }, { p: 45, c: "#B86A3C" }, { p: 100, c: "#FFF1DC" }],
     // 3.0 desert chrome (Frank's reference video 2026-11-25)
@@ -1071,8 +1071,10 @@ const PHOTO = [
   { name: "Photo Chrome", p: { surface: { from: "photo", reflect: "horizon", horizon: 50, wave: 25 }, bands: { count: 0 }, relief: { depth: 55, gloss: 55, spec: 60 }, finish: { bloom: 25 } } },
   { name: "Photo Chrome Desert", p: { surface: { from: "photo", reflect: "horizon", horizon: 48, wave: 45, sky: DSKY, ground: DGROUND }, bands: { count: 0 }, relief: { depth: 60, gloss: 55, spec: 65 }, finish: { grain: 15, bloom: 25 } } },
   { name: "Photo Liquid Gold", p: { surface: { from: "photo", reflect: "gradient" }, look: { stops: [S(0, "#1A0E02"), S(30, "#8A5A12"), S(55, "#FFE9A8"), S(72, "#C08A2A"), S(100, "#FFF6D8")] }, bands: { count: 2, mix: 45 }, relief: { depth: 50, gloss: 60, spec: 60 } } },
-  { name: "Subject Chrome", p: { surface: { from: "subject", bevel: 24, profile: "round", reflect: "horizon", horizon: 50, wave: 30 }, bands: { count: 0 }, relief: { depth: 55, gloss: 60, spec: 65 }, glow: { modules: mods(G("halo", "#CFE6FF", 25, 50)) } } },
-  { name: "Subject Desert 3D", p: { surface: { from: "subject", bevel: 18, reflect: "horizon", hshape: "mountains", horizon: 50, wave: 55, sky: DSKY, ground: DGROUND, bevelOn: true, bevelStops: BEV }, bands: { count: 0 }, relief: { depth: 55, gloss: 55, spec: 65 }, extrude: { on: true, depth: 60, angle: 270, stops: [S(0, "#D84A1A"), S(100, "#2A0800")], shade: 60, lines: 40 }, finish: { grain: 18 } } }
+  { name: "Subject Chrome", p: { surface: { from: "subject", bevel: 24, profile: "round" }, look: { stops: [S(0, "#06080C"), S(22, "#3B444F"), S(40, "#B9C4D0"), S(50, "#FFFFFF"), S(56, "#1A2028"), S(66, "#5E6B7A"), S(84, "#DCE6F0"), S(100, "#FFFFFF")] }, bands: { count: 1, mix: 0 }, relief: { depth: 55, gloss: 65, spec: 65 }, finish: { bloom: 22 } } },
+  { name: "Subject Desert 3D", p: { surface: { from: "subject", bevel: 18, reflect: "horizon", hshape: "mountains", horizon: 50, wave: 55, sky: DSKY, ground: DGROUND, bevelOn: true, bevelStops: BEV }, bands: { count: 0 }, relief: { depth: 55, gloss: 55, spec: 65 }, extrude: { on: true, depth: 60, angle: 270, stops: [S(0, "#D84A1A"), S(100, "#2A0800")], shade: 60, lines: 40 }, finish: { grain: 18 } } },
+  { name: "Subject Gold", p: { surface: { from: "subject", bevel: 24, profile: "round" }, look: { stops: [S(0, "#140A00"), S(22, "#5C3606"), S(40, "#D69A2C"), S(50, "#FFF3C4"), S(56, "#3A2004"), S(66, "#9A6414"), S(84, "#FFD978"), S(100, "#FFF8DC")] }, bands: { count: 1, mix: 0 }, relief: { depth: 55, gloss: 65, spec: 65 }, finish: { bloom: 22 } } },
+  { name: "Subject Black Mirror", p: { surface: { from: "subject", bevel: 24, profile: "round" }, look: { stops: [S(0, "#000000"), S(40, "#0B0D11"), S(50, "#E8F0FF"), S(54, "#050608"), S(74, "#1B2029"), S(88, "#7D8CA3"), S(100, "#FFFFFF")] }, bands: { count: 1, mix: 0 }, relief: { depth: 55, gloss: 65, spec: 65 }, finish: { bloom: 22 } } }
 ];
 PHOTO.forEach((r) => PRESETS.push({ cat: "Photo chrome", name: r.name, p: r.p }));
 

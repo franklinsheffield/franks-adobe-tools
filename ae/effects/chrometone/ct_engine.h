@@ -5,7 +5,7 @@
 namespace ct {
 
 enum Shape { SH_SINE = 0, SH_TRIANGLE, SH_HARD };
-enum From { FROM_BRIGHTNESS = 0, FROM_AUTO, FROM_OUTLINE };
+enum From { FROM_BRIGHTNESS = 0, FROM_AUTO, FROM_OUTLINE, FROM_SOLID };
 enum Profile { PR_CHAMFER = 0, PR_ROUND, PR_RIM };
 enum Reflect { RF_GRADIENT = 0, RF_HORIZON };
 enum GlowType { GT_DREAMY = 0, GT_HALO, GT_NEON, GT_BLOOM, GT_INNER };
@@ -21,6 +21,7 @@ struct Params {
   double grain = 0, bloom = 20, mix = 0;
   // 1.1 surface
   int from = FROM_BRIGHTNESS; double key = 12, bevel = 30; int profile = PR_CHAMFER; int reflect = RF_GRADIENT;
+  double body = 75, detail = 40;       // FROM_SOLID: how round the object is, how much of the picture is pressed into it
   double horizon = 52, wave = 35, waveSize = 40;
   std::vector<brew::Stop> sky = { { 0, "#FFFFFF" }, { 55, "#BFD9FF" }, { 100, "#7FA8E8" } };
   std::vector<brew::Stop> ground = { { 0, "#3A2418" }, { 45, "#B86A3C" }, { 100, "#FFF1DC" } };

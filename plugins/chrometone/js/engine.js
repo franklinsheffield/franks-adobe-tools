@@ -373,6 +373,93 @@ async function photoChrome(L, w, h, P, sc, yieldFn) {
   return { R, S };
 }
 
+// ---------------------------------------------------------------- 4.0: solid chrome
+// The target as one solid metal object: a round body from its outline, the real shape from a depth
+// map (src.depth, 1 = near) when there is one, fine relief from the photo. Every pixel reflects a
+// room: sky or metal gradient above, ground below, seen along the mirrored view ray.
+async function solidFace(M, w, h, P, sc, yieldFn, L, depthMap, range) {
+  const n = w * h, surf = P.surface, rel = P.relief, body = clamp(surf.body / 100, 0, 1), det = clamp(surf.detail / 100, 0, 1);
+  const bb = FX.bbox(M, w, h), bh = Math.max(1, bb.b - bb.t + 1), bwd = Math.max(1, bb.r - bb.l + 1), size = Math.sqrt(bh * bwd);
+  const D = FX.insideDistance(M, w, h, true), H = FX.inflate(M, w, h);
+  await yieldFn();
+  const real = depthMap && depthMap.length === n;
+  if (real) {
+    // src.depthRange holds the black and white points for a whole clip, so the metal doesn't pump
+    let lo = 0, hi = 1;
+    if (!hasRange(range)) { const r = depthSpan(depthMap, M, n); lo = r[0]; hi = r[1]; } else { lo = range[0]; hi = range[1]; }
+    const k = size * 0.55 / Math.max(0.08, hi - lo), Z = new Float32Array(n);
+    for (let i = 0; i < n; i++) Z[i] = clamp(depthMap[i], lo - 0.3, hi + 0.3) * k;
+    spread(Z, M, w, h, Math.max(1, size / 220));
+    for (let i = 0; i < n; i++) H[i] = H[i] * 0.4 + Z[i];
+  }
+  // rounded rim right at the outline, so the edge turns away from the viewer
+  const bw = Math.max(1, Math.min(surf.bevel * sc, size * 0.08));
+  for (let i = 0; i < n; i++) { if (M[i] <= 0) continue; const t = Math.min(D[i] / bw, 1); H[i] = H[i] * body + Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) * bw * 0.9; }
+  spread(H, M, w, h, Math.max(1, size / 260));
+  // photo relief: two sizes of brightness detail, never the broad light and shade (that is not shape)
+  const Lf = Float32Array.from(L), Lw = Float32Array.from(L), fine = Math.max(1, size / 260, (1 + P.tone.blur * 0.5) * sc);
+  boxBlur(Lf, w, h, fine, 3); boxBlur(Lw, w, h, Math.max(fine + 2, size / 28), 2);
+  for (let i = 0; i < n; i++) H[i] += (Lf[i] - Lw[i]) * det * size * 0.035;
+  // hollows see less of the room
+  const Hb = Float32Array.from(H); spread(Hb, M, w, h, Math.max(2, size / 30));
+  await yieldFn();
+
+  const depth = rel.depth / 100, tilt = 0.5 + 1.3 * depth, az = rel.angle * Math.PI / 180, el = 50 * Math.PI / 180;
+  const lx = Math.cos(az) * Math.cos(el), ly = -Math.sin(az) * Math.cos(el), lz = Math.sin(el);
+  let hx = lx, hy = ly, hz = lz + 1; const hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
+  const shin = 6 + rel.gloss * 1.6, sAmt = rel.spec / 100, horizon = surf.reflect === "horizon";
+  const lut = gradientLUT(P.look.stops), sky = gradientLUT(surf.sky), ground = gradientLUT(surf.ground);
+  const bands = P.bands, bc = bands.count, bph = bands.phase / 360, bmix = bands.mix / 100, bsoft = bands.soft / 100, inv = !!P.look.invert;
+  const hz0 = surf.horizon / 100, amp = surf.wave / 100 * 0.16, freq = 1.5 + surf.waveSize / 100 * 6;
+  const R = new Float32Array(n * 3), S = new Float32Array(n);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x; if (M[i] <= 0) continue;
+      // one-sided at the outline: outside the target there is no surface to slope to
+      const xa = x > 0 && M[i - 1] > 0.3 ? i - 1 : i, xb = x < w - 1 && M[i + 1] > 0.3 ? i + 1 : i, ya = y > 0 && M[i - w] > 0.3 ? i - w : i, yb = y < h - 1 && M[i + w] > 0.3 ? i + w : i;
+      const gx = xb > xa ? (H[xb] - H[xa]) / (xb - xa) * tilt : 0, gy = yb > ya ? (H[yb] - H[ya]) / ((yb - ya) / w) * tilt : 0;
+      const nl = Math.hypot(gx, gy, 1), nx = -gx / nl, ny = -gy / nl, nz = 1 / nl;
+      // mirrored view ray: where in the room this pixel looks. A touch of position stops flat parts going blank.
+      const rx = 2 * nz * nx + (x - (bb.l + bb.r) / 2) / size * 0.25, ry = clamp(2 * nz * ny + (y - (bb.t + bb.b) / 2) / size * 0.3, -1, 1), rz = 2 * nz * nz - 1;
+      const u = 0.5 + Math.asin(ry) / Math.PI, side = Math.atan2(rx, rz + 1.001);
+      let r, g, b;
+      if (horizon) {
+        const hv = clamp(hz0 + amp * (0.7 * FX.noise1(side * freq, 7) + 0.3 * FX.noise1(side * freq * 2.7, 13)), 0.05, 0.95), m = FX.smooth(hv - 0.012, hv + 0.012, u);
+        const us = Math.round(clamp(u / hv, 0, 1) * 255) * 3, ug = Math.round(clamp((u - hv) / (1 - hv), 0, 1) * 255) * 3;
+        r = sky[us] + (ground[ug] - sky[us]) * m; g = sky[us + 1] + (ground[ug + 1] - sky[us + 1]) * m; b = sky[us + 2] + (ground[ug + 2] - sky[us + 2]) * m;
+      } else {
+        let t = clamp(1 - u + 0.1 * Math.sin(side * 2), 0, 1);
+        if (inv) t = 1 - t;
+        if (bc > 0 && bmix > 0) t = t + (bandShape(t * bc + bph, bands.shape, bsoft) - t) * bmix;
+        const q = Math.round(clamp(t, 0, 1) * 255) * 3; r = lut[q]; g = lut[q + 1]; b = lut[q + 2];
+      }
+      const diff = Math.max(0, nx * lx + ny * ly + nz * lz), hollow = clamp(1 + (H[i] - Hb[i]) / (size * 0.03), 0.25, 1);
+      const keep = 1 - 0.45 * det * (1 - clamp(0.35 + L[i] * 1.3, 0, 1));                 // dark eyes and seams stay dark
+      const m = clamp(1 - depth * 0.55 * (1 - diff / lz), 0.15, 1.25) * (0.45 + 0.55 * hollow) * keep;
+      const fr = Math.pow(1 - nz, 4) * 0.5;                                               // metal brightens where it turns away
+      R[i * 3] = r * m + (255 - r * m) * fr; R[i * 3 + 1] = g * m + (255 - g * m) * fr; R[i * 3 + 2] = b * m + (255 - b * m) * fr;
+      S[i] = clamp(Math.pow(Math.max(0, nx * hx + ny * hy + nz * hz), shin) * sAmt * hollow, 0, 1);
+    }
+    if ((y & 63) === 0) await yieldFn();
+  }
+  return { R, S, D, bb };
+}
+// blur that only mixes values from inside the target
+function spread(F, M, w, h, r) {
+  const n = w * h, W = Float32Array.from(M);
+  for (let i = 0; i < n; i++) F[i] *= M[i];
+  boxBlur(F, w, h, r, 2); boxBlur(W, w, h, r, 2);
+  for (let i = 0; i < n; i++) F[i] = W[i] > 1e-4 ? F[i] / W[i] : 0;
+}
+const hasRange = (r) => Array.isArray(r) && r[1] > r[0];
+// 2nd to 98th percentile of the depth inside the target
+function depthSpan(d, M, n) {
+  const B = new Uint32Array(512); let c = 0;
+  for (let i = 0; i < n; i++) if (M[i] > 0.6) { B[clamp(d[i] * 511, 0, 511) | 0]++; c++; }
+  const at = (q) => { let a = 0; for (let k = 0; k < 512; k++) { a += B[k]; if (a >= q * c) return k / 511; } return 1; };
+  return c ? [at(0.02), at(0.98)] : [0, 1];
+}
+
 async function render(src, P, hooks) {
   hooks = hooks || {};
   const yieldFn = hooks.yield || (async () => {});
@@ -390,15 +477,18 @@ async function render(src, P, hooks) {
   // 1b. surface: outline (shape) or brightness (classic)
   const surf = P.surface || { from: "brightness" };
   const pick = FX.pickMode(src, surf);
-  const outline = pick.mode === "outline", subj = !!pick.subject;
+  const outline = pick.mode === "outline", subj = !!pick.subject, cut = subj && surf.behind === "remove";
   if (pick.noSubject) notes.push("No subject found yet: showing Photo Chrome. Open a document and press Find subject again.");
   const Mf = outline ? (subj ? Float32Array.from(src.subject, (v) => clamp(v, 0, 1)) : FX.shapeMask(src, L, pick.key, surf.key)) : null;
   let R, S, faceD = null, bb = null;
-  if (pick.mode === "photo") {
+  if (pick.mode === "photo" && src.depth && src.depth.length === n && surf.body > 0) {   // a depth map gives the whole photo a real surface
+    const f = await solidFace(new Float32Array(n).fill(1), w, h, P, sc, yieldFn, L, src.depth, src.depthRange);
+    R = f.R; S = f.S;
+  } else if (pick.mode === "photo") {
     const f = await photoChrome(L, w, h, P, sc, yieldFn);
     R = f.R; S = f.S;
   } else if (outline) {
-    const f = await outlineFace(Mf, w, h, P, sc, yieldFn, subj ? L : null);
+    const f = (subj && surf.body > 0) || pick.solid ? await solidFace(Mf, w, h, P, sc, yieldFn, L, src.depth, src.depthRange) : await outlineFace(Mf, w, h, P, sc, yieldFn, subj ? L : null);
     R = f.R; S = f.S; faceD = f.D; bb = f.bb;
   } else {
     // 2. pre-blur
@@ -470,10 +560,10 @@ async function render(src, P, hooks) {
       let v = R[i * 3 + ch] + g;
       if (mix > 0) v = v + ((c >= 3 ? d[j + ch] : d[j]) - v) * mix;
       if (!split) v = 255 - (255 - v) * (1 - S[i]);          // screen the shine in
-      if (subj) v = v * Mf[i] + (c >= 3 ? d[j + ch] : d[j]) * (1 - Mf[i]);   // the photo stays around the cut-out
+      if (subj && !cut) v = v * Mf[i] + (c >= 3 ? d[j + ch] : d[j]) * (1 - Mf[i]);   // the photo stays around the cut-out
       colour[i * 4 + ch] = clamp(Math.round(v), 0, 255);
     }
-    colour[i * 4 + 3] = outline && !subj ? Math.round(Mf[i] * 255) : A[i];
+    colour[i * 4 + 3] = outline && (!subj || cut) ? Math.round(Mf[i] * 255) : A[i];
     const s = Math.round(S[i] * 255 * (subj ? Mf[i] : 1));
     shine[i * 4] = s; shine[i * 4 + 1] = s; shine[i * 4 + 2] = s; shine[i * 4 + 3] = outline ? Math.round(Mf[i] * 255) : A[i];
   }
