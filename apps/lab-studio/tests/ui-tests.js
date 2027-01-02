@@ -89,7 +89,7 @@ fs.writeFileSync(at("mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBo
       await press("Sweep"); await press("Breathe"); await press("Build in"); return { out, waves: document.querySelectorAll(".anim").length };
     });
     assert.deepStrictEqual(r.out[0].slice(2, 4), [["@mask.x"], true], JSON.stringify(r)); assert.ok(r.out[0][4] > 1);
-    assert.ok(!r.out[1][3] && r.out[1][2].length === 1 && r.out[1][2][0] !== "@mask.x", JSON.stringify(r)); assert.ok(r.out[2][2].includes("@mix"), JSON.stringify(r)); await shot("one-click-moves");
+    assert.ok(!r.out[1][3] && r.out[1][2].length >= 1 && !r.out[1][2].includes("@mask.x"), JSON.stringify(r)); assert.ok(r.out[2][2].includes("@mix"), JSON.stringify(r)); await shot("one-click-moves");
   });
   await t("Print Lab: the proof of a wide print with fine dots looks like the exported plates, and small prints stay quick", async () => {
     await p.evaluate(() => document.getElementById("dropSample").click()); await until(async () => /1800 x 1042/.test(await text()), "the sample"); await mode("print");

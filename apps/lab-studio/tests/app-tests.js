@@ -498,6 +498,8 @@ async function t(name, fn) { if (only && !only.test(name)) return; try { await f
         const m = await Moves.pick([s], 0, kind, async (x) => (await Stack.render(x, a, a, {})).rgb); if (!m) none.push(id + " look " + l + " " + kind); else assert.deepStrictEqual(Motion.clean(Object.assign({}, s, m.mask && { mask: m.mask }), m.anim), m.anim); }
     }
     assert.deepStrictEqual(none, []);
+    const s = Stack.step("crt-phaser", 0), travel = (z) => Moves.options(s, "breathe", z).find((m) => Object.keys(m.anim).length === 1).anim, k = Object.keys(travel("clear"))[0], far = (z) => Math.abs(travel(z)[k].to - Motion.now(s, k));
+    assert.ok(far("gentle") < far("clear") && far("clear") < far("bold"), [far("gentle"), far("clear"), far("bold")].join()); assert.strictEqual(Object.keys(Moves.options(s, "breathe", "bold")[0].anim).length, 2);
   });
   await t("looks: masks, moving dials, tone and loop length are saved; damaged ones are left out", () => {
     const s = Stack.step("mobglow", 0); s.mask = Mask.clean({ kind: "bright", level: 70 }); s.anim = { "@mix": { to: 20, wave: "pulse", cycles: 2, phase: 10 } };

@@ -25,8 +25,12 @@ const MOVES = {
 const BAND = { kind: "box", x: 0, y: 50, w: 90, h: 200, angle: 0, soft: 100 };
 const SWING = { breathe: { wave: "sine", cycles: 1 }, alive: { wave: "wander", cycles: 1 }, hits: { wave: "pulse", cycles: 2 } };
 
+// how far a one-click move goes. Bold also moves two dials together where the look has them
+const SIZES = [["gentle", "Gentle"], ["clear", "Clear"], ["bold", "Bold"]], FAR = { gentle: 0.5, clear: 1, bold: 2 }, MIX = { gentle: 70, clear: 35, bold: 0 };
+
 // every move of one kind for a step, best first: [{ anim, mask }], anim = { "<dial>": { to, wave, cycles, phase } }
-function options(s, kind) {
+function options(s, kind, size) {
+  const far = FAR[size] || 1;
   const sweep = s.mask ? [] : [{ anim: { "@mask.x": { to: 100, wave: "flow", cycles: 1, phase: 0 } }, mask: Mask.clean(BAND) }];   // a mask of your own is never replaced
   if (kind === "sweep") return sweep;
   if (kind === "build") return [{ anim: { "@mix": { to: 0, wave: "arrive", cycles: 1, phase: 0 } } }];
@@ -38,19 +42,20 @@ function options(s, kind) {
     let to = a.to;
     if (a.wave === "turn") to = it.max;
     else if (typeof to === "string") to = v + Number(to);                        // whole turn of a pattern: where it ends looks like where it began
-    else if (a.by) { to = Math.max(it.min, Math.min(it.max, v + a.by)); if (Math.abs(to - v) < Math.abs(a.by) / 2) to = Math.max(it.min, Math.min(it.max, v - a.by)); }
+    else if (a.by) { const by = a.by * far, fit = (x) => Math.max(it.min, Math.min(it.max, x)); to = fit(v + by); if (Math.abs(to - v) < Math.abs(by) / 2 && Math.abs(fit(v - by) - v) > Math.abs(to - v)) to = fit(v - by); }
     if (to !== v) out.push({ anim: { [k]: { to, wave: a.wave, cycles: a.cycles || 1, phase: 0 } } });
   }
-  if (kind === "flow") out.push(...sweep); else out.push({ anim: { "@mix": Object.assign({ to: 35, phase: 0 }, SWING[kind]) } });
+  if (kind === "flow") out.push(...sweep); else out.push({ anim: { "@mix": Object.assign({ to: MIX[size] == null ? 35 : MIX[size], phase: 0 }, SWING[kind]) } });
+  if (size === "bold" && kind !== "flow" && out.length > 2) out.unshift({ anim: Object.assign({}, out[0].anim, out[1].anim) });
   return out;
 }
 // the first move that changes the picture. render(steps) -> rgb of a small picture
-async function pick(steps, cur, kind, render) {
-  const s = steps[cur], tried = options(s, kind), one = (m, t) => { const c = steps.slice(); c[cur] = Object.assign({}, s, { on: true, anim: m.anim }, m.mask ? { mask: m.mask } : {}); return render(Motion.at(c, t)); };
+async function pick(steps, cur, kind, render, size) {
+  const s = steps[cur], tried = options(s, kind, size), one = (m, t) => { const c = steps.slice(); c[cur] = Object.assign({}, s, { on: true, anim: m.anim }, m.mask ? { mask: m.mask } : {}); return render(Motion.at(c, t)); };
   for (const m of tried) {
     const a = await one(m, 0), b = await one(m, 0.45); let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]);
     if (d / a.length > 0.3) return m;
   }
   return null;
 }
-module.exports = { KINDS, MOVES, options, pick };
+module.exports = { KINDS, SIZES, MOVES, options, pick };

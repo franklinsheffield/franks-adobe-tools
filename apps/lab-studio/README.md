@@ -33,6 +33,7 @@ New in 2.5: motion
 
 - **One-click moves** in the Motion card: Flow, Sweep, Breathe, Alive, Hits and Build in. Each picks dials that suit the effect and checks that
   the picture really moves (`src/moves.js`). A second move replaces the first; Build in adds to it; dials you set by hand stay.
+  **How strong** (Gentle, Clear, Bold) sets how far they go; Bold is the default and moves two dials together.
 - **Flow** runs a dial forward only and melts the end of the loop into its start, so nothing plays backwards. Circle dials (angles, hue) can
   **turn** all the way round. New movements Arrive (moves once, then rests) and Hold.
 - Moving dials no longer jump in whole steps where the effect can take values in between.
