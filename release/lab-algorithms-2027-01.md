@@ -8,7 +8,7 @@ Same looks, same controls, better pictures. Saved looks load unchanged; they ren
 - Cleaner Hard edge, separate tapered stars, fine anamorphic streaks, smooth rays, no steps when Radius moves, no banding in dark skies.
 
 ## Paint
-- Strokes stop at the edge of the shape they paint. New **Edge control** slider (60).
+- Strokes stop at the edge of the shape they paint. New **Edge control** slider (advanced, 60).
 - Big calm strokes on flat areas, small ones on detail, and strokes follow the nearest forms instead of random swirls.
 - Impressionism uses warm beside cool dabs that mix back to the photo. Watercolour has a detail glaze and hard drying edges. Alcohol Ink has tide lines and drawn metal veins. Stencils are cut cleanly with no crumbs. Pastel tooth is finer.
 

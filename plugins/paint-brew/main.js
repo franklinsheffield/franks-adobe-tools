@@ -95,10 +95,9 @@ const panel = createToolPanel({
       only(stepper("Detail passes", "brush.detail", 1, 4, 1, ""), strokes),
       only(sliderRow("Randomness", "brush.randomness", 0, 100, 1, "%"), strokes),
       only(sliderRow("Follow edges", "brush.follow", 0, 100, 1, "%"), strokes),
-      only(sliderRow("Edge control", "brush.edges", 0, 100, 1, "%"), strokes),
       only(row("Tool", segGroup("brush.tool", [{ v: "brush", l: "Brush" }, { v: "knife", l: "Palette knife" }])), is("oil")),
       only(sliderRow("Paint mixing", "brush.mix", 0, 100, 1, "%"), is("oil"))
-    ], { hint: "Sizes are for a 3000 px image and scale with yours.", advanced: [stepper("Variation", "seed", 1, 99, 1, "")] });
+    ], { hint: "Sizes are for a 3000 px image and scale with yours.", advanced: [only(sliderRow("Edge control", "brush.edges", 0, 100, 1, "%"), strokes), stepper("Variation", "seed", 1, 99, 1, "")] });
     const colour = card("Colour", [
       sliderRow("Simplify", "colour.simplify", 0, 100, 1, "%"),
       sliderRow("Saturation", "colour.saturation", -50, 100, 1, "%"),
