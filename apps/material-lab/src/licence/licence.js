@@ -18,7 +18,7 @@
   const POLICY = { mode: "trial-watermark", trialDays: 14, recheckDays: 30 };   // mode: trial-watermark | watermark | lock | reminder
   const PREFIX = "LAB2-";
   const DAY = 86400000;
-  const NAMES = { pixel: "Pixel Lab", material: "Material Lab", mosh: "Mosh Lab", proof: "Proof Lab" };
+  const NAMES = { pixel: "Pixel Lab", material: "Material Lab", mosh: "Mosh Lab", match: "Match Lab", proof: "Proof Lab" };
 
   // ---- small helpers that work in Node, Electron and UXP alike ----
   const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

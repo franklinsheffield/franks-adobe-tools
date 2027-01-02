@@ -1,0 +1,35 @@
+{
+  "name": "match-lab",
+  "productName": "Match Lab",
+  "version": "0.1.0",
+  "description": "Match Lab (MA-19): match a set of video clips to one hero frame, standalone",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/engine-tests.js && node tests/finish-tests.js",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win zip --x64 --publish never"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.8"
+  },
+  "devDependencies": {
+    "electron": "38.2.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "com.franks.matchlab.app",
+    "productName": "Match Lab",
+    "files": ["main.js", "renderer/**", "src/**"],
+    "mac": {
+      "category": "public.app-category.video",
+      "icon": "build/icon.png",
+      "identity": null,
+      "target": [{ "target": "zip", "arch": ["arm64", "x64"] }]
+    },
+    "win": { "icon": "build/icon.png" },
+    "directories": { "output": "dist" },
+    "publish": []
+  }
+}

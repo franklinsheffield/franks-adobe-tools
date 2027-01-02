@@ -6,10 +6,10 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const { APPS } = require("../shared/core-skin/apps.js");
 const { ICONS, CONSOLE_ICONS, APP_ICONS } = require("../tools/glass-icons.js");
-const FOLDERS = { "LS-11": "lab-studio", "ML-14": "material-lab", "FL-12": "figure-lab", "MO-15": "mosh-lab" };
+const FOLDERS = { "LS-11": "lab-studio", "ML-14": "material-lab", "FL-12": "figure-lab", "MO-15": "mosh-lab", "MA-19": "match-lab" };
 
 module.exports = async function (t) {
-  await t("Core look: the four apps carry the current copy", () => {
+  await t("Core look: the full-window apps carry the current copy", () => {
     assert.deepStrictEqual(require("../tools/sync-core-skin.js").sync(true), [], "run node tools/sync-core-skin.js");
   });
 

@@ -12,3 +12,4 @@ apps/material-lab/tests/out/
 apps/mosh-lab/tests/out/
 apps/oracle-discord/.wrangler/
 apps/oracle-discord/activity/.wrangler/
+apps/match-lab/tests/out/
