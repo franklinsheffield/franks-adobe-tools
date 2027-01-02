@@ -27,6 +27,7 @@ function farField(src, P) {
 
 // how much glow a pixel may take: 1 in lit areas, down to 1 - amount in the dark ones
 function darksMask(L, w, h, amount, px) {
+  amount = 1 - (1 - amount) * (1 - amount);      // light adds up in linear terms, so the last bit counts most
   const near = M.boxBlur(Float32Array.from(L), w, h, Math.max(1, 6 * px), 2), out = new Float32Array(L.length);
   for (let i = 0; i < L.length; i++) out[i] = 1 - amount * (1 - smooth(0.03, 0.42, 0.4 * L[i] + 0.6 * near[i]));
   return out;

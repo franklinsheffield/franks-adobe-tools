@@ -8,6 +8,8 @@ const { DEFAULTS, PRESETS, merge, clone } = require("./js/state.js");
 const { createToolPanel } = require("./core/toolpanel.js");
 const PNG = require("./core/png.js");
 const { runModal } = require("./core/modal.js");
+const DS = require("./core/depth.js");
+const AIR = require("./js/air.js");
 
 const BRAND = require("./brand.js");
 const HELP = require("./help.js");
@@ -63,7 +65,12 @@ async function maskGlowAndBrush() {
   }, { docId: doc.id, timeoutMs: 30000 });
 }
 
-const panel = createToolPanel({
+// Mist and Spotlight read depth (Select Subject or a depth layer); other looks never wait for it
+let panel = null;
+const st = () => (panel ? panel._test.state : DEFAULTS);
+const prepareSource = async (doc, r, phase) => { if (AIR.wants(st())) await DS.prepareSourceFor(st, GROUP)(doc, r, phase); };
+
+panel = createToolPanel({
   code: "MG-04", glow: "#ff2fd6", ui3: true, glass: true, help: HELP, version: "4.0",
   autoTone: { on: false },
   appName: GROUP, title: GROUP, storeKey: BRAND.LEGACY, sub: "glow, neon, shine, glitch and chromatic light", panelId: "mobglowPanel",
@@ -71,6 +78,8 @@ const panel = createToolPanel({
   applyLabel: "Render", split: true,
   footer: GROUP + " 4.0  -  " + SUITE,
   Engine, DEFAULTS, PRESETS, merge, clone,
+  prepareSource,
+  keepOnLook: ["depth.source", "depth.layerId", "depth.layerName", "depth.layerDoc"],
   cards: (ui, kit) => {
     const { card, sliderRow, checkRow, segGroup, el, showIf, bind } = ui;   // 3.0: knobs for character, Render key on the Glow card
     let picking = false;
@@ -132,6 +141,8 @@ const panel = createToolPanel({
         sliderRow("Saturation", "glow.sat", 0, 100, 1, ""),
         colourOn, colourHex
       ], { section: "controls", advanced: [
+        sliderRow("Keep Detail", "glow.detail", 0, 100, 1, ""),
+        sliderRow("Keep Darks", "glow.darks", 0, 100, 1, ""),
         sliderRow("Hot Core", "glow.core", 0, 100, 1, ""),
         sliderRow("Gamma", "glow.gamma", 0.1, 3, 0.01, ""),
         sliderRow("Spread", "glow.falloff", 0, 100, 1, "")
@@ -142,6 +153,31 @@ const panel = createToolPanel({
         when(kit.colourRow("Key colour", "keycol.hex"), () => kit.state.keycol.on),
         when(sliderRow("Hue range", "keycol.range", 5, 180, 1, "\u00b0"), () => kit.state.keycol.on)
       ], { section: "controls", bypass: { "glow.key": "bright", "keycol.on": false } }),
+      // 4.1 (Frank 2027-01-02): light that knows the scene
+      card("Mist", [
+        checkRow("Mist", "mist.on"),
+        when(sliderRow("Amount", "mist.amount", 0, 100, 1, "%"), on("mist")),
+        when(sliderRow("Clear distance", "mist.start", 0, 90, 1, "%"), on("mist")),
+        when(sliderRow("Brightness", "mist.bright", 0, 100, 1, "%"), on("mist")),
+        when(checkRow("Own colour", "mist.tint"), on("mist")),
+        when(kit.colourRow("Mist colour", "mist.hex"), () => kit.state.mist.on && kit.state.mist.tint)
+      ], { section: "controls", bypass: { "mist.on": false } }),
+      card("Spotlight", [
+        checkRow("Spotlight", "spot.on"),
+        when(checkRow("Follow the subject", "spot.follow"), on("spot")),
+        when(sliderRow("Size", "spot.size", 5, 100, 1, "%"), on("spot")),
+        when(sliderRow("Darkness around", "spot.dark", 0, 100, 1, "%"), on("spot")),
+        when(sliderRow("Light", "spot.light", 0, 100, 1, "%"), on("spot")),
+        when(sliderRow("Beam", "spot.beam", 0, 100, 1, "%"), on("spot"))
+      ], { section: "controls", bypass: { "spot.on": false }, advanced: [
+        sliderRow("Soft edge", "spot.soft", 0, 100, 1, "%"),
+        sliderRow("Beam angle", "spot.angle", -80, 80, 1, "\u00b0"),
+        sliderRow("Centre X", "spot.cx", 0, 100, 1, "%"),
+        sliderRow("Centre Y", "spot.cy", 0, 100, 1, "%"),
+        sliderRow("Depth", "spot.depth", 0, 100, 1, "%"),
+        kit.colourRow("Light colour", "spot.hex")
+      ] }),
+      when(DS.depthSourceCard(ui, kit, { viewToggle: false }), () => AIR.wants(kit.state)),
       // 4.0 (Frank's references, 2026-12-04): Shine, Chromatic, Glitch
       card("Shine", [
         checkRow("Shine", "shine.on"),

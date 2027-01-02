@@ -12,6 +12,11 @@
 //   Glitch    the picture itself is cut into shifted bands, pixel blocks and
 //             an RGB split; the glow follows the glitched picture and gets
 //             bright flare bars.
+// 4.1 (2027-01): real lights outshine white paper (clipped highlights are
+// re-expanded), the glow is added hue-true with a ceiling (Keep Detail) so lit
+// areas keep their colour and drawing, blur sizes are fractional (no steps when
+// Radius moves), stars are drawn as tapered sprites, rays are smooth, and the
+// 8-bit result is dithered so dark skies do not band.
 // Output: one Screen layer over the untouched original (default) or the glow
 // alone on a transparent layer set to Linear Dodge (Add).
 const M = require("../core/imgmath.js");
@@ -23,8 +28,6 @@ const TO_LIN = new Float32Array(256);
 for (let i = 0; i < 256; i++) { const c = i / 255; TO_LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
 function fromSrgb(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
 function toSrgb(x) { x = x <= 0 ? 0 : x >= 1 ? 1 : x; return x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055; }
-const KNEE = 0.8;
-function shoulder(x) { return x <= KNEE ? x : KNEE + (1 - KNEE) * (1 - Math.exp(-(x - KNEE) / (1 - KNEE))); }
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a || 1e-6), 0, 1); return t * t * (3 - 2 * t); };
 
 // average-downsample a plane by an integer factor
@@ -46,15 +49,26 @@ function upAdd(acc, s, w, h, d, k) {
     }
   }
 }
+// box blur with a fractional radius (three passes ~ gaussian), edges held
+function softBox(f, w, h, r, passes) {
+  const ri = Math.floor(r), fr = r - ri, k = 1 / (2 * r + 1), tmp = new Float32Array(Math.max(w, h));
+  const line = (o, st, len) => {
+    const at = (i) => f[o + (i < 0 ? 0 : i >= len ? len - 1 : i) * st];
+    let acc = 0; for (let i = -ri; i <= ri; i++) acc += at(i);
+    for (let i = 0; i < len; i++) { const a = at(i - ri - 1), b = at(i + ri + 1); tmp[i] = (acc + fr * (a + b)) * k; acc += b - at(i - ri); }
+    for (let i = 0; i < len; i++) f[o + i * st] = tmp[i];
+  };
+  for (let p = 0; p < passes; p++) { for (let y = 0; y < h; y++) line(y * w, 1, w); for (let x = 0; x < w; x++) line(x, w, h); }
+  return f;
+}
 // Gaussian-like blur of radius r (3 box passes), done at reduced size for big radii
 function blurAdd(acc, plane, w, h, r, k) {
   const rb = r / 1.7;
-  if (rb < 1) { for (let i = 0; i < acc.length; i++) acc[i] += plane[i] * k; return; }
   let d = 1;
   while (rb / (d * 2) >= 4 && d < 64) d *= 2;
-  if (d === 1) { const b = M.boxBlur(Float32Array.from(plane), w, h, rb, 3); for (let i = 0; i < acc.length; i++) acc[i] += b[i] * k; return; }
+  if (d === 1) { const b = softBox(Float32Array.from(plane), w, h, rb, 3); for (let i = 0; i < acc.length; i++) acc[i] += b[i] * k; return; }
   const s = down(plane, w, h, d);
-  M.boxBlur(s.f, s.w, s.h, rb / d, 3);
+  softBox(s.f, s.w, s.h, rb / d, 3);
   upAdd(acc, s, w, h, d, k);
 }
 // bilinear sample, 0 outside
@@ -76,15 +90,40 @@ function dirBlur(f, W, H, ang, len, taps) {
   }
   return o;
 }
-// light rays: zoom blur that pulls light outward from a centre point
-function zoomBlur(f, W, H, cx, cy, len, taps) {
-  const o = new Float32Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let s = 0, ws = 0;
-    for (let t = 0; t < taps; t++) { const k = 1 - len * t / taps, u = 1 - t / taps; s += u * samp(f, W, H, cx + (x - cx) * k, cy + (y - cy) * k); ws += u; }
-    o[y * W + x] = s / ws;
+// light rays: zoom blur that pulls light outward from a centre point. Three short passes,
+// each filling the gaps of the one before, act like 512 taps: no ghost copies of the light.
+function zoomBlur(f, W, H, cx, cy, len) {
+  const T = 8; let src = f;
+  for (let pass = 0; pass < 3; pass++) {
+    const o = new Float32Array(W * H), span = len * Math.pow(T, pass - 2), ks = [], us = []; let ws = 0;
+    for (let t = 0; t < T; t++) { const q = t / T; ks.push(1 - span * q); const u = pass === 2 ? (1 - q) * (1 - q) : 1; us.push(u); ws += u; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let s = 0;
+      for (let t = 0; t < T; t++) s += us[t] * samp(src, W, H, cx + (x - cx) * ks[t], cy + (y - cy) * ks[t]);
+      o[y * W + x] = s / ws;
+    }
+    src = o;
   }
-  return o;
+  return src;
+}
+// one star: thin needles that taper to a point, with a small round core. Adds to the planes.
+function drawStar(pl, w, h, x0, y0, rgb, dirs, len, wid) {
+  for (const a of dirs) {
+    const cx = Math.cos(a), cy = Math.sin(a), steep = Math.abs(cy) > Math.abs(cx), major = steep ? cy : cx, slope = steep ? cx / cy : cy / cx;
+    const m0 = steep ? y0 : x0, n0 = steep ? x0 : y0, mMax = steep ? h : w, nMax = steep ? w : h, reach = len * Math.abs(major), pad = (wid * 2.5 + 1) / Math.abs(major);
+    for (let m = Math.max(0, Math.ceil(m0 - reach)); m <= Math.min(mMax - 1, m0 + reach); m++) {
+      const q = 1 - Math.abs(m - m0) / reach, n1 = n0 + (m - m0) * slope, ww = Math.max(0.6, wid * (0.3 + 0.7 * q)), pk = q * q * q * Math.min(1, wid * (0.3 + 0.7 * q) / 0.6);
+      for (let n = Math.max(0, Math.ceil(n1 - pad)); n <= Math.min(nMax - 1, n1 + pad); n++) {
+        const d = (n - n1) * major / ww, v = pk * Math.exp(-d * d), i = steep ? m * w + n : n * w + m;
+        pl[0][i] += rgb[0] * v; pl[1][i] += rgb[1] * v; pl[2][i] += rgb[2] * v;
+      }
+    }
+  }
+  const cr = wid * 3.2;
+  for (let y = Math.max(0, Math.floor(y0 - cr * 2)); y <= Math.min(h - 1, y0 + cr * 2); y++) for (let x = Math.max(0, Math.floor(x0 - cr * 2)); x <= Math.min(w - 1, x0 + cr * 2); x++) {
+    const v = 0.5 * Math.exp(-((x - x0) * (x - x0) + (y - y0) * (y - y0)) / (cr * cr)), i = y * w + x;
+    pl[0][i] += rgb[0] * v; pl[1][i] += rgb[1] * v; pl[2][i] += rgb[2] * v;
+  }
 }
 function hueOf(c) {
   const r = c[0], g = c[1], b = c[2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
@@ -161,20 +200,28 @@ async function render(src, P, hooks) {
   const gam = clamp(g.gamma == null ? 1 : g.gamma, 0.1, 3), satK = clamp(g.sat == null ? 50 : g.sat, 0, 100) / 50;
   let tint = null;
   if (col.on) { const c = M.hexToRgb(M.isHex(col.hex) ? col.hex : "#FF9A1F").map((v) => TO_LIN[v]), l = Math.max(0.02, 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]); tint = c.map((v) => v / l); }
+  const Y = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const r8 = d[i * 4], g8 = d[i * 4 + 1], b8 = d[i * 4 + 2];
     const r = TO_LIN[r8], gg = TO_LIN[g8], b = TO_LIN[b8];
     LR[i] = r; LG[i] = gg; LB[i] = b; A[i] = d[i * 4 + 3] / 255;
     let y = (0.2126 * r8 + 0.7152 * g8 + 0.0722 * b8) / 255;
-    if (lightKey) { const mx = Math.max(r8, g8, b8) / 255, mn = Math.min(r8, g8, b8) / 255; y = mx * (0.25 + 0.75 * (mx - mn) / Math.max(mx, 1e-4)); }
+    if (lightKey) { const mx = Math.max(r8, g8, b8) / 255, mn = Math.min(r8, g8, b8) / 255; y = mx * (0.25 + 0.75 * (mx - mn) / Math.max(mx, 1e-4)) * (0.6 + 0.4 * smooth(0.6, 0.97, mx)); }   // paint and cloth are saturated too: a lamp is also near full brightness
     if (kc != null) {
       const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), s = (mx - mn) / Math.max(mx, 1e-4);
       let dh = Math.abs(hueOf([r, gg, b]) - kc); if (dh > 180) dh = 360 - dh;
       const m = clamp(1 - dh / range, 0, 1); y *= m * m * (3 - 2 * m) * clamp(s * 3, 0, 1);
     }
+    Y[i] = y;
+  }
+  const Yr = cut > 0 ? Float32Array.from(Y) : null;      // the Cutoff judges the pixel itself, so a cut light leaves no rim
+  softBox(Y, w, h, Math.max(0.5, 1.2 * px), 1);      // judge a small patch, not one pixel: clean edges, no speckle
+  for (let i = 0; i < n; i++) {
+    const y = Y[i], r8 = d[i * 4], g8 = d[i * 4 + 1], b8 = d[i * 4 + 2], r = LR[i], gg = LG[i], b = LB[i];
     let wgt = smooth(lo, hi, y) * A[i];
-    if (cut > 0) wgt *= 1 - smooth(cutAt, cutAt + 0.08, y);
+    if (cut > 0) wgt *= 1 - smooth(cutAt, cutAt + 0.08, Math.max(y, Yr[i]));
     if (wgt <= 0) continue;
+    wgt *= 0.6 + 1.5 * smooth(0.72, 1, Math.max(r8, g8, b8) / 255);   // a clipped light was brighter than the photo could hold
     let rr = Math.pow(r * wgt, gam), g2 = Math.pow(gg * wgt, gam), bb = Math.pow(b * wgt, gam);
     const m = (rr + g2 + bb) / 3;
     if (tint) { rr = m * tint[0]; g2 = m * tint[1]; bb = m * tint[2]; }
@@ -220,20 +267,45 @@ async function render(src, P, hooks) {
       // Lights decides how many stars: the brightest 3 .. 60 peaks
       const pk = []; for (let i = 0; i < sum.length; i++) if (keepPk[i]) pk.push(i);
       pk.sort((a, b) => sum[b] - sum[a]);
-      const maxN = Math.round(3 + keep * 57); for (let j = maxN; j < pk.length; j++) keepPk[pk[j]] = 0;
-      planes.forEach((p) => { for (let i = 0; i < sum.length; i++) p.f[i] = keepPk[i] ? p.f[i] * 6 : 0; });
+      const maxN = Math.round(3 + keep * 57);
+      const colour = SH.color || "own", pts = SH.points === 8 ? 4 : SH.points === 6 ? 3 : 2, dirs = [], a0 = (SH.angle || 0) * Math.PI / 180;
+      for (let a = 0; a < pts; a++) dirs.push(a0 + a * Math.PI / pts);
+      const best = pk.length ? sum[pk[0]] : 1, L0 = len * Math.max(w, h) * 0.2, amp = clamp(SH.strength, 0, 100) / 100 * 2.2 * k;
+      const taken = [], stars = [];
+      for (const i of pk) {
+        if (stars.length >= maxN) break;
+        const x = i % PW, y = (i / PW) | 0, rel = Math.sqrt(sum[i] / best), gap = 7 + 9 * rel;      // room around each star: no thicket of crosses
+        if (taken.some((q) => Math.hypot(q[0] - x, q[1] - y) < gap)) continue;
+        taken.push([x, y]);
+        let sx = 0, sy = 0, sw = 0;                                                                    // centre of the light, not the nearest cell
+        for (let yy = Math.max(0, y - 1); yy <= Math.min(PH - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(PW - 1, x + 1); xx++) { const v = sum[yy * PW + xx]; sx += v * xx; sy += v * yy; sw += v; }
+        stars.push([(sx / sw + 0.5) * dd - 0.5, (sy / sw + 0.5) * dd - 0.5, rel, planes.map((p) => p.f[i])]);
+      }
+      for (const [x, y, rel, c0] of stars) {
+        let c = c0; const m = (c[0] + c[1] + c[2]) / 3 || 1e-6;
+        if (colour === "blue") c = [0.45, 0.75, 1.8]; else if (colour === "tint") c = tint || [1, 1, 1]; else c = c.map((v) => v / m);
+        const e = amp * (0.35 + 0.65 * rel);
+        drawStar([GR, GG, GB], w, h, x, y, c.map((v) => v * e), dirs, L0 * (0.3 + 0.7 * rel), Math.max(0.55, 2.2 * px * (0.6 + 0.6 * rel)));
+      }
+    } else {
+    // Streak: keep the crest of each light across the streak, so a lit sign gives a few fine lines and not a wide smear
+    if (SH.type === "streak") {
+      const PW = planes[0].w, PH = planes[0].h, sum = new Float32Array(PW * PH), a = (SH.angle || 0) * Math.PI / 180, ox = -Math.sin(a) * 2.5, oy = Math.cos(a) * 2.5;
+      planes.forEach((p) => { for (let i = 0; i < sum.length; i++) sum[i] += p.f[i]; });
+      const keepC = new Float32Array(sum.length);
+      for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) { const i = y * PW + x, v = sum[i]; if (v > 0) keepC[i] = 1.6 * clamp((v - 0.85 * Math.max(samp(sum, PW, PH, x + ox, y + oy), samp(sum, PW, PH, x - ox, y - oy))) / v, 0, 1); }
+      planes.forEach((p) => { for (let i = 0; i < sum.length; i++) p.f[i] *= keepC[i]; });
     }
     const W = planes[0].w, H = planes[0].h, gain = clamp(SH.strength, 0, 100) / 100 * 2 * k;
     const out = planes.map(() => new Float32Array(W * H));
     const type = SH.type || "star", ang0 = (SH.angle || 0) * Math.PI / 180;
     if (type === "rays") {
       const cx = (SH.cx == null ? 50 : SH.cx) / 100 * W, cy = (SH.cy == null ? 40 : SH.cy) / 100 * H;
-      planes.forEach((p, c) => { const z = zoomBlur(p.f, W, H, cx, cy, len * 0.9, 48); for (let i = 0; i < z.length; i++) out[c][i] += z[i] * 1.6; });
+      planes.forEach((p, c) => { const z = zoomBlur(p.f, W, H, cx, cy, len * 0.9); for (let i = 0; i < z.length; i++) out[c][i] += z[i] * 1.6; });
     } else {
-      const dirs = type === "streak" ? [ang0] : [];
-      if (type === "star") { const pts = SH.points === 8 ? 4 : SH.points === 6 ? 3 : 2; for (let a = 0; a < pts; a++) dirs.push(ang0 + a * Math.PI / pts); }
-      const L2 = len * Math.max(W, H) * (type === "streak" ? 0.5 : 0.22), taps = Math.min(64, Math.max(8, Math.round(L2 / 2)));
-      for (const a of dirs) planes.forEach((p, c) => { const z = dirBlur(p.f, W, H, a, L2, taps); for (let i = 0; i < z.length; i++) out[c][i] += z[i] * (type === "streak" ? 3 : 2.2); });
+      // streak: only lights that stand out from the row they sit in, a hair of softness across, then a long smooth smear
+      const L2 = len * Math.max(W, H) * 0.5, taps = Math.min(96, Math.max(8, Math.round(L2 / 1.5)));
+      planes.forEach((p, c) => { const z = dirBlur(softBox(p.f, W, H, 0.3, 2), W, H, ang0, L2, taps); for (let i = 0; i < z.length; i++) out[c][i] += z[i] * 4; });
     }
     await yieldFn();
     const colour = SH.color || "own";
@@ -242,6 +314,7 @@ async function render(src, P, hooks) {
     else if (colour === "tint") sT = tint || [1, 1, 1];
     if (sT) for (let i = 0; i < W * H; i++) { const m = (out[0][i] + out[1][i] + out[2][i]) / 3; out[0][i] = m * sT[0]; out[1][i] = m * sT[1]; out[2][i] = m * sT[2]; }
     upAdd(GR, { f: out[0], w: W, h: H }, w, h, dd, gain); upAdd(GG, { f: out[1], w: W, h: H }, w, h, dd, gain); upAdd(GB, { f: out[2], w: W, h: H }, w, h, dd, gain);
+    }
     await yieldFn();
   }
   // 4. Glitch flare bars: the glow stretched across thin horizontal bands
@@ -305,6 +378,7 @@ async function render(src, P, hooks) {
   // 6. finish: highlight fade / hot core, grain, then build the layer
   const hf = clamp(g.fade || 0, 0, 100) / 100 * 3, core = clamp(g.core || 0, 0, 100) / 100;
   const gAmt = (fin.grain || 0) / 100 * 0.12, dkA = clamp((fin.darken || 0) / 100, 0, 1);
+  const keepD = clamp(g.detail == null ? 60 : g.detail, 0, 100) / 100, ceil = Math.max(1 - 0.5 * keepD, core);   // Keep Detail: how much of a pixel the glow may cover
   const alphaOut = P.out && P.out.glow === "alone";
   const glow = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
@@ -312,19 +386,24 @@ async function render(src, P, hooks) {
     if (hf) { r /= 1 + hf * r; gg /= 1 + hf * gg; b /= 1 + hf * b; }
     if (core) { const mx = Math.max(r, gg, b), wht = core * 0.6 * smooth(0.6, 2.4, mx) * mx; r += wht; gg += wht; b += wht; }
     if (gAmt) { const x = i % w, y = (i / w) | 0, nz = M.hashNoise(Math.round(x / sc), Math.round(y / sc), 7) * gAmt * Math.min(1, (r + gg + b) * 2); r += nz; gg += nz; b += nz; }
-    const gl = [r, gg, b];
+    // one amount for the three channels, so a red light stays red however strong it gets; only very strong light whitens
+    const mx = Math.max(r, gg, b, 0);
+    if (mx <= 1e-6) { if (!alphaOut) glow[i * 4 + 3] = 255; continue; }
+    const t = ceil * (1 - Math.exp(-mx / ceil)), wh = 0.35 * (1 - 0.6 * keepD) * smooth(1.5, 7, mx);
+    const gl = [r, gg, b].map((v) => { const u = Math.max(0, v) / mx; return t * (u + (1 - u) * wh); });
+    const dn = M.hashNoise(i % w, (i / w) | 0, 11) * 0.5;      // dither: half a level either way
     if (alphaOut) {
       // glow alone: what it adds to black, as colour + alpha for Linear Dodge
-      const v = gl.map((x) => toSrgb(shoulder(Math.max(0, x)))), a = Math.max(v[0], v[1], v[2]);
+      const v = gl.map((x) => toSrgb(x)), a = Math.max(v[0], v[1], v[2]);
       for (let c = 0; c < 3; c++) glow[i * 4 + c] = a > 0 ? Math.round(v[c] / a * 255) : 0;
-      glow[i * 4 + 3] = Math.round(a * 255);
+      glow[i * 4 + 3] = clamp(Math.round(a * 255 + dn), 0, 255);
       continue;
     }
     const fd = 1 - dkA * A[i];
     for (let c = 0; c < 3; c++) {
       const S = (B ? B[i * 3 + c] : d[i * 4 + c] / 255) * fd, pl = fd === 1 && !B ? [LR, LG, LB][c][i] : fromSrgb(S);
-      const O = toSrgb(Math.max(pl, shoulder(pl + Math.max(0, gl[c]))));
-      glow[i * 4 + c] = S >= 0.999 ? 0 : Math.round(clamp(1 - (1 - O) / (1 - S), 0, 1) * 255);
+      const O = toSrgb(pl + (1 - pl) * gl[c]), v = clamp(1 - (1 - O) / (1 - S), 0, 1) * 255;
+      glow[i * 4 + c] = S >= 0.999 || v < 0.25 ? 0 : clamp(Math.round(v + dn), 0, 255);
     }
     glow[i * 4 + 3] = 255;
   }

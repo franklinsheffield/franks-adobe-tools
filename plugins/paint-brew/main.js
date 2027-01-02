@@ -97,7 +97,11 @@ const panel = createToolPanel({
       only(sliderRow("Follow edges", "brush.follow", 0, 100, 1, "%"), strokes),
       only(row("Tool", segGroup("brush.tool", [{ v: "brush", l: "Brush" }, { v: "knife", l: "Palette knife" }])), is("oil")),
       only(sliderRow("Paint mixing", "brush.mix", 0, 100, 1, "%"), is("oil"))
-    ], { hint: "Sizes are for a 3000 px image and scale with yours.", advanced: [stepper("Variation", "seed", 1, 99, 1, "")] });
+    ], { hint: "Sizes are for a 3000 px image and scale with yours.", advanced: [
+      only(sliderRow("Dots of colour", "brush.dots", 0, 100, 1, "%"), is("impressionism")),
+      only(sliderRow("Gaps", "brush.gap", 0, 100, 1, "%"), () => kit.state.style === "impressionism" && kit.state.brush.dots > 0),
+      only(kit.colourRow("Ground colour", "brush.ground"), () => kit.state.style === "impressionism" && kit.state.brush.dots > 0),
+      only(sliderRow("Edge control", "brush.edges", 0, 100, 1, "%"), strokes), stepper("Variation", "seed", 1, 99, 1, "")] });
     const colour = card("Colour", [
       sliderRow("Simplify", "colour.simplify", 0, 100, 1, "%"),
       sliderRow("Saturation", "colour.saturation", -50, 100, 1, "%"),
@@ -144,6 +148,7 @@ const panel = createToolPanel({
       sliderRow("Drips", "spray.drips", 0, 100, 1, "%"),
       sliderRow("Outline", "spray.outline", 0, 100, 1, "%")
     ], { hint: "Soft edges 0 is a crisp stencil; 100 is a can held far from the wall.", advanced: [
+      sliderRow("Splatter", "spray.splatter", 0, 100, 1, "%"),
       sliderRow("Halftone", "spray.halftone", 0, 100, 1, "%"),
       sliderRow("Drip length", "spray.dripLength", 0, 100, 1, "%"),
       sliderRow("Highlight edge", "spray.highlight", 0, 100, 1, "%")

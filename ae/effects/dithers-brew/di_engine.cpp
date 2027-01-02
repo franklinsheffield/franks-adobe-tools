@@ -97,7 +97,7 @@ static double spot(const std::string& kind, double u, double v) {
   if (kind == "square") return std::max(std::fabs(2 * u - 1), std::fabs(2 * v - 1));
   if (kind == "line") return std::fabs(2 * v - 1);
   if (kind == "cross") return std::min(std::fabs(2 * u - 1), std::fabs(2 * v - 1));
-  if (kind == "rings") { double t = std::sqrt(x * x + y * y) / 1.41421356 * 2.5; return std::fabs((t - std::floor(t)) - 0.5) * 2; }
+  if (kind == "rings") return std::fabs(2 * v - 1);      // a line screen bent round the picture's centre (ringV)
   if (kind == "wave") return std::min(1.0, std::fabs(y + 0.4 * std::sin(PI * x)) / 1.4);
   if (kind == "checker") return (1 - std::cos(PI * x) * std::cos(PI * y)) / 2;
   if (kind == "hex") {
@@ -475,6 +475,8 @@ struct Eng {
   int mox = 0, moy = 0, seedOff = 0;
 };
 
+// Concentric rings: ring widths from the picture's centre; the angle slides them outwards (90 degrees = one ring)
+static inline double ringV(double x, double y, double w, double h, double cp, double angle) { const double dx = x - (w - 1) / 2, dy = y - (h - 1) / 2; return std::sqrt(dx * dx + dy * dy) / cp - angle / 90; }
 static U8 screenInk(const U8& demand, int w, int h, const std::string& kindS, double cellPx, double angle, bool aa, double ox, double oy, int seedOff) {
   U8 out((size_t)w * h, 0);
   const int kind = spotKind(kindS);
@@ -488,7 +490,7 @@ static U8 screenInk(const U8& demand, int w, int h, const std::string& kindS, do
     for (int x = 0; x < w; x++) {
       const int d0 = demand[row + x]; if (d0 == 0) continue;
       const double pxx = x + ox;
-      const double u = (pxx * c + py * s) * iu, v = (-pxx * s + py * c) * iv;
+      const double u = (pxx * c + py * s) * iu, v = kind == 7 ? ringV(pxx, py, w, h, cp, angle) : (-pxx * s + py * c) * iv;
       const double fu = u - std::floor(u), fv = v - std::floor(v);
       double thr = lut[(int)(spotFast(kind, fu, fv) * (N - 1) + 0.5)];
       if (grain) thr = clamp(thr + (hash2(x, y, 7 + seedOff) - 0.5) * 0.32, 0.0005, 0.9995);
@@ -565,10 +567,10 @@ static ThrFn makeThr(const Eng& E, double angle) {
     const int kind = spotKind(E.algo); const std::vector<float>* lut = &rankLUT(kind); const int N = (int)lut->size();
     const double th = angle * PI / 180, c = std::cos(th), s = std::sin(th);
     const double cp = std::max(1.5, E.cellPx), iu = 1 / cp, iv = 1 / (cp * screenVS(kind));
-    const int mox = E.mox, moy = E.moy, so = E.seedOff;
+    const int mox = E.mox, moy = E.moy, so = E.seedOff; const double rw = E.w ? E.w : 512, rh = E.h ? E.h : 512;
     return [=](int xi, int yi) {
       const double x = xi + mox, y = yi + moy;
-      const double u = (x * c + y * s) * iu, v = (-x * s + y * c) * iv;
+      const double u = (x * c + y * s) * iu, v = kind == 7 ? ringV(x, y, rw, rh, cp, angle) : (-x * s + y * c) * iv;
       double t = (*lut)[(int)(spotFast(kind, u - std::floor(u), v - std::floor(v)) * (N - 1) + 0.5)];
       if (kind == 10) t = clamp(t + (hash2(xi, yi, 7 + so) - 0.5) * 0.32, 0, 1);
       return t;

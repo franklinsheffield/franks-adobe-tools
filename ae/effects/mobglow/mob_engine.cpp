@@ -7,8 +7,9 @@ static float TO_LIN[256];
 static bool lutInit = [] { for (int i = 0; i < 256; i++) { double c = i / 255.0; TO_LIN[i] = (float)(c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4)); } return true; }();
 static double fromSrgb(double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); }
 static double toSrgb(double x) { x = x <= 0 ? 0 : x >= 1 ? 1 : x; return x <= 0.0031308 ? x * 12.92 : 1.055 * std::pow(x, 1 / 2.4) - 0.055; }
-static const double KNEE = 0.8;
-static double shoulder(double x) { return x <= KNEE ? x : KNEE + (1 - KNEE) * (1 - std::exp(-(x - KNEE) / (1 - KNEE))); }
+static double smooth(double a, double b, double x) { double t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+// 4.1 output: half the glow may cover a pixel's own drawing (Keep Detail 60 in Photoshop)
+static const double KEEP = 0.6, CEIL = 1 - 0.5 * KEEP;
 // 8-bit values use the JS table; deeper values convert exactly
 static double lin(float v) { double r = std::round(v); return std::fabs(v - r) < 1e-4 ? TO_LIN[(int)clamp(r, 0, 255)] : fromSrgb(clamp(v, 0, 255) / 255.0); }
 
@@ -32,14 +33,24 @@ static void upAdd(Plane& acc, const Small& s, int w, int h, int d, double k) {
     }
   }
 }
+// box blur with a fractional radius (three passes ~ gaussian), edges held: no steps when Radius is animated
+static void softBox(Plane& f, int w, int h, double r, int passes) {
+  const int ri = (int)std::floor(r); const double fr = r - ri, k = 1 / (2 * r + 1); std::vector<float> tmp(std::max(w, h));
+  auto line = [&](size_t o, size_t st, int len) {
+    auto at = [&](int i) -> double { return f[o + (size_t)(i < 0 ? 0 : i >= len ? len - 1 : i) * st]; };
+    double acc = 0; for (int i = -ri; i <= ri; i++) acc += at(i);
+    for (int i = 0; i < len; i++) { const double a = at(i - ri - 1), b = at(i + ri + 1); tmp[i] = (float)((acc + fr * (a + b)) * k); acc += b - at(i - ri); }
+    for (int i = 0; i < len; i++) f[o + (size_t)i * st] = tmp[i];
+  };
+  for (int p = 0; p < passes; p++) { for (int y = 0; y < h; y++) line((size_t)y * w, 1, w); for (int x = 0; x < w; x++) line(x, w, h); }
+}
 static void blurAdd(Plane& acc, const Plane& plane, int w, int h, double r, double k) {
   double rb = r / 1.7;
-  if (rb < 1) { for (size_t i = 0; i < acc.size(); i++) acc[i] = (float)((double)acc[i] + plane[i] * k); return; }
   int d = 1;
   while (rb / (d * 2) >= 4 && d < 64) d *= 2;
-  if (d == 1) { Plane b = plane; boxBlur(b, w, h, rb, 3); for (size_t i = 0; i < acc.size(); i++) acc[i] = (float)((double)acc[i] + b[i] * k); return; }
+  if (d == 1) { Plane b = plane; softBox(b, w, h, rb, 3); for (size_t i = 0; i < acc.size(); i++) acc[i] = (float)((double)acc[i] + b[i] * k); return; }
   Small s = down(plane, w, h, d);
-  boxBlur(s.f, s.w, s.h, rb / d, 3);
+  softBox(s.f, s.w, s.h, rb / d, 3);
   upAdd(acc, s, w, h, d, k);
 }
 // hue rotation in RGB (Rodrigues around the grey axis)
@@ -114,13 +125,16 @@ bool render(const Image& src, const Params& P, std::vector<Layer>& layers, Progr
   for (size_t i = 0; i < n; i++) {
     double nz = 0;
     if (gAmt) { int x = (int)(i % w), y = (int)(i / w); nz = hashNoise(jsRound(x / sc), jsRound(y / sc), P.grainSeed) * gAmt * std::min(1.0, ((double)G.GR[i] + G.GG[i] + G.GB[i]) * 2); }
-    double fd = 1 - dkA * G.A[i], gl[3] = { G.GR[i] + nz, G.GG[i] + nz, G.GB[i] + nz };
-    for (int c = 0; c < 3; c++) {
-      double S = (*S0[c])[i] / 255.0 * fd, pl = fd == 1 ? (*L[c])[i] : fromSrgb(S);
-      double O = toSrgb(std::max(pl, shoulder(pl + std::max(0.0, gl[c]))));
-      glow.rgba[i * 4 + c] = S >= 0.999 ? 0.f : (float)jsRound(clamp(1 - (1 - O) / (1 - S), 0, 1) * 255);
-    }
     glow.rgba[i * 4 + 3] = 255;
+    const double fd = 1 - dkA * G.A[i], gr[3] = { std::max(0.0, G.GR[i] + nz), std::max(0.0, G.GG[i] + nz), std::max(0.0, G.GB[i] + nz) }, mx = std::max(gr[0], std::max(gr[1], gr[2]));
+    if (mx <= 1e-6) continue;
+    // one amount for the three channels, so a red light stays red however strong it gets; only very strong light whitens
+    const double t = CEIL * (1 - std::exp(-mx / CEIL)), wh = 0.35 * (1 - 0.6 * KEEP) * smooth(1.5, 7, mx), dn = hashNoise((double)(i % w), (double)(i / w), 11) * 0.5;
+    for (int c = 0; c < 3; c++) {
+      const double S = (*S0[c])[i] / 255.0 * fd, pl = fd == 1 ? (*L[c])[i] : fromSrgb(S), gl = t * (gr[c] / mx + (1 - gr[c] / mx) * wh);
+      const double O = toSrgb(pl + (1 - pl) * gl), v = clamp(1 - (1 - O) / (1 - S), 0, 1) * 255;
+      glow.rgba[i * 4 + c] = S >= 0.999 || v < 0.25 ? 0.f : (float)clamp(jsRound(v + dn), 0, 255);
+    }
   }
   layers.clear();
   if (P.darken > 0) {

@@ -4,7 +4,7 @@ const { clone, merge } = require("../core/imgmath.js");
 const DEFAULTS = {
   style: "oil",
   seed: 1,
-  brush: { size: 40, length: 1, detail: 3, randomness: 30, follow: 70, tool: "brush", mix: 30 },
+  brush: { size: 40, length: 1, detail: 3, randomness: 30, follow: 70, tool: "brush", mix: 30, edges: 60, dots: 0, gap: 25, ground: "#ECDEC0" },
   colour: { simplify: 50, saturation: 15, warmth: 0, jitter: 20, palette: 0 },
   texture: { impasto: 55, light: 135, bristle: 50, canvas: 30, canvasScale: 7, lift: 0, thickLights: 45 },
   water: { paperColour: "#F7F2E6", density: 85, wetEdge: 60, granulation: 45, bleed: 14, paperTexture: 45, pencil: 40, splashes: 0, splashSize: 70, fade: 45 },
@@ -41,17 +41,17 @@ const PRESETS = [
   { cat: "Pastel", name: "Warm Sketch", p: { style: "pastel", brush: { size: 30, length: 1.3, detail: 2, randomness: 20, follow: 60 }, colour: { simplify: 50, saturation: 10, warmth: 20 }, pastel: { paper: "#C8AE86", tooth: 60, smudge: 15, pressure: 35, hatch: "fixed", angle: 45, oil: false } } },
   { cat: "Pastel", name: "Oil Pastel", p: { style: "pastel", brush: { size: 40, length: 0.9, detail: 3, randomness: 40, follow: 65 }, colour: { simplify: 40, saturation: 45 }, pastel: { paper: "#EFE6D2", tooth: 40, smudge: 40, pressure: 90, hatch: "follow", oil: true } } },
   // added in the 2027-01 looks audit; new looks go last so saved look numbers in AE and Premiere don't move
-  { cat: "Oil", name: "Alla Prima", p: { style: "oil", brush: { size: 64, length: 1.1, detail: 2, randomness: 35, follow: 75, mix: 45 }, colour: { simplify: 70, saturation: 20 }, texture: { impasto: 75, bristle: 70, canvas: 15, thickLights: 60 } } },
+  { cat: "Oil", name: "Alla Prima", p: { style: "oil", brush: { size: 80, length: 1.2, detail: 2, randomness: 40, follow: 75, mix: 45, edges: 10 }, colour: { simplify: 70, saturation: 20 }, texture: { impasto: 75, bristle: 70, canvas: 15, thickLights: 60 } } },
   { cat: "Oil", name: "Six Colours", p: { style: "oil", brush: { size: 50, length: 1.2, detail: 3, randomness: 20, follow: 80, mix: 0 }, colour: { simplify: 90, saturation: 45, palette: 6 }, texture: { impasto: 35, bristle: 30, canvas: 25 } } },
   { cat: "Oil", name: "Grey Study", p: { style: "oil", brush: { size: 52, length: 1.1, detail: 3, randomness: 30, follow: 75, mix: 30 }, colour: { simplify: 70, saturation: -100, warmth: 7 }, texture: { impasto: 60, bristle: 60, canvas: 35 } } },
-  { cat: "Impressionism", name: "Dot Painting", p: { style: "impressionism", brush: { size: 30, length: 0.3, detail: 2, randomness: 80, follow: 20 }, colour: { simplify: 40, saturation: 45, jitter: 100 }, texture: { lift: 25, canvas: 10, bristle: 20 } } },
-  { cat: "Impressionism", name: "Big Dabs", p: { style: "impressionism", brush: { size: 58, length: 1.2, detail: 2, randomness: 45, follow: 65 }, colour: { simplify: 60, saturation: 35, jitter: 60, warmth: 6 }, texture: { lift: 25, canvas: 20, bristle: 70 } } },
+  { cat: "Impressionism", name: "Dot Painting", p: { style: "impressionism", brush: { size: 46, length: 0.25, detail: 3, randomness: 30, follow: 65, dots: 90, gap: 55 }, colour: { simplify: 40, saturation: 35 }, texture: { canvas: 15, bristle: 45 } } },
+  { cat: "Impressionism", name: "Big Dabs", p: { style: "impressionism", brush: { size: 68, length: 1.1, detail: 3, randomness: 22, follow: 25, dots: 65, gap: 70, ground: "#B98A52" }, colour: { simplify: 50, saturation: 20 }, texture: { canvas: 45, bristle: 80 } } },
   { cat: "Watercolour", name: "Full Sheet Wash", p: { style: "watercolour", brush: { size: 30 }, colour: { simplify: 60, saturation: 35 }, water: { fade: 0, density: 85, wetEdge: 80, granulation: 60, bleed: 30, pencil: 12, paperTexture: 55 } } },
   { cat: "Watercolour", name: "Pen and Wash", p: { style: "watercolour", brush: { size: 36 }, colour: { simplify: 60, saturation: 30 }, water: { fade: 0, density: 62, wetEdge: 45, granulation: 25, bleed: 20, pencil: 100, paperTexture: 45 } } },
   { cat: "Pastel", name: "Chalk on Black", p: { style: "pastel", brush: { size: 46, length: 1.1, detail: 2, randomness: 35, follow: 75 }, colour: { simplify: 55, saturation: 55 }, pastel: { paper: "#16161A", tooth: 80, smudge: 10, pressure: 55, hatch: "follow", oil: false } } },
   { cat: "Pastel", name: "Charcoal", p: { style: "pastel", brush: { size: 52, length: 1.6, detail: 3, randomness: 25, follow: 60 }, colour: { simplify: 60, saturation: -100 }, pastel: { paper: "#E9E2D3", tooth: 65, smudge: 20, pressure: 85, hatch: "fixed", angle: 55, oil: false } } },
   { cat: "Spray Paint", name: "Clean Stencil", p: { style: "spray", brush: { size: 36 }, colour: { simplify: 90, saturation: -100 }, spray: { cans: 3, soft: 5, overspray: 15, speckle: 8, drips: 0, outline: 0, highlight: 0, wall: "concrete", wallColour: "#C9C5BC", relief: 45, bare: 100, grime: 10 } } },
-  { cat: "Spray Paint", name: "Fat Cap", p: { style: "spray", brush: { size: 45 }, colour: { simplify: 100, saturation: 80 }, spray: { cans: 6, soft: 30, overspray: 55, speckle: 30, drips: 45, dripLength: 70, outline: 0, highlight: 0, wall: "brick", wallColour: "#E8E6E1", mortarColour: "#CFC8BA", relief: 60, bare: 0, grime: 15 } } }
+  { cat: "Spray Paint", name: "Fat Cap", p: { style: "spray", brush: { size: 46 }, colour: { simplify: 80, saturation: 75 }, spray: { cans: 5, soft: 28, overspray: 50, speckle: 0, splatter: 80, halftone: 0, drips: 75, dripLength: 80, outline: 0, highlight: 0, wall: "plain", wallColour: "#EDEAE4", relief: 15, bare: 85, grime: 0 } } }
 ];
 const SWATCHES = {
   paper: [{ v: "#EFE6D2", l: "Cream" }, { v: "#8E8D88", l: "Grey" }, { v: "#C8AE86", l: "Tan" }, { v: "#1E1E1E", l: "Black" }],

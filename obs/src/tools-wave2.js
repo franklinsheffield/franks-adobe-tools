@@ -125,7 +125,7 @@ function rankTables(root) {
     square: (u, v) => Math.max(Math.abs(2 * u - 1), Math.abs(2 * v - 1)),
     line: (u, v) => Math.abs(2 * v - 1),
     cross: (u, v) => Math.min(Math.abs(2 * u - 1), Math.abs(2 * v - 1)),
-    rings: (u, v) => { const x = 2 * u - 1, y = 2 * v - 1; const t = Math.sqrt(x * x + y * y) / 1.41421356 * 2.5; return Math.abs((t - Math.floor(t)) - 0.5) * 2; },
+    rings: (u, v) => Math.abs(2 * v - 1),
     wave: (u, v) => { const x = 2 * u - 1, y = 2 * v - 1; return Math.min(1, Math.abs(y + 0.4 * Math.sin(PI * x)) / 1.4); },
     checker: (u, v) => { const x = 2 * u - 1, y = 2 * v - 1; return (1 - Math.cos(PI * x) * Math.cos(PI * y)) / 2; },
     hex: (u, v) => { const X = u, Y = v * SQ3; let d = 1e9; for (const [px, py] of [[0, 0], [1, 0], [0.5, SQ3 / 2], [0, SQ3], [1, SQ3]]) d = Math.min(d, (X - px) ** 2 + (Y - py) ** 2); return Math.min(1, Math.sqrt(d) / 0.57735); }
