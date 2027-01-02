@@ -43,9 +43,18 @@
   "Chromatic - Supercharged = 7a745951d8e0",
   "Haze - Ember = 0e264ece1bef",
   "Haze - Fog City = 14b4996ec185",
-  "Haze - Moonlit = a19402513dc3"
+  "Haze - Moonlit = a19402513dc3",
+  "Haze - Pro Mist = e9e300b0b4f6",
+  "Glow - Film Halation = 23afff10fd21",
+  "Haze - Warm Haze = f0f9309f9ce0",
+  "Glow - City Lights = 0d4e60510c20",
+  "Glow - Spotlight = 93b41654a411",
+  "Shine - Warm Streak = d6a45fe96049",
+  "Neon - Acid Green = ea69c0eeb3b9",
+  "Shine - Clean Sparkle = dd7e65a79d2c",
+  "Neon - Violet Night = 679c4fa38345"
  ],
- "statusAfterPresets": "Preview 360 x 270 in N ms  |  1 layer",
+ "statusAfterPresets": "Preview 360 x 270 in N ms  |  2 layers",
  "applyCalls": [
   "executeAsModal|Glow: reading pixels",
   "getPixels|{\"left\":0,\"top\":0,\"right\":400,\"bottom\":300}|null",

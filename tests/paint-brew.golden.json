@@ -47,9 +47,20 @@
   "Spray Paint - Old Fence = 8b3795f8ccbf",
   "Pastel - Chalk on Grey = b4b38cd8988e",
   "Pastel - Warm Sketch = d51369d2fdce",
-  "Pastel - Oil Pastel = 718238c5c35a"
+  "Pastel - Oil Pastel = 718238c5c35a",
+  "Oil - Alla Prima = f85bb903df2b",
+  "Oil - Six Colours = 99e86a1019cb",
+  "Oil - Grey Study = 7d6102cbbdc1",
+  "Impressionism - Dot Painting = 613d3e95b818",
+  "Impressionism - Big Dabs = 8b708392173f",
+  "Watercolour - Full Sheet Wash = 028145853885",
+  "Watercolour - Pen and Wash = 71eff1128374",
+  "Pastel - Chalk on Black = fb66e911ab9f",
+  "Pastel - Charcoal = f5968d254736",
+  "Spray Paint - Clean Stencil = f23b8ff0436b",
+  "Spray Paint - Fat Cap = 07c1becb207e"
  ],
- "statusAfterPresets": "Preview 360 x 270 in N ms  |  4 layers",
+ "statusAfterPresets": "Preview 360 x 270 in N ms  |  11 layers",
  "applyCalls": [
   "executeAsModal|Paint Lab: print-ready copy",
   "duplicate|test - Paint Lab print",

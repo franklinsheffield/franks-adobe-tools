@@ -23,4 +23,4 @@ Make a selection, or put a mask on the source layer, and pick it under **Focus >
 
 ## Files
 
-`js/engine.js` (pure JS, no Photoshop calls), `js/state.js` (defaults + 9 looks), `js/paintps.js` (print copy, focus reading), `main.js` (panel on `core/toolpanel.js`).
+`js/engine.js` (pure JS, no Photoshop calls), `js/state.js` (defaults + 32 looks), `js/paintps.js` (print copy, focus reading), `main.js` (panel on `core/toolpanel.js`).

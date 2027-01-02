@@ -46,6 +46,16 @@ const PRESETS = [
   // Haze: low threshold, the whole subject lights up (the Abysswalker reference)
   { cat: "Haze", name: "Ember", p: { glow: { radius: 420, strength: 420, threshold: 0.1, edge: "soft", gamma: 0.9, sat: 60, falloff: 60 }, color: { on: true, hex: "#FF7A1A" }, finish: { grain: 15 } } },
   { cat: "Haze", name: "Fog City", p: { glow: { radius: 700, strength: 200, threshold: 0.4, edge: "soft", gamma: 0.8, sat: 40, falloff: 75 } } },
-  { cat: "Haze", name: "Moonlit", p: { glow: { radius: 600, strength: 260, threshold: 0.25, edge: "soft", sat: 50, falloff: 70 }, color: { on: true, hex: "#7FB2FF" } } }
+  { cat: "Haze", name: "Moonlit", p: { glow: { radius: 600, strength: 260, threshold: 0.25, edge: "soft", sat: 50, falloff: 70 }, color: { on: true, hex: "#7FB2FF" } } },
+  // added in the 2027-01 looks audit; new looks go last so saved look numbers in AE and Premiere don't move
+  { cat: "Haze", name: "Pro Mist", p: { glow: { radius: 360, strength: 130, threshold: 0.5, edge: "soft", fade: 70, sat: 35, falloff: 60 } } },
+  { cat: "Glow", name: "Film Halation", p: { glow: { radius: 50, strength: 260, threshold: 0.72, edge: "medium", fade: 35, sat: 100, falloff: 60 }, color: { on: true, hex: "#FF3A12" } } },
+  { cat: "Haze", name: "Warm Haze", p: { glow: { radius: 520, strength: 190, threshold: 0.45, edge: "soft", fade: 55, falloff: 70 }, color: { on: true, hex: "#FFA040" } } },
+  { cat: "Glow", name: "City Lights", p: { glow: { key: "light", radius: 110, strength: 200, threshold: 0.62, edge: "medium", fade: 45, sat: 100, core: 0, falloff: 55 } } },
+  { cat: "Glow", name: "Spotlight", p: { glow: { radius: 220, strength: 260, threshold: 0.6, edge: "soft", fade: 40, sat: 60, falloff: 55 }, finish: { darken: 45 } } },
+  { cat: "Shine", name: "Warm Streak", p: { glow: { radius: 140, strength: 190, threshold: 0.68, edge: "medium", fade: 35, sat: 60 }, shine: { on: true, type: "streak", strength: 85, length: 80, lights: 30, color: "tint" }, color: { on: true, hex: "#FFB060" } } },
+  { cat: "Neon", name: "Acid Green", p: { glow: { radius: 260, strength: 260, threshold: 0.4, edge: "soft", fade: 40, falloff: 55 }, color: { on: true, hex: "#7CFF3A" }, finish: { darken: 45 } } },
+  { cat: "Shine", name: "Clean Sparkle", p: { glow: { radius: 60, strength: 120, threshold: 0.82, edge: "medium", fade: 60, sat: 40 }, shine: { on: true, type: "star", points: 4, angle: 45, strength: 70, length: 30, lights: 8 } } },
+  { cat: "Neon", name: "Violet Night", p: { glow: { radius: 340, strength: 240, threshold: 0.4, edge: "soft", fade: 45, falloff: 60 }, color: { on: true, hex: "#9A4DFF" }, finish: { darken: 40 } } }
 ];
 module.exports = { DEFAULTS, PRESETS, clone, merge };

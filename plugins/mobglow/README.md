@@ -5,7 +5,7 @@ Plugin id `com.franks.mobglow` is unchanged, so installs and saved settings carr
 
 Install: double-click `dist/mobglow-4.0.0.ccx`, then open Plugins > Glow.
 
-1. Pick a look: 25 looks in 6 styles.
+1. Pick a look: 34 looks in 6 styles.
    - **Glow:** Glow, Dreamy, Soft Portrait, Hot Lights, Blue Hour, Rose Haze
    - **Neon:** Neon Bloom, Neon Tubes, Neon Edges, Violet Strip
    - **Shine:** Star Glint, Six Point, Anamorphic, Light Rays, Neon Shine
