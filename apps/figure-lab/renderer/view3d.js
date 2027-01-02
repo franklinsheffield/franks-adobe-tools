@@ -6,6 +6,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 export class Viewport {
   constructor(el) {
@@ -13,14 +14,26 @@ export class Viewport {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // studio light: soft image-based fill, a shadow-casting key, filmic tone mapping that keeps colours true
+    this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(this.renderer.domElement);
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x000000);
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.01, 100); this.camera.position.set(1.2, 1.25, 3.6);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 0.8, 0); this.controls.enableDamping = true; this.controls.update();
-    this.scene.add(new THREE.HemisphereLight(0xdfefff, 0x101418, 1.3));
-    const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.5, 3, 2.5); this.scene.add(key);
-    const rim = new THREE.DirectionalLight(0x8fd8ff, 1.2); rim.position.set(-2, 1.5, -2); this.scene.add(rim);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.55;
+    this.scene.add(new THREE.HemisphereLight(0xdfefff, 0x101418, 0.55));
+    const key = new THREE.DirectionalLight(0xfff4e8, 2.4); key.position.set(1.6, 3.2, 2.4); key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048); key.shadow.camera.left = key.shadow.camera.bottom = -1.6; key.shadow.camera.right = key.shadow.camera.top = 1.6;
+    key.shadow.camera.near = 0.5; key.shadow.camera.far = 9; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02; key.shadow.radius = 4; this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0x8fd8ff, 1.4); rim.position.set(-2, 1.8, -2.2); this.scene.add(rim);
+    // a soft-edged stage disc that catches the figure's shadow
+    const fade = document.createElement("canvas"); fade.width = fade.height = 256; const fg = fade.getContext("2d"), rg = fg.createRadialGradient(128, 128, 0, 128, 128, 128);
+    rg.addColorStop(0, "#fff"); rg.addColorStop(0.55, "#bbb"); rg.addColorStop(1, "#000"); fg.fillStyle = rg; fg.fillRect(0, 0, 256, 256);
+    this.floor = new THREE.Mesh(new THREE.CircleGeometry(1.6, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a4652, roughness: 0.92, metalness: 0, transparent: true, alphaMap: new THREE.CanvasTexture(fade), depthWrite: false }));
+    this.floor.receiveShadow = true; this.floor.position.y = -0.001; this.scene.add(this.floor);
     const grid = new THREE.GridHelper(6, 24, 0x8fd8ff, 0xffffff); grid.material.transparent = true; grid.material.opacity = 0.13; this.scene.add(grid);
     this.grid = grid;
     this.composer = new EffectComposer(this.renderer);
@@ -59,7 +72,7 @@ export class Viewport {
     this.tex = null;
     if (fig.texture) { this.tex = new THREE.CanvasTexture(fig.texture); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.flipY = false; this.tex.anisotropy = 4; }
     this.mats = {
-      solid: new THREE.MeshStandardMaterial({ map: this.tex, color: this.tex ? 0xffffff : 0xb9c6d3, roughness: 0.85, metalness: 0 }),
+      solid: new THREE.MeshStandardMaterial({ map: this.tex, color: this.tex ? 0xffffff : 0xb9c6d3, roughness: 0.62, metalness: 0 }),
       wire: new THREE.MeshBasicMaterial({ color: this.wireColor, wireframe: true, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }),
       core: new THREE.MeshBasicMaterial({ color: 0x000000, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }),
       ghost: new THREE.MeshBasicMaterial({ color: this.wireColor, wireframe: true, transparent: true, opacity: 0.09, depthWrite: false }),
@@ -86,7 +99,7 @@ export class Viewport {
       m.frustumCulled = false; return m;
     };
     // one skinned mesh per layer of the look, sharing geometry and skeleton
-    this.meshMain = make(this.mats.solid); this.group.add(this.meshMain);
+    this.meshMain = make(this.mats.solid); this.meshMain.castShadow = true; this.group.add(this.meshMain);
     this.meshOver = this.skeleton ? new THREE.SkinnedMesh(g, this.mats.line) : new THREE.Mesh(g, this.mats.line);
     if (this.skeleton) this.meshOver.bind(this.skeleton, this.meshMain.bindMatrix);
     this.meshOver.frustumCulled = false; this.group.add(this.meshOver);
@@ -103,6 +116,7 @@ export class Viewport {
     this.skelLines && (this.skelLines.visible = this.showHandles || name === "bones");
     this.bloom.strength = name === "glow" ? 0.9 : 0;
     this.grid.material.opacity = name === "glow" ? 0.07 : 0.13;
+    this.floor.visible = name === "solid"; if (this.meshMain) this.meshMain.castShadow = name === "solid";
   }
   // pose: { rot: {name: [x,y,z,w]}, root: [x,y,z] }
   applyPose(pose) {

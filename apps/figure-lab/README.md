@@ -2,6 +2,17 @@
 
 Hand-drawn 2D characters to rigged 3D figures, with wireframe motion. Standalone Electron + three.js app in the Lab family.
 
+## Better-looking characters
+
+- **Examples** (top bar): six finished, rigged characters (Quaternius Spacewalker, Pilot, Ranger, Runner, Rae, Bolt;
+  all CC0, free for commercial use, credits in `examples/CREDITS.md`). One click opens it in Rig + Motion walking; every
+  move in the library, puppet posing, keyframes and GLB / VRM export work on it. `src/example.js` turns any humanoid
+  `.glb` (Quaternius, Mixamo, VRM, Unreal, Rigify bone names) into a Figure Lab figure.
+- **Studio light** in the 3D view: soft environment light, a shadow-casting key light, a stage floor, neutral tone mapping.
+- **Nova the spacewalker** replaces Pip as the drawing the app opens with: A-pose, helmet and visor, separate gloves
+  and boots (each gets its own bone).
+- Check: `FL_SELFTEST=out.png FL_EXAMPLE=spacesuit [FL_CLIP=wave FL_TIME=0.4] [FL_EXPORT=dir]`, `FL_CAST=1` shows the picker.
+
 ## Version 0.2: the full drawing-to-3D pipeline
 
 Four steps, all free, all in the app: **Draw for 3D -> Build 3D -> Clean -> Rig + Motion**.

@@ -1,7 +1,7 @@
 // Figure Lab (FL-12) renderer: Draw (front / side / top views, photo import), Build 3D (Inflate, Turnaround,
 // free AI Sculpt), Rig + Motion (auto rig, puppet posing, keyframes, motion library, wireframe looks), export.
 import { Viewport, loadGLBMesh } from "./view3d.js";
-import { PAGE, samplePip } from "../src/sample.js";
+import { PAGE, sampleNova } from "../src/sample.js";
 import { fillPolygon, smoothClosed, thin, polygonArea, partsFromDrawing, partsFromColours, toRLE, fromRLE, bbox, makeMask } from "../src/mask.js";
 import { inflateCharacter, normals } from "../src/inflate.js";
 import { carve, assignParts } from "../src/carve.js";
@@ -16,6 +16,7 @@ import { guideLines, aPoseGhost, check as checkViews, splitSheet, SHEET_ORDER } 
 import * as Clean from "../src/clean.js";
 import { projectViews } from "../src/project.js";
 import { fixHands, addFingerBones, fingerWeights, fixFace } from "../src/fix.js";
+import { openCast, loadExample } from "./examples.js";
 
 const req = window.require;
 const { ipcRenderer } = req ? req("electron") : { ipcRenderer: null };
@@ -663,7 +664,8 @@ function cleanInfo(extra = "") {
 }
 async function cleanOp(label, fn) {
   if (!fig && !(await build())) return false;
-  const st = $("cleanStatus"); st.className = "status"; st.textContent = label + "…";
+  const st = $("cleanStatus");
+  if (fig.engine === "example") { st.className = "status err"; st.textContent = "Example characters are finished models: Clean works on figures you build."; return false; } st.className = "status"; st.textContent = label + "…";
   await new Promise((r) => setTimeout(r, 20));
   try {
     if (!builtMesh) builtMesh = fig.mesh;
@@ -700,21 +702,37 @@ $("guides").onchange = () => draw(); $("guideStyle").onchange = () => draw();
 
 // ---------- start with the example figure ----------
 function loadSample() {
-  const s = samplePip(); const d = blankDoc(); d.name = s.name;
+  const s = sampleNova(); const d = blankDoc(); d.name = s.name;
   d.views.front.parts = s.parts.map((p) => ({ id: uid++, name: p.name, kind: p.kind, color: p.color, layer: p.layer, puff: 1, outline: smoothClosed(p.outline, 2), rev: 0 }));
   d.views.front.details = s.details.map((x) => ({ ...x }));
   // a side outline so Turnaround works out of the box
-  const side = [], top = [];
-  for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2, y = 360 + Math.sin(a) * 255, bulge = Math.cos(a) > 0 ? 62 : 52; side.push([256 + Math.cos(a) * bulge * (1 - 0.35 * Math.abs(Math.sin(a)) ** 6), y]); }
-  d.views.side.parts = [{ id: uid++, name: "Side outline", kind: "other", color: "#5aa9d6", layer: 0, puff: 1, outline: side, rev: 0 }];
+  d.views.side.parts = [{ id: uid++, name: "Side outline", kind: "other", color: s.parts[0].color, layer: 0, puff: 1, outline: smoothClosed(s.side, 2), rev: 0 }];
   load(d);
 }
 loadSample();
 $("viewHint").textContent = VIEW_HINT.front; syncBuildControls(); sizeCanvas(); renderLib(); renderRigInfo();
 
+// ---------- Example cast: finished characters straight into Rig + Motion ----------
+async function useExample(m) {
+  try {
+    const f = await loadExample(m.id);
+    load(blankDoc()); doc.name = m.name; fig = f; cleanStack = []; builtMesh = null;
+    vp.setFigure(fig); vp.applyPose(pose = emptyPose());
+    setTab("motion"); addLibraryMove("walk"); togglePlay(true);
+    msg(m.name + ": " + (fig.mesh.idx.length / 3).toLocaleString() + " triangles, " + fig.rig.joints.length + " bones. Pick moves from the library, pose it, export it.");
+    return true;
+  } catch (e) { msg(e.message, true); return false; }
+}
+$("castBtn").onclick = () => openCast(useExample);
+
 // ---------- headless self-test (FL_SELFTEST) ----------
 window.__fl = {
   async selftest(o) {
+    // FL_EXAMPLE=<id> opens one of the Example cast, FL_CAST=1 shows the picker (read here, so main.cjs needs no change)
+    const env = (typeof process !== "undefined" && process.env) || {}; o.example = o.example || env.FL_EXAMPLE || ""; o.cast = o.cast || env.FL_CAST || "";
+    if (o.example) { o.tab = "motion"; if (!(await useExample({ id: o.example, name: o.example }))) return "example failed: " + $("msg").textContent; togglePlay(false); if (o.clip) { addLibraryMove(o.clip); seek(+o.time || 0); o.clip = ""; } else seek(+o.time || 0); }
+    if (o.example && env.FL_THUMB) { vp.showHandles = false; if (vp.skelLines) vp.skelLines.visible = false; vp.setGhosts(null); vp.setLook("solid"); $("overlay").textContent = ""; vp.applyPose(pose); await new Promise((r) => setTimeout(r, 300)); return "ok thumb"; }
+    if (o.cast) { openCast(() => {}); await new Promise((r) => setTimeout(r, 600)); return "ok cast"; }
     if (o.image) { load(blankDoc()); await importPhoto(o.image); await findParts("parts"); }
     if (o.sheet) { load(blankDoc()); const n = await importSheet(o.sheet); if (!n) return "sheet failed: " + $("msg").textContent; if (o.check) renderChecks(); }
     if (o.view) { view = o.view; for (const b of $("views").children) b.classList.toggle("on", b.dataset.view === o.view); renderParts(); draw(); }
@@ -722,7 +740,7 @@ window.__fl = {
     if (o.aiglb) { ai.glb = await readFile(o.aiglb); doc.build.engine = "ai"; }
     syncBuildControls();
     if (o.aipanel) { doc.build.engine = "ai"; syncBuildControls(); setTab("build"); await aiImagesFromDrawings(); await new Promise((r) => setTimeout(r, 300)); return "ok aipanel " + $("aiProvider").value + " slots " + ai.images.filter(Boolean).length; }
-    if (o.tab && o.tab !== "draw") { const ok = await build(); if (!ok) return "build failed: " + $("buildStatus").textContent; }
+    if (o.tab && o.tab !== "draw" && !o.example) { const ok = await build(); if (!ok) return "build failed: " + $("buildStatus").textContent; }
     setTab(o.tab || "draw");
     if (o.clean) {
       if (o.cleansym) $("cSym").value = o.cleansym;
