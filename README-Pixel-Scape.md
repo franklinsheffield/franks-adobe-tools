@@ -169,13 +169,20 @@ Pixel Scape (formerly Worlds Lab) is a standalone desktop app (Electron + Three.
 ### Games (the Play step)
 
 - **Step 7, Play:** press Play in the Game card and walk around in the scene you built. W A S D or the arrows walk, the mouse looks, Space jumps, Shift runs, V switches between your eyes and from behind, R starts again. A gamepad and touch controls are built in. Esc twice, or "Back to editing", brings you back.
-- **Role card:** what the selected object does: Solid, Walk through, Push, Collect, Goal, Danger, Bounce, Gate (opens when everything is collected), Checkpoint, Message, Player. Anything with movement keys is a moving platform.
+- **Role card:** what the selected object does: Solid, Walk through, Push, Collect, Goal, Danger, Bounce, Gate (opens when everything is collected and every enemy is beaten), Checkpoint, Message, Enemy, Player. Anything with movement keys is a moving platform.
 - **Game pieces:** ready-made coins, finish, crates, ball, trampoline, spikes, gate, checkpoint, sign and character, in the Library of the Play step.
+- **What the player can do** (Game card, or the Role card of the Player). Everybody walks, runs, sprints, jumps, falls, lands and swims. The set adds the rest:
+  - Explorer: hold C to sneak, X rolls.
+  - Fighter: click or F for jab, cross and kick in a row, right button or E blocks, Q draws the sword, X rolls. A block raised at the last moment throws a character off balance.
+  - Sneaker: sneaks and rolls, is seen late, and beats an enemy that has not seen them with one hit.
+  - Gamepad: X or the right trigger hits, B rolls, the left shoulder blocks, the left trigger sneaks, up on the cross draws the sword. Touch has a button for each.
+- **Enemies:** give any object the role Enemy. It stands guard, walks about or hunts you, sees ahead but not through walls, calls others close by, chases, strikes, is knocked down and gets up. Characters fight with fists, a sword or claws; creatures use their own strike, stomp and roar. Health, strength and sight have sliders. "Beat everyone" is a way to win. The player's health comes back after six seconds of peace.
+- **Arena:** "Add an arena" in the Game card builds a ring with a guard, a beast and you as the Fighter. Enemy and Beast are also pieces of their own.
 - **Save the game:** one `.html` file that plays in a modern browser, also without internet. A forest scene such as Pine Ridge is about 43 MB; a simple scene about 9 MB.
 - **Export GLB:** the whole scene for three.js, Unity, Godot, Unreal or Blender: shapes, materials, lamps, camera, movement, characters and creatures with their bones. Each object's role, and its particle effect, is in its `extras.pixelScape`.
 - **Creatures** (from the Creature card) play their timeline moves, are solid along their bones, and can be the Player: they stand, walk and run in their own way. **Particle effects** run in the game as in the editor, also out of a creature's mouth. Other programs get the effect's settings in the `.glb`, not a picture of it.
-- **Known limits:** leaves and branches do not stop the player, only trunks do. Physics results, simulated liquids, smoke and fire, footprints, and rain and snow are not in the game. A creature has no jump move of its own. Swimming, gamepad and touch controls are written but not tried on real devices yet. Desktop app only.
-- **Code:** `plugins/worlds-brew/js/game.js` (the rules), `glb.js` (the writer); `renderer/game-app.js` (cards, Play, the saved page), `renderer/play/player.js` (the player, with `particledraw.js` and the particle engine, bundled to `renderer/vendor/player.js` by `npm run sync`).
+- **Known limits:** leaves and branches do not stop the player, only trunks do. Physics results, simulated liquids, smoke and fire, footprints, and rain and snow are not in the game. A creature has no jump, block or roll of its own. Enemies walk straight at you and step aside when something is in the way; they do not plan a route through a maze. They never step off an edge or into deep water. Sneaking does not fit you under low things. Seen through your own eyes, you do not see your fists or sword. Gamepad and touch controls are written but not tried on real devices yet. Desktop app only.
+- **Code:** `plugins/worlds-brew/js/game.js` (the rules), `glb.js` (the writer); `renderer/game-app.js` (cards, Play, the saved page), `renderer/play/player.js` (the player) and `fight.js` (actions and enemies), `plugins/worlds-brew/js/arena.js` (the ring and the beast; the player is bundled with `particledraw.js` and the particle engine, bundled to `renderer/vendor/player.js` by `npm run sync`).
 
 ### Studio file formats (USD, FBX, EXR)
 

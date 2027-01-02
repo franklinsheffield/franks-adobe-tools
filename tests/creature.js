@@ -81,5 +81,14 @@ module.exports = async function (t) {
     const k = G.round(G.bake(rigged, one("walk", 9), 1.25 + 0.4, 30), 1.25); for (const q of k.bones) for (let j = 0; j < 4; j++) assert.ok(Math.abs(q.q[j] - q.q[q.q.length - 4 + j]) < 1e-9); assert.strictEqual(k.times.length, q0(k));
     function q0(r) { return r.bones[0].q.length / 4; }
   });
+  await t("Games: the action sets, an enemy's numbers, and the arena's beast with its bones", () => {
+    const G = require(J + "/game.js"), A = require(J + "/arena.js"), all = new Set(require(J + "/charmotion.js").allMoves().map((m) => m.id)), names = (l) => l.map((q) => q[0]);
+    for (const set of Object.keys(G.SETS)) for (const q of G.movesOf("Player", set, "", true)) assert.ok(all.has(q[1]), q[1]); for (const a of G.ARMS) for (const q of G.movesOf("Enemy", "", a)) assert.ok(all.has(q[1]), q[1]);
+    assert.ok(names(G.movesOf("Player", "Fighter")).includes("sword") && !names(G.movesOf("Player", "Explorer")).includes("jab")); assert.strictEqual(G.settings({ set: "x", health: 99 }).set, "Explorer"); assert.strictEqual(G.settings({ health: 99 }).health, 20);
+    assert.deepStrictEqual(G.extras({ game: { role: "Enemy", health: 0, sees: "far", way: "Walks about", tint: "red" } }), { role: "Enemy", health: 1, might: 1, sees: 10, way: "Walks about", arms: "Fists", tint: "" });
+    const b = A.brute(), e = new Map(); for (let i = 0; i < b.mesh.f.length; i += 3) for (let k = 0; k < 3; k++) { const q = b.mesh.f[i + k] + "," + b.mesh.f[i + (k + 1) % 3]; e.set(q, (e.get(q) || 0) + 1); } for (const [k, n] of e) assert.strictEqual(e.get(k.split(",").reverse().join(",")), n, "the skin is closed");
+    const m = CR.creatureOf(b.mesh, CR.clean(b.rig)), can = new Set(CR.movesFor(m.rig).map((q) => q.id.slice(9))); for (const k of ["strike", "stomp", "roar", "rise", "run"]) assert.ok(can.has(k), k); for (const id of ["strike", "roar"]) assert.ok(finite(m.poseAt(one(id), 0.8).positions));
+    assert.ok(G.check({ objs: [], game: { goal: "Beat everyone" } })[0].includes("no Enemy"));
+  });
 };
 module.exports.beast = beast;   // the app test uses the same model
